@@ -32,10 +32,10 @@ internal static partial class Shots
         PartTemplates.AllowEverywhere(mine);
         var main = new MainWindow(game.Plugin);
         main.Show(MainWindow.Tab.Touch);
-        var size = new Vector2(470, 900);
+        var size = new Vector2(470, 1060);
         Check("everything on, as it comes, is Intimate", ClosenessRules.Of(mine, adult: true) == Closeness.Intimate && ClosenessRules.Of(mine, adult: false) == Closeness.Cosy);
 
-        var screen = new Screen(510, 940, fonts);
+        var screen = new Screen(510, 1100, fonts);
         Theme.PushIconFont = () =>
         {
             ImGui.PushFont(screen.IconFont);
@@ -120,7 +120,7 @@ internal static partial class Shots
         Frames(3);
 
         // A companion's Touch card: Place hands is there, and a click starts placing. A character set up by hand has no such button.
-        var editing = typeof(MainWindow).GetField("editing", hidden)!;
+        var editing = typeof(MainWindow).GetProperty("editing", hidden)!;
         editing.SetValue(main, "Brio Two");
         PartsEditor.PlaceButtonAt = Vector2.Zero;
         Frames(3);

@@ -85,9 +85,9 @@ internal static partial class EnteringTests
     /// <summary> What one run of frames showed: what was asked and what the final pose held, at the most and on average, and how big the reaction was. </summary>
     private sealed class FrameWatch
     {
-        public float AskedOut, HeldOut, PoseOut, ChildOut, AskedBack, HeldBack, PoseBack, AskedHead, HeldHead, AskedToes, HeldToes, Level;
-        public float WorstOutShare = float.MaxValue, WorstBackShare = float.MaxValue, WorstCheck;
-        public int Frames, OpenFrames, ReactFrames, Checks;
+        public float AskedOut, HeldOut, PoseOut, ChildOut, Level;
+        public float WorstOutShare = float.MaxValue, WorstCheck;
+        public int Frames, OpenFrames, Checks;
         private float lastChecked = -100f;
 
         /// <summary> For the guide lines: the edge's spread as the overlay draws it, summed over the open frames. </summary>
@@ -126,29 +126,13 @@ internal static partial class EnteringTests
             if (e.AskedOut <= 0f)
                 SpreadWhileShut = MathF.Max(SpreadWhileShut, e.SpreadWorld);
 
-            if (react.AskedBack > 0.05f)
-            {
-                var spine = Quaternion.Conjugate(body.Now("j_sebo_a").Rot) * body.Now("j_sebo_b").Rot;
-                var rest = Quaternion.Conjugate(body.Rest("j_sebo_a").Rot) * body.Rest("j_sebo_b").Rot;
-                var pose = 2f * MathF.Acos(Math.Clamp(MathF.Abs(Quaternion.Dot(spine, rest)), 0f, 1f)) * 180f / MathF.PI;
-                ReactFrames++;
-                AskedBack += react.AskedBack;
-                HeldBack += react.HeldBack;
-                PoseBack += pose;
-                AskedHead += react.AskedHead;
-                HeldHead += react.HeldHead;
-                AskedToes += react.AskedToes;
-                HeldToes += react.HeldToes;
-                WorstBackShare = MathF.Min(WorstBackShare, pose / react.AskedBack);
-            }
         }
 
         public string Say()
         {
             float O(float v) => OpenFrames > 0 ? v / OpenFrames * 100f : 0f;
-            float R(float v) => ReactFrames > 0 ? v / ReactFrames : 0f;
             return $"opening asked {O(AskedOut):F2} cm a side, the pose holds {O(PoseOut):F2} (the check says {O(HeldOut):F2}), a bone on a side bone {O(ChildOut):F2}, worst frame {WorstOutShare * 100f:F0} %; "
-                   + $"reaction {Level / Math.Max(Frames, 1):F2}: back asked {R(AskedBack):F1} degrees, the pose holds {R(PoseBack):F1} (check {R(HeldBack):F1}), head {R(AskedHead):F1}/{R(HeldHead):F1}, toes {R(AskedToes):F1}/{R(HeldToes):F1}";
+                   + $"reaction {Level / Math.Max(Frames, 1):F2}";
         }
     }
 
@@ -211,13 +195,12 @@ internal static partial class EnteringTests
             t.Check($"whole frame, {name}: what hangs on the side bones goes with them ({w.ChildOut / Math.Max(w.OpenFrames, 1) * 100f:F2} cm a side)", MathF.Abs(w.ChildOut - w.PoseOut) < 1e-4f * w.OpenFrames);
             t.Check($"whole frame, {name}: the guide lines' ring is as wide as the edge is spread ({w.SpreadShown / Math.Max(w.OpenFrames, 1) * 2000f:F1} mm across on top of its own, at most {w.WorstSpread * 1000f:F2} mm off) and nothing while shut",
                 w.SpreadShown > 1e-3f * w.OpenFrames && w.WorstSpread < 3e-4f && w.SpreadWhileShut == 0f);
-            t.Check($"whole frame, {name}: and the reaction that was asked", w.ReactFrames > 100 && w.WorstBackShare > 0.97f);
         }
 
         var minute = RunRue(0.01f, 0.10f, 5f, 60f);
         int Lines(string text) => minute.World.Notes.Count(n => n.Contains(text, StringComparison.Ordinal));
         var amounts = Lines("belly out") + Lines("goes out and in") + Lines("cm across at its edge") + Lines("opens and closes");
-        var asked = Lines("the opening asked") + Lines("reacts: back asked");
+        var asked = Lines("the opening asked");
         t.Check($"log: a minute of going in and out says how far it opens and bulges a few times, not every few seconds ({amounts} lines, {Lines("goes out and in") + Lines("opens and closes")} of them a range; {asked} of what the bones hold)",
             amounts <= 6 && asked <= 10);
         foreach (var note in minute.World.Notes.Where(n => n.Contains("belly", StringComparison.Ordinal) || n.Contains("across", StringComparison.Ordinal) || n.Contains("asked", StringComparison.Ordinal)))

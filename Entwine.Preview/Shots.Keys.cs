@@ -42,7 +42,9 @@ internal static partial class Shots
         foreach (var tab in OwnTabs)
         {
             main.Show(tab);
+            Ui.AllMoreOpen = tab == MainWindow.Tab.Touch;
             seen[$"main window, {tab}"] = RowsOf(main, new Vector2(900, 2600));
+            Ui.AllMoreOpen = false;
         }
 
         main.Show(MainWindow.Tab.Companions);
@@ -81,7 +83,7 @@ internal static partial class Shots
             keyLabels.Contains("Penis in my mouth") && keyLabels.Contains("My tongue in them") && !keyLabels.Contains("Mouth") && !keyLabels.Contains("Tongue")
             && Hotkeys.Roles.All(role => keyLabels.Contains(role.Label)) && keyLabels.Contains("End the round") && !keyLabels.Contains("Leave intimate mode"));
         var keys = seen["settings, Keys"];
-        Check("the Keys page has the key for one hand and the one for both hands", keys.Count(row => ReferenceEquals(row.Choices, ActInput.KeyNames)) == 2);
+        Check("the Keys page has the key for one hand, the one for both hands and the one that makes a hand stay", keys.Count(row => ReferenceEquals(row.Choices, ActInput.KeyNames)) == 3 && keys.Any(row => row.Label == "Hand stays"));
         Check("the Keys page has the key for the companions' emote wheel", keys.Count(row => row.Label == "Emote wheel" && row.Choices == null) == 1);
         Check("the Keys page has the key for the intimate menu", keys.Count(row => row.Label == "Intimate menu" && row.Choices == null) == 1);
         Check("...and no row picks from the short list of keys from before 1.1", !keys.Any(row => ReferenceEquals(row.Choices, CompanionWheel.KeyNames)));
@@ -108,7 +110,7 @@ internal static partial class Shots
         foreach (var label in new[] { "Walk round walls", "My pairs' companions" })
             Check($"\"{label}\" is on the Companions tab, with the companions, and no more in General", seen["main window, Companions"].Any(row => row.Label == label) && !seen["settings, General"].Any(row => row.Label == label));
 
-        Check($"\"{PartsEditor.MarksRowLabel}\" is on the Touch tab, under Pet and hold, and no more in General",
+        Check($"\"{PartsEditor.MarksRowLabel}\" is on the Touch tab, under More, and no more in General",
             seen["main window, Touch"].Any(row => row.Label == PartsEditor.MarksRowLabel) && !seen.Any(pair => pair.Key.StartsWith("settings", StringComparison.Ordinal) && pair.Value.Any(row => row.Label == PartsEditor.MarksRowLabel)));
 
         Check("petting and holding has no second switch in the settings, only its key on the Keys page (Pet and hold without holding a key)",

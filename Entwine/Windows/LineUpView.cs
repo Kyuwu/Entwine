@@ -64,10 +64,10 @@ internal sealed class LineUpView
     /// <summary> The tooltip of a row's value. </summary>
     public static string ValueTip(LineUpAxis axis) => axis switch
     {
-        LineUpAxis.Turn => "Drag left or right to turn them, Shift for faster. Double-click to type degrees (+ is left). Right-click: straight.",
-        LineUpAxis.Up => "Drag left or right to move them, Shift for faster. Double-click to type centimetres (+ is up). Right-click: level.",
-        LineUpAxis.Right => "Drag left or right to move them, Shift for faster. Double-click to type centimetres (+ is right). Right-click: 0.",
-        _ => "Drag left or right to move them, Shift for faster. Double-click to type centimetres (+ is ahead). Right-click: 0.",
+        LineUpAxis.Turn => "Drag to turn them, Shift for faster. Double-click: type degrees (+ is left). Right-click: straight.",
+        LineUpAxis.Up => "Drag to move them, Shift for faster. Double-click: type centimetres (+ is up). Right-click: level.",
+        LineUpAxis.Right => "Drag to move them, Shift for faster. Double-click: type centimetres (+ is right). Right-click: 0.",
+        _ => "Drag to move them, Shift for faster. Double-click: type centimetres (+ is ahead). Right-click: 0.",
     };
 
     /// <summary> The four rows, in the order they show. </summary>

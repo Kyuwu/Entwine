@@ -165,6 +165,14 @@ if (args.Contains("only"))
         case "footacts": FootActTests.Run(only); break;
         case "pairlive": PairLiveTests.Run(only); break;
         case "stroke": StrokeTests.Run(only); break;
+        case "rhythm": StrokeFlowTests.Run(only); break;
+        case "keeps": KeepsGoingTests.Run(only); break;
+        case "lock": StayTriesTests.Run(only); break;
+        case "lean": LeanTests.Run(only); break;
+        case "kiss": KissTests.Run(only); break;
+        case "hugface": HugFaceTests.Run(only); break;
+        case "hugs": HugTests.Run(only); break;
+        case "hugskin": HugSkinTests.Run(only); break;
         case "touch": TouchTests.Run(only); break;
         case "grip": GripTests.Run(only); break;
         case "placed": PlacedHandTests.Run(only); break;
@@ -196,6 +204,7 @@ if (args.Contains("only"))
         case "cummouth": CumMouthTests.Run(only); break;
         case "cumthin": CumThinTests.Run(only); break;
         case "cumwire": CumWireTests.Run(only); break;
+        case "squirt": CumSquirtTests.Run(only); break;
         case "cumskeleton": CumSkeletonTests.Run(only); break;
         case "wiring": WiringTests.Run(only); break;
         case "relay": RelayTests.Run(only); break;

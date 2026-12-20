@@ -21,6 +21,20 @@ internal static class HandShape
     /// <summary> The grip of a hand round a shaft, joint by joint from the knuckle, in degrees from straight: all four fingers close the same share of it, as far as the shaft lets them. </summary>
     public static readonly float[] ShaftGrip = [70f, 90f, 60f];
 
+    /// <summary> How much of that each finger bends at each joint, from the knuckle: index, middle, ring, little. A hand round a shaft has its index and middle finger
+    /// bent most in the second joint and its ring and little finger most in the knuckle; each still closes until it is on the shaft. </summary>
+    public static readonly float[][] ShaftBend = [[1f, 1f, 1f], [0.9f, 1.08f, 1f], [1.18f, 0.86f, 0.95f], [1.2f, 0.85f, 0.9f]];
+
+    /// <summary> The thumb closing over a shaft: swung across it, its first part stands up beside the shaft, between this many degrees from flat on the palm... </summary>
+    public const float ThumbStandLeast = 25f, ThumbStandMost = 115f;
+
+    /// <summary> ...and its other parts lean over the shaft toward the fingers, up to this many degrees or as far as the shaft lets them; a third part this much more. </summary>
+    public const float ThumbLeanMost = 130f, ThumbTipMore = 1.35f;
+
+    /// <summary> How much of a shape's bend a finger takes at a joint: 1, but for the four fingers round a shaft (<see cref="ShaftBend"/>). </summary>
+    public static float BendOf(ReadOnlySpan<float> shape, int finger, int joint)
+        => finger >= 1 && finger <= 4 && shape == ShaftGrip ? ShaftBend[finger - 1][Math.Min(joint, 2)] : 1f;
+
     /// <summary> How far past the other fingers the middle and ring finger curl to go in, joint by joint from the knuckle, in degrees: for a finger of three joints, and for one of two. </summary>
     public static readonly float[] TwoIn = [48f, 44f, 12f];
     public static readonly float[] TwoInShort = [55f, 50f];
@@ -309,11 +323,15 @@ internal static class HandShape
     /// <summary> A direction with the part along <paramref name="normal"/> taken out. </summary>
     private static Vector3 Flat(Vector3 direction, Vector3 normal) => direction - normal * Vector3.Dot(direction, normal);
 
-    /// <summary> How far a hand on skin lets its wrist bend back or forward before the palm tilts off the skin instead, in degrees. </summary>
-    public const float SkinExtend = 36f, SkinFlex = 40f;
+    /// <summary> How far a hand on skin lets its wrist bend back or forward before the palm tilts off the skin instead, in degrees.
+    /// Back it goes far, as a hand pressed on something does: a palm tilted heel up would push its straight fingers into the skin. </summary>
+    public const float SkinExtend = 70f, SkinFlex = 40f;
 
     /// <summary> The same for a pet, which strokes with the fingers as much as the palm. </summary>
-    public const float SkinPetExtend = 24f, SkinPetFlex = 32f, SkinPetTiltMost = 40f;
+    public const float SkinPetExtend = 70f, SkinPetFlex = 32f, SkinPetTiltMost = 40f;
+
+    /// <summary> How far back the wrist of a hand lying on skin may bend at the most, in degrees: more than a hand in the air (ExtendMost). </summary>
+    public const float LieExtendMost = 85f;
 
     /// <summary> How far a palm on skin tilts off it at the most, in degrees, so the wrist bends less: past that, the wrist's own limits take the rest. </summary>
     public const float SkinTiltMost = 16f;

@@ -51,8 +51,21 @@ public class Configuration : IPluginConfiguration
     /// <summary> Petting and holding the user's own body with the mouse, as others' (see Windows.ActInput): only where its own hands reach, never an arm. </summary>
     public bool ActsOnSelf { get; set; } = false;
 
-    /// <summary> Petting and holding hands go by the skin each body's models really show (Deform.TouchSkin): a palm and fingers rest on it, an arm keeps out of it as it can. Off: by the places' guessed shapes. </summary>
-    public bool TouchRealSkin { get; set; } = true;
+    /// <summary> Petting and holding hands go by the places' guessed shapes, as before 1.6, and not by the skin each body's models really show (Deform.TouchSkin).
+    /// Off for everyone as 1.7 comes: it took the place of "Real skin", whatever that was set to. </summary>
+    public bool LegacyTouch { get; set; } = false;
+
+    /// <summary> How the user's own hands go about a pet: slow and light, as it comes, or quicker and closer. Pairs see it. </summary>
+    public Deform.TouchFeel TouchFeel { get; set; } = Deform.TouchFeel.Natural;
+
+    /// <summary> A hand held on a penis goes on stroking by itself while the mouse stands still, in the rhythm it was moved in. </summary>
+    public bool KeepsGoing { get; set; } = true;
+
+    /// <summary> A hand that holds someone stays where it is let go, as a placed hand, until it is lifted. Its key, held as the button is let go, turns this round for that one hold. </summary>
+    public bool HandsStay { get; set; } = false;
+
+    /// <summary> That key, by its place in Windows.ActInput.KeyNames: Shift as it comes. </summary>
+    public int StayKey { get; set; } = 3;
 
     /// <summary> What a click pets and holds with (see Windows.ActInput): hands, feet, or each time what reaches (<see cref="TouchHands"/>, <see cref="TouchFeet"/>, <see cref="TouchAuto"/>). </summary>
     public int TouchWith { get; set; } = TouchHands;
@@ -114,6 +127,16 @@ public class Configuration : IPluginConfiguration
     public float CumThickness { get; set; } = Cum.CumLook.UsualThickness;
     public float CumSeeThrough { get; set; } = Cum.CumLook.UsualSeeThrough;
     public int CumStays { get; set; } = Cum.CumLook.UsualStays;
+
+    /// <summary> What the user comes from when their body has both: 0 the penis (cum), 1 the pussy (squirt). A body with one of the two comes from that one. </summary>
+    public int CumFrom { get; set; } = 0;
+
+    /// <summary> The user's own squirt: its colour, how much, how far it sprays, how see-through (0 to 1 each), and how long it stays (a place in Cum.CumLook.StaysFor). </summary>
+    public System.Numerics.Vector3 SquirtColour { get; set; } = Cum.CumLook.SquirtColour;
+    public float SquirtAmount { get; set; } = Cum.CumLook.UsualAmount;
+    public float SquirtFar { get; set; } = Cum.CumSim.UsualFar;
+    public float SquirtSeeThrough { get; set; } = Cum.CumLook.SquirtSeeThrough;
+    public int SquirtStays { get; set; } = Cum.CumLook.SquirtStays;
 
     /// <summary> In intimate mode, a slide each way and a hit at the deepest point of each stroke (a wet one in a mouth) and a gush with each pulse of a climax, played by the plugin (Sound.SoundService). </summary>
     public bool IntimateSounds { get; set; } = true;
@@ -355,6 +378,7 @@ public class Configuration : IPluginConfiguration
         LastSeenVersion ??= string.Empty;
         ActKey = Math.Clamp(ActKey, 0, Windows.ActInput.KeyNames.Length - 1);
         ActBothKey = Math.Clamp(ActBothKey, 0, Windows.ActInput.KeyNames.Length - 1);
+        StayKey = Math.Clamp(StayKey, 0, Windows.ActInput.KeyNames.Length - 1);
         KeyBinds ??= new Dictionary<string, Windows.KeyChord>();
         foreach (var id in new List<string>(KeyBinds.Keys))
         {
@@ -373,7 +397,13 @@ public class Configuration : IPluginConfiguration
         SoundWetness = Math.Clamp(SoundWetness, 0, 3);
         var cum = new Cum.CumLook(CumColour, CumAmount, CumThickness, CumStays, CumSeeThrough);
         (CumColour, CumAmount, CumThickness, CumSeeThrough, CumStays) = (cum.Colour, cum.Amount, cum.Thickness, cum.SeeThrough, cum.Stays);
+        var squirt = Cum.CumLook.Squirt(SquirtColour, SquirtAmount, SquirtStays, SquirtSeeThrough);
+        (SquirtColour, SquirtAmount, SquirtSeeThrough, SquirtStays) = (squirt.Colour, squirt.Amount, squirt.SeeThrough, squirt.Stays);
+        SquirtFar = float.IsFinite(SquirtFar) ? Math.Clamp(SquirtFar, 0f, 1f) : Cum.CumSim.UsualFar;
+        CumFrom = Math.Clamp(CumFrom, 0, 1);
         SoundWeight = Math.Clamp(SoundWeight, 0, 2);
+        if (!Enum.IsDefined(TouchFeel))
+            TouchFeel = Deform.TouchFeel.Natural;
 
         static float Share(float volume) => float.IsFinite(volume) ? Math.Clamp(volume, 0f, 1.5f) : 1f;
         foreach (var kind in Enum.GetValues<Sound.SoundKind>())

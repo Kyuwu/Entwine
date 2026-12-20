@@ -19,8 +19,10 @@ internal static class StrokeTests
     {
         PlaceFollowsTheChain(t);
         AStroke(t);
+        TheRhythm(t);
         TwoHands(t);
         AHold(t);
+        KeepsGoing(t);
         ToTheEnd(t);
         NotForEveryone(t);
         InASocket(t);
@@ -110,6 +112,9 @@ internal static class StrokeTests
     /// <summary> How deep any part of a hand (palm and fingers) is inside the shaft, in metres; below zero, how far off it the nearest part stays. </summary>
     internal static string Deepest = string.Empty;
 
+    /// <summary> The deepest of all calls since it was last cleared, and which part that was. </summary>
+    internal static (float Depth, string Part) Worst = (float.MinValue, string.Empty);
+
     internal static float Inside(HandBody hand, SpotState spot)
     {
         var deepest = float.MinValue;
@@ -142,6 +147,8 @@ internal static class StrokeTests
         }
 
         Deepest = name;
+        if (deepest > Worst.Depth)
+            Worst = (deepest, name);
         return deepest;
     }
 
@@ -250,6 +257,7 @@ internal static class StrokeTests
 
     private static void AStroke(T t)
     {
+        Worst = (float.MinValue, string.Empty);
         using var owner = Owner(new Vector3(0f, 0f, 0.40f), 180f);
         using var actor = Actor(Vector3.Zero, 0f);
         var (world, a, b) = Scene(actor, owner);
@@ -258,6 +266,7 @@ internal static class StrokeTests
         hand.Asked = Ask(b, spot.Setup.Name, ActKind.Tap);
         var (low, high, deepest, worstRound, strokeFrames, landed) = (float.MaxValue, float.MinValue, float.MinValue, 4, 0, false);
         var (turnedWrong, leastFelt, mostBent) = (0f, float.MaxValue, 0f);
+        var (tips, alongs) = (new List<Vector3>(), new List<float>());
         var restTip = owner.WorldNow("iv_ochinko_f") - owner.WorldNow("iv_ochinko_a");
         for (var frame = 0; frame < 300 && (frame == 0 || hand.Act != null); frame++)
         {
@@ -283,18 +292,31 @@ internal static class StrokeTests
             leastFelt = MathF.Min(leastFelt, Math.Clamp(MathF.Max(b.PetPulse, b.PetPeak) / LinkEngine.PetMost, 0f, 1f));
             b.PetPeak = 0f;
             mostBent = MathF.Max(mostBent, DeformMath.AngleDegrees(owner.WorldNow("iv_ochinko_f") - owner.WorldNow("iv_ochinko_a"), restTip));
+            tips.Add(owner.WorldNow("iv_ochinko_f") - owner.WorldNow("iv_ochinko_a"));
+            alongs.Add(along);
         }
 
         var length = spot.ShaftLength;
         t.Check($"stroke: a click on it is a pet that lands and strokes ({strokeFrames} frames)", landed && strokeFrames > 30);
         t.Check($"stroke: along the shaft, from near the base ({low * 100f:F1} cm) to near the tip ({high * 100f:F1} of {length * 100f:F1} cm) and back",
             low < length * 0.45f && high > length * 0.75f && high - low > 0.04f && high < length);
-        t.Check($"stroke: the hand is closed round it all the while, once it has closed ({worstRound} of 4 fingers round at the least), and never inside it ({deepest * 1000f:F1} mm at the deepest)",
+        t.Check($"stroke: the hand is closed round it all the while, once it has closed ({worstRound} of 4 fingers round at the least), and never inside it ({deepest * 1000f:F1} mm at the deepest, {Worst.Part})",
             worstRound >= 3 && deepest < 0.0015f);
         t.Check($"stroke: the palm faces the shaft across it, never along it ({turnedWrong:F2})", turnedWrong < 0.4f);
         t.Check($"stroke: for a toy, being stroked is being petted, all the while it is stroked, not only as the hand lands ({leastFelt * 100f:F0} % at the least)", landed && leastFelt > 0.9f);
-        t.Check($"stroke: the shaft gives a little toward the hand, bending along the chain ({mostBent:F1} degrees at the most)", mostBent is > 0.5f and < LinkEngine.ShaftBend * 1.5f);
-        world.Run(240);
+        t.Check($"stroke: the shaft gives a little toward the hand, bending along the chain ({mostBent:F1} degrees at the most)", mostBent is > 0.5f and < (LinkEngine.ShaftBend + LinkEngine.ShaftSwing) * 1.2f);
+
+        // It goes with the hand: the tip swings across as the hand goes up and down, and is pulled a little along.
+        var axisRest = Vector3.Normalize(restTip);
+        var across = tips.Select(tip => tip - axisRest * Vector3.Dot(tip, axisRest)).ToList();
+        var swung = new Vector3(across.Max(p => p.X) - across.Min(p => p.X), across.Max(p => p.Y) - across.Min(p => p.Y), across.Max(p => p.Z) - across.Min(p => p.Z)).Length();
+        var pulled = (tips.Max(tip => Vector3.Dot(tip, axisRest)) - tips.Min(tip => Vector3.Dot(tip, axisRest)));
+        t.Check($"stroke: the shaft goes with the hand: its tip swings {swung * 1000f:F0} mm across over the strokes and its skin goes {pulled * 1000f:F1} mm along", swung is > 0.004f and < 0.03f && pulled is > 0.001f and < 0.012f);
+
+        world.Run(60);
+        var swungBack = DeformMath.AngleDegrees(owner.WorldNow("iv_ochinko_f") - owner.WorldNow("iv_ochinko_a"), restTip);
+        t.Check($"stroke: let go, the shaft swings back within a second ({swungBack:F2} degrees off after one)", swungBack < 0.5f);
+        world.Run(180);
         t.Check("stroke: afterwards the hand is back and nothing of it stays", hand.Act == null && !world.Engine.HasWeight);
         world.Frame();
         t.Check("stroke: no bone holds anything of it", actor.PoseIsUntouched(out _) && owner.PoseIsUntouched(out _));
@@ -331,8 +353,100 @@ internal static class StrokeTests
             strokeFrames > 30 && turnedWrong < 0.4f && roundFrames >= settled * 0.8f && worstRound >= 1 && deepest < 0.0015f);
     }
 
+    /// <summary> A stroke goes by a running rhythm (StrokeFlow): no two alike, the body, the wrist and the grip along with it, the same on a pair's screen. </summary>
+    private static void TheRhythm(T t)
+    {
+        var took = new Dictionary<TouchFeel, float>();
+        foreach (var feel in Enum.GetValues<TouchFeel>())
+        {
+            using var owner = Owner(new Vector3(0f, 0f, 0.40f), 180f);
+            using var actor = Actor(Vector3.Zero, 0f);
+            var (world, a, b) = Scene(actor, owner);
+            world.Engine.Feel = feel;
+            var spot = Shaft(b);
+            var hand = HandOf(a, right: true);
+            hand.Asked = Ask(b, spot.Setup.Name, ActKind.Tap);
+            var (along, shoulder, grips, wrists, rocked) = (new List<float>(), new List<Vector3>(), new List<float>(), new List<Quaternion>(), 0f);
+            var (landedAt, liftedAt, frames) = (-1, -1, 0);
+            for (var frame = 0; frame < 900 && (frame == 0 || hand.Act != null); frame++)
+            {
+                world.Frame();
+                frames++;
+                rocked = MathF.Max(rocked, a.Rock.Length() / DeformMath.RadiansPerDegree);
+                if (hand.Act is { Phase: ActPhase.Lift } && liftedAt < 0)
+                    liftedAt = along.Count;
+                if (hand.Act is not { Phase: ActPhase.Stroke or ActPhase.Lift })
+                    continue;
+
+                if (landedAt < 0)
+                    landedAt = frame;
+                along.Add(PalmAlong(new HandBody(actor, "r"), spot));
+                if (hand.Act is not { Phase: ActPhase.Stroke, Time: > Settled })
+                    continue;
+
+                shoulder.Add(actor.WorldNow("j_ude_a_r"));
+                grips.Add(hand.FingerGrip);
+                wrists.Add(hand.WristJoint);
+            }
+
+            took[feel] = along.Count / 60f;
+            if (feel != TouchFeel.Natural)
+                continue;
+
+            var turns = Enumerable.Range(2, Math.Max(0, liftedAt - 4)).Where(i => (along[i] - along[i - 1]) * (along[i + 1] - along[i]) < 0f).ToList();
+            var ways = turns.Zip(turns.Skip(1), (from, to) => (to - from) / 60f).ToList();
+            var tops = turns.Where((_, i) => i % 2 == 0).Select(i => along[i]).ToList();
+            var landing = (along[1] - along[0]) * 60f;
+            var lifting = (along[^1] - along[Math.Max(liftedAt, 1) - 1]) / MathF.Max(along.Count - liftedAt, 1) * 60f;
+            t.Check($"rhythm: a click strokes {turns.Count / 2 + 1} times, each way taking {string.Join(", ", ways.Select(w => w.ToString("F2")))} s, up to {string.Join(", ", tops.Select(top => (top * 100f).ToString("F1")))} cm: no two alike",
+                turns.Count >= 5 && ways.Distinct().Count() >= ways.Count - 1 && ways.Max() - ways.Min() > 0.05f && tops.Max() - tops.Min() > 0.004f);
+            t.Check($"rhythm: the hand lands already moving ({landing * 100f:F0} cm/s along it) and lifts off gliding on ({lifting * 100f:F0} cm/s), not at a standstill",
+                landing > 0.05f && lifting > 0.02f);
+            static float Box(List<Vector3> points) => new Vector3(points.Max(p => p.X) - points.Min(p => p.X), points.Max(p => p.Y) - points.Min(p => p.Y), points.Max(p => p.Z) - points.Min(p => p.Z)).Length();
+            var wrist = wrists.Max(q => 2f * MathF.Acos(MathF.Min(1f, MathF.Abs(Quaternion.Dot(q, wrists[0])))) / DeformMath.RadiansPerDegree);
+            t.Check($"rhythm: the body goes along: it rocks {rocked:F1} degrees, the shoulder moves {Box(shoulder) * 1000f:F0} mm; the wrist turns {wrist:F0} degrees and the grip lets go and takes again, and follows how thick the shaft is, by {(grips.Max() - grips.Min()) / grips.Max() * 100f:F0} %",
+                rocked is > 0.4f and < 1.3f && Box(shoulder) > 0.008f && wrist > 12f && (grips.Max() - grips.Min()) / grips.Max() is > 0.03f and < 0.3f);
+            world.Run(120);
+            t.Check("rhythm: afterwards the body stands as before", a.Rock == Vector3.Zero && a.RockOn == 0f && actor.PoseIsUntouched(out _) && owner.PoseIsUntouched(out _));
+        }
+
+        t.Check($"rhythm: a gentle hand strokes longer ({took[TouchFeel.Gentle]:F1} s) than a natural one ({took[TouchFeel.Natural]:F1} s), a firm one shorter ({took[TouchFeel.Firm]:F1} s)",
+            took[TouchFeel.Gentle] > took[TouchFeel.Natural] * 1.15f && took[TouchFeel.Firm] < took[TouchFeel.Natural] * 0.9f);
+
+        var carried = true;
+        for (var rhythm = 1; rhythm <= 2500; rhythm++)
+        {
+            foreach (var feel in Enum.GetValues<TouchFeel>())
+            {
+                // As it goes to a pair: in steps of a ten-thousandth, and never past a quarter.
+                var said = LinkEngine.RhythmSaid(rhythm, feel);
+                var got = new Vector3(0f, Math.Clamp(MathF.Round(said.Y * 10_000f) / 10_000f, -0.25f, 0.25f), Math.Clamp(MathF.Round(said.Z * 10_000f) / 10_000f, -0.25f, 0.25f));
+                carried &= LinkEngine.RhythmOf(got, 77, TouchFeel.Natural) == (rhythm, feel);
+            }
+        }
+
+        t.Check("rhythm: a pair's plugin is told the rhythm and how the hand goes about it, and makes the same of it; one that says nothing gets a rhythm by the pet's own number",
+            carried && LinkEngine.RhythmOf(Vector3.Zero, 77, TouchFeel.Firm) == (78, TouchFeel.Firm) && LinkEngine.RhythmOf(new Vector3(0.1f, 0.3f, 0.2f), 5000, TouchFeel.Gentle) == (1, TouchFeel.Gentle));
+
+        {
+            using var owner = Owner(new Vector3(0f, 0f, 0.40f), 180f);
+            using var actor = Actor(Vector3.Zero, 0f);
+            var (world, a, b) = Scene(actor, owner);
+            a.IsLocal = false;
+            world.Engine.Feel = TouchFeel.Firm;
+            var hand = HandOf(a, right: true);
+            var ask = Ask(b, Shaft(b).Setup.Name, ActKind.Tap);
+            ask.Pull = LinkEngine.RhythmSaid(1234, TouchFeel.Gentle);
+            hand.Asked = ask;
+            world.Run(3);
+            t.Check($"rhythm: on a pair's screen their hand goes as they said ({hand.Act?.Rhythm}, {hand.Act?.Feel}), not as the user's own setting has it",
+                hand.Act is { Rhythm: 1234, Feel: TouchFeel.Gentle } act && act.Pull == ask.Pull);
+        }
+    }
+
     private static void TwoHands(T t)
     {
+        Worst = (float.MinValue, string.Empty);
         using var owner = Owner(new Vector3(0f, 0f, 0.40f), 180f, girth: 1f);
         LongerChain(owner, 1.4f);
         using var actor = Actor(Vector3.Zero, 0f);
@@ -373,7 +487,7 @@ internal static class StrokeTests
         t.Check($"two hands: one behind the other, a hand's width apart ({spacing * 100f:F1} cm, off by {worstApart * 1000f:F1} mm at the most)",
             spacing > 0.04f && worstApart < 0.006f);
         t.Check($"two hands: in step, as one long stroke (they move apart by {worstStep * 1000f:F2} mm in a frame at the most)", worstStep < 0.002f);
-        t.Check($"two hands: neither inside the shaft ({deepest * 1000f:F1} mm) nor in the other hand ({overlap * 1000f:F1} mm)", deepest < 0.0015f && overlap < 0.002f);
+        t.Check($"two hands: neither inside the shaft ({deepest * 1000f:F1} mm, {Worst.Part}) nor in the other hand ({overlap * 1000f:F1} mm)", deepest < 0.0015f && overlap < 0.002f);
         world.Run(240);
 
         PartTemplates.SetAllow(b.Setup, PartTemplates.Shaft, Allow.Pet, true);
@@ -413,6 +527,88 @@ internal static class StrokeTests
         owner.ResetPose();
     }
 
+    /// <summary> A hold that was moved to and fro goes on by itself once the mouse stands still (HoldRhythm), and a pair's screen strokes along. </summary>
+    private static void KeepsGoing(T t)
+    {
+        foreach (var keeps in new[] { true, false })
+        {
+            using var owner = Owner(new Vector3(0f, 0f, 0.40f), 180f);
+            LongerChain(owner, 1.4f);
+            using var actor = Actor(Vector3.Zero, 0f);
+            var (world, a, b) = Scene(actor, owner);
+            world.Engine.KeepsGoing = keeps;
+            var spot = Shaft(b);
+            var hand = HandOf(a, true);
+            var ask = Ask(b, spot.Setup.Name, ActKind.Hold, new Vector2(0f, 0f));
+            hand.Asked = ask;
+            void Run(float seconds, Func<float, float> on, List<float>? places = null, Action? each = null)
+            {
+                for (var frame = 0; frame < seconds * 60f; frame++)
+                {
+                    ask.On = new Vector2(0f, on(frame / 60f));
+                    ask.Quiet = 0f;
+                    world.Frame();
+                    places?.Add(PalmAlong(new HandBody(actor, "r"), spot));
+                    each?.Invoke();
+                }
+            }
+
+            Run(1f, _ => 0f);
+            Run(2.4f, time => 0.03f * MathF.Sin(MathF.Tau * time / 0.8f));
+            var (own, deepest, round) = (new List<float>(), float.MinValue, 4);
+            Run(4f, _ => 0f, own, () =>
+            {
+                var body = new HandBody(actor, "r");
+                (deepest, round) = (MathF.Max(deepest, Inside(body, spot)), Math.Min(round, FingersRound(body, spot)));
+            });
+            var settled = own.Skip(90).ToList();
+            var reach = settled.Max() - settled.Min();
+            if (!keeps)
+            {
+                t.Check($"keeps going off: with the mouse still the hand holds still ({reach * 1000f:F1} mm)", hand.Act is { Phase: ActPhase.Held } && reach < 0.002f && hand.Act.Pull == Vector3.Zero);
+                continue;
+            }
+
+            t.Check($"keeps going: moved to and fro and then held still, the hand strokes on by itself ({reach * 100f:F1} cm, shown 6), closed round it ({round} of 4 at the least) and never inside ({deepest * 1000f:F1} mm)",
+                hand.Act is { Phase: ActPhase.Held } && reach is > 0.04f and < 0.075f && round >= 3 && deepest < 0.0015f);
+            var said = hand.Act!.Pull;
+            var theirs = default(HoldRhythm);
+            theirs.Hear(said);
+            t.Check($"keeps going: its pairs are told the rhythm ({theirs.Length * 100f:F1} cm every {theirs.Period:F2} s)", theirs.Going && MathF.Abs(theirs.Length - 0.06f) < 0.012f && MathF.Abs(theirs.Period - 0.8f) < 0.12f);
+
+            var back = new List<float>();
+            Run(0.6f, time => 0.04f * MathF.Min(time / 0.3f, 1f), back);
+            var wanted = spot.ShaftLength * 0.5f + 0.04f;
+            t.Check($"keeps going: moved again, the hand goes where the mouse is ({back[^1] * 100f:F1} cm along for {wanted * 100f:F1})", MathF.Abs(back[^1] - wanted) < 0.012f && hand.Act.Pull == Vector3.Zero);
+        }
+
+        {
+            // Both hands put on near the tip: they glide apart to their own stretches under a still mouse, which shows no rhythm.
+            using var owner = Owner(new Vector3(0f, 0f, 0.40f), 180f);
+            LongerChain(owner, 1.4f);
+            using var actor = Actor(Vector3.Zero, 0f);
+            var (world, a, b) = Scene(actor, owner);
+            var spot = Shaft(b);
+            var (right, left) = (HandOf(a, true), HandOf(a, false));
+            var (one, two) = (Ask(b, spot.Setup.Name, ActKind.Hold, new Vector2(0f, 0.08f)), Ask(b, spot.Setup.Name, ActKind.Hold, new Vector2(0f, 0.08f)));
+            (right.Asked, left.Asked) = (one, two);
+            var (first, places) = (float.NaN, new List<float>());
+            for (var frame = 0; frame < 5 * 60; frame++)
+            {
+                (one.Quiet, two.Quiet) = (0f, 0f);
+                world.Frame();
+                var at = PalmAlong(new HandBody(actor, "r"), spot);
+                if (frame == 0)
+                    first = at;
+                if (frame >= 3 * 60)
+                    places.Add(at);
+            }
+
+            t.Check($"keeps going: both hands put on near the tip with the mouse still glide to their places ({MathF.Abs(places[^1] - first) * 100f:F1} cm) and hold still there ({(places.Max() - places.Min()) * 1000f:F1} mm)",
+                right.Act is { Phase: ActPhase.Held } && left.Act is { Phase: ActPhase.Held } && places.Max() - places.Min() < 0.002f && right.Act.Pull == Vector3.Zero && left.Act.Pull == Vector3.Zero);
+        }
+    }
+
     private static void AHold(T t)
     {
         using var owner = Owner(new Vector3(0f, 0f, 0.40f), 180f);
@@ -435,6 +631,26 @@ internal static class StrokeTests
         t.Check($"hold: the hand takes hold where it was put ({at * 100f:F1} cm from the base for {wanted * 100f:F1}), closed round it ({FingersRound(first, spot)} of 4), not inside ({Inside(first, spot) * 1000f:F1} mm, {Deepest})",
             hand.Act is { Phase: ActPhase.Held } && MathF.Abs(at - wanted) < 0.012f && FingersRound(first, spot) >= 3 && Inside(first, spot) < 0.0015f);
         t.Check("hold: the body feels it for as long as it lasts", b.GrabbedLevel > 0.3f);
+
+        // The grip's shape: index and middle finger bend most in the second joint, ring and little finger in the knuckle; the thumb closes over.
+        (float Knuckle, float Second) Bend(string stem)
+        {
+            var parts = first.Fingers.Where(f => f.Name.StartsWith(stem, StringComparison.Ordinal)).ToList();
+            var from = Vector3.Normalize(parts[0].From - first.Wrist);
+            return (DeformMath.AngleDegrees(from, parts[0].To - parts[0].From), parts.Count > 1 ? DeformMath.AngleDegrees(parts[0].To - parts[0].From, parts[1].To - parts[1].From) : 0f);
+        }
+
+        var (index, middle, ring, little) = (Bend("hito"), Bend("naka"), Bend("kusu"), Bend("ko"));
+        t.Check($"grip: each finger has its own shape, knuckle / second joint in degrees: index {index.Knuckle:F0}/{index.Second:F0}, middle {middle.Knuckle:F0}/{middle.Second:F0}, ring {ring.Knuckle:F0}/{ring.Second:F0}, little {little.Knuckle:F0}/{little.Second:F0}",
+            middle.Second > middle.Knuckle + 8f && index.Second > index.Knuckle && ring.Knuckle > ring.Second && little.Knuckle > little.Second + 8f);
+
+        var thumb = first.Fingers.Where(f => f.Name.StartsWith("oya", StringComparison.Ordinal)).ToList();
+        var tipAt = LinkEngine.ShaftAt(spot, LinkEngine.ShaftNearest(spot, thumb[^1].To));
+        var tipOff = (thumb[^1].To - tipAt.At).Length() - tipAt.Radius - thumb[^1].Radius;
+        var palmMiddle = (first.Palm[0] + first.Palm[1] + first.Palm[2] + first.Palm[3]) * 0.25f;
+        var thumbRound = DeformMath.AngleDegrees(Flat(palmMiddle - tipAt.At, tipAt.Way), Flat(thumb[^1].To - tipAt.At, tipAt.Way));
+        t.Check($"grip: the thumb closes over it from its own side (it stands {hand.ThumbStand * 57.3f:F0} degrees and leans {hand.ThumbLean * 57.3f:F0} over), its tip {tipOff * 1000f:F0} mm off the skin and {thumbRound:F0} degrees round from the palm",
+            hand.ThumbGrip > 0.9f && hand.ThumbLean > 0.5f && tipOff < 0.012f && tipOff > -0.0015f && thumbRound > 90f);
 
         var (deepest, worstRound) = (float.MinValue, 4);
         for (var frame = 0; frame < 90; frame++)
@@ -505,6 +721,8 @@ internal static class StrokeTests
         LongerChain(owner, longer);
         using var actor = Actor(Vector3.Zero, 0f);
         var (world, a, b) = Scene(actor, owner);
+        // This is about how far a hand gets, standing still there: not about going on by itself.
+        world.Engine.KeepsGoing = false;
         var spot = Shaft(b);
         var guessed = spot.ShaftLength;
         b.Surface = MeasuredShaft();
@@ -762,7 +980,7 @@ internal static class StrokeTests
             var path = Path.Combine(folder, $"hands-stroke-{name}-{word}.png");
             var inside = hands.Max(h => Inside(h, spot));
             var round = string.Join("/", hands.Select(h => FingersRound(h, spot)));
-            HandPicture.Save(path, hands, FormattableString.Invariant($"{caption}: inside {inside * 1000f:F1} mm, fingers round {round}"), 320, views, Solids(spot));
+            HandPicture.Save(path, hands, FormattableString.Invariant($"{caption}: inside {inside * 1000f:F1} mm, fingers round {round}"), int.TryParse(Environment.GetEnvironmentVariable("ENTWINE_PICTURE"), out var size) ? size : 320, views, Solids(spot));
             Console.WriteLine(FormattableString.Invariant($"{path}: inside {inside * 1000f:F1} mm, fingers round {round}"));
         }
 

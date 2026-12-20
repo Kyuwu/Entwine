@@ -66,7 +66,7 @@ internal sealed partial class MainWindow
         lock (deformer.Gate)
         {
             var member = deformer.Find(companion.Name);
-            Ui.BeginRow(RoleRowLabel, "What it does with you and others for adults. Only on your screen: your pairs' copies of it take no part.", Ui.RowControl);
+            Ui.BeginRow(RoleRowLabel, "What it does with you and others for adults. Only on your screen.", Ui.RowControl);
             if (member is { Runtime.NoAdult: true })
             {
                 CompanionRoleSeen = "Nothing for adults (Lalafell).";
@@ -136,7 +136,7 @@ internal sealed partial class MainWindow
             Ui.Wrapped("vnavmesh is not installed.", Theme.Muted);
 
         var most = Math.Clamp(Config.PairsCompanionsMost, 1, AtOnce.Length) - 1;
-        if (Ui.ChoiceRow("My pairs' companions", "How many companions your Entwine pairs nearby have out show at once. The game has few slots for them; hide one in the list above.", ref most, AtOnce))
+        if (Ui.ChoiceRow("My pairs' companions", "How many of your pairs' companions show at once. The game has few slots for them.", ref most, AtOnce))
         {
             Config.PairsCompanionsMost = most + 1;
             Config.Save();
@@ -184,6 +184,7 @@ internal sealed partial class MainWindow
             DrawCompanionList(service, list);
             DrawPairsCompanions(service);
             DrawCompanionOptions(service);
+            Ui.SeePage("companions-list");
         }
 
         ImGui.EndChild();
@@ -193,7 +194,11 @@ internal sealed partial class MainWindow
         shown = ImGui.BeginChild("companion-details", Vector2.Zero, false, ImGuiWindowFlags.None);
         ImGui.PopStyleVar();
         if (shown)
+        {
             DrawCompanionDetails(service, picked, service.View(picked));
+            Ui.SeePage("companions-details");
+        }
+
         ImGui.EndChild();
     }
 
@@ -251,6 +256,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0f, 7f * scale);
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted("Companions");
+        Search.Named("Companions", CompanionsHelp, title: true);
         Ui.Help(CompanionsHelp);
 
         var full = list.Count >= CompanionConfig.MaxSaved;
@@ -297,7 +303,8 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0f, 7f * scale);
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted("Pairs' companions");
-        Ui.Help($"Companions your pairs nearby have out. Touch them where their owner allows; it stays on your screen. At most {Config.PairsCompanionsMost} show at once: see My pairs' companions, below.");
+        Search.Named("Pairs' companions", "Companions your pairs nearby have out.", title: true);
+        Ui.Help($"Companions your pairs nearby have out. Touch them where their owner allows. At most {Config.PairsCompanionsMost} show at once.");
         ImGui.Dummy(new Vector2(0f, 2f * scale));
 
         for (var i = 0; i < views.Count; i++)
@@ -366,6 +373,29 @@ internal sealed partial class MainWindow
     }
 
     /// <summary> One companion on one line: whether it is out, its name, what it is doing, and its buttons. </summary>
+    internal const string SyncedPill = "look synced";
+
+    private const string SyncedTip = "Sync plugins send only one collection to others: yours. Pairs you sync with see this copy of you in it.";
+
+    private const string NoSyncTip = "No sync plugin found: pairs see it without mods.";
+
+    internal const string VanillaPill = "vanilla synced", SyncedShort = "synced", VanillaShort = "vanilla";
+
+    private const string VanillaTip = "Sync plugins send only one collection to others: yours. Use the look \"Me, as I look now\" with your own collection for pairs to see it as you do.";
+
+    /// <summary> For the offline checks: each companion's row as drawn last, with its chip and the chip that says what its pairs see of its look; empty for none. </summary>
+    internal static List<(string Name, string Pill, string Synced)>? CompanionPillsSeen { get; set; }
+
+    /// <summary> True when a sync plugin is there to carry the user's mods to their pairs; asked now and then while a row needs to know. </summary>
+    private bool LookSynced()
+    {
+        if (plugin.Pairing is not { } pairing)
+            return false;
+
+        pairing.LookForSyncPlugins();
+        return pairing.SyncPluginsFound.Count > 0;
+    }
+
     private void DrawCompanionRow(CompanionService service, CompanionConfig companion, CompanionView view)
     {
         var scale = Theme.Scale;
@@ -406,16 +436,41 @@ internal sealed partial class MainWindow
                 _ => ("staying", Theme.Muted, "It stays where it is until you call it."),
             };
 
+        // What its pairs see of it. A copy of the user is the one look a sync plugin carries: they have the user's mods already. Any other look goes without mods.
+        var shared = view.Out && view.Drawn && Config.PairingEnabled;
+        var synced = shared && companion.Look == CompanionLook.Me && LookSynced();
+        var (syncPill, syncShort, syncColour, syncTip) = synced ? (SyncedPill, SyncedShort, Theme.Good, SyncedTip)
+            : (VanillaPill, VanillaShort, Theme.Muted, companion.Look == CompanionLook.Me ? NoSyncTip : VanillaTip);
+
         var room = rightStart - ImGui.GetCursorPosX() - 8f * scale;
+        var forName = 80f * scale;
         var pillWidth = pill.Length > 0 ? Ui.PillWidth(pill) + 8f * scale : 0f;
-        var showPill = pill.Length > 0 && room - pillWidth >= 80f * scale;
-        var shown = Ui.Fit(companion.Name, room - (showPill ? pillWidth : 0f));
+        var showPill = pill.Length > 0 && room - pillWidth >= forName;
+
+        // In a narrow window the chip is one word, so it is there at the usual width too.
+        if (room - pillWidth - Ui.PillWidth(syncPill) - 6f * scale < forName)
+            syncPill = syncShort;
+        var syncWidth = Ui.PillWidth(syncPill) + 6f * scale;
+        var showSynced = shared && showPill && room - pillWidth - syncWidth >= forName;
+
+        // No room for it at all: the state's own chip says it when pointed at.
+        if (shared && !showSynced)
+            tip = tip + "\n" + syncTip;
+        var shown = Ui.Fit(companion.Name, room - (showPill ? pillWidth : 0f) - (showSynced ? syncWidth : 0f));
         ImGui.TextColored(active || picked ? Theme.Text : Theme.Muted, shown);
         if (showPill)
         {
             ImGui.SameLine(0f, 8f * scale);
             Ui.Pill(pill, colour, tip);
         }
+
+        if (showSynced)
+        {
+            ImGui.SameLine(0f, 6f * scale);
+            Ui.Pill(syncPill, syncColour, syncTip);
+        }
+
+        CompanionPillsSeen?.Add((companion.Name, showPill ? pill : string.Empty, showSynced ? syncPill : string.Empty));
 
         ImGui.SameLine(rightStart);
         if (active)
@@ -475,6 +530,7 @@ internal sealed partial class MainWindow
         ImGui.Dummy(new Vector2(0f, 2f * Theme.Scale));
         Ui.RowLine();
         ImGui.TextColored(Theme.Faint, title);
+        Search.Named(title, title: true);
     }
 
     /// <summary> Everything about one companion in a card of its own, a row each. </summary>
@@ -490,6 +546,7 @@ internal sealed partial class MainWindow
         {
             Ui.EndCard();
             ImGui.PopID();
+            ScrollToEditBody();
             return;
         }
 
@@ -574,7 +631,7 @@ internal sealed partial class MainWindow
 
         ImGui.EndDisabled();
         if (fromFile && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            Ui.Tooltip($"Can't pick a collection while it wears an MCDF.\nLike Brio, Entwine puts the file's mods in a temporary collection for this companion alone: {temporary}.\nIt goes away when the companion is dismissed or wears another look.");
+            Ui.Tooltip($"Can't pick a collection while it wears an MCDF.\nThe file's mods are in a temporary one: {temporary}.");
         (CollectionSeen, CollectionGreyed) = (collectionShown, fromFile);
         Ui.EndRow();
 
@@ -600,7 +657,7 @@ internal sealed partial class MainWindow
 
         ImGui.EndDisabled();
         if (fromFile && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            Ui.Tooltip("Can't pick a profile while it wears an MCDF.\nLike Brio, its body comes from the file: the file's Customize+ body, or none if it has none.");
+            Ui.Tooltip("Can't pick a profile while it wears an MCDF: its body comes from the file.");
         (ProfileSeen, ProfileGreyed) = (profileShown, fromFile);
         Ui.EndRow();
 
@@ -617,7 +674,7 @@ internal sealed partial class MainWindow
         DrawFollowDistanceRow(companion);
 
         var looksAtMe = companion.LooksAtMe != CompanionGaze.Never;
-        if (Ui.SwitchRow("Looks at me", "It turns to you, with its head and eyes too. Off: it keeps facing where it is. The head needs Entwine on.", ref looksAtMe))
+        if (Ui.SwitchRow("Looks at me", "It turns to you, head and eyes too. Off: it keeps facing where it is.", ref looksAtMe))
         {
             companion.LooksAtMe = looksAtMe ? CompanionGaze.Always : CompanionGaze.Never;
             Config.Save();
@@ -629,7 +686,7 @@ internal sealed partial class MainWindow
         var emotes = service.Emotes;
         var has = emotes.TryGet(companion.Emote, out var chosen);
         var frame = ImGui.GetFrameHeight();
-        Ui.BeginRow("Emote or pose", "Plays at once when picked; the button plays or stops it. A pose lasts until you stop it or call it.", Ui.RowControl);
+        Ui.BeginRow("Emote or pose", "Plays at once when picked. A pose lasts until you stop it or call it.", Ui.RowControl);
         ImGui.SetNextItemWidth(Ui.RowControl - frame * 2f - 6f * scale);
         if (ImGui.BeginCombo("##emote", has ? chosen.Name : "Pick one", ImGuiComboFlags.HeightLarge))
         {
@@ -669,7 +726,7 @@ internal sealed partial class MainWindow
         var standsIn = companion.StandsInMe;
         var canStandIn = companion.Mirrors || (has && !chosen.StandsUp);
         ImGui.BeginDisabled(!canStandIn && !standsIn);
-        if (Ui.SwitchRow("Stands in me for emotes", "When you start an emote it stands where you are, so emotes for two line up. Needs Does what I do or a picked emote.", ref standsIn))
+        if (Ui.SwitchRow("Stands in me for emotes", "It stands where you are when you start an emote, so emotes for two line up.\nNeeds Does what I do or a picked emote.", ref standsIn))
         {
             companion.StandsInMe = standsIn;
             Config.Save();
@@ -680,7 +737,7 @@ internal sealed partial class MainWindow
         ImGui.Dummy(new Vector2(0f, 2f * scale));
         Ui.RowLine();
         if (Ui.Button(EditBodyLabel, FontAwesomeIcon.UserEdit, tooltip: CompanionEditTip))
-            ShowCharacter(companion.Name);
+            GoToCharacter(companion.Name);
         GuideMarks.Item("companions-edit");
 
         var asking = ReferenceEquals(companionDelete, companion) && Environment.TickCount64 - companionDeleteAt < 4000;
@@ -703,8 +760,12 @@ internal sealed partial class MainWindow
 
         Ui.EndCard();
         ImGui.PopID();
+        ScrollToEditBody();
+    }
 
-        // The guide asks for Edit body: the bottom of these details comes into view when it is below what the tab shows.
+    /// <summary> The guide asks for Edit body: the bottom of the details comes into view when it is below what the tab shows, drawn or not. </summary>
+    private static void ScrollToEditBody()
+    {
         if (GuideMarks.TakeScroll("companions-edit") && ImGui.GetCursorScreenPos().Y > ImGui.GetWindowPos().Y + ImGui.GetWindowHeight())
             ImGui.SetScrollHereY(1f);
     }

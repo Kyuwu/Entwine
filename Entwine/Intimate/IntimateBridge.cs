@@ -116,7 +116,7 @@ internal static class IntimateBridge
     private static string roleFor = string.Empty, roleText = string.Empty;
     private static Giving roleGiving;
 
-    /// <summary> The menu's role line: "You give · Mira receives", "Mira gives · you receive" or "You both give"; made again only when the partner or who gives changes. </summary>
+    /// <summary> The menu's role line: "Giver: you · Receiver: Mira", "Giver: Mira · Receiver: you" or "Both: Giver and Receiver"; made again only when the partner or who gives changes. </summary>
     internal static string RoleLine(string partner, Giving giving)
     {
         if (partner.Length == 0)
@@ -128,7 +128,7 @@ internal static class IntimateBridge
         (roleFor, roleGiving) = (partner, giving);
         roleText = giving switch
         {
-            Giving.Both => "You both give",
+            Giving.Both => "Both: Giver and Receiver",
             Giving.Me => $"Giver: you · Receiver: {them}",
             _ => $"Giver: {them} · Receiver: you",
         };

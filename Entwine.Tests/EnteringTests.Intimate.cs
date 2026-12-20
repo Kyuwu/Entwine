@@ -224,8 +224,8 @@ internal static partial class EnteringTests
         });
         using var _1 = body;
         using var _2 = plugBody;
-        t.Check($"switches: reactions off, the face ({b.React.Face:F2}) and the trembling ({b.React.Excite:F2}) still show, the back does not arch",
-            b.React.Level == 0f && b.React.Face > 0.6f && b.React.Excite > 0.3f && b.React.AskedBack == 0f);
+        t.Check($"switches: reactions off, the face ({b.React.Face:F2}) and the trembling ({b.React.Excite:F2}) still show, the body does not react",
+            b.React.Level == 0f && b.React.Face > 0.6f && b.React.Excite > 0.3f);
 
         var (_, c, body2, plugBody2) = Entered(_ => { });
         using var _3 = body2;

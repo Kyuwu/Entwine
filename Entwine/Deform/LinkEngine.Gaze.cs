@@ -54,7 +54,7 @@ internal sealed partial class LinkEngine
                 : chestBone.Valid && editor.TryGet(chestBone, out spine) ? Gaze.ChestFrame(spine.Rot)
                 : GazeFrame.Model;
 
-            var most = (1f - Math.Clamp(member.HugWeight, 0f, 1f)) * (member.Emoting ? 0f : 1f);
+            var most = (1f - Math.Clamp(member.HugWeight, 0f, 1f)) * (1f - Math.Clamp(member.KissWeight, 0f, 1f)) * (member.Emoting ? 0f : 1f);
             var input = new GazeInput(chest, Gaze.HeadForward(headAt.Rot), Gaze.HeadUp(headAt.Rot), headAt.Pos, editor.ToModel(eyesWorld), editor.ToModel(target));
             var turn = Gaze.Step(state, input, wanted, most, dt);
             on |= state.Weight > 0f;

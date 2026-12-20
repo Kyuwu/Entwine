@@ -4,8 +4,8 @@ using Entwine.Deform;
 
 namespace Entwine.Companions;
 
-/// <summary> Where a companion's hands are placed, as one line of text for its owner's pairs: for each hand which one it is,
-/// whom it is on, the place there, and whether that is one for adults. </summary>
+/// <summary> Where a companion's hands are placed, as one line of text for its owner's pairs: per hand which one, whom it is on, the place, and whether it is for adults.
+/// A hand let go off the middle of its place has a second line, begun with a small letter, that says where; older versions skip that line. </summary>
 internal static class PlacedPins
 {
     /// <summary> As long as the text may be, in bytes: more hands than fit are left out. </summary>
@@ -25,8 +25,16 @@ internal static class PlacedPins
 
             var one = $"{(hand.Template == PartTemplates.RightHand ? 'R' : 'L')}{(hand.PinAdult ? '1' : '0')}{Between}{hand.PinTo}{Between}{hand.PinSpot}";
             var longer = text.Length == 0 ? one : text + Next + one;
-            if (Encoding.UTF8.GetByteCount(longer) <= MostBytes)
-                text = longer;
+            if (Encoding.UTF8.GetByteCount(longer) > MostBytes)
+                continue;
+
+            text = longer;
+            if (hand.PinAcross == 0f && hand.PinAlong == 0f)
+                continue;
+
+            var where = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{text}{Next}{(hand.Template == PartTemplates.RightHand ? 'r' : 'l')}0{Between}{hand.PinAcross:F3}{Between}{hand.PinAlong:F3}");
+            if (Encoding.UTF8.GetByteCount(where) <= MostBytes)
+                text = where;
         }
 
         return text;
@@ -50,16 +58,22 @@ internal static class PlacedPins
         foreach (var line in pins.Split(Next))
         {
             var parts = line.Split(Between);
-            if (parts.Length != 3 || parts[0].Length != 2 || parts[0][0] is not ('R' or 'L'))
+            if (parts.Length != 3 || parts[0].Length != 2 || parts[0][0] is not ('R' or 'L' or 'r' or 'l'))
                 continue;
 
-            var which = parts[0][0] == 'R' ? PartTemplates.RightHand : PartTemplates.LeftHand;
-            if ((setup.Hands ?? []).Find(hand => hand.Template == which) is { } found)
+            var which = parts[0][0] is 'R' or 'r' ? PartTemplates.RightHand : PartTemplates.LeftHand;
+            if ((setup.Hands ?? []).Find(hand => hand.Template == which) is not { } found)
+                continue;
+
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            if (char.IsUpper(parts[0][0]))
                 Put(found, parts[1], parts[2], parts[0][1] == '1');
+            else if (float.TryParse(parts[1], System.Globalization.NumberStyles.Float, invariant, out var across) && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, invariant, out var along))
+                (found.PinAcross, found.PinAlong) = (across, along);
         }
 
         setup.Sanitize();
     }
 
-    private static void Put(HandSetup hand, string owner, string spot, bool adult) => (hand.PinTo, hand.PinSpot, hand.PinAdult) = (owner, spot, adult);
+    private static void Put(HandSetup hand, string owner, string spot, bool adult) => (hand.PinTo, hand.PinSpot, hand.PinAdult, hand.PinAcross, hand.PinAlong) = (owner, spot, adult, 0f, 0f);
 }

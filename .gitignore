@@ -16,3 +16,6 @@ obj/
 
 # Pictures from the preview tool
 preview/
+
+# Crash dumps of command line tools
+*.stackdump

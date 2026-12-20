@@ -36,7 +36,7 @@ internal sealed partial class SettingsWindow
         if (Ui.BeginCard("pairing", on ? Theme.Pink : null, "pairs-switch"))
         {
             if (Ui.SwitchRow("Pair with people in Entwine",
-                    "Once a friend accepts, you share your setup through a small mailbox online, locked for you two. Off: Entwine connects to nothing.",
+                    "You and a friend share your setups through a locked mailbox online. Off: Entwine connects to nothing.",
                     ref on))
             {
                 Config.PairingEnabled = on;
@@ -47,7 +47,7 @@ internal sealed partial class SettingsWindow
             switch (state)
             {
                 case MailboxState.Off:
-                    Ui.Wrapped("Turn this on, then right-click a friend who has Entwine and pick Send Entwine Pair Request. They need Entwine with pairing on too.");
+                    Ui.Wrapped("Turn this on, then right-click a friend and pick Send Entwine Pair Request. They need pairing on too.");
                     break;
                 case MailboxState.BadAddress:
                     Status("address", Theme.Bad, "The mailbox address must start with https://.");
@@ -122,7 +122,7 @@ internal sealed partial class SettingsWindow
 
         var take = Config.AcceptPairRequests;
         if (Ui.SwitchRow("Accept pair requests",
-                "Players near you can send you a pair request, with Accept and Decline. To notice them, Entwine asks the mailbox about players near you.",
+                "Players near you can send you a pair request. For that, Entwine asks the mailbox who is near you.",
                 ref take))
         {
             Config.AcceptPairRequests = take;
@@ -131,7 +131,7 @@ internal sealed partial class SettingsWindow
 
         var find = Config.Findable;
         if (Ui.SwitchRow("Let nearby Entwine users find me",
-                "Others nearby with this on see you in their list, and you see them. Anyone who knows your name could look up, from anywhere, that you use Entwine and roughly when you're online.",
+                "Others nearby with this on see you in their list, and you them.\nAnyone who knows your name could look up, from anywhere, that you use Entwine and roughly when you're online.",
                 ref find))
         {
             Config.Findable = find;
@@ -158,8 +158,8 @@ internal sealed partial class SettingsWindow
 
         var auto = Config.AutoPair;
         if (Ui.SwitchRow("Auto-pair with people my sync plugin syncs me with",
-                "People Lightless, Snowcloak or PlayerSync syncs you with can pair here too, if they have this on. Each of you accepts once: "
-                + "only accept people you expect. Off removes all auto-pairs. " + foundText,
+                "People Lightless, Snowcloak or PlayerSync syncs you with can pair here too. Each of you accepts once: only people you expect.\n"
+                + "Off removes all auto-pairs. " + foundText,
                 ref auto))
             pairing.SetAutoPair(auto);
 
@@ -353,14 +353,76 @@ internal sealed partial class SettingsWindow
             Ui.Help("Pairing is off: nothing goes to or comes from them. They stay on the list.");
         }
 
-        for (var i = 0; i < links.Count; i++)
+        DrawPairRows(pairing, links, 0, ref pairsPage, ref pairsFind, lineFirst: false);
+        Ui.EndCard();
+    }
+
+    /// <summary> How many pairs a list shows at once; more than that and it gets pages and a box to find one. </summary>
+    internal const int PairsPerPage = 8;
+
+    private int pairsPage;
+    private int autoPage;
+    private string pairsFind = string.Empty;
+    private string autoFind = string.Empty;
+    private readonly List<PairLink> pairsShown = new();
+
+    /// <summary> For the offline checks: the names of the pairs the list drew last, and the words of its page turner. </summary>
+    internal static readonly List<string> PairRowsSeen = new();
+
+    /// <summary> A list of pairs a page at a time: those nearby first, and once there is more than a page a box to find one by name, with the page turner under the rows. </summary>
+    private void DrawPairRows(PairService pairing, List<PairLink> links, int idBase, ref int pageAt, ref string find, bool lineFirst)
+    {
+        var many = links.Count > PairsPerPage;
+        if (!many)
+            find = string.Empty;
+
+        ImGui.PushID(idBase);
+        if (many)
         {
-            if (i > 0)
-                Ui.RowLine();
-            DrawPairRow(pairing, links[i], i);
+            ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+            if (ImGui.InputTextWithHint("##find", "Find one by name or world", ref find, 32))
+                pageAt = 0;
         }
 
-        Ui.EndCard();
+        var nearby = Config.PairingEnabled && pairing.Identity.Length > 0;
+        pairsShown.Clear();
+        for (var pass = 0; pass < 2; pass++)
+        {
+            foreach (var link in links)
+            {
+                if (find.Length > 0 && !link.Name.Contains(find, StringComparison.OrdinalIgnoreCase) && !link.World.Contains(find, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var here = nearby && link.IsFor(pairing.Identity) && pairing.IsHere(link);
+                if (here == (pass == 0))
+                    pairsShown.Add(link);
+            }
+        }
+
+        ImGui.PopID();
+        if (pairsShown.Count == 0 && links.Count > 0)
+        {
+            ImGui.TextColored(Theme.Muted, "Nobody found.");
+            return;
+        }
+
+        var (from, to) = Ui.PageOf(ref pageAt, pairsShown.Count, PairsPerPage);
+        PairRowsSeen.Clear();
+        for (var i = from; i < to; i++)
+        {
+            if (i > from || lineFirst || many)
+                Ui.RowLine();
+            DrawPairRow(pairing, pairsShown[i], idBase + i);
+            PairRowsSeen.Add(pairsShown[i].Name);
+        }
+
+        if (pairsShown.Count > PairsPerPage)
+        {
+            Ui.RowLine();
+            ImGui.PushID(idBase);
+            Ui.Pager(ref pageAt, pairsShown.Count, PairsPerPage);
+            ImGui.PopID();
+        }
     }
 
     /// <summary> The pairs auto-pairing made, folded away under their own title; only there while there are some. </summary>
@@ -373,12 +435,8 @@ internal sealed partial class SettingsWindow
         if (BeginFold("autopairs", FontAwesomeIcon.Sync, $"Auto-paired ({links.Count})", ref showAutoPairs))
         {
             ImGui.TextColored(Theme.Muted, "Paired through your sync plugin.");
-            Ui.Help("Paired because your sync plugin syncs you and you both accepted. A removed one stays away until you turn auto-pair off and on.");
-            for (var i = 0; i < links.Count; i++)
-            {
-                Ui.RowLine();
-                DrawPairRow(pairing, links[i], 1000 + i);
-            }
+            Ui.Help("Paired through your sync plugin. A removed one stays away until auto-pair goes off and on.");
+            DrawPairRows(pairing, links, 1000, ref autoPage, ref autoFind, lineFirst: true);
         }
 
         Ui.EndCard();

@@ -351,7 +351,7 @@ internal sealed class BodySurface
     /// <summary> How many shown vertices the penis chain's bones carry on the body's models, as SurfaceMeasure.Shaft counted them; -1 where it was not counted. </summary>
     public int ShaftSkin { get; set; } = -1;
 
-    /// <summary> True where every model of the body was read and none shows a penis on the penis chain, nor anything out in front where an erect one stands (SurfaceMeasure.ShaftFront). </summary>
+    /// <summary> True where every model of the body was read and none shows a penis on the penis chain, nor one on other bones standing out in front where an erect one does (SurfaceMeasure.ShaftFront). </summary>
     public bool ShaftHidden { get; set; }
 
     /// <summary> How far a penis's skin goes on past the last bone of its chain, and how thick it is over the outer third of that, as a radius; in metres on the body at its usual size, 0 where not measured. </summary>
@@ -1280,40 +1280,85 @@ internal static class SurfaceMeasure
     /// <summary> Where a penis's skin is taken to end past its last bone: this share of the vertices out there lie before it; and how short and how long that may be, in metres. </summary>
     internal const float TipShare = 0.98f, TipLeast = 0.004f, TipMost = 0.12f;
 
-    /// <summary> How near the outer part of an erect penis's line at rest skin counts for <see cref="ShaftFront"/>, in metres. </summary>
-    internal const float FrontNear = 0.05f;
+    /// <summary> How near the outer part of an erect penis's line at rest skin counts as on it for <see cref="ShaftFront"/>,
+    /// and how much further out the room round it is looked at, in metres. </summary>
+    internal const float FrontNear = 0.07f, FrontRoom = 0.04f;
 
-    /// <summary> How many vertices lie near the line an erect penis has at rest, from the fourth bone of its chain to its last. </summary>
-    public static int ShaftFront(SurfaceCloud cloud, BindPose bind)
+    /// <summary> How many vertices round a penis there may be for each one on it, at the most: clothes and a belly go on round the line, a penis ends. </summary>
+    internal const float FrontRoundMost = 0.25f;
+
+    /// <summary> What one model shows beside the outer part of an erect penis's line at rest, past its fourth bone: how many vertices near the line,
+    /// how many more round those, and whether they go on along it. <see cref="Stands"/>: a penis stands there, not clothes or the body. </summary>
+    public readonly record struct Front(int Model, int Near, int Round, bool Along)
+    {
+        public bool Stands => Near >= ShaftLeast && Along && Round <= Near * FrontRoundMost;
+    }
+
+    /// <summary> What stands beside the line an erect penis has at rest, from the fourth bone of its chain to its last and on past it:
+    /// the model that shows a penis there, or else the one with the most near it. Null without that line. </summary>
+    public static Front? ShaftFront(SurfaceCloud cloud, BindPose bind)
     {
         var line = new List<Vector3>();
         for (var i = 3; i < SurfaceRules.ShaftChain.Length; i++)
         {
-            if (bind.TryGet(SurfaceRules.ShaftChain[i], out var at))
+            if (bind.TryGet(SurfaceRules.ShaftChain[i], out var at) && (line.Count == 0 || Vector3.DistanceSquared(at, line[^1]) > 1e-10f))
                 line.Add(at);
         }
 
+        var length = 0f;
+        for (var i = 0; i + 1 < line.Count; i++)
+            length += Vector3.Distance(line[i], line[i + 1]);
         if (line.Count < 2)
-            return -1;
+            return null;
 
-        var near = 0;
+        var (near, round, thirds) = (new int[256], new int[256], new int[256]);
+        var reach = FrontNear + FrontRoom;
+        var first = Vector3.Normalize(line[1] - line[0]);
         for (var v = 0; v < cloud.At.Count; v++)
         {
+            // Behind the fourth bone is the body's side: its skin and what is worn on it are no part of what stands out.
             var p = cloud.At[v];
+            if (Vector3.Dot(p - line[0], first) < 0f)
+                continue;
+
+            var (best, along, before) = (float.MaxValue, 0f, 0f);
             for (var i = 0; i + 1 < line.Count; i++)
             {
+                // Past the last bone a penis goes on to its end.
                 var ab = line[i + 1] - line[i];
-                var span = ab.LengthSquared();
-                var t = span > 1e-10f ? Math.Clamp(Vector3.Dot(p - line[i], ab) / span, 0f, 1f) : 0f;
-                if (Vector3.DistanceSquared(p, line[i] + ab * t) <= FrontNear * FrontNear)
-                {
-                    near++;
-                    break;
-                }
+                var span = ab.Length();
+                var t = Vector3.Dot(p - line[i], ab) / (span * span);
+                var held = i + 2 == line.Count ? Math.Clamp(t, 0f, 1f + TipMost / span) : Math.Clamp(t, 0f, 1f);
+                var far = Vector3.DistanceSquared(p, line[i] + ab * held);
+                if (far < best)
+                    (best, along) = (far, before + span * MathF.Min(held, 1f));
+                before += span;
             }
+
+            if (best > reach * reach)
+                continue;
+
+            var model = cloud.Source[v];
+            if (best > FrontNear * FrontNear)
+            {
+                round[model]++;
+                continue;
+            }
+
+            near[model]++;
+            thirds[model] |= 1 << Math.Min(2, (int)(3f * along / length));
         }
 
-        return near;
+        Front? most = null;
+        for (var model = 0; model < near.Length; model++)
+        {
+            // Along it: in two of the three thirds of that line at the least, so no knot or buckle that hangs there.
+            var front = new Front(model, near[model], round[model], thirds[model] is 3 or 5 or 6 or 7);
+            if (most == null || (front.Stands && !most.Value.Stands) || (front.Stands == most.Value.Stands && front.Near > most.Value.Near))
+                most = front;
+        }
+
+        return most;
     }
 
     /// <summary> In how many pieces the skin past the last bone is measured (<see cref="BodySurface.ShaftTipShape"/>). </summary>
@@ -2088,18 +2133,26 @@ internal static class SurfaceWork
                 if (surface.ShaftSample is { } kept)
                     said.Add($"the penis: its skin kept to follow it as it bends: {kept.Count} points and {kept.Triangles.Length / 3} triangles on {kept.Bones.Length} bones");
             }
-            else if (surface.ShaftSkin is >= 0 and < SurfaceMeasure.ShaftLeast && SurfaceMeasure.ShaftFront(cloud, job.Bind) is var front and >= SurfaceMeasure.ShaftLeast)
-            {
-                said.Add($"the penis: none on the chain, but {front} vertices stand out where one is (a penis on other bones, or clothes), so a penis plug takes part");
-            }
-            else if (surface.ShaftSkin is >= 0 and < SurfaceMeasure.ShaftLeast && unread == 0)
-            {
-                surface.ShaftHidden = true;
-                said.Add("the penis: no erect one is shown on its models, so a penis plug takes no part until one is");
-            }
             else if (surface.ShaftSkin is >= 0 and < SurfaceMeasure.ShaftLeast)
             {
-                said.Add($"the penis: no erect one on the models that were read, but {unread} could not be read and may show one, so a penis plug takes part");
+                // What only lies near that line is clothes or the body itself: a penis goes on along it and has nothing round it.
+                var front = SurfaceMeasure.ShaftFront(cloud, job.Bind);
+                var seen = front is { Near: > 0 } f
+                    ? $" ({f.Near} vertices of {names[f.Model]} lie near where one would stand, {(f.Along ? "on along it" : "not on along it")}, with {f.Round} more round them: clothes or the body, no penis)"
+                    : string.Empty;
+                if (front is { Stands: true } stands)
+                {
+                    said.Add($"the penis: none on the chain, but {stands.Near} vertices of {names[stands.Model]} stand out where one is, on along it and with {stands.Round} round them (a penis on other bones), so a penis plug takes part");
+                }
+                else if (unread == 0)
+                {
+                    surface.ShaftHidden = true;
+                    said.Add($"the penis: no erect one is shown on its models, so a penis plug takes no part until one is{seen}");
+                }
+                else
+                {
+                    said.Add($"the penis: no erect one on the models that were read, but {unread} could not be read and may show one, so a penis plug takes part{seen}");
+                }
             }
             else
             {

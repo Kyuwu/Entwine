@@ -275,7 +275,7 @@ internal static partial class Shots
     {
         using var scene = new PlayedScene(together: false);
         var config = scene.Game.Config;
-        (config.AdultContent, config.CumEnabled, config.TouchRealSkin, config.IntimateMode) = (true, true, false, false);
+        (config.AdultContent, config.CumEnabled, config.LegacyTouch, config.IntimateMode) = (true, true, true, false);
         const System.Reflection.BindingFlags Inside = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
         var skin = (SkinReader)typeof(Deformer).GetField("skin", Inside)!.GetValue(scene.Game.Deformer)!;
         var choose = typeof(Deformer).GetMethod("ChooseWholeSkins", Inside)!;

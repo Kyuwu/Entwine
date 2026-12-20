@@ -18,6 +18,9 @@ internal enum CumWhat : byte
 
     /// <summary> Push out of a filled mouth: spat. Plugins from before it do not read the record at all (see <see cref="CumWire.TryRead"/>). </summary>
     PushMouth = 4,
+
+    /// <summary> The Cum button, key or command of one who comes from the pussy: six pulses squirted. Plugins from before it do not read the record. </summary>
+    Squirt = 5,
 }
 
 /// <summary> One cum record sent to a pair: what happened last, when, its seed, and how often they cleaned.
@@ -51,7 +54,7 @@ internal static class CumWire
     public static bool TryRead(ReadOnlySpan<byte> record, out CumNews news)
     {
         news = default;
-        if (record.Length < Bytes || BinaryPrimitives.ReadUInt32LittleEndian(record) != 0 || record[4] != Kind || record[5] != Version || record[10] > (byte)CumWhat.PushMouth)
+        if (record.Length < Bytes || BinaryPrimitives.ReadUInt32LittleEndian(record) != 0 || record[4] != Kind || record[5] != Version || record[10] > (byte)CumWhat.Squirt)
             return false;
 
         news = new CumNews(record[6], BinaryPrimitives.ReadUInt16LittleEndian(record[7..]), record[9], (CumWhat)record[10], record[11]);

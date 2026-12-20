@@ -22,7 +22,7 @@ internal sealed partial class IntimateWindow : Window
     private readonly Func<bool> allowed;
 
     /// <summary> For the offline preview's checks: where the middle of each thing to press was drawn last. </summary>
-    internal Vector2 SlowerAt, FasterAt, MiddleAt, SoundsAt, PinAt, EndAt;
+    internal Vector2 SlowerAt, FasterAt, MiddleAt, SoundsAt, StayAt, EndAt;
 
     /// <summary> For the offline preview's checks: the full menu's header, and the cross that ends the round, as they were drawn last. </summary>
     internal (Vector2 Min, Vector2 Max) HeaderRect, EndRect;
@@ -85,8 +85,8 @@ internal sealed partial class IntimateWindow : Window
 
     public override void PreDraw()
     {
-        Flags = view.Pinned ? Flags | ImGuiWindowFlags.NoMove : Flags & ~ImGuiWindowFlags.NoMove;
-        RespectCloseHotkey = !view.Pinned;
+        // While the character is kept in place Escape does not close the menu: the button that frees it stays in reach.
+        RespectCloseHotkey = !view.Stay;
         // A move of its own lasts one frame, then the spot it was given for its first use is put back.
         if (!givenKept)
             (given, givenKept) = ((Position, PositionCondition), true);
@@ -130,7 +130,7 @@ internal sealed partial class IntimateWindow : Window
         KeepOnScreen(compact);
     }
 
-    /// <summary> The top: the mark, who the user is with and whether the other's screen follows, then compact, the speaker, pin and the cross that ends the round. </summary>
+    /// <summary> The top: the mark, who the user is with and whether the other's screen follows, then compact, the speaker, stay in place and the cross that ends the round. </summary>
     private void DrawHeader()
     {
         var line = ImGui.GetTextLineHeight();
@@ -171,7 +171,7 @@ internal sealed partial class IntimateWindow : Window
         var first = ImGui.GetCursorScreenPos() + new Vector2(frame * 0.5f);
         FormAt = new Vector2(MathF.Floor(first.X), MathF.Floor(first.Y));
         SoundsAt = first + new Vector2(frame + gap, 0f);
-        PinAt = SoundsAt + new Vector2(frame + gap, 0f);
+        StayAt = SoundsAt + new Vector2(frame + gap, 0f);
         if (Ui.IconButton("compact", FontAwesomeIcon.CompressAlt, CompactTip))
             SetCompact(true);
 
@@ -183,11 +183,15 @@ internal sealed partial class IntimateWindow : Window
         }
 
         ImGui.SameLine(0f, gap);
-        if (Ui.IconButton("pin", FontAwesomeIcon.Thumbtack, view.Pinned ? PinnedTip : "Pin: keeps the menu here.", view.Pinned ? Theme.Pink : null))
+        var cannotStay = view.StayNote.Length > 0 && !view.Stay;
+        if (Ui.IconButton("stay", view.Stay ? FontAwesomeIcon.Lock : FontAwesomeIcon.LockOpen, cannotStay ? StayCannotTip + view.StayNote + "." : view.Stay ? StayOnTip : StayTip,
+                view.Stay ? Theme.Pink : cannotStay ? Theme.Faint : null) && !cannotStay)
         {
-            view.Pinned = !view.Pinned;
-            view.Pin?.Invoke(view.Pinned);
+            view.Stay = !view.Stay;
+            view.SetStay?.Invoke(view.Stay);
         }
+
+        GuideMarks.Rect("menu-stay", ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
 
         ImGui.SameLine(0f, closeGap);
         DrawEnd("end");
@@ -253,8 +257,10 @@ internal sealed partial class IntimateWindow : Window
     /// <summary> Under the name while it does not. </summary>
     internal const string OwnPace = "Only on your screen";
 
-    /// <summary> What the pin says while the menu is pinned. </summary>
-    private const string PinnedTip = "Pinned: it stays here. Click to let it go.";
+    /// <summary> What the lock says: off, on, and where the character cannot be kept in place (the reason follows). </summary>
+    internal const string StayTip = "Stay in place: walking, turning and jumping do nothing.\nKeep trying to move and you are free again.";
+    internal const string StayOnTip = "Staying in place. Click to move freely again, or keep trying to move.";
+    internal const string StayCannotTip = "Stay in place is off until Entwine is loaded again: ";
 
     /// <summary> The pace: its name, and five steps that fill from the slow end, rose, to the fast end, gold. </summary>
     private void DrawPace()

@@ -46,7 +46,7 @@ internal struct RealSkinView
 
 internal sealed partial class LinkEngine
 {
-    /// <summary> Hands use the real skin of the drawn models: palms rest on it and arms stay out of it.
+    /// <summary> Hands use the real skin of the drawn models, whatever they do (an act, resting, a hug): palms rest on it and arms stay out of it.
     /// Bodies whose models cannot be read use the guessed shapes. </summary>
     internal bool KeepToRealSkin = true;
 
@@ -97,9 +97,9 @@ internal sealed partial class LinkEngine
     /// <summary> True when a hand at this place goes by the real skin of the body: a skin read, the place no shaft. </summary>
     private bool ByRealSkin(Member target, SpotState spot) => KeepToRealSkin && target.Touch != null && !spot.IsShaft;
 
-    /// <summary> Moves a point of a place onto the nearest real skin, and gives the way that skin faces.
+    /// <summary> Moves a point of a place (or of no place, as a hug's hand has none) onto the nearest real skin, and gives the way that skin faces.
     /// False when there is no skin close enough, or it faces the wrong way. </summary>
-    private bool OnRealSkin(Member target, SpotState spot, HandState hand, Vector3 point, ref Vector3 normal, out Vector3 onSkin)
+    private bool OnRealSkin(Member target, SpotState? spot, HandState hand, Vector3 point, ref Vector3 normal, out Vector3 onSkin)
     {
         onSkin = point;
         if (TouchOf(target) is not { } skin)
@@ -123,6 +123,21 @@ internal sealed partial class LinkEngine
         if (turned.LengthSquared() > 1e-8f)
             normal = Vector3.Normalize(turned);
         return true;
+    }
+
+    /// <summary> How far a body's skin is in front of a point inside it, along a way in the world, in metres; false with no real skin there. </summary>
+    private bool RealSkinAhead(Member body, Vector3 point, Vector3 way, float most, out float ahead)
+    {
+        ahead = 0f;
+        if (TouchOf(body) is not { } skin)
+            return false;
+
+        // From as far out as is looked, back in to the skin: deep inside a body no skin is near enough to be told from.
+        if (!skin.Onto(point + way * most, way, 0f, most, TouchSkin.SkipArms, out var lift, out _) || !float.IsFinite(lift))
+            return false;
+
+        ahead = most + lift;
+        return ahead > 0f;
     }
 
     /// <summary> The real skin of the body a hand is on, in the hand's own body's model space: for its fingers and the palm's lie. </summary>

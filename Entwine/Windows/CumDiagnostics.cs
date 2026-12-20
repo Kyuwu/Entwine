@@ -82,7 +82,7 @@ internal static class CumDiagnostics
         var left = standIns.TestLeft;
         ImGui.BeginDisabled(left > 0f);
         if (Ui.Button("Test cum stand-in", FontAwesomeIcon.Tint,
-                tooltip: "Shows one stand-in in your cum colour 1 m in front of you for 15 s: a wall of drops, a ring of splats on the floor and a rope. The log says how close its bones came out."))
+                tooltip: "Shows a stand-in in your cum colour 1 m in front of you for 15 s. The log says how its bones came out."))
             standIns.Test(colour, seeThroughStep, adult);
         ImGui.EndDisabled();
         if (left > 0f)

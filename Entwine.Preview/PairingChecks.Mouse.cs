@@ -86,10 +86,19 @@ internal static partial class PairingChecks
 
         public bool Pressing => pressed.GetValue(Game.Plugin.Acts) != null;
 
+        /// <summary> As with the game's interface hidden: nothing is drawn, the game's frames go on. </summary>
+        public bool InterfaceHidden;
+
         /// <summary> One frame: the engine steps, then the plugin draws over the game with the mouse where it is. </summary>
         public void Frame()
         {
             Game.Frame();
+            if (InterfaceHidden)
+            {
+                Game.Plugin.Acts.TickHidden();
+                return;
+            }
+
             Screen.Frame(() =>
             {
                 var list = ImGui.GetBackgroundDrawList();
@@ -207,6 +216,113 @@ internal static partial class PairingChecks
         screen.MoveMouse(scene.At(place.WorldPos));
         scene.Caption = "Feet chosen, no foot on this body: the mark of the feet by the mouse";
         scene.Run(3);
+    }
+
+    /// <summary> Holds stay: a hold let go stays there as a placed hand, a hold elsewhere moves it, and a hold that does not stay takes it off; the key does it the other way for one hold. </summary>
+    private static void StayMouse(string output, string fonts)
+    {
+        using var scene = new MouseScene(fonts);
+        var (game, screen) = (scene.Game, scene.Screen);
+        var (left, shoulder, arm) = (scene.Hand(right: false), scene.Place("Left shoulder"), scene.Place("Right side of the waist"));
+        var hands = game.Config.SetupFor(scene.Aria.Member.Name).Hands!;
+        var mine = hands.First(h => ReferenceEquals(h, left.Setup));
+        game.Config.TouchWith = Configuration.TouchHands;
+        scene.Run(3);
+
+        bool Hold(SpotState place, bool shift)
+        {
+            screen.MoveMouse(scene.At(place.WorldPos));
+            scene.Run(2);
+            screen.Press(scene.At(place.WorldPos));
+            scene.Run(75);
+            var held = left.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held } now && ReferenceEquals(now.Spot, place);
+            ImGui.GetIO().AddKeyEvent(ImGuiKey.ModShift, shift);
+            scene.Run(3);
+            if (shift == !game.Config.HandsStay && place == shoulder && !game.Config.HandsStay)
+            {
+                scene.Caption = "Holding, Shift down: beside the hand, what letting go does";
+                scene.Run(2);
+                scene.Save(output, "act-stay-hint");
+            }
+
+            screen.Release();
+            scene.Run(2);
+            ImGui.GetIO().AddKeyEvent(ImGuiKey.ModShift, false);
+            return held;
+        }
+
+        (float Least, float Step) Watch(int frames)
+        {
+            var (least, step, last) = (1f, 0f, scene.Aria.Character.WorldNow("j_te_l"));
+            scene.Run(frames, () =>
+            {
+                var now = scene.Aria.Character.WorldNow("j_te_l");
+                (least, step, last) = (MathF.Min(least, left.Weight), MathF.Max(step, Vector3.Distance(now, last)), now);
+            });
+            return (least, step);
+        }
+
+        var kept = game.Plugin.Acts.Kept;
+        bool On(SpotState place) => left.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held } act && ReferenceEquals(act.Spot, place);
+
+        var plain = Hold(shoulder, shift: false);
+        scene.Run(150);
+        Check($"stay: with Holds stay off, a hold let go lets go as before, and nothing stays (held {plain}, staying {kept.Count})", plain && kept.Count == 0 && left.Act == null);
+
+        var keyed = Hold(shoulder, shift: true);
+        var (least, step) = Watch(150);
+        Check($"stay: let go with Shift held, the hand goes on holding Mira's left shoulder, without a break (held {keyed}, \"{(kept.Count > 0 ? ActInput.KeptWords(kept[0]) : string.Empty)}\", weight {least:F2} at the least, wrist {step * 1000f:F1} mm in a frame at the most)",
+            keyed && kept.Count == 1 && kept[0].Running && ActInput.KeptWords(kept[0]) == "Left hand on Mira Sol's left shoulder" && On(shoulder) && least > 0.95f && step < 0.012f);
+        scene.Caption = "Let go with Shift held: the hand goes on holding";
+        scene.Run(2);
+        scene.Save(output, "act-stay-placed");
+
+        game.Config.HandsStay = true;
+        var moved = Hold(arm, shift: false);
+        scene.Run(150);
+        Check($"stay: with Holds stay on, a hold on the waist moves the hand there, and it is still one hold (held {moved}, staying {kept.Count}, on \"{(kept.Count > 0 ? kept[0].Place : string.Empty)}\")",
+            moved && kept.Count == 1 && kept[0].Place == arm.Setup.Name && On(arm));
+
+        var lifted = Hold(shoulder, shift: true);
+        scene.Run(150);
+        Check($"stay: with Holds stay on, Shift as you let go takes the hand off (held {lifted}, staying {kept.Count})", lifted && kept.Count == 0 && left.Act == null);
+
+        // The game's interface hidden, as for a picture: nothing is drawn any more, and the hand has to stay all the same.
+        Hold(shoulder, shift: false);
+        scene.Run(60);
+        var shown = kept.Count == 1 && On(shoulder);
+        game.Plugin.Acts.Hidden();
+        scene.InterfaceHidden = true;
+        var (hiddenLeast, hiddenStep) = Watch(240);
+        var stayed = kept.Count == 1 && On(shoulder);
+        scene.InterfaceHidden = false;
+        var (backLeast, _) = Watch(60);
+        Check($"stay: with the game's interface hidden, the hand goes on holding (before {shown}, hidden {stayed}, weight {hiddenLeast:F2} at the least, wrist {hiddenStep * 1000f:F1} mm a frame), and still does when it shows again ({backLeast:F2})",
+            shown && stayed && hiddenLeast > 0.95f && hiddenStep < 0.012f && backLeast > 0.95f && kept.Count == 1 && On(shoulder));
+
+        // The interface hidden with the button still down: with Holds stay on that hold stays too.
+        game.Plugin.Acts.Lift(kept[0]);
+        scene.Run(150);
+        screen.MoveMouse(scene.At(arm.WorldPos));
+        scene.Run(2);
+        screen.Press(scene.At(arm.WorldPos));
+        scene.Run(75);
+        var kept2 = game.Plugin.Acts.Hidden();
+        scene.InterfaceHidden = true;
+        scene.Run(120);
+        var inHand = kept.Count == 1 && On(arm);
+        scene.InterfaceHidden = false;
+        screen.Release();
+        scene.Run(30);
+        Check($"stay: hiding the interface while holding, the hold stays (kept {kept2}, still there {inHand}, and after it shows again {kept.Count == 1 && On(arm)})", kept2 && inHand && kept.Count == 1 && On(arm));
+
+        Hold(shoulder, shift: false);
+        scene.Run(60);
+        var before = kept.Count == 1 && On(shoulder);
+        game.Plugin.Acts.Lift(kept[0]);
+        scene.Run(150);
+        Check($"stay: the cross on the card takes the hand off too (staying before {before}, after {kept.Count})", before && kept.Count == 0 && left.Act == null);
+        game.Config.HandsStay = false;
     }
 
     /// <summary> With feet chosen and a body with legs: the mark of the feet beside the words under the mouse, over a place a foot reaches. </summary>
@@ -571,6 +687,7 @@ internal static partial class PairingChecks
         AutoMouse(output, fonts);
         StrokeMouse(output, fonts);
         SelfMouse(output, fonts);
+        StayMouse(output, fonts);
 
         Console.WriteLine($"acts with the mouse, whole plugin: {passed - passedBefore} passed, {failed - failedBefore} failed");
         return failed - failedBefore;
