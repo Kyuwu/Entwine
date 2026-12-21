@@ -5,48 +5,11 @@ and react.
 
 Website: https://entwine.kyuwu.com · Discord: https://discord.gg/aSdR25rjAg
 
-## Features
-
-- **Holding hands**: hands that come close take hold, and let go when you drift apart. Three or four can close a
-  ring, and walking hand in hand holds through turns.
-- **Hugs and kisses**: stand close, face to face, and you hug. Closer still, and you kiss. Both of you switch it on.
-- **Touch**: a free hand rests on a shoulder, a waist or a head. Everyone picks where others may touch them.
-- **Holds that stay**: let go of a hold and the hand or foot stays where it was, on someone or on yourself.
-- **Pet and hold**: hold Alt and click someone to pet them. Keep the button down to hold.
-- **Companions**: characters of your own that follow you, hold hands and hug. Your pairs see them too.
-- **Pairing**: pair with a friend, or with people Lightless, Snowcloak or PlayerSync syncs you with. Your plugins
-  then share the parts you each chose.
-- **Sync and Line up**: put someone's animation in step with yours, and draw them on your spot, facing the same
-  way. A paired friend's screen does the same.
-- **Adult content** (18+, off until you switch it on): plugs and sockets that react to depth, and bodies that
-  respond, as much as each of you sets. Intimate mode starts once you're joined: a small menu sets the pace for
-  both of you, lets the one giving pick where, and you finish together. Toys through Intiface Central follow along.
-
-It works in GPose and in the world, on top of animation, physics, Customize+ and posing tools. It all happens in
-memory on your screen. No game files or mods are changed.
-
-## Install
-
-1. Type `/xlsettings` and open **Experimental**.
-2. Under **Custom Plugin Repositories**, add this address and save:
+**Custom Plugin Repositories**, add this address and save:
 
    ```
    https://raw.githubusercontent.com/Kyuwu/Entwine/main/repo.json
    ```
-
-3. Type `/xlplugins`, find **Entwine** and install it.
-
-## Use
-
-1. `/entwine` opens the window. A short guide opens the first time; `/entwine guide` brings it back.
-2. Turn Entwine on with the switch at the top.
-3. The **Touch** tab has everything hands do, and where others may touch you.
-4. **Body** has jiggle, faces and animation speed.
-5. To pair, turn on pairing in **Settings > Pairs**, right-click a friend and pick **Send Entwine Pair Request**.
-
-`/entwine sync` and `/entwine lineup` work on the one you're with, else the nearest within 3 m.
-
-`/entwine off` stops everything at once. `/entwine on` starts it again.
 
 ## 18+
 
@@ -64,7 +27,7 @@ address. Toys talk only to Intiface Central on your own computer. Details: [docs
 
 ## AI use
 
-People ask whether Entwine is "vibe-coded". It is not.
+People ask whether Entwine is "vibe coded". It is not.
 
 It is designed and planned by hand: what it does, how it works and what it has to get right were worked out over
 weeks before being built. An AI coding assistant (Claude Code) is used to build faster. It wrote most of the tests
@@ -72,6 +35,7 @@ and helps write the code, to that plan. My poor 20 euro plan almost does more ov
 
 - A person decides what gets built and tests each release in the game.
 - No AI runs in the plugin. Nothing you do in game is sent to an AI service.
+Using AI is, in general, not a sin, and it's time we all grew up a little and accept that :)
 
 ## Is the mailbox safe?
 
@@ -89,22 +53,6 @@ runs has to stay open too, and you can run your own. Details: [docs/RELAY.md](do
 ## About the author
 
 Entwine is made by Choco, who mainly worked on Lightless Sync.
-
-## For developers
-
-Besides the mailbox, a sync plugin can carry your setup to your pairs there (Settings > Sharing). None does yet;
-auto-pair only asks them who they sync you with. The calls are in [docs/IPC.md](docs/IPC.md).
-
-Building needs the .NET 10 SDK and a Dalamud dev install (XIVLauncher). The tests run offline, on made-up
-skeletons and a mailbox in memory. `Entwine.Preview` draws the real windows without the game and saves pictures.
-`Entwine.Relay/` is the mailbox ([docs/RELAY.md](docs/RELAY.md)), `web/` the website ([web/README.md](web/README.md)).
-
-```
-dotnet build Entwine/Entwine.csproj -c Release
-dotnet build Entwine.Tests/Entwine.Tests.csproj -c Release
-Entwine.Tests/bin/Release/net10.0/Entwine.Tests.exe
-dotnet run --project Entwine.Preview/Entwine.Preview.csproj -c Release -- some/folder
-```
 
 ## Thanks
 
