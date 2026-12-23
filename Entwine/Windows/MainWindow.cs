@@ -335,6 +335,17 @@ internal sealed partial class MainWindow : Window
             Ui.EndCard();
             ImGui.Spacing();
         }
+        else if (plugin.Deformer.PartOff is { } off)
+        {
+            if (Ui.BeginCard("part-off", Theme.Warn))
+            {
+                Ui.Heading(FontAwesomeIcon.ExclamationTriangle, "Off after an error");
+                Ui.Wrapped($"{off}. Everything else goes on. Reload the plugin to try again.", Theme.Text);
+            }
+
+            Ui.EndCard();
+            ImGui.Spacing();
+        }
 
         return true;
     }
@@ -362,8 +373,6 @@ internal sealed partial class MainWindow : Window
 
         var frame = ImGui.GetFrameHeight();
         var controls = Ui.SwitchSize.X + 6f * scale + frame;
-
-        GuideMarks.Rect("header-status", new Vector2(textX - 1f * scale, min.Y - 2f * scale), new Vector2(min.X + width - controls - 8f * scale, min.Y + height + 2f * scale));
 
         var right = min.X + width - controls - 8f * scale;
         var titleEnd = textX + ImGui.CalcTextSize(title).X + 10f * scale;

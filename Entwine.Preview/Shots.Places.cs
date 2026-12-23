@@ -119,22 +119,34 @@ internal static partial class Shots
         main.Show(MainWindow.Tab.Touch);
         Frames(3);
 
-        // A companion's Touch card: Place hands is there, and a click starts placing. A character set up by hand has no such button.
+        // A companion's Touch card has the mouse's tiles as the user's own card has, and Keep mouse on gives the mouse its hands. A character set up by hand has none of that.
         var editing = typeof(MainWindow).GetProperty("editing", hidden)!;
+        List<PartsEditor.TouchTileSeen> TilesNow()
+        {
+            PartsEditor.TouchTilesSeen = [];
+            Frames(1);
+            var tiles = PartsEditor.TouchTilesSeen;
+            PartsEditor.TouchTilesSeen = null;
+            return tiles;
+        }
+
         editing.SetValue(main, "Brio Two");
-        PartsEditor.PlaceButtonAt = Vector2.Zero;
         Frames(3);
-        Check("someone who is no companion has no Place hands", PartsEditor.PlaceButtonAt == Vector2.Zero);
+        Check("someone who is no companion has no tiles for the mouse", !TilesNow().Exists(tile => tile.Name == PartsEditor.KeepOnLabel));
         game.Config.Companions = [new Entwine.Companions.CompanionConfig { Name = "Brio Two" }];
         game.Plugin.Deformer.Find("Brio Two")!.FromCompanion = true;
         game.Config.Enabled = true;
         Frames(3);
-        if (game.Plugin.Placer.Active)
-            game.Plugin.Placer.Toggle();
-        Click(PartsEditor.PlaceButtonAt);
-        Check($"a companion's Touch card has Place hands, and a click starts placing (at {PartsEditor.PlaceButtonAt})", PartsEditor.PlaceButtonAt != Vector2.Zero && game.Plugin.Placer.Active);
-        screen.Save(System.IO.Path.Combine(output, "touch-companion-placing.png"));
-        game.Plugin.Placer.Toggle();
+        var its = TilesNow();
+        var keep = its.Find(tile => tile.Name == PartsEditor.KeepOnLabel);
+        var same = new[] { PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.LeanTile, PartsEditor.ThingsTile, "Hands", "Feet", "Auto", "Gentle", "Natural", "Firm" }.Where(name => !its.Exists(tile => tile.Name == name)).ToList();
+        Click(keep == null ? Vector2.Zero : (keep.Min + keep.Max) * 0.5f);
+        var given = game.Plugin.Acts.PlayAs;
+        Check($"a companion's Touch card has the mouse's tiles as one's own has (missing: {(same.Count == 0 ? "none" : string.Join(", ", same))}), \"{keep?.Words}\", and a click gives the mouse its hands (\"{given}\")",
+            same.Count == 0 && keep is { On: false, Words: "with Brio's hands" } && given == "Brio Two" && !game.Plugin.Acts.KeepOn && TilesNow().Find(tile => tile.Name == PartsEditor.KeepOnLabel) is { On: true });
+        screen.Save(System.IO.Path.Combine(output, "touch-companion-mouse.png"));
+        Click((keep!.Min + keep.Max) * 0.5f);
+        Check("pressed again the mouse has the user's own hands", game.Plugin.Acts.PlayAs.Length == 0);
         game.Plugin.Deformer.Find("Brio Two")!.FromCompanion = false;
         game.Config.Companions = [];
         editing.SetValue(main, string.Empty);

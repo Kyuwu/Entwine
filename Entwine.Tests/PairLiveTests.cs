@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Security.Cryptography;
+using System.Threading.Tasks;
 using Entwine.Deform;
 using Entwine.Pairing;
 
@@ -253,6 +254,17 @@ internal static partial class PairLiveTests
         scene.A.LetGo(4, false);
         var (ended, _) = scene.Soon();
         t.Check("feet: let go, the foot's hold is over and the hand's goes on", ended is [{ Ended: true, Foot: true }]);
+
+        // Every limb holds, and pets come on top: the pets give way, the holds never.
+        var full = new Scene();
+        for (var limb = 0; limb < 4; limb++)
+            full.A.Did(Hold(10 + limb, Mira) with { Right = limb % 2 == 0, Foot = limb > 1 });
+        for (var pet = 0; pet < 8; pet++)
+            full.A.Did(Pet(20 + pet, Mira));
+        var (all, _) = full.Run(6000);
+        var held = all.Where(b => b.Kind == ActKind.Hold).ToList();
+        t.Check($"feet: both hands and both feet hold at once with pets on top: {held.Count(b => !b.Ended)} holds arrive, {held.Count(b => b.Ended)} end by themselves, {all.Count(b => b.Kind != ActKind.Hold)} of the 8 pets show",
+            held.Count == 4 && held.All(b => !b.Ended) && held.Select(b => (b.Right, b.Foot)).Distinct().Count() == 4);
         t.Check("feet: on its way a foot's pet or hold has a kind that versions from before feet leave out", PairLive.FootKind > (byte)ActKind.Hold && PairLive.FootKind + (byte)ActKind.Hold < IntimateWire.Kind);
     }
 
@@ -499,6 +511,8 @@ internal static partial class PairLiveTests
         t.Check($"pace: four players in sight, all dragging a hold for half a minute, each make {perSecond:F1} requests a second, under the {Relay.RelayApp.LivePerSecond} the mailbox allows, and never run out (least left: {least:F0})",
             perSecond < Relay.RelayApp.LivePerSecond && least > 3 && heard > 4 * 30 * 3);
 
+        ACrowd(t);
+        HeldInACrowd(t);
         var scene = new Scene();
         scene.A.Did(Hold(1, Mira));
         scene.Run(500);
@@ -519,6 +533,123 @@ internal static partial class PairLiveTests
         }
 
         t.Check($"pace: a mailbox that does not answer is asked again only now and then ({down.Box.Asked - asked} times in half a minute)", down.Box.Asked - asked is >= 2 and <= 4);
+    }
+
+    /// <summary> Quick petting with nine in sight: the one petted hears as many pets as with nobody watching; and boxes go out a few at a time, never one by one nor all. </summary>
+    private static void ACrowd(T t)
+    {
+        var (alone, _, _, _) = Petting(1);
+        var (crowded, pets, least, slow) = Petting(9);
+        t.Check($"pace: four pets a second for twenty seconds with nine in sight: the one petted hears {crowded} of {pets}, with nobody watching {alone}, and the budget never runs dry ({least:F0} left at the least)",
+            alone > 30 && crowded >= alone - 1 && least > 1);
+
+        // A limb put on a thing tells all nine: eight on their way at once, the ninth when they are there.
+        var (me, clock, mail) = slow;
+        clock.Pass(10_000);
+        var hold = new TaskCompletionSource();
+        (mail.Until, mail.Most) = (hold, 0);
+        me.HoldOnThing(900, new ThingSaid(ThingWire.RightBit, 900, new Vector3(0.3f, 1f, 0.3f), Vector3.UnitY, Vector3.UnitZ));
+        var round = me.WriteAsync(default);
+        var (waiting, over) = (mail.Under, round.IsCompleted);
+        hold.SetResult();
+        round.Wait();
+        t.Check($"pace: a hand put on a wall with nine in sight: {waiting} boxes are on their way at once, never more than eight ({mail.Most})", waiting == 8 && !over && mail.Most == 8 && mail.Under == 0);
+    }
+
+    /// <summary> Sixteen in sight and a hold on the one paired last: with little budget theirs still goes out in time, and somebody gone for a blink keeps what they were told. </summary>
+    private static void HeldInACrowd(T t)
+    {
+        const int sight = 16;
+        var clock = new Clock();
+        var box = new MemoryMailbox { Live = true, Clock = clock.Read };
+        var names = Enumerable.Range(0, sight + 1).Select(i => $"Number {(char)('A' + i)}@1").ToArray();
+        var secrets = names.Select(_ => RandomNumberGenerator.GetBytes(32)).ToArray();
+        var device = RandomNumberGenerator.GetBytes(32);
+        var me = new PairLive(box, clock.Read, clock.Read);
+        var links = Enumerable.Range(1, sight).Select(i => Link(names[i], secrets[i])).ToList();
+        me.Update(names[0], device, links, links, names);
+        var last = new PairLive(box, clock.Read, clock.Read);
+        last.Update(names[sight], RandomNumberGenerator.GetBytes(32), [Link(names[0], secrets[sight])], [Link(names[0], secrets[sight])], names);
+        me.Did(Hold(1, names[sight]));
+        var (ended, seen, least) = (0, 0, double.MaxValue);
+        for (var step = 0; step < 40 * 20; step++)
+        {
+            clock.Pass(50);
+            me.HoldOn(1, false, Vector2.Zero, new Vector3(0.01f, 0.02f, 0f));
+            if (step % 2 == 0)
+                me.WriteAsync(default).Wait();
+            if (step % 4 == 0)
+                last.ReadAsync(default).Wait();
+            var got = new List<LiveIn>();
+            last.Take(got);
+            (ended, seen, least) = (ended + got.Count(g => g.Ended), seen + got.Count(g => !g.Ended), Math.Min(least, me.Budget));
+        }
+
+        // Out of sight for one look at the player list, and back before anything was written.
+        me.Update(names[0], device, links, links, names[..sight]);
+        me.Update(names[0], device, [.. links.Take(sight - 1)], links, names);
+        me.Update(names[0], device, links, links, names);
+        me.WriteAsync(default).Wait();
+        clock.Pass(300);
+        last.ReadAsync(default).Wait();
+        var after = new List<LiveIn>();
+        last.Take(after);
+        t.Check($"pace: a hold on the one paired last of sixteen in sight goes on for them all the time (seen {seen} times in 40 s, let go {ended} times, {least:F0} budget left at the least), also after they were out of sight for a blink (let go {after.Count(g => g.Ended)} times)",
+            seen > 0 && ended == 0 && after.All(g => !g.Ended));
+    }
+
+    /// <summary> Twenty seconds of quick petting of one pair with this many in sight: how many pets that one hears, of how many, and the least budget left. </summary>
+    private static (int Heard, int Pets, double Least, (PairLive Me, Clock Clock, WaitingMailbox Mail) Scene) Petting(int sight)
+    {
+        var clock = new Clock();
+        var box = new MemoryMailbox { Live = true, Clock = clock.Read };
+        var mail = new WaitingMailbox(box);
+        var names = Enumerable.Range(0, sight + 1).Select(i => $"Number {(char)('A' + i)}@1").ToArray();
+        var secrets = names.Select(_ => RandomNumberGenerator.GetBytes(32)).ToArray();
+        var me = new PairLive(mail, clock.Read, clock.Read);
+        var links = Enumerable.Range(1, sight).Select(i => Link(names[i], secrets[i])).ToList();
+        me.Update(names[0], RandomNumberGenerator.GetBytes(32), links, links, names);
+        var other = new PairLive(box, clock.Read, clock.Read);
+        other.Update(names[1], RandomNumberGenerator.GetBytes(32), [Link(names[0], secrets[1])], [Link(names[0], secrets[1])], names);
+
+        var (pets, heard, least) = (0, 0, double.MaxValue);
+        for (var step = 0; step < 20 * 20; step++)
+        {
+            clock.Pass(50);
+            if (step % 5 == 0 && step < 20 * 20 - 10)
+                me.Did(Pet(++pets, names[1]));
+            me.WriteAsync(default).Wait();
+            if (step % 2 == 0)
+                other.ReadAsync(default).Wait();
+            var got = new List<LiveIn>();
+            other.Take(got);
+            heard += got.Count(g => g.Kind == ActKind.Tap && !g.Ended);
+            least = Math.Min(least, me.Budget);
+        }
+
+        return (heard, pets, least, (me, clock, mail));
+    }
+
+    /// <summary> Passes everything on to a mailbox, each write only once the test lets it. </summary>
+    private sealed class WaitingMailbox(IMailbox inner) : IMailbox, ILiveMail
+    {
+        /// <summary> Writes wait for this, where there is one; how many do now, and the most there were at once. </summary>
+        public TaskCompletionSource? Until;
+        public int Under, Most;
+
+        public bool CarriesLive => inner is ILiveMail { CarriesLive: true };
+
+        public async Task<PutResult> PutAsync(MailKind kind, string address, byte[] data, string token, System.Threading.CancellationToken cancel)
+        {
+            Most = Math.Max(Most, ++Under);
+            if (Until is { } waits)
+                await waits.Task;
+            Under--;
+            return await inner.PutAsync(kind, address, data, token, cancel);
+        }
+
+        public Task<MailRead?> ReadAsync(MailKind kind, IReadOnlyList<string> addresses, IReadOnlyDictionary<string, string>? have, System.Threading.CancellationToken cancel, TimeSpan hold = default)
+            => inner.ReadAsync(kind, addresses, have, cancel, hold);
     }
 
     private static void AnOlderMailbox(T t)

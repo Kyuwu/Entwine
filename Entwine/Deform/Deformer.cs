@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Types;
 using Entwine.Bones;
 using Entwine.Intimate;
@@ -54,6 +55,16 @@ internal sealed class SceneMember
 
     /// <summary> The character is loaded and has a skeleton right now. </summary>
     public bool Present;
+
+    /// <summary> In this GPose, the log has said which body stands for it there: its copy, or none. </summary>
+    public bool GPoseSaid;
+
+    /// <summary> A posing tool held its pose in the last step (the pose kept between frames), and how much it had held before. </summary>
+    public bool PoseKept;
+
+    /// <summary> This is a copy in group pose that stands somewhere else than its character outside it: what its limbs are on is not where pairs see it. </summary>
+    public bool PosedAway;
+    public long RestoredSeen;
 
     /// <summary> The game does not draw the character's model just now, though it is loaded: hidden, or the user's own in first person. </summary>
     public bool Hidden;
@@ -118,6 +129,16 @@ internal sealed unsafe class Deformer
     private readonly Plugin plugin;
     private readonly LinkEngine engine = new();
     private readonly EmoteWatch emotes = new();
+
+    /// <summary> The game's own shut-eyes face on kissers (see <see cref="KissFaces"/>). </summary>
+    private readonly ShutEyesFace eyesFace = new() { Note = FileLog.Write };
+    private readonly List<Member> faceScene = new();
+
+    /// <summary> The game for the shut-eyes face: set by the plugin, null offline. </summary>
+    public IFaceGame? FaceGame { get => eyesFace.Game; set => eyesFace.Game = value; }
+
+    /// <summary> How old the engine's last step may be for the kisses it worked out to count, in milliseconds. </summary>
+    private const long FaceFresh = 250;
 
     /// <summary> Measures where the skin of the scene's characters really is, from the models they show. </summary>
     private readonly SkinReader skin = new();
@@ -231,7 +252,7 @@ internal sealed unsafe class Deformer
         }
 
         var noAdult = Find(LocalName)?.Runtime.NoAdult ?? false;
-        return ShareCode.EncodeForPairs(setup, plugin.Configuration.AdultContent && !noAdult, plugin.Configuration.IntimateMode, Cum.CumService.Share(plugin.Configuration));
+        return ShareCode.EncodeForPairs(setup, plugin.Configuration.AdultContent && !noAdult, plugin.Configuration.IntimateMode, Cum.CumService.Share(plugin.Configuration), noPart: noAdult);
     }
 
     /// <summary> The setups that came from the people the user paired with in Entwine itself. </summary>
@@ -430,6 +451,12 @@ internal sealed unsafe class Deformer
     /// <summary> Set when the deformer hit an error and switched itself off. </summary>
     public string? Fault { get; private set; }
 
+    /// <summary> What an error has switched off by itself, in words, while all else goes on; null while nothing is. </summary>
+    public string? PartOff { get; private set; }
+
+    /// <summary> For the checks: lets one part of the engine fail once. </summary>
+    internal void FailOnce(EnginePart part) => engine.FailsIn = part;
+
     /// <summary> When the engine last worked out a frame, in milliseconds of <see cref="Environment.TickCount64"/>; zero after everything was released. </summary>
     public long LastStepAt { get; private set; }
 
@@ -438,6 +465,9 @@ internal sealed unsafe class Deformer
 
     /// <summary> When each stroke of the plug that is in reaches its deepest point: a plap. </summary>
     private readonly Sound.SoundDirector director = new();
+
+    /// <summary> The socket the sounds had a plug in at their last step: asked once more on the step after, for a stroke that landed as the plug let go. </summary>
+    private SocketState? soundSocket;
     private readonly List<Sound.SoundLayer> layersNow = new();
 
     /// <summary> For the offline checks: how many layered sounds were asked for since the plugin started. </summary>
@@ -589,10 +619,10 @@ internal sealed unsafe class Deformer
         }
     }
 
-    /// <summary> For the offline preview: the skeleton (a Skeleton*, or zero) of the user's own character while it is not in the scene, and whether it is drawn as a Lalafell. </summary>
+    /// <summary> For the offline preview: the skeleton (a Skeleton*, or zero) of the user's own character while it is not in the scene, and whether it takes no part in anything for adults. </summary>
     internal Func<(nint Skeleton, bool Small)>? OwnSource = null;
 
-    /// <summary> Reads the user's own character's skeleton while it is not in the scene, for Body; false with nobody logged in or no body drawn yet. <paramref name="small"/>: drawn as a Lalafell. </summary>
+    /// <summary> Reads the user's own character's skeleton while it is not in the scene, for Body; false with nobody logged in or no body drawn yet. <paramref name="small"/>: its body takes no part in anything for adults. </summary>
     public bool ReadOwnSkeleton(SkeletonView view, out bool small)
     {
         small = false;
@@ -628,6 +658,56 @@ internal sealed unsafe class Deformer
     internal void BuildEmotes() => emotes.Build();
 
     /// <summary> Housekeeping about once a second, on the game's main thread: finds scene characters that were away. </summary>
+    /// <summary> Every frame on the game's main thread, in its update: the game's shut-eyes face goes on the kissers whose eyes the kiss shuts, and off again. </summary>
+    public void KissFaces()
+    {
+        lock (Gate)
+        {
+            var now = Environment.TickCount64;
+            // Only by kisses the engine worked out a moment ago: switched off, stopped by an error or let go, every face goes.
+            var fresh = Fault == null && plugin.Configuration.Enabled && LastStepAt != 0 && now - LastStepAt < FaceFresh;
+            (eyesFace.Shut, eyesFace.Plain) = emotes.Faces;
+            faceScene.Clear();
+            foreach (var member in scene)
+                faceScene.Add(member.Runtime);
+            eyesFace.Tick(faceScene, fresh, Plugin.ClientState.IsGPosing, now);
+        }
+    }
+
+    /// <summary> Every shut-eyes face it played goes back to plain; on unload from the game's update, never from the render hook. </summary>
+    public void DropFaces()
+    {
+        lock (Gate)
+        {
+            if (eyesFace.Game != null && !Plugin.Framework.IsFrameworkUnloading)
+                eyesFace.DropAll();
+        }
+    }
+
+    /// <summary> The body that stands for a scene character now, 0 for none: on the game's main thread, with the scene's gate held. </summary>
+    internal nint BodyOf(Member who, bool inGPose)
+    {
+        foreach (var member in scene)
+        {
+            if (ReferenceEquals(member.Runtime, who))
+                return (nint)member.Slot.Resolve(inGPose, out _);
+        }
+
+        return 0;
+    }
+
+    /// <summary> True when a posing tool held this character's pose in the last step: a face played now would not show. </summary>
+    internal bool PoseKeptOf(Member who)
+    {
+        foreach (var member in scene)
+        {
+            if (ReferenceEquals(member.Runtime, who))
+                return member.PoseKept;
+        }
+
+        return false;
+    }
+
     public void Maintain()
     {
         var now = Environment.TickCount64;
@@ -822,6 +902,24 @@ internal sealed unsafe class Deformer
         return byName.TryGetValue(name, out var found) ? found : null;
     }
 
+    /// <summary> Once a GPose, for a character from outside it: which object stands for it there, or that none does, so its body is the one the game no longer shows. </summary>
+    private static void SayGPoseCopy(SceneMember member, GameObject* actor, bool inGPose)
+    {
+        if (!inGPose || member.Slot.ObjectIndex >= ActorSlot.GPoseFirst)
+        {
+            member.GPoseSaid = false;
+            return;
+        }
+
+        if (member.GPoseSaid || actor == null)
+            return;
+
+        member.GPoseSaid = true;
+        FileLog.Write(member.Slot.ResolvedIndex != member.Slot.ObjectIndex
+            ? $"scene: in GPose {member.Name} is its copy there (object #{member.Slot.ResolvedIndex})"
+            : $"scene: in GPose no copy of {member.Name} was found: Entwine works on its body outside GPose (object #{member.Slot.ObjectIndex}), which the game does not show there");
+    }
+
     private static bool HasCharacterModel(GameObject* actor)
     {
         if (actor == null)
@@ -865,9 +963,28 @@ internal sealed unsafe class Deformer
         }
         catch (Exception e)
         {
-            Fault = $"{e.GetType().Name}: {e.Message}";
-            Plugin.Log.Error(e, "Entwine stopped changing bones after an error.");
-            FileLog.Write($"ERROR, bone changes stopped: {e}");
+            // An error in a part that nothing else needs switches off that one, and the rest goes on from a clean slate.
+            var part = engine.SwitchOff() switch
+            {
+                EnginePart.Kisses => "Kissing",
+                EnginePart.Reaching => "Leaning in for things",
+                EnginePart.Things => "Hands and feet on things",
+                EnginePart.Thrusts => "The jiggle on thrusts and going along with them",
+                _ => null,
+            };
+            if (part != null)
+            {
+                PartOff = PartOff == null ? part : $"{PartOff}, {part.ToLowerInvariant()}";
+                Plugin.Log.Error(e, $"{part} is off in Entwine after an error.");
+                FileLog.Write($"ERROR, off until Entwine is loaded again: {part.ToLowerInvariant()}: {e}");
+            }
+            else
+            {
+                Fault = $"{e.GetType().Name}: {e.Message}";
+                Plugin.Log.Error(e, "Entwine stopped changing bones after an error.");
+                FileLog.Write($"ERROR, bone changes stopped: {e}");
+            }
+
             try
             {
                 ReleaseAll();
@@ -899,15 +1016,18 @@ internal sealed unsafe class Deformer
                 member.Runtime.Plugs.Clear();
                 member.Runtime.Sockets.Clear();
                 member.Runtime.Hands.Clear();
+                foreach (var foot in member.Runtime.Feet)
+                    (foot.Act, foot.Asked, foot.Weight, foot.WeightVelocity) = (null, null, 0f, 0f);
 
                 member.Runtime.Spots.Clear();
                 member.Runtime.HugWanted = member.Runtime.HugPartner = null;
                 member.Runtime.HugWeight = member.Runtime.HugVelocity = 0f;
                 member.Runtime.HugIn = member.Runtime.HugInVelocity = member.Runtime.HugOver = member.Runtime.HugOverVelocity = 0f;
-                member.Runtime.HugDoubt = 0f;
+                member.Runtime.HugDoubt = member.Runtime.HugAway = 0f;
                 member.Runtime.HugHold = 1f;
                 member.Runtime.HugHoldVelocity = 0f;
                 member.Runtime.HugWhy = null;
+                member.Runtime.HugLetGo = false;
                 member.Runtime.Emoting = member.Runtime.InEmote = false;
                 member.Runtime.Gaze.Reset();
 
@@ -916,6 +1036,9 @@ internal sealed unsafe class Deformer
                 member.Runtime.GrabbedLevel = member.Runtime.PetPulse = member.Runtime.PetPeak = member.Runtime.Sensitive = 0f;
                 member.Runtime.GiveMoved = false;
                 member.Runtime.Lean = member.Runtime.LeanVelocity = member.Runtime.LeanWanted = member.Runtime.Rock = member.Runtime.RockWanted = member.Runtime.LeanNeck = System.Numerics.Vector3.Zero;
+                member.Runtime.ResetKiss();
+                member.Runtime.ResetStance();
+                member.Runtime.ResetAlong();
                 member.Runtime.LeanLow = member.Runtime.LeanLowWanted = 0f;
                 member.EmoteTimeline = member.EmoteWaitedOut = 0;
                 member.LoopName = string.Empty;
@@ -985,6 +1108,9 @@ internal sealed unsafe class Deformer
         {
             var actor = member.Slot.Resolve(inGPose, out _);
             var editor = EditorFor(actor);
+            SayGPoseCopy(member, actor, inGPose);
+            member.PoseKept = editor != null && editor.RestoredTotal > member.RestoredSeen;
+            member.RestoredSeen = editor?.RestoredTotal ?? 0;
 
             if (editor != null && !used.Add(editor))
                 editor = null;
@@ -1008,8 +1134,11 @@ internal sealed unsafe class Deformer
             }
 
             member.Runtime.Editor = editor;
+            member.PosedAway = inGPose && editor != null && PosedAway(member, editor);
+            member.Runtime.Lift = editor != null && actor != null && float.IsFinite(actor->DrawOffset.Y) ? Math.Clamp(actor->DrawOffset.Y, 0f, LinkEngine.LiftMost) : 0f;
             member.Runtime.Label = member.Name;
             member.Runtime.IsLocal = LocalName.Length > 0 && member.Name == LocalName;
+            member.Runtime.Companion = member.FromCompanion && !member.Runtime.IsLocal;
             var posed = inGPose && member.Slot.ObjectIndex >= ActorSlot.GPoseFirst;
             member.Runtime.Kin = member.FromCompanion || posed || member.Received != null || member.Source == SetupSource.Pair ? Kin.Pair : member.InParty ? Kin.Party : Kin.Other;
             member.Present = editor != null;
@@ -1020,12 +1149,14 @@ internal sealed unsafe class Deformer
         engine.LinkWith = config.LinkWith;
         engine.AllowAdult = config.AdultContent;
         engine.AllowActs = true;
-        engine.AllowSelfActs = config.ActsOnSelf;
+        engine.AllowSelfActs = MaySelf;
+        engine.SelfPaced = plugin.Intimate is { State.Solo: true };
         engine.KeepToRealSkin = !config.LegacyTouch;
         engine.Feel = config.TouchFeel;
         engine.KeepsGoing = config.KeepsGoing;
         engine.MouthFaces = config.AdultContent && config.IntimateMode;
         engine.WantRims = config.AdultContent && config.ShowGuides && config.GuideOpening;
+        engine.Zone = Plugin.ClientState.TerritoryType;
 
         StepIntimate(config, enabled, true, dt);
 
@@ -1060,7 +1191,7 @@ internal sealed unsafe class Deformer
 
         foreach (var landed in engine.Landed)
         {
-            marks.Add(new Mark(landed.World, landed.Strength, LastStepAt));
+            marks.Add(new Mark(landed.World, landed.Normal, landed.Strength, landed.Actor.Played, LastStepAt));
             if (landed.Kind == ActKind.Tap && Petted.Count < 32)
                 Petted.Enqueue(landed.Target.Label);
         }
@@ -1198,12 +1329,6 @@ internal sealed unsafe class Deformer
         return null;
     }
 
-    /// <summary> A scene character as whoever sets the animations' speed is told of it. </summary>
-    private static PaceTarget TargetOf(SceneMember? member)
-        => member == null
-            ? PaceTarget.None
-            : new PaceTarget(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1, member.Slot.IsSet ? member.Slot.GameObjectId : 0, member.Looping, member.Runtime.Emoting, member.FromCompanion, member.Moving, member.LoopEnded);
-
     /// <summary> How long what a companion's steering said holds, in milliseconds: after that it is watched as any character is. </summary>
     private const long SteerFresh = 500;
 
@@ -1231,15 +1356,16 @@ internal sealed unsafe class Deformer
         if (a == null || b == null)
             return false;
 
+        // A plug kept out that lies along the other is with it as much as one that is in, also while one of the two is drawn anew.
         foreach (var plug in a.Plugs)
         {
-            if (ReferenceEquals(plug.Target?.Owner, b) && !plug.Leaving)
+            if ((ReferenceEquals(plug.Target?.Owner, b) && !plug.Leaving) || ReferenceEquals(plug.OutOf?.Owner, b) || (plug.OutAwayFor > 0f && ReferenceEquals(plug.OutLast?.Owner, b)))
                 return true;
         }
 
         foreach (var plug in b.Plugs)
         {
-            if (ReferenceEquals(plug.Target?.Owner, a) && !plug.Leaving)
+            if ((ReferenceEquals(plug.Target?.Owner, a) && !plug.Leaving) || ReferenceEquals(plug.OutOf?.Owner, a) || (plug.OutAwayFor > 0f && ReferenceEquals(plug.OutLast?.Owner, a)))
                 return true;
         }
 
@@ -1249,6 +1375,7 @@ internal sealed unsafe class Deformer
     /// <summary> One frame of intimate mode, with the gate held, before the engine's step. </summary>
     internal void StepIntimate(Configuration config, bool enabled, bool stepped, float dt)
     {
+        MarkKeptOut(dt);
         var service = plugin.Intimate;
         if (service == null)
             return;
@@ -1257,7 +1384,6 @@ internal sealed unsafe class Deformer
         var switches = enabled && stepped && config.AdultContent && config.IntimateMode;
         if (!switches && !service.Busy)
         {
-            service.Idle(dt);
             DropPicks();
             return;
         }
@@ -1265,11 +1391,27 @@ internal sealed unsafe class Deformer
         var state = service.State;
         var own = stepped && LocalName.Length > 0 ? Find(LocalName) : null;
         var link = own != null ? LinkEngine.IntimateLinkOf(own.Runtime) : default;
-        var seen = IntimateBridge.See(state, own?.Runtime, link, isDrawn, isLooping, switches);
+        state.Touch = own is { Runtime.NoAdult: false } && switches ? TouchOn(own.Runtime) : default;
+        service.WhyNotAlone = switches ? NotAlone(own) : string.Empty;
+        service.OwnTakesNoPart = own is { Runtime.NoAdult: true };
+        service.OwnSet = own != null && plugin.Tools is { } speeds ? speeds.SpeedOf(own) : 1f;
+        // With such a one in the user's or the partner's arms there is no round at all.
+        var inArms = switches && (own?.Runtime.KeptOut == KeptOut.With || (state.Partner as Member ?? link.Partner)?.KeptOut == KeptOut.With);
+        if (inArms)
+            service.WhyNotAlone = KeptOutHere;
+        handSince = state.Touch.Holds ? 0f : handSince + dt;
+        service.HandAt = handSince < HandPauses;
+        var seen = IntimateBridge.See(state, own?.Runtime, link, isDrawn, isLooping, switches && !inArms, service.HandAt, service.WhyNotAlone.Length == 0);
 
-        var was = state.Active;
+        // A press on Start has it on before this step: it begins in this one all the same.
+        var was = state.Active && !state.Fresh;
+        var alone = was && state.Solo;
         state.RockWhenStill = config.RockWhenStill;
+        state.Ring = service.Plan.Ring;
+        if (own != null && !state.Flow.HasClimax)
+            state.SoloGives = LinkEngine.GivesAlone(own.Runtime, config.CumFrom == 1);
         state.Step(seen, link.Gives, service.Clock(), dt);
+        PaceHands(state, own?.Runtime, dt);
 
         var showing = state.Active || state.Shown > 0f;
         foreach (var member in scene)
@@ -1283,26 +1425,104 @@ internal sealed unsafe class Deformer
         {
             var (pick, into) = stepped ? IntimateBridge.PickFor(state, member.Runtime, own?.Runtime) : default;
             (member.Runtime.Pick, member.Runtime.PickIn) = (pick, into);
-            picksOut |= pick != SocketPick.None;
+            var (keep, aim) = stepped ? IntimateBridge.KeepOutFor(state, member.Runtime, own?.Runtime, service.Clock()) : default;
+            (member.Runtime.KeepOut, member.Runtime.KeepOutAim) = (keep, aim);
+            picksOut |= pick != SocketPick.None || keep != null;
         }
 
-        var why = string.Empty;
+        var (why, tells) = (string.Empty, string.Empty);
         if (was && !state.Active)
         {
+            // Ended by something that is not on the menu: a toast says what.
+            if (switches && own != null && (inArms || (alone && service.WhyNotAlone.Length > 0)))
+                tells = $"Not {(inArms ? KeptOutHere : service.WhyNotAlone)}.";
             why = !enabled || !stepped ? "Entwine is off"
                 : !config.AdultContent ? "adult content is off"
                 : !config.IntimateMode ? "its switch is off"
                 : own == null ? "your character is not in the scene"
+                : tells.Length > 0 ? tells
                 : !seen.Allowed ? "a body that takes no part in adult content"
                 : state.Watch.Why;
         }
 
         var with = SceneOf(state.ShownPartner as Member);
-        service.Stepped(was, TargetOf(own), TargetOf(with), with?.Name ?? string.Empty, seen.Loop, why, dt, seen.Allowed && seen.In, Joined(own?.Runtime, state.Partner as Member));
+        service.Stepped(was, PartnerTools.TargetOf(own), PartnerTools.TargetOf(with), with?.Name ?? string.Empty, seen.Loop, why, dt, Joined(own?.Runtime, state.Partner as Member), tells);
         StepSounds(state, own?.Runtime, link, service.Clock(), dt);
     }
 
-    /// <summary> Intimate mode's sounds for this step, while it is on: a plap each time a stroke of the plug that is in reaches its deepest point (as the bodies go. </summary>
+    /// <summary> How long a hand at the turn of a stroke, all but still, counts as stroking on, in seconds. </summary>
+    private const float HandPauses = 0.3f;
+
+    private float handSince = float.MaxValue;
+
+    /// <summary> How much of the pace the user's own hand goes by, eased as a round alone begins and ends. </summary>
+    private float tempoShare, tempoVelocity;
+
+    /// <summary> In a round alone the user's own hand at their own places goes as fast as the pace; nobody else's ever does. </summary>
+    private void PaceHands(IntimateState state, Member? own, float dt)
+    {
+        tempoShare = DeformMath.Ease(tempoShare, state.Solo ? 1f : 0f, ref tempoVelocity, dt, 0.4f);
+        foreach (var member in scene)
+        {
+            var mine = ReferenceEquals(member.Runtime, own);
+            member.Runtime.Tempo = mine ? 1f + (state.Speed - 1f) * tempoShare : 1f;
+            member.Runtime.OwnPlaces = mine && (state.Solo || (state.Active && state.Watch.ByStart));
+        }
+    }
+
+    /// <summary> The user's hands may be on their own body: as the Touch card has it, or in a round of intimate mode they started themself. </summary>
+    public bool MaySelf => plugin.Configuration.ActsOnSelf || (plugin.Intimate is { State: { Active: true, Watch.ByStart: true } } && plugin.Configuration.AdultContent);
+
+    /// <summary> The same for whoever's hands the mouse moves: a companion's as the Touch card has it, never by the user's own round. </summary>
+    public bool MaySelfOf(SceneMember member) => member.Runtime.IsLocal ? MaySelf : member.Runtime.Companion && plugin.Configuration.ActsOnSelf;
+
+    /// <summary> What a hand does at the user's own places: theirs, or somebody else's where that does more. </summary>
+    private SoloTouch TouchOn(Member own)
+    {
+        var most = LinkEngine.SoloBy(own, own);
+        foreach (var member in scene)
+        {
+            if (!ReferenceEquals(member.Runtime, own) && LinkEngine.SoloBy(member.Runtime, own) is var theirs && theirs.Does > most.Does)
+                most = theirs;
+        }
+
+        return most;
+    }
+
+    /// <summary> What keeps the user from being in intimate mode alone right now, in words after "Not"; empty for nothing. </summary>
+    private string NotAlone(SceneMember? own)
+    {
+        if (own == null)
+            return "while your character is not there";
+        if (own.Runtime.NoAdult)
+            return "with this body";
+        if (Plugin.Condition[ConditionFlag.InCombat])
+            return "in a fight";
+        return own.Runtime.KeptOut != KeptOut.No ? KeptOutHere : string.Empty;
+    }
+
+    private const string KeptOutHere = "while a body that takes no part is with you";
+
+    /// <summary> Marks every body that one which takes no part in anything for adults is near, or with: they touch either way round, or stand on one spot. </summary>
+    private void MarkKeptOut(float dt)
+    {
+        foreach (var member in scene)
+        {
+            var seen = KeptOut.No;
+            foreach (var other in scene)
+            {
+                if (!other.Runtime.NoAdult || ReferenceEquals(member, other))
+                    continue;
+
+                var how = member.Runtime.IsLocal && plugin.Tools?.OnOneSpot(other.Name) == true ? KeptOut.With : LinkEngine.KeptOutBy(other.Runtime, member.Runtime);
+                seen = how > seen ? how : seen;
+            }
+
+            member.Runtime.SeeKeptOut(seen, dt);
+        }
+    }
+
+    /// <summary> Intimate mode's sounds for this step, while it is on: a plap each time a stroke of the plug that is in reaches its deepest point, a wet one in a mouth, and a gush for each pulse of the climax as it reaches the tip. </summary>
     private void StepSounds(IntimateState state, Member? own, in IntimateLink link, long now, float dt)
     {
         if (!state.Active || own == null)
@@ -1310,6 +1530,7 @@ internal sealed unsafe class Deformer
             director.Rest(dt);
             pulseCues.Reset();
             moans.Reset();
+            soundSocket = null;
             return;
         }
 
@@ -1326,16 +1547,21 @@ internal sealed unsafe class Deformer
         for (var k = 0; k < count; k++)
         {
             SoundsAsked[(int)Sound.SoundKind.Cum]++;
-            if (!director.Pulse(due[k].Pulse, due[k].Strength, layersNow))
+            if (!director.Pulse(Math.Max(due[k].Pulse - 1, 0), due[k].Strength, layersNow))
                 sounds?.Play(Sound.SoundKind.Cum, due[k].Strength, soundAt);
         }
 
-        var socket = link.Socket;
-        var inside = link.In && socket != null;
+        // The stroke as the pose has it, the one the body takes its hit from: what one hears is what lands, as hard and at the same moment, and never changes with how far the
+        // hips go along. Where the bodies' answer to strokes is off, the strokes are told from the plug's depth as ever. One that lands as the plug lets go is heard in the
+        // socket it landed in, though the link has none by now.
+        var said = LinkEngine.StrokeHeard(link, ref soundSocket);
+        var socket = said.Socket;
         if (socket != null)
             soundAt = socket.WorldPos;
+        else if (state.Solo && LinkEngine.SoloAt(own, state.Gives) is { } from)
+            soundAt = from;
         var mouth = socket?.Setup.Template == PartTemplates.Mouth;
-        var hard = director.Step(inside, mouth, link.Depth, link.Share, count > 0, dt, layersNow);
+        var hard = director.Step(said.Inside, mouth, said.Depth, said.Share, count > 0, dt, layersNow, said.Told);
         if (hard > 0f)
         {
             var kind = mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap;
@@ -1344,13 +1570,15 @@ internal sealed unsafe class Deformer
                 sounds?.Play(kind, hard, soundAt);
         }
 
+        // Lying outside it slides along the skin; alone a hand that strokes slides along the shaft.
+        var rubbed = director.Rub(link is { In: true, Outside: true } ? link.Along : state is { Solo: true, Touch: { Does: SoloHand.Strokes, Penis: true } stroke } ? stroke.Along : null, dt, layersNow);
         foreach (var layer in layersNow)
         {
             LayersAsked++;
             plugin.Sounds?.PlayLayer(layer, soundAt);
         }
 
-        var moan = moans.Step(hard, count > 0, dt);
+        var moan = moans.Step(MathF.Max(hard, rubbed), count > 0, dt);
         if (moan > 0f)
         {
             SoundsAsked[(int)Sound.SoundKind.Moan]++;
@@ -1374,6 +1602,21 @@ internal sealed unsafe class Deformer
         return actor != null ? (System.Numerics.Vector3)actor->Position : none;
     }
 
+    /// <summary> True for a copy in group pose that stands somewhere else than its character outside it, or is turned another way, by as much as makes a limb on a thing let go. </summary>
+    private static bool PosedAway(SceneMember member, PoseEditor editor)
+    {
+        var outside = member.Slot.Resolve(inGPose: false, out _);
+        if (outside == null)
+            return false;
+
+        var (stands, posed) = ((System.Numerics.Vector3)outside->Position, editor.GameRootPosition);
+        var turned = WorldPlace.Apart(editor.GameRootRotation, System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitY, outside->Rotation));
+        return System.Numerics.Vector2.Distance(new(stands.X, stands.Z), new(posed.X, posed.Z)) > WorldPlace.WalkMost || !(turned <= WorldPlace.TurnMost);
+    }
+
+    /// <summary> The ray that meets the game's own surfaces, for a pair's limb on a thing to lie on them here too. </summary>
+    public WorldProbe.Ray? SurfaceRay { set => engine.SurfaceRay = value; }
+
     /// <summary> Who intimate mode is on with, by name as the scene has it; empty while it is off. </summary>
     private string IntimatePartnerName()
         => plugin.Intimate is { State.Active: true } service ? SceneOf(service.State.Partner as Member)?.Name ?? string.Empty : string.Empty;
@@ -1388,7 +1631,10 @@ internal sealed unsafe class Deformer
 
         picksOut = false;
         foreach (var member in scene)
+        {
             (member.Runtime.Pick, member.Runtime.PickIn) = (SocketPick.None, null);
+            (member.Runtime.KeepOut, member.Runtime.KeepOutAim) = (null, FinishAim.Auto);
+        }
     }
 
     private void Finish()
@@ -1411,7 +1657,7 @@ internal sealed unsafe class Deformer
             member.Runtime.Editor = null;
     }
 
-    /// <summary> True for a body drawn as a Lalafell. </summary>
+    /// <summary> True for a body drawn as one that takes no part in anything for adults (see <see cref="TakesNoPart"/>). </summary>
     private static bool DrawnSmall(GameObject* actor)
     {
         if (actor == null)
@@ -1426,8 +1672,11 @@ internal sealed unsafe class Deformer
             return false;
 
         var human = (Human*)body;
-        return human->RaceSexId / 100 is 11 or 12 || human->Customize.Data[0] == 3;
+        return TakesNoPart(human->RaceSexId, human->Customize.Data[0], human->Customize.Data[2]);
     }
+
+    /// <summary> Lalafells, and the children of every race: by the body's model code (1101, 1201; those of children end in 04), its race (3) or its body type (4 is young). </summary>
+    internal static bool TakesNoPart(int code, byte race, byte type) => code / 100 is 11 or 12 || code % 100 == 4 || race == 3 || type == 4;
 
     private static GameObject* Lookup(GameObjectManager* manager, PoseEditor editor)
     {
@@ -1442,8 +1691,8 @@ internal sealed unsafe class Deformer
         return actor != null && actor->GetGameObjectId().Id == editor.GameObjectId ? actor : null;
     }
 
-    /// <summary> A pet that landed a moment ago: where, how firm, and when (Environment.TickCount64). </summary>
-    internal readonly record struct Mark(System.Numerics.Vector3 World, float Strength, long At);
+    /// <summary> A pet that landed a moment ago: where, which way the skin faces there, how firm, whether the user's mouse did it (their own hand or a companion's), and when (Environment.TickCount64). </summary>
+    internal readonly record struct Mark(System.Numerics.Vector3 World, System.Numerics.Vector3 Normal, float Strength, bool Mine, long At);
 
     private readonly List<Mark> marks = new();
 
@@ -1466,13 +1715,17 @@ internal sealed unsafe class Deformer
     /// <inheritdoc/>
     public Action<int, bool>? Released;
 
+    /// <summary> A hand or foot of the user's own on a thing, every frame it stays: its serial, right, foot, and the point, facing and way along in its
+    /// body's own terms from where the body stands now. Never a place in the world. </summary>
+    public Action<int, bool, bool, System.Numerics.Vector3, System.Numerics.Vector3, System.Numerics.Vector3>? HeldThing;
+
     private readonly List<(bool Right, int Serial)> toldHolds = new();
     private readonly List<(bool Right, int Serial)> nowHolds = new();
 
     /// <summary> Tells whoever listens what the user's own hands began this frame, and which holds go on or are over. </summary>
     private void TellActs()
     {
-        if (Acted == null && Held == null && Released == null)
+        if (Acted == null && Held == null && Released == null && HeldThing == null)
             return;
 
         foreach (var (hand, act) in engine.Began)
@@ -1502,6 +1755,23 @@ internal sealed unsafe class Deformer
 
             foreach (var hand in member.Runtime.Limbs)
             {
+                // A limb on a thing goes to every pair in sight, in its body's own terms from where the body stands now; never a place in the world. Not from a copy in group pose that
+                // was put somewhere else: pairs see the character where it stood.
+                if (LinkEngine.ThingForPairs(hand) is { } place)
+                {
+                    if (member.PosedAway)
+                        continue;
+
+                    nowHolds.Add((hand.IsRight, hand.Act!.Serial));
+                    if (member.Runtime.Editor is { } editor)
+                    {
+                        var (point, normal, along) = place.From(editor.GameRootPosition, editor.GameRootRotation);
+                        HeldThing?.Invoke(hand.Act.Serial, hand.IsRight, hand.Foot, point, normal, along);
+                    }
+
+                    continue;
+                }
+
                 if (hand.Act is not { Kind: ActKind.Hold } act || act.Phase == ActPhase.Return || !LinkEngine.ForPairs(hand, act))
                     continue;
 
@@ -1596,8 +1866,16 @@ internal sealed unsafe class Deformer
     /// <summary> Works out the skin of a character in the scene as far as another one's hand may be on it, to take hold or to pet, from the places as the engine last read them. </summary>
     public void BuildSkin(SceneMember actor, SceneMember target, bool hold, SkinMap into) => engine.BuildSkin(actor.Runtime, target.Runtime, hold, into);
 
-    /// <summary> The same as far as another one's hand may be put on it to rest: its places that are switched on. </summary>
-    public void BuildRestSkin(SceneMember actor, SceneMember target, SkinMap into) => engine.BuildRest(actor.Runtime, target.Runtime, into);
+    /// <summary> Names the body whose real skin the marks on screen ask about after the next step, or none. </summary>
+    public void MarkSkinOf(SceneMember? body) => engine.MarkBody = body?.Runtime;
+
+    /// <summary> Moves a point of a place onto the body's real skin as the last step left it, and turns its facing to the skin's; false with no skin to ask. </summary>
+    public bool MarkOnSkin(Member target, SpotState? spot, HandState hand, System.Numerics.Vector3 point, ref System.Numerics.Vector3 normal, out System.Numerics.Vector3 onSkin)
+        => engine.MarkOnSkin(target, spot, hand, point, ref normal, out onSkin);
+
+    /// <summary> Moves the points of a mark's edge onto that skin, each as far as <paramref name="most"/> metres at the most. </summary>
+    public void MarkEdge(Member target, SpotState? spot, HandState hand, Span<System.Numerics.Vector3> points, float most)
+        => engine.MarkEdge(target, spot, hand, points, most);
 
     /// <summary> Ends whatever other players' plugins asked of their characters' hands, as when pairing or grabbing is switched off: with nobody left to say so, nothing goes on. </summary>
     public void ForgetRemoteActs()
@@ -1606,7 +1884,7 @@ internal sealed unsafe class Deformer
         {
             foreach (var member in scene)
             {
-                if (!member.Runtime.IsLocal)
+                if (!member.Runtime.Played)
                     LetGoAll(member);
             }
         }
@@ -1630,7 +1908,7 @@ internal sealed unsafe class Deformer
     {
         lock (Gate)
         {
-            if (!scene.Contains(actor) || !scene.Contains(target) || (ReferenceEquals(actor, target) && !(actor.Runtime.IsLocal && plugin.Configuration.ActsOnSelf)))
+            if (!scene.Contains(actor) || !scene.Contains(target) || (ReferenceEquals(actor, target) && !MaySelfOf(actor)))
                 return false;
 
             var hand = HandOf(actor, rightHand, foot);
@@ -1654,7 +1932,7 @@ internal sealed unsafe class Deformer
     {
         lock (Gate)
         {
-            if (HandOf(actor, rightHand, foot)?.Asked is not { Kind: ActKind.Hold } ask || ask.Serial != serial)
+            if (HandOf(actor, rightHand, foot)?.Asked is not { Kind: ActKind.Hold, World: null } ask || ask.Serial != serial)
                 return;
 
             ask.Quiet = 0f;
@@ -1674,6 +1952,106 @@ internal sealed unsafe class Deformer
             }
 
             (ask.On, ask.Pull) = (on, pull);
+        }
+    }
+
+    /// <summary> Asks a hand or foot of the user's own, or of a companion of theirs, to be put on a thing in the world, or to stay there: the place as the mouse found it, or as a hold that stays kept it. </summary>
+    public bool AskThing(SceneMember actor, bool rightHand, bool foot, int serial, WorldPlace place)
+    {
+        lock (Gate)
+        {
+            if (!scene.Contains(actor) || !actor.Runtime.Played || !place.IsFinite || HandOf(actor, rightHand, foot) is not { } hand)
+                return false;
+
+            // One that stays is asked for every frame: the same ask goes on.
+            if (hand.Asked is { Kind: ActKind.Hold, World: not null, Told: null } ask && ask.Serial == serial)
+                (ask.Quiet, ask.World) = (0f, place);
+            else
+                hand.Asked = new ActAsk { Serial = serial, Kind = ActKind.Hold, Target = engine.Things, Spot = engine.Thing, World = place, Strength = 1f };
+            return true;
+        }
+    }
+
+    /// <summary> Says a hold on a thing is still wanted, and where on the thing the limb is to be now. </summary>
+    public void HoldOnThing(SceneMember actor, bool rightHand, bool foot, int serial, WorldPlace place)
+    {
+        lock (Gate)
+        {
+            if (HandOf(actor, rightHand, foot)?.Asked is { Kind: ActKind.Hold, World: not null } ask && ask.Serial == serial && place.IsFinite)
+                (ask.Quiet, ask.World) = (0f, place);
+        }
+    }
+
+    /// <summary> What a pair's plugin says that pair's hand or foot is on a thing, said anew every frame: where, in their body's own terms, put in the world
+    /// from where their character stands as this screen has it. <paramref name="ended"/>: the engine let go of this serial, so a new one may try again. </summary>
+    public bool ThingFrom(int actorIndex, ulong actorId, bool rightHand, bool foot, int serial, System.Numerics.Vector3 point, System.Numerics.Vector3 normal,
+        System.Numerics.Vector3 along, out bool ended, out string why)
+    {
+        (ended, why) = (false, string.Empty);
+        lock (Gate)
+        {
+            var actor = MemberAt(actorIndex, actorId);
+            if (actor == null || actor.Runtime.IsLocal || Links.Find(actorIndex, actorId, actor.Name) == null)
+            {
+                why = actor == null ? "their character is not in the scene" : "their setup did not come through pairing";
+                return false;
+            }
+
+            if (actor.PosedAway)
+            {
+                why = "their copy in group pose stands somewhere else";
+                return false;
+            }
+
+            if (HandOf(actor, rightHand, foot) is not { } hand)
+            {
+                why = "their character has no such hand here";
+                return false;
+            }
+
+            if (LinkEngine.ThingWaits(hand, serial))
+                return true;
+
+            // Let go here (not drawn, an emote): this serial is never begun again, so whoever asks tries a new one.
+            ended = hand.ActSerial == serial && hand.Act == null;
+            var told = (point, normal, along);
+
+            // The same word again, as nearly always: nothing to work out.
+            if (!ended && hand.Asked is { Kind: ActKind.Hold, Told: { } before } same && same.Serial == serial && before == told)
+            {
+                same.Quiet = 0f;
+                return true;
+            }
+
+            var near = WorldPlace.FromOwn(System.Numerics.Vector3.Zero, System.Numerics.Quaternion.Identity, point, normal, along);
+            if (ended || !near.IsFinite)
+            {
+                why = ended ? string.Empty : "the place is no number";
+                return ended;
+            }
+
+            // Put in the world by the engine in its step, from where their body stands then.
+            if (hand.Asked is { Kind: ActKind.Hold, Told: not null } ask && ask.Serial == serial)
+            {
+                (ask.Quiet, ask.Told) = (0f, told);
+                return true;
+            }
+
+            var next = new ActAsk { Serial = serial, Kind = ActKind.Hold, Target = engine.Things, Spot = engine.Thing, Told = told, World = near, Strength = 1f };
+            if (hand.Asked is { Kind: ActKind.Hold, Told: { } word } last && word == told)
+                next.HeardAs(last);
+            hand.Asked = next;
+            return true;
+        }
+    }
+
+    /// <summary> A pair's hand or foot on a thing is over: their plugin no longer says so, or they are out of sight. </summary>
+    public void ThingOver(int actorIndex, ulong actorId, bool rightHand, bool foot, int serial)
+    {
+        lock (Gate)
+        {
+            if (MemberAt(actorIndex, actorId) is { } actor && !actor.Runtime.IsLocal)
+                LetGo(actor, rightHand, serial, foot);
         }
     }
 

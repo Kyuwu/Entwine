@@ -18,13 +18,15 @@ internal readonly record struct BoneRef(int Partial, int Index)
     public bool Valid => Partial >= 0 && Index >= 0;
 }
 
-/// <summary> Reads and writes the model-space pose of one character for one frame. </summary>
 /// <summary> A body's model space as it stood when it was read. </summary>
 internal readonly record struct ModelSpace(Vector3 Root, Quaternion Back, Vector3 Scale, float WorldPerModel)
 {
     public Vector3 ToModel(Vector3 world) => Vector3.Transform(world - Root, Back) / Scale;
+
+    public Vector3 ToWorld(Vector3 model) => Root + Vector3.Transform(model * Scale, Quaternion.Conjugate(Back));
 }
 
+/// <summary> Reads and writes the model-space pose of one character for one frame. </summary>
 internal sealed unsafe class PoseEditor
 {
     private const int LivePose = 0;
@@ -250,54 +252,18 @@ internal sealed unsafe class PoseEditor
 
         for (var p = 0; p < partialCount; p++)
         {
-            if (poses[p] != null)
-                MoveAll(p, move, turn);
+            if (poses[p] == null)
+                continue;
+
+            var count = poses[p]->ModelPose.Length;
+            if (inTurn.Length < count)
+                inTurn = [.. System.Linq.Enumerable.Range(0, count)];
+            MoveStretch(p, inTurn, 0, count, -1, -1, Vector3.Zero, move, turn);
         }
     }
 
-    /// <summary> Turns every bone of one partial skeleton about the model's origin and moves it, as <see cref="MoveStretch"/> does a stretch. </summary>
-    private void MoveAll(int partial, Vector3 move, Quaternion turn)
-    {
-        var pose = poses[partial];
-        var data = pose->ModelPose.Data;
-        var count = pose->ModelPose.Length;
-        var slots = ledgerSlots[partial];
-        if (slots == null || slots.Length < count)
-        {
-            var grown = new int[count];
-            slots?.CopyTo(grown, 0);
-            ledgerSlots[partial] = slots = grown;
-        }
-
-        for (var index = 0; index < count; index++)
-        {
-            var target = data + index;
-            var value = new Xform(
-                new Vector3(target->Translation.X, target->Translation.Y, target->Translation.Z),
-                new Quaternion(target->Rotation.X, target->Rotation.Y, target->Rotation.Z, target->Rotation.W),
-                new Vector3(target->Scale.X, target->Scale.Y, target->Scale.Z));
-            if (!value.IsFinite)
-                continue;
-
-            value.Pos = move + Vector3.Transform(value.Pos, turn);
-            value.Rot = Quaternion.Normalize(turn * value.Rot);
-            if (!SaneMoved(value))
-                continue;
-
-            var slot = slots[index];
-            if (slot == 0)
-                slot = NewSlot(pose, partial, index);
-
-            target->Translation.X = value.Pos.X;
-            target->Translation.Y = value.Pos.Y;
-            target->Translation.Z = value.Pos.Z;
-            target->Rotation.X = value.Rot.X;
-            target->Rotation.Y = value.Rot.Y;
-            target->Rotation.Z = value.Rot.Z;
-            target->Rotation.W = value.Rot.W;
-            ledger[slot - 1].Written = *target;
-        }
-    }
+    /// <summary> Every bone in turn, for a move of whole skeletons by <see cref="MoveStretch"/>. </summary>
+    private int[] inTurn = [];
 
     private void RestoreKeptPose()
     {

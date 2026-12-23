@@ -8,7 +8,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary> Walking hand in hand while steering, as a player steers: small quick direction changes (a stick. </summary>
+/// <summary> Walking hand in hand while steering, as a player steers: small quick direction changes, mouse steering, street corners and backpedalling: holds must not drop on every small turn, nor a bigger companion's hold come and go. Run with "steer". </summary>
 internal static class SteerWalks
 {
     private const float Deg = MathF.PI / 180f;
@@ -730,63 +730,5 @@ internal static class SteerWalks
         }
 
         Console.WriteLine(N($"{runs} runs, {missed} checks not met"));
-    }
-
-    public static void Map4(float grab, float seconds)
-    {
-        var rows = new List<string>();
-        foreach (var radius in new[] { 0.42f, 0.55f, 0.7f })
-        {
-            for (var angle = 0; angle < 360; angle += 30)
-            {
-                for (var yaw = 0; yaw < 360; yaw += 45)
-                {
-                    var at = new Vector3(MathF.Sin(angle * Deg), 0f, MathF.Cos(angle * Deg)) * radius;
-                    using var ca = FakeCharacter.WithSockets(Vector3.Zero, 0f, 1f);
-                    using var cb = FakeCharacter.WithSockets(at, yaw, 1f);
-                    var w = new World { HandsEnabled = true };
-                    var ma = w.Add(ca, "A");
-                    var mb = w.Add(cb, "B");
-                    ma.IsLocal = true;
-                    mb.Kin = Kin.Pair;
-                    foreach (var m in new[] { ma, mb })
-                    {
-                        m.Setup.Hugs = false;
-                        foreach (var h in m.Setup.Hands!)
-                        {
-                            h.Touch = false;
-                            h.GrabDistance = grab;
-                        }
-                    }
-
-                    var ra = new ArmMover(ca, "r"); var la = new ArmMover(ca, "l"); var rb = new ArmMover(cb, "r"); var lb = new ArmMover(cb, "l");
-                    var held = new Dictionary<string, float>();
-                    var dt = 1f / 60f;
-                    for (var s = 0f; s < seconds; s += dt)
-                    {
-                        ra.Pose(3f * MathF.Sin(s * 1.3f), 2f, 6f + 4f * MathF.Sin(s * 1.1f), 0f, 0f);
-                        la.Pose(3f * MathF.Sin(s * 1.3f + 2f), 2f, 6f + 4f * MathF.Sin(s * 1.1f + 2f), 0f, 0f);
-                        rb.Pose(3f * MathF.Sin(s * 1.2f + 1f), 2f, 6f + 4f * MathF.Sin(s * 1.0f), 0f, 0f);
-                        lb.Pose(3f * MathF.Sin(s * 1.2f + 3f), 2f, 6f + 4f * MathF.Sin(s * 1.0f + 3f), 0f, 0f);
-                        cb.Place(at + new Vector3(0.01f * MathF.Sin(s * 1.9f), 0f, 0f), yaw + 2f * MathF.Sin(s * 0.8f), 1f);
-                        w.Frame(dt);
-                        foreach (var ha in ma.Hands.Where(h => h.Standard))
-                            foreach (var hb in mb.Hands.Where(h => h.Standard))
-                                if (ReferenceEquals(ha.Partner, hb) && ReferenceEquals(hb.Partner, ha) && MathF.Min(ha.Weight, hb.Weight) > 0.5f)
-                                {
-                                    var key = (ha.IsRight ? "R" : "L") + "-" + (hb.IsRight ? "R" : "L");
-                                    held[key] = (held.TryGetValue(key, out var v) ? v : 0f) + dt;
-                                }
-                    }
-
-                    var says = string.Join(" ", held.Where(p => p.Value > 0.5f).OrderBy(p => p.Key).Select(p => N($"{p.Key}:{p.Value:F1}")));
-                    var notes = w.Notes.Count(n => n.Contains(" takes ", StringComparison.Ordinal));
-                    rows.Add(N($"r{radius:F2} at{angle,3} yaw{yaw,3} | {(says.Length == 0 ? "-" : says)} | takes {notes}"));
-                }
-            }
-        }
-
-        foreach (var row in rows)
-            Console.WriteLine(row);
     }
 }

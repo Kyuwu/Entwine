@@ -55,7 +55,7 @@ internal sealed partial class MainWindow
     private static readonly PlayRole[] CompanionRoles = [PlayRole.Touch, PlayRole.Give, PlayRole.Receive, PlayRole.Both];
 
     /// <summary> What a companion does in adult play, on the user's screen only. Picked from its body the first time.
-    /// Hidden with adult content off; a Lalafell look gets nothing. </summary>
+    /// Hidden with adult content off; a body that takes no part gets nothing. </summary>
     private void DrawCompanionRole(CompanionConfig companion)
     {
         CompanionRoleSeen = string.Empty;
@@ -69,7 +69,7 @@ internal sealed partial class MainWindow
             Ui.BeginRow(RoleRowLabel, "What it does with you and others for adults. Only on your screen.", Ui.RowControl);
             if (member is { Runtime.NoAdult: true })
             {
-                CompanionRoleSeen = "Nothing for adults (Lalafell).";
+                CompanionRoleSeen = "Nothing for adults with this body.";
                 ImGui.AlignTextToFramePadding();
                 ImGui.TextColored(Theme.Muted, CompanionRoleSeen);
                 Ui.EndRow();
@@ -372,7 +372,7 @@ internal sealed partial class MainWindow
             service.AskHideMirror(row.Key, !hidden);
     }
 
-    /// <summary> One companion on one line: whether it is out, its name, what it is doing, and its buttons. </summary>
+    /// <summary> The chip that says what a companion's pairs see of its look, and its tooltips. </summary>
     internal const string SyncedPill = "look synced";
 
     private const string SyncedTip = "Sync plugins send only one collection to others: yours. Pairs you sync with see this copy of you in it.";
@@ -396,6 +396,7 @@ internal sealed partial class MainWindow
         return pairing.SyncPluginsFound.Count > 0;
     }
 
+    /// <summary> One companion on one line: whether it is out, its name, what it is doing, and its buttons. </summary>
     private void DrawCompanionRow(CompanionService service, CompanionConfig companion, CompanionView view)
     {
         var scale = Theme.Scale;

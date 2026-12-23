@@ -3,10 +3,11 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary> How near a foot's sole got to a point, kept a short while: the point from the hip in the pelvis's own directions (outward, up, front), the leg as the animation had it, and on which read of the leg. </summary>
+/// <summary> How near a foot's sole got to a point, kept a short while: the point from the hip in the pelvis's own directions (outward, up, front), the other leg's ankle in the same (zero with
+/// that leg left out), the leg as the animation had it, and on which read of the leg. </summary>
 internal struct FootReach
 {
-    public Vector3 At;
+    public Vector3 At, Beside;
     public LegAngles Was;
     public float By;
     public int Read;
@@ -40,6 +41,9 @@ internal sealed partial class LinkEngine
     /// <summary> How far a leg on its way may go into the other leg, in model units, before it is turned out of it (no further than it already was). </summary>
     private const float LegInto = 0.002f;
 
+    /// <summary> How long a leg waits before the other one with no way round it, in seconds, before it goes through. </summary>
+    private const float LegHeldMost = 1.2f;
+
     private static Vector3 OffLine(Vector3 value, Vector3 line) => value - line * Vector3.Dot(value, line);
 
     private static Vector3 UnitOr(Vector3 value, Vector3 otherwise) => value.LengthSquared() > 1e-10f ? Vector3.Normalize(value) : otherwise;
@@ -64,6 +68,10 @@ internal sealed partial class LinkEngine
         var hips = editor.ParentOf(foot.Upper);
         if (hips.Valid && editor.TryGet(hips, out var hipsNow) && editor.TryGetRestModelTurn(hips, out var hipsRest))
             pelvis = Quaternion.Normalize(hipsNow.Rot * Quaternion.Conjugate(hipsRest));
+
+        // A bow for a hand on a thing turns the pelvis, not what the leg can do from it: bowed deep, a leg that hangs straight down would count as lifted all it goes.
+        if (!foot.Owner.BowWritten.IsIdentity)
+            pelvis = Quaternion.Normalize(Quaternion.Conjugate(foot.Owner.BowWritten) * pelvis);
         leg.Front = Vector3.Transform(Vector3.UnitZ, pelvis);
         leg.Up = Vector3.Transform(Vector3.UnitY, pelvis);
         leg.Outward = Vector3.Transform(foot.IsRight ? -Vector3.UnitX : Vector3.UnitX, pelvis);
@@ -107,10 +115,14 @@ internal sealed partial class LinkEngine
 
     /// <summary> How near a point a foot's sole got before may stand for this one, in metres; for how many reads of the leg (a few more for some, so they do not all go at once); and how far the animation may have turned the leg since, in radians. </summary>
     private const float ReachSame = 0.01f, ReachTurn = 3f * DeformMath.RadiansPerDegree;
+
+    /// <summary> So far past a straight leg a point is no matter for the leg's joints any more, in metres. </summary>
+    private const float ReachBeyond = 0.15f;
     private const int ReachKeepReads = 30;
 
-    /// <summary> How near the middle of a foot's sole gets to a point in the world within what its hip, knee and ankle do, in metres; 0 when its leg could not be read. Between steps, as the leg was last read. </summary>
-    internal static float FootShort(HandState foot, Vector3 point)
+    /// <summary> How near the middle of a foot's sole gets to a point in the world within what its hip, knee and ankle do and clear of the other leg, in metres; 0 when its leg could not be read.
+    /// Between steps, as the legs were last read. <paramref name="beside"/>: the other leg where it will be instead (as LegSolve.SetOther has it); <paramref name="alone"/>: with no other leg. </summary>
+    internal static float FootShort(HandState foot, Vector3 point, ReadOnlySpan<Vector3> beside = default, bool alone = false)
     {
         if (!foot.HasLeg)
             return 0f;
@@ -120,26 +132,38 @@ internal sealed partial class LinkEngine
         var editor = foot.Owner.Editor;
         var space = editor?.Space ?? foot.LegSpace;
         var model = space.ToModel(point);
+        if (editor != null && !alone && beside.IsEmpty)
+            SeeOtherLeg(foot, editor, -1);
         var leg = foot.Leg;
-        var off = model - leg.Hip;
-        var at = new Vector3(Vector3.Dot(off, leg.Outward), Vector3.Dot(off, leg.Up), Vector3.Dot(off, leg.Front));
+        if (alone)
+            leg.HasOther = false;
+        else if (!beside.IsEmpty)
+            LegSolve.SetOther(ref leg, beside);
+
+        var at = Own(model);
+        var near = leg.HasOther ? Own(leg.Other[3]) : Vector3.Zero;
         var same = ReachSame / MathF.Max(space.WorldPerModel, 1e-4f);
+
+        // A point the leg would not get to if it were straight needs no more thought.
+        var beyond = (Vector3.Distance(model, leg.Hip) - leg.Thigh - leg.Piece - leg.Shin - leg.InFoot.Length()) * space.WorldPerModel;
+        if (beyond > ReachBeyond)
+            return beyond;
+
+        Vector3 Own(Vector3 to) => new(Vector3.Dot(to - leg.Hip, leg.Outward), Vector3.Dot(to - leg.Hip, leg.Up), Vector3.Dot(to - leg.Hip, leg.Front));
         for (var i = 0; i < foot.Reached.Length; i++)
         {
             ref readonly var kept = ref foot.Reached[i];
-            if (kept.Set && foot.LegReads - kept.Read <= ReachKeepReads + i % 16 && Vector3.DistanceSquared(kept.At, at) < same * same
+            if (kept.Set && foot.LegReads - kept.Read <= ReachKeepReads + i % 16 && Vector3.DistanceSquared(kept.At, at) < same * same && Vector3.DistanceSquared(kept.Beside, near) < 4f * same * same
                 && MathF.Abs(kept.Was.Flex - leg.Was.Flex) < ReachTurn && MathF.Abs(kept.Was.Out - leg.Was.Out) < ReachTurn
                 && MathF.Abs(kept.Was.Roll - leg.Was.Roll) < ReachTurn && MathF.Abs(kept.Was.Bend - leg.Was.Bend) < ReachTurn)
                 return kept.By;
         }
 
-        if (editor != null)
-            SeeOtherLeg(foot, editor, -1);
         var goal = new LegGoal { SoleAt = model };
-        var start = foot.LegStep >= 0 && foot.Act != null ? LegSolve.Solve(foot.Leg, goal, foot.LegSolved, 10) : LegSolve.Solve(foot.Leg, goal, foot.Leg.Was, 10);
-        var found = start.Short * space.WorldPerModel <= FootSlack ? start : LegSolve.Nearest(foot.Leg, goal);
+        var start = LegSolve.Solve(leg, goal, foot.LegStep >= 0 && foot.Act != null ? foot.LegSolved : leg.Was, 10);
+        var found = start.Short * space.WorldPerModel <= FootSlack ? start : LegSolve.Nearest(leg, goal);
         var by = MathF.Min(start.Short, found.Short) * space.WorldPerModel;
-        foot.Reached[foot.ReachedNext] = new FootReach { At = at, Was = leg.Was, By = by, Read = foot.LegReads, Set = true };
+        foot.Reached[foot.ReachedNext] = new FootReach { At = at, Beside = near, Was = leg.Was, By = by, Read = foot.LegReads, Set = true };
         foot.ReachedNext = (foot.ReachedNext + 1) % foot.Reached.Length;
         return by;
     }
@@ -147,9 +171,11 @@ internal sealed partial class LinkEngine
     /// <summary> Keeps a foot's leg clear of the other leg: where that was shown in this step or the last when it is in an act (a step of -1 for as it is now), else as it is now. </summary>
     private static void SeeOtherLeg(HandState foot, PoseEditor editor, long step)
     {
-        foot.Leg.HasOther = false;
         if (OtherFoot(foot) is not { HasLeg: true } other)
+        {
+            foot.Leg.HasOther = false;
             return;
+        }
 
         Span<Vector3> at = stackalloc Vector3[5];
         if (step >= 0 && other.Act != null && other.LegStep >= step - 1 && other.LegShown.IsFinite)
@@ -158,6 +184,7 @@ internal sealed partial class LinkEngine
         }
         else
         {
+            // Between steps the bones cannot be read: the other leg stays as it was read last.
             if (!editor.TryGet(other.Upper, out var hip) || !editor.TryGet(other.Lower, out var knee) || !editor.TryGet(other.End, out var ankle))
                 return;
             var mid = other.Mid.Valid && editor.TryGet(other.Mid, out var middle) ? middle.Pos : knee.Pos;
@@ -168,12 +195,37 @@ internal sealed partial class LinkEngine
         LegSolve.SetOther(ref foot.Leg, at);
     }
 
+    /// <summary> Where the other leg will be with the hips gone on by so much, in this leg's own space with its hip where it is: its foot stays where it stands or is put, the knee out as it is.
+    /// False where that cannot be told. </summary>
+    private static bool LegBeside(HandState other, in StanceLeg stands, Vector3 gone, Span<Vector3> at)
+    {
+        if (!other.HasLeg)
+            return false;
+
+        var leg = other.Leg;
+        LegSolve.Points(leg, other.Act != null && other.LegStep >= 0 && other.LegShown.IsFinite ? other.LegShown : leg.Was, at);
+        var ankle = stands.Ankle - gone;
+        if (!LegSolve.Pose(leg.Hip, ankle, at[1] - at[0], leg.Thigh, leg.Piece, leg.Shin, out var thigh, out var piece, out var shin, out _))
+            return false;
+
+        at[1] = leg.Hip + thigh * leg.Thigh;
+        at[2] = at[1] + piece * leg.Piece;
+        at[3] = at[2] + shin * leg.Shin;
+        at[4] = stands.Sole - gone;
+        return true;
+    }
+
+    /// <summary> True for a point past the other foot as this one sees it from its own side: a foot put there crosses the other leg. </summary>
+    internal static bool PastOtherFoot(HandState foot, Vector3 point)
+        => foot.HasLeg && OtherFoot(foot) is { } other
+           && Vector3.Dot(point - other.ShownGripWorld, foot.LegSpace.ToWorld(foot.Leg.Hip + foot.Leg.Outward) - foot.LegSpace.ToWorld(foot.Leg.Hip)) < 0f;
+
     /// <summary> True when a foot's sole gets near enough a point (see <see cref="FootShort"/>), with <paramref name="margin"/> over 1 giving a foot already there more room. </summary>
     private static bool FootGets(HandState foot, Vector3 point, float margin)
         => FootShort(foot, point) <= FootSlack + MathF.Max(0f, margin - 1f) * foot.ReachWorld * 0.5f;
 
     /// <summary> Bends a leg so the middle of its sole lands on a target, the sole facing <paramref name="soleTarget"/>, as far as its hip, knee and ankle go and no piece turning faster than a leg does; all in the body's model space. </summary>
-    private static float WriteLeg(HandState foot, Vector3 soleAt, Vector3 soleTarget, Vector3 toesTarget, bool facing, float weight, long step, float dt)
+    private static float WriteLeg(HandState foot, Vector3 soleAt, Vector3 soleTarget, Vector3 toesTarget, bool facing, float weight, long step, float dt, bool toesAsAsked = false)
     {
         var editor = foot.Owner.Editor!;
         foot.AppliedTurn = Quaternion.Identity;
@@ -193,7 +245,9 @@ internal sealed partial class LinkEngine
             {
                 var asked = Vector3.Normalize(toesTarget);
                 var agrees = Vector3.Dot(asked, foot.ArmStep == step - 1 && foot.LieFingers != Vector3.Zero ? foot.LieFingers : foot.FingersModel);
-                if (foot.ToeSign == 0 || agrees * foot.ToeSign < -0.35f)
+                if (toesAsAsked)
+                    foot.ToeSign = 1;
+                else if (foot.ToeSign == 0 || agrees * foot.ToeSign < -0.35f)
                 {
                     var (one, other) = (goal, goal);
                     (one.Toes, other.Toes) = (asked, -asked);
@@ -223,8 +277,16 @@ internal sealed partial class LinkEngine
         var wanted = LegAngles.Mix(leg.Was, solved.Angles, blend, faces ? weight : 0f);
         var was = going ? foot.LegShown : leg.Was;
         var most = LegSolve.TopSpeed * MathF.Max(dt, 0f);
-        var shown = LegSolve.Toward(leg, was, wanted, most, fromAnimation: !going);
-        if (leg.HasOther && LegSolve.Into(leg, shown) > MathF.Max(LegSolve.Into(leg, was), LegInto))
+
+        // The other leg may be between where this one is and where it goes: round it then. With no way round, or where it goes into the other leg itself, no further into it than it was;
+        // but not for good: after a while it goes through rather than hang there.
+        if (!going)
+            (foot.LegWay, foot.LegHeld) = (default, 0f);
+        var deeper = MathF.Max(LegSolve.Into(leg, was), LegInto);
+        var next = LegSolve.WayRound(leg, was, wanted, deeper, ref foot.LegWay, search: foot.LegHeld <= 0f || step % 6 == (foot.IsRight ? 0 : 3), out var blocked);
+        foot.LegHeld = blocked ? foot.LegHeld + MathF.Max(dt, 0f) : 0f;
+        var shown = LegSolve.Toward(leg, was, next, most, fromAnimation: !going);
+        if (leg.HasOther && foot.LegHeld < LegHeldMost && LegSolve.Into(leg, shown) > deeper)
             shown = LegSolve.Toward(leg, was, LegSolve.OutOfOther(leg, shown), most, fromAnimation: !going);
         if (!shown.IsFinite)
             return 0f;

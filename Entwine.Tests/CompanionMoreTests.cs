@@ -7,7 +7,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary> More of companions that can be judged without the game: putting a look on until it is on (when to try again. </summary>
+/// <summary> More of companions that can be judged without the game: putting a look on until it is on, looking at the user, standing in for the user in an emote, and the poses as the game's sheet has them. </summary>
 internal static class CompanionMoreTests
 {
     private const float Frame = 1f / 60f;

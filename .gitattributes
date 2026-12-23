@@ -1,0 +1,2 @@
+# Built files of the website's live preview: the browser checks each against a checksum, so not a byte of them may change.
+web/site/live/_framework/* -text

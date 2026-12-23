@@ -253,9 +253,9 @@ internal sealed partial class CumSim
         return g >= 0 && world.TipOf(g, out var tip, out _) && Vector3.Distance(tip, opening.At) < GiverNear + opening.Depth;
     }
 
-    /// <summary> A splat by an opening, on its body's skin; by a mouth only on the lips and the chin, never inside. </summary>
+    /// <summary> A splat by a vagina or an anus, on its body's skin; what runs out of a mouth is drool (<see cref="LipSplatAt"/>). </summary>
     private bool OpeningSplat(int b, ref Hole hole, in CumOpening opening, Vector3 at, float radius)
-        => SplatOn(b, hole.Body, HoleSlot(ref hole), hole.Stays, at, opening.Out, radius, hole.Socket, opening);
+        => SplatOn(b, hole.Body, HoleSlot(ref hole), hole.Stays, at, opening.Out, radius);
 
     /// <summary> Drool by a mouth: more down the strand that already begins there, else a new bead that runs down for its own while and lays one. </summary>
     private bool LipSplatAt(int b, ref Hole hole, in CumOpening opening, Vector3 at, float radius, float runs)
@@ -413,10 +413,7 @@ internal sealed partial class CumSim
             if (hole.Dribble)
             {
                 hole.Dribble = false;
-                if (mouth)
-                    LipSplatAt(b, ref hole, opening, opening.At - MouthUp(opening) * 0.002f, LipSplat * 1.2f * hole.Look.Thick, 0.5f);
-                else
-                    OpeningSplat(b, ref hole, opening, opening.At - MouthUp(opening) * 0.002f, 0.003f * hole.Look.Thick);
+                LipSplatAt(b, ref hole, opening, opening.At - MouthUp(opening) * 0.002f, LipSplat * 1.2f * hole.Look.Thick, 0.5f);
             }
 
             if (mouth && hole.SwallowFrom > 0 && Now >= hole.SwallowFrom && hole.PushLeft == 0 && hole.Fill > 0f)

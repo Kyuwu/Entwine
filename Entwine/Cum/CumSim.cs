@@ -160,6 +160,9 @@ internal sealed partial class CumSim
         public ulong Key;
         public CumLook Look;
         public bool Stranger;
+
+        /// <summary> When it was last set, by the simulation's clock: with every place taken, whoever was set longest ago makes room. </summary>
+        public double SetAt;
     }
 
     private readonly LookSlot[] looks = new LookSlot[CumSlots.Looks];
@@ -172,15 +175,22 @@ internal sealed partial class CumSim
     public void SetLook(ulong shooter, in CumLook look, bool own = false, bool stranger = false)
     {
         var k = ShooterIndex(shooter);
-        if (k < 0)
+        if (k < 0 && shooterCount < shooters.Length)
         {
-            if (shooterCount >= shooters.Length)
-                k = shooters.Length - 1;
-            else
-                k = shooterCount++;
+            k = shooterCount++;
+        }
+        else if (k < 0)
+        {
+            // Full: whoever was set longest ago makes room (those who are here are set every frame).
+            k = 0;
+            for (var i = 1; i < shooters.Length; i++)
+            {
+                if (shooters[i].SetAt < shooters[k].SetAt)
+                    k = i;
+            }
         }
 
-        shooters[k] = new ShooterLook { Key = shooter, Look = look, Stranger = stranger && !own };
+        shooters[k] = new ShooterLook { Key = shooter, Look = look, Stranger = stranger && !own, SetAt = Now };
         if (!own)
             return;
 
@@ -514,7 +524,7 @@ internal sealed partial class CumSim
         Counts.Shots++;
 
         // More of it flies a little further too.
-        var v0 = (1.8f + 2.4f * s) * (0.85f + 0.3f * random.Float()) * MathF.Pow(much / CumLook.UsualMuch, 0.2f);
+        var v0 = Speed(s, much) * (0.85f + 0.3f * random.Float());
         if (s >= Weak)
         {
             var length = (0.06f + 0.16f * s) * MathF.Sqrt(much);
@@ -540,6 +550,32 @@ internal sealed partial class CumSim
         if (s < Weak)
             StartTipDrip(shooter, look, stays, tip, way, ref random);
         return new CumShot(ropes, drops);
+    }
+
+    private static float Speed(float strength, float much) => (1.8f + 2.4f * strength) * MathF.Pow(much / CumLook.UsualMuch, 0.2f);
+
+    /// <summary> How fast a shot of this strength leaves the tip, in metres a second, before what chance adds or takes. </summary>
+    public float ShotSpeed(ulong shooter, float strength)
+    {
+        LookFor(shooter, out var look, out _);
+        return Speed(float.IsFinite(strength) ? Math.Clamp(strength, 0f, 1f) : 0.5f, look.Much);
+    }
+
+    /// <summary> The way to shoot from one place so it lands on another at this speed: the flatter of the two arcs, and as far as it goes for a place out of range. </summary>
+    public static Vector3 AimAt(Vector3 from, Vector3 to, float speed, Vector3 otherwise)
+    {
+        var d = to - from;
+        var flat = new Vector3(d.X, 0f, d.Z);
+        var far = flat.Length();
+        if (!(speed > 0.1f) || !float.IsFinite(far + d.Y))
+            return otherwise;
+        if (far < 1e-3f)
+            return d.Y >= 0f ? Vector3.UnitY : -Vector3.UnitY;
+
+        var v2 = speed * speed;
+        var under = v2 * v2 - Gravity * (Gravity * far * far + 2f * d.Y * v2);
+        var rise = under >= 0f ? (v2 - MathF.Sqrt(under)) / (Gravity * far) : 1f;
+        return Vector3.Normalize(flat / far + Vector3.UnitY * rise);
     }
 
     /// <summary> Wipes everything on a body: what landed on it, what hangs off it or drips from it, and what fills it. Its eyes open again. </summary>
@@ -576,6 +612,31 @@ internal sealed partial class CumSim
         OpenEye(body, 0, true);
         OpenEye(body, 1, true);
         Counts.Cleaned += ended;
+        return ended;
+    }
+
+    /// <summary> A body takes no part any more: it is wiped, and all that came from it goes, wherever it lies, with what was yet to come. </summary>
+    public int TakeOut(ulong body)
+    {
+        var ended = Clean(body);
+        for (var k = 0; k < blobs.Length; k++)
+        {
+            if (blobs[k].Shooter == body && blobs[k].Stage != BlobStage.Free)
+            {
+                EndBlob(k);
+                ended++;
+            }
+        }
+
+        for (var r = 0; r < ropes.Length; r++)
+        {
+            if (ropes[r].On && ropes[r].Owner == body)
+            {
+                EndRope(r);
+                ended++;
+            }
+        }
+
         return ended;
     }
 

@@ -107,11 +107,11 @@ internal sealed class SoundService : IDisposable
     public bool UsesPack(SoundKind kind)
         => pack is { Count: > 0 } && plugin.Configuration.SoundsOf(kind).Source == SoundSource.Own;
 
-    /// <summary> Plays one sound of a mix from the pack, from any thread. Says how long it is in seconds, 0 when nothing plays. </summary>
-    public float PlayLayer(in SoundLayer layer, Vector3? at = null)
+    /// <summary> Plays one sound of a mix from the pack, from any thread. </summary>
+    public void PlayLayer(in SoundLayer layer, Vector3? at = null)
     {
         if (!On || silent)
-            return 0f;
+            return;
 
         try
         {
@@ -119,7 +119,7 @@ internal sealed class SoundService : IDisposable
             var config = plugin.Configuration;
             var group = SoundRecipes.GroupOf(layer.Pool);
             if ((group == SoundGroup.Slide && !config.SlideSounds) || (group == SoundGroup.Gag && !config.GagSounds))
-                return 0f;
+                return;
 
             var heard = SoundPlace.From(at, ear, config.SoundDistance, config.SoundSides);
             var loudness = volume * config.IntimateVolume * layer.Gain * group switch
@@ -130,32 +130,31 @@ internal sealed class SoundService : IDisposable
                 _ => config.MouthVolume,
             };
             if (MathF.Max(heard.Left, heard.Right) * loudness <= 0.001f)
-                return 0f;
+                return;
 
             if (pools == null || !pools.TryGetValue(layer.Pool, out var clips) || clips.Length == 0 || loudness <= 0.001f || Volatile.Read(ref voices) >= MostVoices)
-                return 0f;
+                return;
 
             var pick = Next();
             var rate = layer.Rate * (0.96f + 0.08f * ((pick >> 8 & 0xFF) / 255f));
-            float[] clip;
             lock (gate)
             {
                 if (!decks.TryGetValue(layer.Pool, out var deck) || deck.Count != clips.Length)
                     decks[layer.Pool] = deck = new SoundDeck(clips.Length, (uint)pick);
-                clip = clips[deck.Draw()];
+                var clip = clips[deck.Draw()];
                 var mix = Mixer();
                 Interlocked.Increment(ref voices);
                 mix.AddMixerInput(new Voice(new SoundVoice(clip, rate, loudness, layer.Strength * heard.Clear, heard.Left, heard.Right)));
             }
-
-            return clip.Length / (2f * MixRate * rate);
         }
         catch (Exception e)
         {
             Break(e);
-            return 0f;
         }
     }
+
+    /// <summary> Where a kind's sounds come from: Entwine's own, the user's files, or none. </summary>
+    public SoundSource SourceOf(SoundKind kind) => plugin.Configuration.SoundsOf(kind).Source;
 
     /// <summary> Reads the pack once, off the game's thread. </summary>
     private void ReadPack()
@@ -282,7 +281,7 @@ internal sealed class SoundService : IDisposable
         WaveOutEvent? was;
         lock (gate)
         {
-            (was, output, mixer, lost) = (output, null, null, false);
+            (was, output, mixer, lost, voices) = (output, null, null, false, 0);
         }
 
         try
@@ -325,9 +324,10 @@ internal sealed class SoundService : IDisposable
                         return;
 
                     lost = true;
+                    Interlocked.Exchange(ref voices, 0);
                     FileLog.Write($"sounds: the output stopped ({stopped.Exception?.Message ?? "no reason given"}); opened again with the next sound");
                 };
-                card.Init(mix);
+                card.Init(new Limited(mix));
                 lock (gate)
                 {
                     if (!ReferenceEquals(mixer, mix))
@@ -544,6 +544,21 @@ internal sealed class SoundService : IDisposable
         broken = true;
         FileLog.Write($"sounds: off for this session ({e.GetType().Name}: {e.Message}); everything else goes on");
         Close();
+    }
+
+    /// <summary> The whole mix, kept under the top (<see cref="SoundLimit"/>). </summary>
+    private sealed class Limited(ISampleProvider mix) : ISampleProvider
+    {
+        private readonly SoundLimit limit = new();
+
+        public WaveFormat WaveFormat => mix.WaveFormat;
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            var read = mix.Read(buffer, offset, count);
+            limit.Apply(buffer.AsSpan(offset, read));
+            return read;
+        }
     }
 
     /// <summary> A sound in the mix. </summary>

@@ -60,6 +60,18 @@ internal static class DeformMath
         return Quaternion.Normalize(new Quaternion(cross.X, cross.Y, cross.Z, 1f + dot));
     }
 
+    /// <summary> As <see cref="FromTo"/>, but a turn of less than 0.08 degrees is made as well instead of left out. For a turn that
+    /// grows from nothing while something moves by it every frame: left out, it starts with a step (half a millimetre at a knee). </summary>
+    public static Quaternion FromToExact(Vector3 from, Vector3 to)
+    {
+        var dot = Vector3.Dot(from, to);
+        if (dot < -0.999999f)
+            return FromTo(from, to);
+
+        var cross = Vector3.Cross(from, to);
+        return Quaternion.Normalize(new Quaternion(cross.X, cross.Y, cross.Z, 1f + dot));
+    }
+
     /// <summary> Unit vector <paramref name="from"/> turned toward unit vector <paramref name="to"/> by at most <paramref name="degrees"/>. </summary>
     public static Vector3 TurnToward(Vector3 from, Vector3 to, float degrees)
     {

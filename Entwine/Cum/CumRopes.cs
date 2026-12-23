@@ -335,6 +335,10 @@ internal sealed partial class CumSim
             if (!rope.On || rope.Kind == RopeKind.Drool)
                 continue;
 
+            // All of a shot is out: it needs its tip no more, and finding that for every rope that lies somewhere is work for nothing.
+            if (rope.Kind == RopeKind.Shot && points[r * RopePoints + rope.Count - 1].State != PointState.Waiting)
+                continue;
+
             var b = BodyIndex(rope.Owner);
             if (b < 0)
             {
@@ -465,15 +469,15 @@ internal sealed partial class CumSim
         var first = r * RopePoints;
         var count = ropes[r].Count;
         var other = count - cut >= 2 && cut >= 2 ? HalfRope(r) : -1;
-        if (!ropes[r].On)
-            return; // it was the oldest, and made room for its own half
-
         if (other >= 0)
         {
             Array.Copy(points, first + cut, points, other * RopePoints, count - cut);
             ropes[other].Count = count - cut;
             points[other * RopePoints].Radius *= TornThin;
         }
+
+        if (!ropes[r].On)
+            return; // it was the oldest, and made room for its own half
 
         // Without a rope for the other half, the longer one stays.
         var keepEnd = other < 0 && count - cut > cut;
@@ -991,6 +995,11 @@ internal sealed partial class CumSim
                     break;
                 case RopeKind.Pull:
                     SettlePull(r, dt);
+                    break;
+                case RopeKind.Drool:
+                    // Its skin was read anew without this face (a mask, say): nothing holds it any more, and it would fall through the floor for ever.
+                    if (!RopeOn(r, rope.Owner))
+                        EndRope(r);
                     break;
             }
         }

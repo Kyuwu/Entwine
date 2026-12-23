@@ -28,6 +28,13 @@ internal sealed class IntimateRun
     /// <summary> The user's own plug is the one that is in. </summary>
     public bool Gives = true;
 
+    /// <summary> The user is drawn; what a hand does at their own places; and nothing keeps them from a round alone. </summary>
+    public bool OwnHere = true, MayAlone = true;
+    public SoloTouch Touch;
+
+    /// <summary> The user's own looping animation plays. </summary>
+    public bool OwnLoop = true;
+
     /// <summary> The partner is a pair whose screen has intimate mode too, and says so every frame; false for a companion or an older Entwine. </summary>
     public bool Paired = true;
 
@@ -36,7 +43,14 @@ internal sealed class IntimateRun
 
     /// <summary> What the partner's screen says of the flow, with the knows bits their Entwine writes. </summary>
     private IntimateShared FromPartner(IntimateShared flow)
-        => PartnerOld ? flow with { KnowsSync = false, KnowsLineUp = false, Socket = SocketPick.None, SocketRev = 0 } : flow with { KnowsSync = true, KnowsLineUp = true };
+        => PartnerOld ? flow with { KnowsSync = false, KnowsLineUp = false, Socket = SocketPick.None, SocketRev = 0 }
+            : flow with { KnowsSync = true, KnowsLineUp = true, KnowsFinish = !PartnerBefore18, PullOut = !PartnerBefore18 && partnerWantsOut, Aim = PartnerBefore18 ? FinishAim.Auto : flow.Aim };
+
+    /// <summary> The partner asked for a pull-out themselves: their screen says that of them, never what the user asked for. </summary>
+    private bool partnerWantsOut;
+
+    /// <summary> The partner's Entwine is 1.7: it shares picks, but knows neither Outside nor how the climax ends. </summary>
+    public bool PartnerBefore18;
 
     public float Fps = 60f;
 
@@ -53,7 +67,15 @@ internal sealed class IntimateRun
 
     private readonly IntimateFlow theirs = new();
 
-    public IntimateRun() => IntimateBridge.Wire(View, State, Gate, () => Micros, Reached.Add, (pick, result) => Picks.Add((pick, result)));
+    /// <summary> Every pick of how the climax ends that was taken: what the bridge reports. </summary>
+    public readonly List<(bool PullOut, FinishAim Aim)> Finishes = new();
+
+    public IntimateRun() => IntimateBridge.Wire(View, State, Gate, () => Micros, Reached.Add, (pick, result) => Picks.Add((pick, result)), (pullOut, aim) => Finishes.Add((pullOut, aim)));
+
+    /// <summary> How long the engine takes to lay a plug outside, and to take it back in, in this kit. </summary>
+    public float OutFor = 0.4f;
+    private float outing;
+    private SocketPick wasIn;
 
     public float Seconds => Micros / 1_000_000f;
 
@@ -64,9 +86,10 @@ internal sealed class IntimateRun
         Micros += (long)Math.Round(1_000_000.0 / Fps);
         lock (Gate)
         {
-            State.Step(new IntimateSeen(In, In ? Partner : null, Here, Loop, Allowed), Gives, Micros, dt);
+            State.Touch = Touch;
+            State.Step(new IntimateSeen(In, In ? Partner : null, Here, Loop, Allowed, OwnHere, Touch.Holds, MayAlone), Gives, Micros, dt);
             FollowPick(dt);
-            if (Paired && State.Active)
+            if (Paired && State.Partner != null)
                 State.Hear(IntimateWire.Says.On, FromPartner(State.Share(Micros)), Micros, false, Micros);
             Fill();
         }
@@ -76,7 +99,21 @@ internal sealed class IntimateRun
     private void FollowPick(float dt)
     {
         var pick = State.Active ? State.Socket.Pick : SocketPick.None;
-        changing = pick != SocketPick.None && Sockets.Both && Sockets.In != pick && Sockets.InReach(pick) ? changing + dt : 0f;
+
+        // Kept out (Outside picked, or pulled out) the plug lies outside a little later; let back in, it returns to where it was or to the one picked.
+        var keptOut = State.Active && State.KeepsOut(Micros);
+        var lies = Sockets.In == SocketPick.Outside;
+        outing = keptOut != lies && Sockets.In != SocketPick.None ? outing + dt : 0f;
+        if (outing >= OutFor)
+        {
+            if (keptOut)
+                (wasIn, Sockets) = (Sockets.In, Sockets with { In = SocketPick.Outside });
+            else
+                Sockets = Sockets with { In = pick is SocketPick.Vagina or SocketPick.Anus && Sockets.InReach(pick) ? pick : wasIn };
+            outing = 0f;
+        }
+
+        changing = pick is SocketPick.Vagina or SocketPick.Anus && Sockets.Both && Sockets.In is SocketPick.Vagina or SocketPick.Anus && Sockets.In != pick && Sockets.InReach(pick) ? changing + dt : 0f;
         if (changing >= ChangeFor)
             (Sockets, changing) = (Sockets with { In = pick }, 0f);
         State.Sockets = State.Active ? Sockets : default;
@@ -91,12 +128,44 @@ internal sealed class IntimateRun
         return this;
     }
 
+    /// <summary> The user presses Inside or Pull out on the menu's Finish row, through the view as the window does. </summary>
+    public IntimateRun PickFinish(bool pullOut)
+    {
+        View.PickFinish?.Invoke(pullOut);
+        lock (Gate)
+            Fill();
+        return this;
+    }
+
+    /// <summary> The user picks where a pull-out is aimed, through the view as the window does. </summary>
+    public IntimateRun PickAim(FinishAim aim)
+    {
+        View.PickAim?.Invoke((int)aim);
+        lock (Gate)
+            Fill();
+        return this;
+    }
+
+    /// <summary> The partner's screen picks how the climax ends: its record comes with it and a number past this screen's. </summary>
+    public IntimateRun PartnerFinishes(bool pullOut, FinishAim aim)
+    {
+        partnerWantsOut = pullOut;
+        lock (Gate)
+        {
+            var share = State.Share(Micros) with { SocketRev = (ushort)(State.Socket.Rev + 1), KnowsSync = true, KnowsLineUp = true, KnowsFinish = true, PullOut = pullOut, Aim = aim };
+            State.Hear(IntimateWire.Says.On, share, Micros, false, Micros);
+            Fill();
+        }
+
+        return this;
+    }
+
     /// <summary> The partner's screen picks a socket: its record comes with the pick and a number past this screen's. </summary>
     public IntimateRun PartnerPicks(SocketPick pick)
     {
         lock (Gate)
         {
-            var share = State.Share(Micros) with { Socket = pick, SocketRev = (ushort)(State.Socket.Rev + 1), KnowsSync = true, KnowsLineUp = true };
+            var share = State.Share(Micros) with { Socket = pick, SocketRev = (ushort)(State.Socket.Rev + 1), KnowsSync = true, KnowsLineUp = true, KnowsFinish = !PartnerBefore18, PullOut = partnerWantsOut };
             State.Hear(IntimateWire.Says.On, share, Micros, false, Micros);
             Fill();
         }
@@ -105,7 +174,7 @@ internal sealed class IntimateRun
     }
 
     /// <summary> Fills the view from the state as it is at this moment of the clock. </summary>
-    public void Fill() => IntimateBridge.Fill(View, State, PartnerName, State.InStep(Micros), Micros);
+    public void Fill() => IntimateBridge.Fill(View, State, State.Solo ? string.Empty : PartnerName, State.InStep(Micros), Micros, OwnLoop);
 
     public IntimateRun Wait(float seconds)
     {

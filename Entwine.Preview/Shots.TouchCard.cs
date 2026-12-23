@@ -15,7 +15,7 @@ internal static partial class Shots
 {
     private static readonly (string Name, Palette Look)[] TouchLooks = [("everyday", Palette.Entwine), ("intimate", Palette.Intimate)];
 
-    private static readonly string[] CloseTiles = [PartsEditor.HoldTile, PartsEditor.HugTile, PartsEditor.KissTile, PartsEditor.RestTile], LimbTiles = ["Hands", "Feet", "Auto"], FeelTiles = ["Gentle", "Natural", "Firm"];
+    private static readonly string[] CloseTiles = [PartsEditor.HoldTile, PartsEditor.HugTile, PartsEditor.KissTile, PartsEditor.RestTile, PartsEditor.BehindTile, PartsEditor.SideTile], LimbTiles = ["Hands", "Feet", "Auto"], FeelTiles = ["Gentle", "Natural", "Firm"];
 
     /// <summary> Returns how many of the checks failed. </summary>
     private static int TouchCardShots()
@@ -60,15 +60,20 @@ internal static partial class Shots
         }
 
         Mine("none", TouchScene());
-        var placing = TouchScene();
-        placing.Plugin.Placer.Toggle();
-        Mine("placing", placing, 640f);
         Mine("resting", TouchScene(LeftShoulder));
 
         Mine("waiting", TouchScene(m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Juno, "Left side of the waist"), juno: t => PartTemplates.Set(t, PartTemplates.Waist, false)));
         var keepOn = TouchScene();
         keepOn.Plugin.Acts.KeepOn = true;
         Mine("keepon", keepOn);
+
+        // Three holds that stay, one of them waiting: chips on a line, each with its cross.
+        var keptScene = TouchScene();
+        var keptList = (List<ActInput.KeptHold>)typeof(ActInput).GetField("kept", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(keptScene.Plugin.Acts)!;
+        keptList.Add(new ActInput.KeptHold { Owner = Juno, Place = "Left shoulder", Right = true, Feet = false, Own = false, On = Vector2.Zero, Running = true });
+        keptList.Add(new ActInput.KeptHold { Owner = Juno, Place = "Right hip", Right = false, Feet = false, Own = false, On = Vector2.Zero, Running = false });
+        keptList.Add(new ActInput.KeptHold { Owner = "Aria Vale", Place = "Belly", Right = true, Feet = true, Own = true, On = Vector2.Zero, Running = true });
+        Mine("kept", keptScene, 800f);
 
         Mine("hands-off", TouchScene(m => m.Hands!.ForEach(h => h.Enabled = false)));
         Mine("one-hand-off", TouchScene(m => m.Hands![0].Enabled = false));
@@ -86,6 +91,15 @@ internal static partial class Shots
         var autoOn = TouchScene();
         autoOn.Config.TouchWith = Configuration.TouchAuto;
         Mine("auto-on", autoOn);
+
+        // Teasing lit; and adult content on for a body kept out of it: nothing for adults on its card.
+        var tease = TouchScene(m => m.Bend = BendPose.Teasing);
+        tease.Config.AdultContent = true;
+        Mine("tease-on", tease, 760f);
+        var small = TouchScene();
+        small.Config.AdultContent = true;
+        small.Bodies.First(b => b.Name == "Aria Vale").Member.Runtime.NoAdult = true;
+        Mine("small", small);
         var selfBare = TouchScene(m => m.Spots = []);
         selfBare.Config.ActsOnSelf = true;
         Mine("self-no-places", selfBare);
@@ -104,6 +118,13 @@ internal static partial class Shots
         others.Assign();
         others.Play(30);
         states.Add(("others", others, Editing(others.Plugin, Juno, MainWindow.Tab.Touch), new Vector2(470, 1150)));
+
+        // A companion's card, with adult content on so every tile shows: the user's own tiles, and with Keep mouse on the mouse has its hands.
+        var companion = CompanionTouchScene();
+        states.Add(("companion", companion, Editing(companion.Plugin, Nova, MainWindow.Tab.Touch), CompanionCardSize));
+        var playing = CompanionTouchScene();
+        playing.Plugin.Acts.PlayWith(Nova);
+        states.Add(("companion-playing", playing, Editing(playing.Plugin, Nova, MainWindow.Tab.Touch), CompanionCardSize));
 
         foreach (var (lookName, look) in TouchLooks)
         {
@@ -137,19 +158,33 @@ internal static partial class Shots
         foreach (var (where, card) in seen)
         {
             var names = card.Tiles.Select(tile => tile.Name).ToArray();
-            // Keeps going is about a penis: it is there only with adult content on.
-            var adult = states.First(state => where.StartsWith(state.Name + " ", StringComparison.Ordinal)).Game.Config.AdultContent;
+            // Keeps going and Teasing are for adults: there only with adult content on, and never on a body kept out of it.
+            // A companion's card has the user's own tiles, its body touching itself where the user's touches themself.
+            var game = states.First(state => where.StartsWith(state.Name + " ", StringComparison.Ordinal)).Game;
+            var ofCompanion = where.StartsWith("companion", StringComparison.Ordinal);
+            var adult = game.Config.AdultContent && !game.Bodies.First(b => b.Name == (ofCompanion ? Nova : "Aria Vale")).Member.Runtime.NoAdult;
             string[] wanted = where.StartsWith("others") ? CloseTiles
-                : [.. CloseTiles, PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.LeanTile, PartsEditor.SelfTile, .. (adult ? new[] { PartsEditor.KeepsTile } : []), .. LimbTiles, .. FeelTiles];
+                : [.. CloseTiles, PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.LeanTile, PartsEditor.ThingsTile, ofCompanion ? PartsEditor.ItselfTile : PartsEditor.SelfTile, .. (adult ? new[] { PartsEditor.KeepsTile } : []), .. LimbTiles, .. (adult ? new[] { PartsEditor.TeaseTile } : []), .. FeelTiles];
             Check($"{where} %: its tiles, in order ({string.Join(", ", names)})", names.SequenceEqual(wanted));
-            var rows = card.Tiles.GroupBy(tile => MathF.Round(tile.Min.Y)).Select(row => row.OrderBy(tile => tile.Min.X).ToArray()).OrderBy(row => row[0].Min.Y).ToArray();
+
+            // Teasing is a chip at the end of the limbs' line and no part of their bar: that line ends where the chip does.
+            var chip = card.Tiles.Find(tile => tile.Name == PartsEditor.TeaseTile);
+            float Right(PartsEditor.TouchTileSeen[] row) => chip != null && LimbTiles.Contains(row[0].Name) ? chip.Max.X : row[^1].Max.X;
+            var rows = card.Tiles.Where(tile => tile.Name != PartsEditor.TeaseTile).GroupBy(tile => MathF.Round(tile.Min.Y)).Select(row => row.OrderBy(tile => tile.Min.X).ToArray()).OrderBy(row => row[0].Min.Y).ToArray();
             // A row of which one is picked is one joined bar: its parts touch and lie just inside its edge. Tiles stand apart.
             bool Joined(PartsEditor.TouchTileSeen[] row) => LimbTiles.Contains(row[0].Name) || FeelTiles.Contains(row[0].Name);
             var inside = 4f * (where.EndsWith("150", StringComparison.Ordinal) ? 1.5f : 1f);
             Check($"{where} %: two or three to a row ({string.Join(", ", rows.Select(row => row.Length))}), side by side from edge to edge, and no row over another",
                 rows.All(row => row.Length is 2 or 3 && row.Zip(row.Skip(1)).All(pair => Joined(row) ? pair.First.Max.X < pair.Second.Min.X + 1.5f : pair.First.Max.X < pair.Second.Min.X)
-                                && MathF.Abs(row[0].Min.X - rows[0][0].Min.X) < 1.5f + (Joined(row) ? inside : 0f) && MathF.Abs(row[^1].Max.X - rows[0][^1].Max.X) < 1.5f + (Joined(row) ? inside : 0f))
+                                && MathF.Abs(row[0].Min.X - rows[0][0].Min.X) < 1.5f + (Joined(row) ? inside : 0f) && MathF.Abs(Right(row) - rows[0][^1].Max.X) < 1.5f + (Joined(row) ? inside : 0f))
                 && rows.Zip(rows.Skip(1)).All(pair => pair.First[0].Max.Y < pair.Second[0].Min.Y));
+            if (chip != null)
+            {
+                var bar = rows.First(row => LimbTiles.Contains(row[0].Name));
+                Check($"{where} %: Teasing stands apart at the end of the limbs' line ({chip.Min.X - bar[^1].Max.X:F1} px off)",
+                    chip.Min.X > bar[^1].Max.X + 3f && chip.Min.Y >= bar[0].Min.Y && chip.Max.Y <= bar[0].Max.Y);
+            }
+
             var gaps = rows.Select(row => (Joined: Joined(row), Gap: row.Zip(row.Skip(1)).Max(pair => pair.Second.Min.X - pair.First.Max.X))).ToArray();
             if (gaps.Any(row => row.Joined))
             {
@@ -167,6 +202,22 @@ internal static partial class Shots
         }
 
         PartsEditor.TouchTileSeen Tile(string state, string name) => seen[state].Tiles.Find(tile => tile.Name == name) ?? new PartsEditor.TouchTileSeen(string.Empty, string.Empty, false, default, default, false, false);
+
+        Check("Teasing is off as it comes, lit while it is on, and with Keeps going not on the card of a body kept out of it",
+            new CharacterSetup().Bend == BendPose.Neutral && !Tile("feet-on 100", PartsEditor.TeaseTile).On && Tile("tease-on 100", PartsEditor.TeaseTile).On
+            && !seen["small 100"].Tiles.Exists(tile => tile.Name is PartsEditor.TeaseTile or PartsEditor.KeepsTile));
+
+        // Entwine off: the own body is not in the scene and is read by itself. A small one has nothing for adults on its card then either.
+        var alone = new FakeGame();
+        alone.LogIn("Aria Vale");
+        alone.Config.AdultContent = true;
+        alone.OwnBody = Entwine.Tests.FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        var aloneMain = new MainWindow(alone.Plugin);
+        aloneMain.Show(MainWindow.Tab.Touch);
+        int ForAdults() => SeeCard(aloneMain, new Vector2(470, 560), 1f).Tiles.Count(tile => tile.Name is PartsEditor.TeaseTile or PartsEditor.KeepsTile);
+        var grown = ForAdults();
+        alone.OwnSmall = true;
+        Check($"with Entwine off both are on the card as ever ({grown}), and neither is on a small body's", grown == 2 && ForAdults() == 0);
 
         Check($"hands as they come, and the mouse's line says what a click does (\"{seen["none 100"].Mouse}\")", new Configuration().TouchWith == Configuration.TouchHands && seen["none 100"].Mouse == "hold Alt, click someone");
         Check($"with feet it says a click is with a foot (\"{seen["feet-on 100"].Mouse}\"), with Auto again click someone (\"{seen["auto-on 100"].Mouse}\")",
@@ -196,7 +247,7 @@ internal static partial class Shots
         Check("Keep mouse on is lit while it is on, and not while it is off", Tile("keepon 100", PartsEditor.KeepOnLabel).On && !Tile("none 100", PartsEditor.KeepOnLabel).On);
         Check($"Holds stay is off as it comes and says its key (\"{Tile("none 100", PartsEditor.StayTile).Words}\"); the user's own card has no placing of its own any more",
             !Tile("none 100", PartsEditor.StayTile).On && !new Configuration().HandsStay && Tile("none 100", PartsEditor.StayTile).Words == "or Shift as you let go"
-            && seen.Where(pair => !pair.Key.StartsWith("others")).All(pair => !pair.Value.Tiles.Exists(tile => tile.Name is PartsEditor.PlaceLabel or PartsEditor.PlacingLabel)));
+            && seen.Where(pair => !pair.Key.StartsWith("others")).All(pair => !pair.Value.Tiles.Exists(tile => tile.Name is "Place hands" or "Done placing")));
         Check($"Holds stay says how many are placed (\"{Tile("resting 100", PartsEditor.StayTile).Words}\"), and the first line where (\"{seen["resting 100"].Now}\")",
             Tile("resting 100", PartsEditor.StayTile).Words == "1 hand placed" && seen["resting 100"].Now.Contains("left shoulder", StringComparison.Ordinal));
         Check($"what is beside a holding hand says what letting go does: \"{ActInput.StayWords(false, "Shift", false)}\", \"{ActInput.StayWords(true, "Shift", true)}\", \"{ActInput.StayWords(true, "Shift", false)}\", \"{ActInput.StayWords(false, "Shift", true)}\", and nothing with neither",
@@ -211,6 +262,7 @@ internal static partial class Shots
         Check($"it is one slider, Takes hold within, not one per hand ({string.Join(", ", adjustRows.Where(l => l.Contains("hand", StringComparison.OrdinalIgnoreCase) || l == PartsEditor.TakesHoldLabel))})",
             adjustRows.Count(l => l == PartsEditor.TakesHoldLabel) == 1 && !adjustRows.Contains("Right hand") && !adjustRows.Contains("Left hand"));
 
+        Check("Touch things is on as it comes, and says where", Tile("none 100", PartsEditor.ThingsTile) is { On: true, Words: "floor and walls" } && new Configuration().TouchThings);
         Check("Touch myself is off as it comes", !Tile("none 100", PartsEditor.SelfTile).On && !new Configuration().ActsOnSelf);
         Check($"switched on it is lit and says where it works (\"{Tile("self-on 100", PartsEditor.SelfTile).Words}\"), or that there is no place of one's own (\"{Tile("self-no-places 100", PartsEditor.SelfTile).Words}\")",
             Tile("self-on 100", PartsEditor.SelfTile) is { On: true, Words: "where I reach" } && Tile("self-no-places 100", PartsEditor.SelfTile) is { On: true, Words: "no places yet" });
@@ -223,30 +275,30 @@ internal static partial class Shots
             && new Configuration() is { LegacyTouch: false, ActRings: 1 });
         TouchClicks(Check);
 
+        // A companion's card: Keep mouse on names whose hands, is lit while the mouse has them, and the line beside With the mouse says what a click does then.
+        Check($"a companion's Keep mouse on says whose hands (\"{Tile("companion 100", PartsEditor.KeepOnLabel).Words}\") and is lit while the mouse has them; the line says what a click does (\"{seen["companion 100"].Mouse}\", then \"{seen["companion-playing 100"].Mouse}\")",
+            Tile("companion 100", PartsEditor.KeepOnLabel) is { On: false, Words: "with Nova's hands" } && Tile("companion-playing 100", PartsEditor.KeepOnLabel).On
+            && seen["companion 100"].Mouse == $"press {PartsEditor.KeepOnLabel}" && seen["companion-playing 100"].Mouse == "click on someone");
+
+        // More on a companion's card: the marks and the old touching, as on the user's own, folded away until it is opened.
+        var (_, _, companionWindow, companionSize) = states.First(s => s.Name == "companion");
+        Ui.AllMoreOpen = true;
+        var companionMore = RowsOf(companionWindow, companionSize with { Y = 1400f }).Select(r => r.Label).ToList();
+        Shoot("touchcard-everyday-100-companion-more", companionWindow, companionSize with { Y = 1150f });
+        Ui.AllMoreOpen = false;
+        Check($"a companion's card has {PartsEditor.MarksRowLabel} and {PartsEditor.LegacyRowLabel} under More, as one's own has, and not while More is shut",
+            companionMore.Contains(PartsEditor.MarksRowLabel) && companionMore.Contains(PartsEditor.LegacyRowLabel)
+            && !RowsOf(companionWindow, companionSize with { Y = 1400f }).Any(r => r.Label is PartsEditor.MarksRowLabel or PartsEditor.LegacyRowLabel));
+        CompanionClicks(Check);
+
         var ariaOn = states.First(s => s.Name == "resting").Game.Bodies.First(b => b.Name == "Aria Vale").Member.Runtime;
         Check($"the placed hand rests on her shoulder ({ariaOn.Hands[0].Use} {ariaOn.Hands[0].Spot?.Setup.Name ?? "nothing"})",
             ariaOn.Hands[0] is { Use: HandUse.Placed, Spot.Setup.Name: "Left shoulder" });
         Check("the placed hand goes to pairs",
             ShareCode.TryDecode(states.First(s => s.Name == "resting").Game.Deformer.LocalCodeForLinks(), out var kept, out _) && kept.Hands![0] is { PinTo: Juno, PinSpot: "Left shoulder" });
-        var before = CharacterSetup.CreateDefault("Aria Vale");
-        before.Sanitize();
-        before.Hands![0].PinTo = Juno;
-        before.Hands[0].PinSpot = "Left shoulder";
-        before.PlacedHands = false;
-        Check("a setup from before, with placed hands switched off, has them on again and sends where the hand is",
-            ShareCode.TryDecode(ShareCode.EncodeForPairs(before), out var sent, out _) && sent.PlacedHands && sent.Hands![0] is { PinTo: Juno }
-            && !CodeText(ShareCode.EncodeForPairs(before)).Contains(nameof(CharacterSetup.PlacedHands), StringComparison.Ordinal));
 
         Console.WriteLine($"touch card: {passed} passed, {failed} failed");
         return failed;
-    }
-
-    /// <summary> The plain text a code is made of. </summary>
-    private static string CodeText(string code)
-    {
-        using var input = new System.IO.Compression.DeflateStream(new System.IO.MemoryStream(Convert.FromBase64String(code["ENT1:".Length..])), System.IO.Compression.CompressionMode.Decompress);
-        using var reader = new System.IO.StreamReader(input);
-        return reader.ReadToEnd();
     }
 
     /// <summary> What the Touch card showed in the last frame of a window. </summary>
@@ -315,19 +367,20 @@ internal static partial class Shots
         main.Show(MainWindow.Tab.Touch);
         var size = new Vector2(470, 700);
         var mine = game.Config.SetupFor("Aria Vale");
-        (bool, bool, bool, bool, bool, bool, int, bool, bool, bool) State()
-            => (mine.Holding, mine.Hugs, mine.Hands!.TrueForAll(hand => hand.Touch), game.Plugin.Acts.KeepOn, game.Config.HandsStay, game.Config.ActsOnSelf, game.Config.TouchWith, mine.LeanOver, mine.Kiss, game.Config.KeepsGoing);
+        int[] State()
+            => [mine.Holding ? 1 : 0, mine.Hugs ? 1 : 0, mine.Hands!.TrueForAll(hand => hand.Touch) ? 1 : 0, game.Plugin.Acts.KeepOn ? 1 : 0, game.Config.HandsStay ? 1 : 0, game.Config.ActsOnSelf ? 1 : 0, game.Config.TouchWith,
+                mine.LeanOver ? 1 : 0, mine.Kiss ? 1 : 0, game.Config.KeepsGoing ? 1 : 0, mine.HugBehind ? 1 : 0, mine.HugSide ? 1 : 0, mine.Bend == BendPose.Teasing ? 1 : 0, game.Config.TouchThings ? 1 : 0];
 
         var card = SeeCard(main, size, 1f);
-        foreach (var name in new[] { PartsEditor.HoldTile, PartsEditor.HugTile, PartsEditor.KissTile, PartsEditor.RestTile, PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.SelfTile, PartsEditor.LeanTile, PartsEditor.KeepsTile })
+        foreach (var name in new[] { PartsEditor.HoldTile, PartsEditor.HugTile, PartsEditor.KissTile, PartsEditor.RestTile, PartsEditor.BehindTile, PartsEditor.SideTile, PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.SelfTile, PartsEditor.LeanTile, PartsEditor.ThingsTile, PartsEditor.KeepsTile, PartsEditor.TeaseTile })
         {
             var before = State();
             var at = card.Middle(name);
             SeeCard(main, size, 1f, at);
             var after = State();
             SeeCard(main, size, 1f, at);
-            var changed = new[] { before.Item1 != after.Item1, before.Item2 != after.Item2, before.Item3 != after.Item3, before.Item4 != after.Item4, before.Item5 != after.Item5, before.Item6 != after.Item6, before.Item7 != after.Item7, before.Item8 != after.Item8, before.Item9 != after.Item9, before.Item10 != after.Item10 };
-            check($"a click on {name} switches that and nothing else, and a second one switches it back", changed.Count(c => c) == 1 && State() == before);
+            var changed = before.Zip(after, static (was, now) => was != now).ToArray();
+            check($"a click on {name} switches that and nothing else, and a second one switches it back", changed.Count(c => c) == 1 && State().SequenceEqual(before));
         }
 
         var all = State();
@@ -335,7 +388,7 @@ internal static partial class Shots
         var off = mine.Hands!.TrueForAll(hand => !hand.Enabled);
         SeeCard(main, size, 1f);
         SeeCard(main, size, 1f, PartsEditor.TouchSwitchAt);
-        check("the switch in the card's title switches every hand off, and on again, and nothing else", off && mine.Hands!.TrueForAll(hand => hand.Enabled) && State() == all);
+        check("the switch in the card's title switches every hand off, and on again, and nothing else", off && mine.Hands!.TrueForAll(hand => hand.Enabled) && State().SequenceEqual(all));
         card = SeeCard(main, size, 1f);
 
         for (var i = LimbTiles.Length - 1; i >= 0; i--)
@@ -356,8 +409,8 @@ internal static partial class Shots
         var holdTile = SeeCard(main, size, 1f).Tiles.Find(tile => tile.Name == PartsEditor.HoldTile)!;
         var small = new Vector2(holdTile.Max.X - 14f, (holdTile.Min.Y + holdTile.Max.Y) * 0.5f);
         var opened = SeeCard(main, size, 1f, small).Tiles.Find(tile => tile.Name == PartsEditor.HoldTile) is { Adjusting: true };
-        check("the small button on Hold hands opens its setting and switches nothing", opened && State() == was);
-        check("pressed again it closes", SeeCard(main, size, 1f, small).Tiles.Find(tile => tile.Name == PartsEditor.HoldTile) is { Adjusting: false } && State() == was);
+        check("the small button on Hold hands opens its setting and switches nothing", opened && State().SequenceEqual(was));
+        check("pressed again it closes", SeeCard(main, size, 1f, small).Tiles.Find(tile => tile.Name == PartsEditor.HoldTile) is { Adjusting: false } && State().SequenceEqual(was));
     }
 
     /// <summary> The scene of the Touch card pictures: <see cref="PlacedScene"/> with petting and holding on. </summary>
@@ -366,5 +419,50 @@ internal static partial class Shots
         var game = PlacedScene(hugs: false, mine, juno);
         game.Play(10);
         return game;
+    }
+
+    /// <summary> The companion of the Touch card pictures. </summary>
+    private const string Nova = "Nova Starling";
+
+    /// <summary> How large the main window is for a companion's Touch card: the Editing bar, the card with every tile, and How close others may get. </summary>
+    private static readonly Vector2 CompanionCardSize = new(470, 1000);
+
+    /// <summary> <see cref="TouchScene"/> with a companion of the user's out beside them, and adult content on. </summary>
+    private static FakeGame CompanionTouchScene()
+    {
+        var game = TouchScene();
+        game.Config.AdultContent = true;
+        var nova = game.Add(Nova, Entwine.Tests.FakeCharacter.WithSockets(new Vector3(0.75f, 0f, 0.55f), 235f), Entwine.Pairs.SetupSource.Debug);
+        nova.Member.FromCompanion = true;
+        game.Config.Companions = [new Entwine.Companions.CompanionConfig { Name = Nova }];
+        game.Play(10);
+        return game;
+    }
+
+    /// <summary> Every tile of a companion's card clicked: each changes its own setting, the companion's where it is one of its body's, and nothing of the user's own;
+    /// Keep mouse on gives the mouse its hands and takes them back. </summary>
+    private static void CompanionClicks(Action<string, bool> check)
+    {
+        var game = CompanionTouchScene();
+        var main = Editing(game.Plugin, Nova, MainWindow.Tab.Touch);
+        var (its, mine, acts) = (game.Config.SetupFor(Nova), game.Config.SetupFor("Aria Vale"), game.Plugin.Acts);
+        static int[] Of(CharacterSetup setup)
+            => [setup.Holding ? 1 : 0, setup.Hugs ? 1 : 0, (setup.Hands ?? []).TrueForAll(hand => hand.Touch) ? 1 : 0, setup.LeanOver ? 1 : 0, setup.Kiss ? 1 : 0, setup.HugBehind ? 1 : 0,
+                setup.HugSide ? 1 : 0, setup.Bend == BendPose.Teasing ? 1 : 0];
+        int[] State()
+            => [.. Of(its), .. Of(mine), acts.PlayAs == Nova ? 1 : 0, acts.KeepOn ? 1 : 0, game.Config.HandsStay ? 1 : 0, game.Config.ActsOnSelf ? 1 : 0, game.Config.KeepsGoing ? 1 : 0, game.Config.TouchWith, game.Config.TouchThings ? 1 : 0];
+
+        var card = SeeCard(main, CompanionCardSize, 1f);
+        foreach (var name in new[] { PartsEditor.HoldTile, PartsEditor.HugTile, PartsEditor.KissTile, PartsEditor.RestTile, PartsEditor.BehindTile, PartsEditor.SideTile, PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.ItselfTile, PartsEditor.LeanTile, PartsEditor.ThingsTile, PartsEditor.KeepsTile, PartsEditor.TeaseTile })
+        {
+            var before = State();
+            var at = card.Middle(name);
+            SeeCard(main, CompanionCardSize, 1f, at);
+            var after = State();
+            SeeCard(main, CompanionCardSize, 1f, at);
+            var changed = before.Zip(after, static (was, now) => was != now).ToArray();
+            check($"on a companion's card a click on {name} switches that and nothing else, the user's own card untouched, and a second one switches it back",
+                at != default && changed.Count(c => c) == 1 && State().SequenceEqual(before));
+        }
     }
 }

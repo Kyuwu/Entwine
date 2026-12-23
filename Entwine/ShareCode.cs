@@ -36,12 +36,18 @@ internal static class ShareCode
             fields.Remove(nameof(CharacterSetup.ClimaxStrength));
         }
 
-        if (setup.PlacedHands)
-            node.AsObject().Remove(nameof(CharacterSetup.PlacedHands));
         if (setup.FeetToo)
             node.AsObject().Remove(nameof(CharacterSetup.FeetToo));
         if (setup.LeanOver)
             node.AsObject().Remove(nameof(CharacterSetup.LeanOver));
+        if (setup.Bend == BendPose.Neutral)
+            node.AsObject().Remove(nameof(CharacterSetup.Bend));
+        if (setup.KissEyes)
+            node.AsObject().Remove(nameof(CharacterSetup.KissEyes));
+        if (!setup.HugBehind)
+            node.AsObject().Remove(nameof(CharacterSetup.HugBehind));
+        if (!setup.HugSide)
+            node.AsObject().Remove(nameof(CharacterSetup.HugSide));
 
         // A hand on the middle of its place, as every placed hand was before, says nothing of where on it.
         if (node[nameof(CharacterSetup.Hands)] is JsonArray hands)
@@ -89,10 +95,13 @@ internal static class ShareCode
     }
 
     /// <summary> The code that travels to other players through a sync plugin: only the parts that are switched on, and without the character's name. </summary>
-    public static string EncodeForPairs(CharacterSetup setup, bool adult = true, bool intimate = true, CumShare? cum = null) => EncodeKept(Trimmed(setup, adult, intimate, cum));
+    public static string EncodeForPairs(CharacterSetup setup, bool adult = true, bool intimate = true, CumShare? cum = null, bool noPart = false)
+        => EncodeKept(Trimmed(setup, adult, intimate, cum, noPart));
 
-    /// <summary> A setup as it goes to other players: see <see cref="EncodeForPairs"/>. <paramref name="cum"/>: the player's cum look, null while their cum is off; it goes only with adult content and intimate mode on. </summary>
-    internal static CharacterSetup Trimmed(CharacterSetup setup, bool adult, bool intimate = true, CumShare? cum = null)
+    /// <summary> A setup as it goes to other players: see <see cref="EncodeForPairs"/>. <paramref name="cum"/>: the player's cum look, null while their cum is off; it goes only with adult content and intimate mode on.
+    /// <paramref name="noPart"/>: the body is one that takes no part in anything for adults. Every screen sees that of a body for itself, but an Entwine from before 1.8 knows
+    /// fewer such bodies and kept none out of a kiss: so what this one never does goes out as off. </summary>
+    internal static CharacterSetup Trimmed(CharacterSetup setup, bool adult, bool intimate = true, CumShare? cum = null, bool noPart = false)
     {
         var climax = adult && intimate;
         return new CharacterSetup
@@ -107,7 +116,10 @@ internal static class ShareCode
             Role = adult ? setup.Role : PlayRole.Unset,
             // With every hand switched off nothing of touch happens: the hands that are off do not go along, so it is said here.
             Hugs = setup.Hugs && !LinkEngine.TouchOff(setup),
-            Kiss = setup.Kiss && !LinkEngine.TouchOff(setup),
+            Kiss = setup.Kiss && !noPart && !LinkEngine.TouchOff(setup),
+            HugBehind = setup.HugBehind && !LinkEngine.TouchOff(setup),
+            HugSide = setup.HugSide && !LinkEngine.TouchOff(setup),
+            KissEyes = setup.KissEyes,
             Holding = setup.Holding,
             HugArms = setup.HugArms,
             Give = setup.Give,
@@ -116,8 +128,13 @@ internal static class ShareCode
             FeetToo = setup.FeetToo,
             LeanOver = setup.LeanOver,
 
-            // The cards' own switches go as what they come to, so an older Entwine sees the same.
-            Sway = setup.Jiggles && setup.Sway,
+            // How the body bends for things goes as teasing only with adult content on.
+            Bend = adult && setup.Bend == BendPose.Teasing ? BendPose.Teasing : BendPose.Neutral,
+
+            // The cards' own switches go as what they come to, so an older Entwine sees the same. The Jiggle card itself goes too: the body whose plug it is takes a small
+            // jiggle of its own with every stroke that lands, and its own card switches that off.
+            Jiggles = setup.Jiggles,
+            Sway = setup.Jiggles && setup.Sway && !noPart,
             SwayChest = setup.SwayChest,
             SwayButt = setup.SwayButt,
             SwayThighs = setup.SwayThighs,
@@ -235,7 +252,7 @@ internal static class ShareCode
         return ordered;
     }
 
-    /// <summary> A hand as it goes out without where it was put: on an adult place while adult content is off. </summary>
+    /// <summary> A socket as it goes out while the Jiggle card is off: said on the socket itself, as an older Entwine knows no such switch. </summary>
     private static SocketSetup WithoutImpacts(SocketSetup socket)
     {
         var copy = JsonSerializer.Deserialize<SocketSetup>(JsonSerializer.Serialize(socket, Options), Options)!;
@@ -243,6 +260,7 @@ internal static class ShareCode
         return copy;
     }
 
+    /// <summary> A hand as it goes out without where it was put: on an adult place while adult content is off. </summary>
     private static HandSetup WithoutPin(HandSetup hand)
     {
         var copy = hand.Copy();

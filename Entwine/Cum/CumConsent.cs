@@ -19,6 +19,10 @@ internal static class CumConsent
         if (body.NoAdult || shooter.NoAdult || body.Key == 0 || shooter.Key == 0)
             return false;
 
+        // A pair who has adult content off, also while they still count as somebody's partner.
+        if (body.Pair && !body.Adult)
+            return false;
+
         if (body.Key == shooter.Key)
             return true;
 

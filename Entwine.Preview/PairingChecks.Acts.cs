@@ -266,6 +266,67 @@ internal static partial class PairingChecks
         two.Live(1500);
     }
 
+    /// <summary> A foot put on the floor by the one who plays it: on the other's screen the same foot stands there and the hips go after it; let go, it is over there too. </summary>
+    private static void ThingActs(Two two)
+    {
+        var (aria, mira) = (two.Aria, two.Mira);
+
+        // Away from the middle of the world and turned, on both screens: the place goes in her body's own terms, so this is where that shows.
+        foreach (var body in new[] { two.AriaHers, two.MiraAria })
+            body.Character.Place(new Vector3(1.2f, 0f, -0.8f), 70f, 1f);
+        two.Live(600);
+        var (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
+        var mine = two.AriaHers.Member.Runtime.Feet.First(f => f.IsRight);
+        var target = mine.GripWorld + new Vector3(-0.15f, 0f, 0f);
+        var place = new WorldPlace(target, Vector3.UnitY, Vector3.Zero);
+        var serial = two.Next();
+        var asked = aria.Deformer.AskThing(two.AriaHers.Member, true, true, serial, place);
+        var theirs = (Func<HandState?>)(() => two.MiraAria.Member.Runtime.Feet.FirstOrDefault(f => f.IsRight));
+        var there = two.Until(() => Count(mira.Notes, "Aria Vale \"Right foot\" takes hold of the world", miraNotes) > 0, 2500,
+            () => aria.Deformer.HoldOnThing(two.AriaHers.Member, true, true, serial, place));
+        two.Live(1500, () => aria.Deformer.HoldOnThing(two.AriaHers.Member, true, true, serial, place));
+        var off = theirs() is { } foot ? Vector3.Distance(foot.ShownGripWorld, target) : float.MaxValue;
+        var (asideHere, asideThere) = (two.AriaHers.Member.Runtime.StanceAside, two.MiraAria.Member.Runtime.StanceAside);
+        Check($"acts: a foot put on the floor stands there on the other's screen too ({asked}, {there}, {off * 100f:F1} cm off where it was put), and the hips do as they do at home ({Vector3.Distance(asideHere, asideThere) * 100f:F1} cm apart)",
+            asked && there && off < 0.02f && Vector3.Distance(asideHere, asideThere) < 0.01f);
+
+        aria.Deformer.LetGo(two.AriaHers.Member, true, serial, foot: true);
+        var over = two.Until(() => Count(mira.Notes, "Aria Vale \"Right foot\" lets go of the world", miraNotes) > 0, 2500);
+        two.Live(1500);
+        Check($"acts: let go, it is over on the other's screen too ({over}), and the hips are back ({two.MiraAria.Member.Runtime.StanceAside.Length() * 1000f:F1} mm)",
+            over && two.MiraAria.Member.Runtime.StanceAside == Vector3.Zero && Count(aria.Notes, "\"Right foot\" lets go of the world", ariaNotes) > 0);
+
+        // A hand down on a low bench, for which the whole body goes along: with Lean over off, and once more the teasing way. Both screens show the same body.
+        var saved = aria.Config.SavedSetup("Aria Vale")!;
+        var (leans, bends) = (saved.LeanOver, saved.Bend);
+        foreach (var bend in new[] { BendPose.Neutral, BendPose.Teasing })
+        {
+            (saved.LeanOver, saved.Bend) = (false, bend);
+            aria.Config.Save();
+            var heard = two.Until(() => two.MiraAria.Member.Runtime.Setup is { LeanOver: false } theirsNow && theirsNow.Bend == bend, 4000);
+            var hand = two.AriaHers.Member.Runtime.Hands.First(h => h.Standard && h.IsRight);
+            var bench = new WorldPlace(two.AriaHers.Character.World(new Vector3(-0.18f, 0.45f, 0.5f)), Vector3.UnitY, Vector3.Zero);
+            (serial, miraNotes) = (two.Next(), mira.Notes.Count);
+            asked = aria.Deformer.AskThing(two.AriaHers.Member, true, false, serial, bench);
+            there = two.Until(() => Count(mira.Notes, "Aria Vale \"Right hand\" takes hold of the world", miraNotes) > 0, 2500, () => aria.Deformer.HoldOnThing(two.AriaHers.Member, true, false, serial, bench));
+            two.Live(2200, () => aria.Deformer.HoldOnThing(two.AriaHers.Member, true, false, serial, bench));
+            var same = two.MiraAria.Member.Runtime.Hands.First(h => h.Standard && h.IsRight);
+            var (bowHere, bowThere) = (two.AriaHers.Member.Runtime.StanceBow * 57.3f, two.MiraAria.Member.Runtime.StanceBow * 57.3f);
+            var apart = Vector3.Distance(hand.ShownGripWorld, same.ShownGripWorld);
+            Check($"acts: a hand on a low bench, {bend}, Lean over off: the other's screen has the same body for it ({heard}, {asked}, {there}; the hands {apart * 100f:F1} cm apart, bowed {bowHere:F0} and {bowThere:F0} degrees)",
+                heard && asked && there && apart < 0.02f && bowHere > 20f && MathF.Abs(bowHere - bowThere) < 3f);
+            aria.Deformer.LetGo(two.AriaHers.Member, true, serial);
+            two.Live(1600);
+        }
+
+        (saved.LeanOver, saved.Bend) = (leans, bends);
+        aria.Config.Save();
+
+        foreach (var body in new[] { two.AriaHers, two.MiraAria })
+            body.Character.Place(Vector3.Zero, 0f, 1f);
+        two.Live(600);
+    }
+
     private static void ActScenario()
     {
         using var two = new Two();
@@ -336,6 +397,7 @@ internal static partial class PairingChecks
         two.Live(800);
 
         FootActs(two);
+        ThingActs(two);
 
         two.MiraAria.Character.Place(new Vector3(0f, 0f, -1.6f), 0f, 1f);
         two.Live(300);

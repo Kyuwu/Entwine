@@ -30,9 +30,9 @@ internal static partial class Shots
             Console.WriteLine($"FAIL  intimate sockets: {name}");
         }
 
-        IntimateView Run(PickSockets sockets, bool gives, Action<IntimateRun> then, bool old = false)
+        IntimateView Run(PickSockets sockets, bool gives, Action<IntimateRun> then, bool old = false, bool before18 = false)
         {
-            var run = new IntimateRun { Sockets = sockets, Gives = gives, PartnerOld = old }.Begin();
+            var run = new IntimateRun { Sockets = sockets, Gives = gives, PartnerOld = old, PartnerBefore18 = before18 }.Begin();
             then(run);
             lock (run.Gate)
                 run.Fill();
@@ -51,6 +51,16 @@ internal static partial class Shots
         var told = Run(BothInReach, false, run => run.PartnerPicks(SocketPick.Anus).Wait(0.5f));
         var toldLater = Run(BothInReach, false, run => run.PartnerPicks(SocketPick.Anus).Wait(3.5f));
         var takerPicks = Run(BothInReach with { In = SocketPick.Anus }, false, run => run.PickSocket(SocketPick.Vagina).Wait(0.4f));
+
+        // 1.8: the plug is a penis, so the row has Outside and the menu a Finish row.
+        var finishes = BothInReach with { Finishes = true };
+        var finish = Run(finishes, true, _ => { });
+        var pullOut = Run(finishes, true, run => run.PickFinish(true).Wait(0.5f));
+        var aimed = Run(finishes, true, run => run.PickFinish(true).PickAim(FinishAim.Belly).Wait(0.5f));
+        var outside = Run(finishes, true, run => run.PickSocket(SocketPick.Outside).Wait(2f));
+        var oneSocket = Run(new PickSockets("Vagina", string.Empty, SocketPick.Vagina, true, false, Finishes: true), true, _ => { });
+        var finishTaker = Run(finishes, false, run => run.PartnerFinishes(true, FinishAim.Face).Wait(0.5f));
+        var finishOld = Run(finishes, true, run => run.PickFinish(true).Wait(0.5f), before18: true);
 
         var mouthPicks = -1;
         var mouthPress = PickResult.Taken;
@@ -91,10 +101,18 @@ internal static partial class Shots
             && mouthEntered is { ShowSockets: false, SocketUsed.Length: 0 });
         Check("back out of the mouth and into the anus, the row is there again with the anus lit", back is { ShowSockets: true, MayPickSocket: true, SocketPicked: 1, SocketIn: 1, SocketNote.Length: 0 });
 
+        Check($"any plug has Outside as a third pill; a penis has a Finish row too, Inside lit ({finish.SocketNames[2]}, pull out {finish.PullOut})",
+            finish is { ShowSockets: true, ShowFinish: true, MayFinish: true, PullOut: false } && finish.SocketNames[2] == "Outside" && !giver.ShowFinish && giver.SocketNames[2] == "Outside");
+        Check($"Pull out picked is lit at once, and its aim with it ({aimed.Aim})", pullOut is { PullOut: true, Aim: (int)FinishAim.Auto } && aimed is { PullOut: true, Aim: (int)FinishAim.Belly });
+        Check($"Outside picked is lit, and the plug lies outside ({outside.SocketPicked}, in {outside.SocketIn})", outside is { SocketPicked: 2, SocketIn: 2, ShowSockets: true });
+        Check($"a body with one socket has the row too, for Outside ({oneSocket.SocketNames[0]}, {oneSocket.SocketNames[1]}, {oneSocket.SocketNames[2]})", oneSocket is { ShowSockets: true, ShowFinish: true });
+        Check($"the partner picks pull out: the line says so (\"{finishTaker.SocketNote}\")", finishTaker is { PullOut: true, Aim: (int)FinishAim.Face, SocketNoteFresh: true } && finishTaker.SocketNote.Contains("pull out"));
+        Check("with a partner on 1.7 the menu says the finish is only on this screen", finishOld is { FinishHereOnly: true, PullOut: true } && !finish.FinishHereOnly);
+
         var menuAt = new Vector2(24, 24);
         var tall = new Vector2(376, 444);
         void Alone(string file, IntimateView view, float scale = 1f)
-            => Compose(file, tall * scale, scale, null, new Placed(new IntimateWindow(view, () => true) { WindowName = $"Entwine intimate###{file}" }, menuAt * scale, Look: Palette.Intimate));
+            => Compose(file, (file.Contains("finish") ? tall + new Vector2(0f, 40f) : tall) * scale, scale, null, new Placed(new IntimateWindow(view, () => true) { WindowName = $"Entwine intimate###{file}" }, menuAt * scale, Look: Palette.Intimate));
 
         Alone("intimate-menu-sockets-0-without", none);
         Alone("intimate-menu-sockets-1-giver", giver);
@@ -109,12 +127,26 @@ internal static partial class Shots
         Alone("intimate-menu-sockets-11-back-from-the-mouth", back);
         Alone("intimate-menu-sockets-13-partner-picked", told);
         Alone("intimate-menu-sockets-14-entered-picks", takerPicks);
+        Alone("intimate-menu-finish-1-row", finish);
+        Alone("intimate-menu-finish-2-pull-out", pullOut);
+        Alone("intimate-menu-finish-3-aimed", aimed);
+        Alone("intimate-menu-finish-4-outside", outside);
+        Alone("intimate-menu-finish-5-one-socket", oneSocket);
+        Alone("intimate-menu-finish-6-partner-picked", finishTaker);
+        Alone("intimate-menu-finish-7-large", aimed, 1.5f);
+        Compose("intimate-menu-finish-8-partner-on-1.7", tall + new Vector2(0f, 64f), 1f, null,
+            new Placed(new IntimateWindow(finishOld, () => true) { WindowName = "Entwine intimate###intimate-menu-finish-8" }, menuAt, Look: Palette.Intimate));
+        var finishSize = DrawOnce(new IntimateWindow(finish, () => true) { WindowName = "Entwine intimate###finish-size" }, menuAt, new Vector2(600, 900), 1f);
+        var aimedSize = DrawOnce(new IntimateWindow(aimed, () => true) { WindowName = "Entwine intimate###aimed-size" }, menuAt, new Vector2(600, 900), 1f);
         Compose("intimate-menu-sockets-12-older-partner", tall + new Vector2(0f, 30f), 1f, null,
             new Placed(new IntimateWindow(older, () => true) { WindowName = "Entwine intimate###intimate-menu-sockets-12-older-partner" }, menuAt, Look: Palette.Intimate));
         var olderSize = DrawOnce(new IntimateWindow(older, () => true) { WindowName = "Entwine intimate###sockets-older-size" }, menuAt, new Vector2(600, 900), 1f);
         var giverSize = DrawOnce(new IntimateWindow(giver, () => true) { WindowName = "Entwine intimate###sockets-giver-size" }, menuAt, new Vector2(600, 900), 1f);
         Check($"with a partner on 0.20.1.1 the menu says under the row that a pick is only on this screen, one line taller ({giverSize.Y:0} to {olderSize.Y:0} high, as wide)",
             older is { SocketsHereOnly: true, SocketPicked: 1 } && !giver.SocketsHereOnly && olderSize.X == giverSize.X && olderSize.Y > giverSize.Y && olderSize.Y < giverSize.Y + 30f);
+
+        Check($"the Finish row costs one row and no width, and the aim chip sits in it ({giverSize.X:0}x{giverSize.Y:0} without, {finishSize.X:0}x{finishSize.Y:0} with, {aimedSize.X:0}x{aimedSize.Y:0} pulled out)",
+            finishSize.X == giverSize.X && aimedSize == finishSize && finishSize.Y > giverSize.Y && finishSize.Y < giverSize.Y + 40f);
 
         var hoverMenu = new IntimateWindow(giver, () => true) { WindowName = "Entwine intimate###sockets-hover-at" };
         DrawOnce(hoverMenu, menuAt, new Vector2(600, 900), 1f);

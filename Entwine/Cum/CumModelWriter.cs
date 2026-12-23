@@ -28,9 +28,8 @@ internal static class CumModelWriter
     /// <summary> Bytes per vertex in the two streams: position, weights and bones; then normal, bitangent, colour and UV. </summary>
     public const int Stride0 = 16, Stride1 = 24;
 
-    private static readonly string[] Names = MakeNames();
-
-    public static string BoneName(int bone) => Names[bone];
+    /// <summary> The bones' names, the very ones the skeleton gets: the game joins the two by name. </summary>
+    private static readonly string[] Names = CumSkeleton.Names;
 
     /// <summary> The bone of ring <paramref name="ring"/> of rope tube <paramref name="tube"/>. </summary>
     public static int RingBone(int tube, int ring) => FirstRing + tube * RingsPerTube + ring;
@@ -329,14 +328,6 @@ internal static class CumModelWriter
         f.Write(vertexBytes);
         f.Write(indexBytes);
         return file.ToArray();
-    }
-
-    private static string[] MakeNames()
-    {
-        var names = new string[BoneCount];
-        for (var b = 0; b < BoneCount; b++)
-            names[b] = $"j_cum_{b:D3}";
-        return names;
     }
 
     private static IEnumerable<(Mesh Mesh, int Index)> Numbered(Mesh[] meshes)

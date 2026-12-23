@@ -8,6 +8,9 @@ internal sealed partial class Member
 {
     /// <summary> This body's real skin for hands (see <see cref="TouchSkin"/>), while the engine keeps to it and the body's models could be read; null otherwise. </summary>
     public TouchSkin? Touch;
+
+    /// <summary> The last one made for this body: kept while the body is not there for a moment, as making it takes a while. </summary>
+    public TouchSkin? TouchMade;
 }
 
 /// <summary> A body's real skin as one hand's body sees it: questions and answers in that body's model space, as its arm and fingers work in it. </summary>
@@ -75,8 +78,9 @@ internal sealed partial class LinkEngine
                 continue;
             }
 
-            if (!ReferenceEquals(member.Touch?.Skin, skin))
-                member.Touch = new TouchSkin(skin);
+            if (!ReferenceEquals(member.TouchMade?.Skin, skin))
+                member.TouchMade = new TouchSkin(skin);
+            member.Touch = member.TouchMade;
         }
     }
 
@@ -89,6 +93,10 @@ internal sealed partial class LinkEngine
     {
         if (ReferenceEquals(target, hand.Owner))
             return hand.Foot || !hand.Standard ? TouchSkin.SkipArms : hand.IsRight ? TouchSkin.SkipRight : TouchSkin.SkipLeft;
+
+        // A hug's hand lies on the back, not in long hair before it. Round a far shoulder that shoulder counts, and only the arm on this side does not.
+        if (spot == null && hand.Hugging)
+            return TouchSkin.SkipHead | (hand.Owner is { HugWay: HugWay.Side, HugHigh: true } ? hand.Owner.HugNearRight ? TouchSkin.SkipLeft : TouchSkin.SkipRight : TouchSkin.SkipArms);
         if (spot != null && (spot.Setup.Template is PartTemplates.Shoulders or PartTemplates.UpperArms || TouchSkin.ArmSide(spot.Setup.Bone) != 0))
             return 0;
         return TouchSkin.SkipArms;
@@ -102,14 +110,59 @@ internal sealed partial class LinkEngine
     private bool OnRealSkin(Member target, SpotState? spot, HandState hand, Vector3 point, ref Vector3 normal, out Vector3 onSkin)
     {
         onSkin = point;
-        if (TouchOf(target) is not { } skin)
-            return false;
+        return TouchOf(target) is { } skin && OntoSkin(skin, RealSkip(target, spot, hand), point, ref normal, out onSkin);
+    }
+
+    /// <summary> The body whose real skin the marks on screen ask about once the step is over, if any: set by whoever draws them. </summary>
+    internal Member? MarkBody;
+
+    /// <summary> Takes that body's bones as the step leaves them, so its skin answers after the step, when no body can be read any more. </summary>
+    private void BeginMarkSkin(List<Member> members)
+    {
+        // How each body was turned this step, for questions of reach asked after it, when the editors are gone.
+        foreach (var member in members)
+            (member.ShownRoot, member.ShownRootSet) = member.Editor is { } editor ? (editor.RootRotation, true) : (Quaternion.Identity, false);
+
+        if (MarkBody is { } body && Contains(members, body))
+            TouchOf(body);
+    }
+
+    /// <summary> A body's real skin as the last step left it, for marks drawn after the step; null where it has none or its bones were not taken. </summary>
+    private TouchSkin? MarkSkin(Member body) => KeepToRealSkin && body.Touch is { } skin && skin.Live(touchStamp) ? skin : null;
+
+    /// <summary> As <see cref="OnRealSkin"/>, asked after the step for a mark on screen: false also where the step did not take the body's bones. </summary>
+    internal bool MarkOnSkin(Member target, SpotState? spot, HandState hand, Vector3 point, ref Vector3 normal, out Vector3 onSkin)
+    {
+        onSkin = point;
+        return (spot == null || !spot.IsShaft) && MarkSkin(target) is { } skin && OntoSkin(skin, RealSkip(target, spot, hand), point, ref normal, out onSkin);
+    }
+
+    /// <summary> Moves the points of a mark's edge onto the skin near them, each along the way the skin faces there; one with no skin within
+    /// <paramref name="most"/> metres (on a body of usual size) stays where it is. </summary>
+    internal void MarkEdge(Member target, SpotState? spot, HandState hand, Span<Vector3> points, float most)
+    {
+        if ((spot != null && spot.IsShaft) || MarkSkin(target) is not { } skin)
+            return;
+
+        var skip = RealSkip(target, spot, hand);
+        foreach (ref var point in points)
+        {
+            var away = skin.Distance(point, out var facing, skip);
+            if (float.IsFinite(away) && MathF.Abs(away) <= most * skin.Size && facing != Vector3.Zero)
+                point -= facing * away;
+        }
+    }
+
+    /// <summary> Moves a point onto the nearest skin of a body, and turns the way it faces to the skin's (see <see cref="OnRealSkin"/>). </summary>
+    private static bool OntoSkin(TouchSkin skin, int skip, Vector3 point, ref Vector3 normal, out Vector3 onSkin)
+    {
+        onSkin = point;
 
         // The nearest skin to the place's point: it moves smoothly as the point does, where a line along the place's own facing can pass the skin by
         // where that facing is far from the skin's.
         var size = skin.Size;
         var near = RealNear * size;
-        if (!skin.Nearest(point, near, RealSkip(target, spot, hand), out var found, out var facing))
+        if (!skin.Nearest(point, near, skip, out var found, out var facing))
             return false;
 
         // Counted the less the further it faces from the place's own way and the nearer it is to as far as is looked: so that a hand stroking past
@@ -125,19 +178,15 @@ internal sealed partial class LinkEngine
         return true;
     }
 
-    /// <summary> How far a body's skin is in front of a point inside it, along a way in the world, in metres; false with no real skin there. </summary>
-    private bool RealSkinAhead(Member body, Vector3 point, Vector3 way, float most, out float ahead)
+    /// <summary> How far a body's real skin stands out before a point inside it, along a way in the world, arms left out (see <see cref="TouchSkin.StandsOut"/>); false with none there. </summary>
+    private bool RealSkinAhead(Member body, Vector3 point, Vector3 way, float wide, float high, out float ahead)
     {
         ahead = 0f;
-        if (TouchOf(body) is not { } skin)
+        if (TouchOf(body) is not { } skin || body.Editor is not { } editor)
             return false;
 
-        // From as far out as is looked, back in to the skin: deep inside a body no skin is near enough to be told from.
-        if (!skin.Onto(point + way * most, way, 0f, most, TouchSkin.SkipArms, out var lift, out _) || !float.IsFinite(lift))
-            return false;
-
-        ahead = most + lift;
-        return ahead > 0f;
+        var scale = editor.WorldPerModel;
+        return skin.StandsOut(point, way, Vector3.UnitY, wide * scale, high * scale, HugDepthMost * scale, TouchSkin.SkipArms, out ahead);
     }
 
     /// <summary> The real skin of the body a hand is on, in the hand's own body's model space: for its fingers and the palm's lie. </summary>
@@ -251,7 +300,6 @@ internal sealed partial class LinkEngine
         if (step.Length() > most)
             step *= most / step.Length();
         act.Room += step;
-        act.RoomVelocity = step / dt;
     }
 
     /// <summary> Gives a hand's surface the real skin of the body it is on, where there is one. </summary>

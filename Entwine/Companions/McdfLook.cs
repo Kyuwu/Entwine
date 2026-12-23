@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
 namespace Entwine.Companions;
@@ -171,10 +170,8 @@ internal static class McdfLook
         }
 
         look.Ready = false;
-        if (look.Reading is { IsCompleted: false } reading)
-            reading.ContinueWith(_ => DeleteFolder(look.Folder), TaskScheduler.Default);
-        else
-            DeleteFolder(look.Folder);
+        // Never on the game's thread: a look can have hundreds of files, and deleting them would hold up a frame.
+        (look.Reading ?? Task.CompletedTask).ContinueWith(_ => DeleteFolder(look.Folder), TaskScheduler.Default);
     }
 
     /// <summary> Deletes a folder of a look file's files, if it is one of Entwine's own. </summary>
@@ -192,7 +189,7 @@ internal static class McdfLook
         }
     }
 
-    /// <summary> Clears what earlier sessions left behind. </summary>
+    /// <summary> Clears what earlier sessions left behind: looked for at once, before this one makes folders of its own there, and deleted beside the game. </summary>
     public static void ClearLeftovers()
     {
         try
@@ -200,8 +197,9 @@ internal static class McdfLook
             if (!Directory.Exists(Root))
                 return;
 
-            foreach (var folder in Directory.GetDirectories(Root))
-                DeleteFolder(folder);
+            var left = Directory.GetDirectories(Root);
+            if (left.Length > 0)
+                Task.Run(() => Array.ForEach(left, DeleteFolder));
         }
         catch (Exception)
         {

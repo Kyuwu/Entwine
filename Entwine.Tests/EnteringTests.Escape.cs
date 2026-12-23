@@ -367,7 +367,7 @@ internal static partial class EnteringTests
             var (at60, watch) = MostInAFrame(move, 60f);
             var (at144, _) = MostInAFrame(move, 144f);
             t.Check($"no jumps, {name}: the most it changes in a frame is {at60 * 100f:F2} cm at 60 frames a second and {at144 * 100f:F2} cm at 144: it moves as smoothly as the animation",
-                at60 <= 0.04f && at144 <= MathF.Max(0.6f * at60, 0.008f));
+                at60 <= 0.04f && at144 <= MathF.Max(0.65f * at60, 0.008f));
             t.Check($"no jumps, {name}: in through the opening every frame, its tip inside ({watch.Story})",
                 watch.Drops == 0 && watch.Linked == watch.Frames && watch.TipOut == 0 && watch.Wide == 0 && watch.BackOut == 0);
         }

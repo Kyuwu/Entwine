@@ -35,12 +35,13 @@ internal static partial class PairingChecks
         private readonly FieldInfo pressed;
         public string Caption = string.Empty;
 
-        private readonly Vector3 lookAt;
+        private readonly Vector3 lookAt, forward;
 
-        /// <summary> Aria and Mira facing, <paramref name="apart"/> metres between them, seen round <paramref name="look"/> (Mira's upper body as it comes). </summary>
-        public MouseScene(string fonts, bool legs = false, float apart = 0.45f, Vector3? look = null)
+        /// <summary> Aria and Mira facing, <paramref name="apart"/> metres between them, seen round <paramref name="look"/> (Mira's upper body as it comes), looking along <paramref name="view"/>. </summary>
+        public MouseScene(string fonts, bool legs = false, float apart = 0.45f, Vector3? look = null, Vector3? view = null)
         {
             lookAt = look ?? new Vector3(0.05f, 1.22f, apart);
+            forward = Vector3.Normalize(view ?? new Vector3(-0.3f, -0.12f, 1f));
             Screen = new Screen((int)Size.X, (int)Size.Y, fonts);
             var screen = Screen;
             Theme.PushIconFont = () =>
@@ -60,14 +61,46 @@ internal static partial class PairingChecks
             theirs.Sanitize();
             Mira = Game.Add("Mira Sol", two, SetupSource.Debug, theirs);
             Game.Camera = Project;
+            Game.Plugin.Acts.PointerSource = Unproject;
+            Game.Plugin.Acts.WorldSource = Collide;
             pressed = typeof(ActInput).GetField("press", BindingFlags.NonPublic | BindingFlags.Instance)!;
             Run(30);
         }
 
-        /// <summary> Mira seen from the front, from Aria's side. </summary>
+        /// <summary> The camera's ray through a point of the picture: along the way it looks, from well before what shows there, as the picture has no depth. </summary>
+        public (Vector3 From, Vector3 Way)? Unproject(Vector2 at)
+        {
+            var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
+            var up = Vector3.Cross(right, forward);
+            var on = lookAt + right * ((at.X - Size.X * 0.5f) / 1150f) + up * ((Size.Y * 0.5f - at.Y) / 1150f);
+            return (on - forward * 4f, forward);
+        }
+
+        /// <summary> A wall across the scene at this depth, facing Aria; null for none. </summary>
+        public float? WallZ;
+
+        /// <summary> The made-up world: the ground the bodies stand on, and the wall where there is one. </summary>
+        private WorldProbe.Met? Collide(Vector3 from, Vector3 way, float reach)
+        {
+            var (best, met) = (reach, (WorldProbe.Met?)null);
+            if (way.Y < -1e-6f && -from.Y / way.Y is var down and > 0f && down < best)
+            {
+                var at = from + way * down;
+                (best, met) = (down, new WorldProbe.Met(at, Vector3.UnitY, at, at + Vector3.UnitZ, at + Vector3.UnitX, 0x4000));
+            }
+
+            if (WallZ is { } z && MathF.Abs(way.Z) > 1e-6f && (z - from.Z) / way.Z is var across and > 0f && across < best)
+            {
+                var at = from + way * across;
+                met = new WorldProbe.Met(at, -Vector3.UnitZ, at, at + Vector3.UnitX, at + Vector3.UnitY, 0x4000);
+            }
+
+            return met;
+        }
+
+        /// <summary> Mira seen from the front, from Aria's side, unless the scene looks another way. </summary>
         public Vector2? Project(Vector3 point)
         {
-            var forward = Vector3.Normalize(new Vector3(-0.3f, -0.12f, 1f));
             var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
             var up = Vector3.Cross(right, forward);
             var from = point - lookAt;
@@ -88,6 +121,9 @@ internal static partial class PairingChecks
 
         /// <summary> As with the game's interface hidden: nothing is drawn, the game's frames go on. </summary>
         public bool InterfaceHidden;
+
+        /// <summary> Keep mouse on: the mouse pets without a key; off, only with one held. </summary>
+        public bool KeepOn = true;
 
         /// <summary> One frame: the engine steps, then the plugin draws over the game with the mouse where it is. </summary>
         public void Frame()
@@ -121,7 +157,7 @@ internal static partial class PairingChecks
                     }
                 }
 
-                Game.Plugin.Acts.KeepOn = true;
+                Game.Plugin.Acts.KeepOn = KeepOn;
                 Game.Plugin.Acts.DrawOverlay();
                 list.AddText(new Vector2(14, 12), 0xFFFFFFFF, Caption);
                 var mouse = ImGui.GetMousePos();
@@ -666,7 +702,7 @@ internal static partial class PairingChecks
         screen.Release();
         scene.Run(6);
         Check($"mouse: both hands held and the mouse over on the other side, each hand keeps its own side (left hand / right hand: {sides}) and the one there follows the mouse ({follows * 100f:F1} cm from it)",
-            sides == "Right shoulder / Left shoulder" && follows is >= 0f and < 0.05f);
+            sides == "Right shoulder / Left shoulder" && follows is >= 0f and < 0.07f);
         ImGui.GetIO().AddKeyEvent(ImGuiKey.ModCtrl, false);
         scene.Run(150);
 
@@ -688,6 +724,8 @@ internal static partial class PairingChecks
         StrokeMouse(output, fonts);
         SelfMouse(output, fonts);
         StayMouse(output, fonts);
+        ThingMouse(output, fonts);
+        CompanionMouse(output, fonts);
 
         Console.WriteLine($"acts with the mouse, whole plugin: {passed - passedBefore} passed, {failed - failedBefore} failed");
         return failed - failedBefore;

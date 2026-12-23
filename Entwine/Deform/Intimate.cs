@@ -157,14 +157,22 @@ internal sealed partial class LinkEngine
         var mouth = 1f - MouthShown(member);
         var entered = Math.Clamp(member.React.Face, 0f, 1f);
         var (lidL, lidR) = (0f, 0f);
-        // A kiss shuts the eyes and puts the lips out; a face that is kept on gives way to it.
+        // A kiss puts the lips out and shuts the eyes; a face that is kept on gives way to it.
         var kiss = Math.Clamp(member.KissFace, 0f, 1f) * (1f - peak) * (1f - entered);
         if (kiss > 1e-4f)
-        {
             moved |= WriteExpression(editor, face, Expressions.Kiss, kiss, mouth);
-            LidsDown(Expressions.Kiss, kiss, ref lidL, ref lidR);
+
+        // The eyes close a little in a kiss, also with something in: the face for that keeps its brows and its mouth, and leaves the lids alone.
+        var eyes = member.Setup.KissEyes ? Math.Clamp(member.KissEyes, 0f, 1f) * (1f - peak) : 0f;
+        if (eyes > 1e-4f)
+        {
+            // Shut by turning the lids, as far as the game's shut-eyes face has not taken them over: an eye cum landed on has nothing left to shut.
+            moved |= ShutEyes(editor, face, eyes * member.KissEyesBones, KissEyesShare);
+            (lidL, lidR) = (lidL + CumEyeLid * eyes, lidR + CumEyeLid * eyes);
         }
 
+        // Other faces would open the mouth and push lids that are shut further: they wait for the kiss.
+        kiss = MathF.Max(kiss, eyes);
         var kept = member.React.Held * (1f - peak) * (1f - entered) * (1f - kiss);
         if (kept > 1e-4f && Expressions.Find(member.React.HeldShown) is { } held)
         {
@@ -175,11 +183,11 @@ internal sealed partial class LinkEngine
         var strength = Math.Clamp(member.Setup.ExpressionStrength, 0f, CharacterSetup.MaxFaceStrength);
         if (Expressions.During(member.Setup) is { } expression && member.React.Face * strength * (1f - peak) > 1e-4f)
         {
-            moved |= WriteExpression(editor, face, expression, member.React.Face * strength * (1f - peak), mouth);
-            LidsDown(expression, member.React.Face * strength * (1f - peak), ref lidL, ref lidR);
+            moved |= WriteExpression(editor, face, expression, member.React.Face * strength * (1f - peak), mouth, 1f - eyes);
+            LidsDown(expression, member.React.Face * strength * (1f - peak) * (1f - eyes), ref lidL, ref lidR);
         }
 
-        var pleased = member.React.Pleased * (1f - peak) * (1f - entered) * (1f - Math.Clamp(member.React.Held, 0f, 1f));
+        var pleased = member.React.Pleased * (1f - peak) * (1f - entered) * (1f - Math.Clamp(member.React.Held, 0f, 1f)) * (1f - kiss);
         if (pleased > 1e-4f && Expressions.Find(Expressions.Pleased) is { } smile)
         {
             moved |= WriteExpression(editor, face, smile, pleased, mouth);
@@ -212,7 +220,7 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> One expression's bones, as far as it shows. </summary>
-    private static bool WriteExpression(PoseEditor editor, in BodyFrame face, Expression expression, float level, float mouth)
+    private static bool WriteExpression(PoseEditor editor, in BodyFrame face, Expression expression, float level, float mouth, float lids = 1f)
     {
         var moved = false;
         foreach (var move in expression.Moves)
@@ -225,10 +233,18 @@ internal sealed partial class LinkEngine
                 by *= mouth;
             }
 
-            if (move.Bone.Contains("{s}", StringComparison.Ordinal))
+            // Lids a kiss has shut are not pushed further: they would go past each other.
+            if (lids < 1f && move.Bone.StartsWith("j_f_mab", StringComparison.Ordinal))
             {
-                moved |= FaceBone(editor, face, move.Bone.Replace("{s}", "l", StringComparison.Ordinal), move, by, 1f);
-                moved |= FaceBone(editor, face, move.Bone.Replace("{s}", "r", StringComparison.Ordinal), move, by, -1f);
+                if (lids <= 0f)
+                    continue;
+                by *= lids;
+            }
+
+            if (move is { Left: { } left, Right: { } right })
+            {
+                moved |= FaceBone(editor, face, left, move, by, 1f);
+                moved |= FaceBone(editor, face, right, move, by, -1f);
             }
             else
             {
@@ -322,8 +338,9 @@ internal sealed partial class LinkEngine
         float Shake(float k) => 0.5f * MathF.Sin(2f * MathF.PI * TrembleA * t + k) + 0.3f * MathF.Sin(2f * MathF.PI * TrembleB * t + 1.7f * k) + 0.2f * MathF.Sin(2f * MathF.PI * TrembleC * t + 2.9f * k);
 
         var moved = false;
-        moved |= TurnBone(editor, "j_asi_a_l", body.Front, ThighTremble * rad * level * Shake(1f));
-        moved |= TurnBone(editor, "j_asi_a_r", body.Front, ThighTremble * rad * level * Shake(2.3f));
+        var front = FrontStood(member, body);
+        moved |= TurnBone(editor, "j_asi_a_l", front, ThighTremble * rad * level * Shake(1f), StoodThrough(member, right: false));
+        moved |= TurnBone(editor, "j_asi_a_r", front, ThighTremble * rad * level * Shake(2.3f), StoodThrough(member, right: true));
         moved |= TiltHips(editor, body.Side, HipTremble * rad * level * Shake(3.1f));
         moved |= TurnBone(editor, "j_te_l", body.Side, HandTremble * rad * level * Shake(4.2f));
         moved |= TurnBone(editor, "j_te_r", body.Side, HandTremble * rad * level * Shake(5.6f));

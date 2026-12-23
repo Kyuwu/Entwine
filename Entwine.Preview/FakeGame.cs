@@ -156,8 +156,8 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Deformer), Deformer);
         Part(nameof(Plugin.Overlay), new Overlay(Plugin));
         Part(nameof(Plugin.Picker), new BonePicker(Plugin));
-        Part(nameof(Plugin.Placer), new HandPlacer(Plugin));
-        Part(nameof(Plugin.Acts), new ActInput(Plugin));
+        // No game camera here: the ray for things meets nothing unless a scene says what is there.
+        Part(nameof(Plugin.Acts), new ActInput(Plugin) { PointerSource = static _ => null });
         Part(nameof(Plugin.Hotkeys), new Entwine.Windows.Hotkeys(Plugin));
         Part(nameof(Plugin.Toys), new Entwine.Toys.ToyService(Plugin));
         Part(nameof(Plugin.Toasts), new ToastWindow());
@@ -372,6 +372,9 @@ internal sealed unsafe class FakeGame
         }
     }
 
+    /// <summary> The cum is stepped in every frame too, as in the game; off unless a scene is about it. </summary>
+    public bool StepsCum;
+
     /// <summary> One frame as the deformer runs it in the game, on the made-up bodies. </summary>
     public void Frame(float dt = 1f / 60f)
     {
@@ -383,6 +386,7 @@ internal sealed unsafe class FakeGame
                 var runtime = body.Member.Runtime;
                 runtime.Label = body.Name;
                 runtime.IsLocal = LocalName.Length > 0 && body.Name == LocalName;
+                runtime.Companion = body.Member.FromCompanion && !runtime.IsLocal;
                 runtime.Kin = body.Member.Received != null || body.Member.Source == SetupSource.Pair ? Kin.Pair : Kin.Other;
                 if (!body.Member.Present)
                 {
@@ -402,7 +406,9 @@ internal sealed unsafe class FakeGame
             engine.MouthFaces = Config.AdultContent && Config.IntimateMode;
             engine.LinkWith = Config.LinkWith;
             engine.AllowActs = true;
-            engine.AllowSelfActs = Config.ActsOnSelf;
+            engine.AllowSelfActs = Deformer.MaySelf;
+            engine.SelfPaced = Plugin.Intimate is { State.Solo: true };
+            engine.KeepsGoing = Config.KeepsGoing;
 
             Deformer.StepIntimate(Config, Config.Enabled, true, dt);
 
@@ -415,6 +421,8 @@ internal sealed unsafe class FakeGame
 
             engine.Step(members, Config.Enabled, Config.BlendTime, default, dt, Config.HandsEnabled);
             Plugin.Tools?.Bake();
+            if (StepsCum)
+                Plugin.Cum.Step(dt, scene);
             Stepped();
             tellActs ??= typeof(Deformer).GetMethod("TellActs", BindingFlags.NonPublic | BindingFlags.Instance)!;
             tellActs.Invoke(Deformer, null);

@@ -95,7 +95,7 @@ internal sealed class PairService : IDisposable
     /// <summary> The user's companions' exact looks as Glamourer has them, by look box (see Companions.CompanionShare.LookSlots), each as it goes into a box; empty for none. </summary>
     internal Func<IReadOnlyList<string>>? LooksOut = null;
 
-    private sealed record Applied(string Identity, ulong GameObjectId, string Code, bool Ok);
+    private sealed record Applied(ulong GameObjectId, string Code, bool Ok);
 
     private IMailbox? mailbox;
     private string mailboxAddress = string.Empty;
@@ -159,10 +159,12 @@ internal sealed class PairService : IDisposable
         deformer.Acted = act => outbox.Enqueue(new Outgoing(act, 0, false, string.Empty, default, default, Ended: false));
         deformer.Held = (serial, right, place, on, pull) => outbox.Enqueue(new Outgoing(null, serial, right, place, on, pull, Ended: false));
         deformer.Released = (serial, right) => outbox.Enqueue(new Outgoing(null, serial, right, string.Empty, default, default, Ended: true));
+        deformer.HeldThing = (serial, right, foot, point, normal, along)
+            => outbox.Enqueue(new Outgoing(null, serial, right, string.Empty, default, default, Ended: false, Thing: new ThingSaid(ThingWire.LimbOf(right, foot), 0, point, normal, along)));
     }
 
     /// <summary> Something the engine said about the user's own hands: an act that began, or a hold that goes on or is over. </summary>
-    private readonly record struct Outgoing(Deformer.LocalAct? Began, int Serial, bool Right, string Place, System.Numerics.Vector2 On, System.Numerics.Vector3 Pull, bool Ended);
+    private readonly record struct Outgoing(Deformer.LocalAct? Began, int Serial, bool Right, string Place, System.Numerics.Vector2 On, System.Numerics.Vector3 Pull, bool Ended, ThingSaid? Thing = null);
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<Outgoing> outbox = new();
     private PairLive? live;
@@ -172,41 +174,33 @@ internal sealed class PairService : IDisposable
     private readonly Dictionary<(string From, int Serial), LiveIn> remoteHolds = new();
     private readonly List<(string From, int Serial)> remoteOver = new();
 
+    private readonly Dictionary<(string From, byte Limb), ThingFollow> remoteThings = new();
+    private readonly List<ThingIn> thingsIn = new();
+    private readonly List<(string From, byte Limb)> thingsOff = new();
+
+    /// <summary> The engine's serials for pairs' limbs on things: counted down from -1, apart from the pairs' own, which count up from 1. </summary>
+    private int thingSerial;
+
     /// <summary> True while the mailbox in use carries what hands are doing to pairs. </summary>
     public bool LiveCarried => live?.Carried == true;
 
     /// <summary> Every frame: passes on what the user's own hands did since the last one, and puts what the pairs' hands do on their characters. </summary>
     private void LiveTick()
     {
-        var work = live;
-        if (work == null)
+        if (live is not { } work)
         {
             while (outbox.TryDequeue(out _))
             {
             }
 
-            if (remoteHolds.Count > 0)
-            {
-                remoteHolds.Clear();
-                deformer.ForgetRemoteActs();
-            }
-        }
-        else
-        {
-            ActsTick(work);
+            return;
         }
 
-        if (work != null)
-            IntimateTick(work);
-
-        if (work != null)
-            SyncTick(work);
-
-        if (work != null)
-            LineUpTick(work);
-
-        if (work != null)
-            CumTick(work);
+        ActsTick(work);
+        IntimateTick(work);
+        SyncTick(work);
+        LineUpTick(work);
+        CumTick(work);
     }
 
     private int cumSeen;
@@ -230,7 +224,7 @@ internal sealed class PairService : IDisposable
         }
     }
 
-    /// <summary> What hands do, both ways: only while pets and holds are switched on. </summary>
+    /// <summary> What hands and feet do, both ways: the user's own to the pairs, and the pairs' onto their characters here. </summary>
     private void ActsTick(PairLive work)
     {
         while (outbox.TryDequeue(out var said))
@@ -239,6 +233,8 @@ internal sealed class PairService : IDisposable
             {
                 if (said.Ended)
                     work.LetGo(said.Serial, said.Right);
+                else if (said.Thing is { } thing)
+                    work.HoldOnThing(said.Serial, thing);
                 else
                     work.HoldOn(said.Serial, said.Right, said.On, said.Pull, said.Place);
                 continue;
@@ -273,6 +269,88 @@ internal sealed class PairService : IDisposable
 
         foreach (var key in remoteOver)
             remoteHolds.Remove(key);
+
+        ThingsTick(work);
+    }
+
+    /// <summary> Every frame: each pair's hand or foot on a thing goes on their character, from where it stands here; one no longer heard of, out of sight,
+    /// or holding a body here (skin always wins) lets go. </summary>
+    private void ThingsTick(PairLive work)
+    {
+        thingsIn.Clear();
+        work.TakeThings(thingsIn);
+
+        thingsOff.Clear();
+        foreach (var (key, shown) in remoteThings)
+        {
+            if (!HeardThing(key.From, key.Limb) || !here.TryGetValue(key.From, out var seen) || seen.GameObjectId != shown.ActorId || SkinHeld(key.From, shown.Right, shown.Foot))
+                thingsOff.Add(key);
+        }
+
+        foreach (var key in thingsOff)
+        {
+            var shown = remoteThings[key];
+            deformer.ThingOver(shown.ActorIndex, shown.ActorId, shown.Right, shown.Foot, shown.Serial);
+            remoteThings.Remove(key);
+        }
+
+        var now = Environment.TickCount64;
+        foreach (var heard in thingsIn)
+        {
+            var said = heard.Said;
+            if (!here.TryGetValue(heard.From, out var from) || SkinHeld(heard.From, said.Right, said.Foot))
+                continue;
+
+            // Put somewhere new: the last one lets go, and the limb goes out to this one from where it is. Moved, the engine eases it there.
+            var key = (heard.From, said.Limb);
+            if (!remoteThings.TryGetValue(key, out var shown) || shown.Heard != said.Serial)
+            {
+                if (shown != null)
+                    deformer.ThingOver(shown.ActorIndex, shown.ActorId, shown.Right, shown.Foot, shown.Serial);
+                remoteThings[key] = shown = new ThingFollow(said, --thingSerial, from.ObjectIndex, from.GameObjectId);
+            }
+
+            if (!deformer.ThingFrom(from.ObjectIndex, from.GameObjectId, said.Right, said.Foot, shown.Serial, said.Point, said.Normal, said.Along, out var ended, out var why))
+                ThingNotShown(heard, why);
+            else if (ended && now >= shown.RetryAt)
+                (shown.Serial, shown.RetryAt) = (--thingSerial, now + ThingFollow.RetryEvery);
+        }
+    }
+
+    private bool HeardThing(string from, byte limb)
+    {
+        foreach (var heard in thingsIn)
+        {
+            if (heard.From == from && heard.Said.Limb == limb)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary> True while a pair's hand or foot holds a body here: skin always wins over a thing. </summary>
+    private bool SkinHeld(string from, bool right, bool foot)
+    {
+        foreach (var (key, hold) in remoteHolds)
+        {
+            if (key.From == from && hold.Right == right && hold.Foot == foot)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary> A pair's limb on a thing comes to nothing here: the log is told why, at most every half minute for the same pair and reason. </summary>
+    private void ThingNotShown(in ThingIn heard, string why)
+    {
+        var now = Environment.TickCount64;
+        if (why.Length == 0 || (notShownAt.TryGetValue((heard.From, why), out var said) && now - said < 30_000))
+            return;
+
+        if (notShownAt.Count > 64)
+            notShownAt.Clear();
+        notShownAt[(heard.From, why)] = now;
+        FileLog.Write($"pairing: {NameOf(heard.From)}'s {(heard.Said.Foot ? "foot" : "hand")} on a thing is not shown here ({why})");
     }
 
     private bool intimateSaid;
@@ -657,7 +735,7 @@ internal sealed class PairService : IDisposable
                 }
                 catch (Exception e)
                 {
-                    LiveFailed("what your hands are doing could not be passed on", e);
+                    PairLog.Fault("what your hands are doing could not be passed on", e);
                 }
 
                 await Task.WhenAny(Task.Delay(RoundEvery, cancel), kicked).ConfigureAwait(false);
@@ -666,14 +744,6 @@ internal sealed class PairService : IDisposable
         catch (OperationCanceledException)
         {
         }
-    }
-
-    private static readonly Faults LiveFaults = new();
-
-    private static void LiveFailed(string what, Exception e)
-    {
-        if (LiveFaults.Due(what, out var more))
-            FileLog.Write($"pairing: {Faults.Words(what, more)}: {PairLog.Describe(e)}");
     }
 
     /// <summary> Asks about the pairs' live boxes, one question after another; the work itself decides how soon the next one may go. </summary>
@@ -693,7 +763,7 @@ internal sealed class PairService : IDisposable
                 }
                 catch (Exception e)
                 {
-                    LiveFailed("what pairs' hands are doing could not be read", e);
+                    PairLog.Fault("what pairs' hands are doing could not be read", e);
                 }
 
                 await Task.Delay(TimeSpan.FromMilliseconds(40), cancel).ConfigureAwait(false);
@@ -952,8 +1022,12 @@ internal sealed class PairService : IDisposable
             players.Sort(static (a, b) => a.TargetsMe != b.TargetsMe ? (a.TargetsMe ? -1 : 1) : a.Distance.CompareTo(b.Distance));
             foreach (var seen in players)
             {
-                if (nearList.Count >= PairRequests.MaxNearby || seen.Distance > NearEnough)
+                if (nearList.Count >= PairRequests.MaxNearby)
                     break;
+
+                // Whoever targets the user comes first, however far off: one too far away is passed over, and the near ones after them still count.
+                if (seen.Distance > NearEnough)
+                    continue;
 
                 var who = seen.Identity;
                 if (who == Identity || !near.TryAdd(who, seen))
@@ -1078,7 +1152,7 @@ internal sealed class PairService : IDisposable
                 continue;
 
             var ok = deformer.ReceiveFromLink(seen.ObjectIndex, code, out var problem);
-            applied[seen.ObjectIndex] = new Applied(who, seen.GameObjectId, code, ok);
+            applied[seen.ObjectIndex] = new Applied(seen.GameObjectId, code, ok);
             FileLog.Write(ok
                 ? $"pairing: {seen.Name}'s setup is in use (object #{seen.ObjectIndex})"
                 : $"pairing: what {seen.Name} sent could not be read: {problem}");
@@ -1140,6 +1214,7 @@ internal sealed class PairService : IDisposable
         requests = null;
         autos = null;
         remoteHolds.Clear();
+        remoteThings.Clear();
         lastPlayers = [];
         deformer.ForgetRemoteActs();
         onlineCount = -1;
@@ -1181,9 +1256,9 @@ internal sealed class PairService : IDisposable
 
                 using var brief = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 for (var tries = 0; sayGoodbye && oldSync is { GoodbyesWaiting: > 0 } && tries < 2; tries++)
-                    await oldSync.PublishAsync(brief.Token).ConfigureAwait(false);
+                    await oldSync.FinishAsync(brief.Token).ConfigureAwait(false);
                 for (var tries = 0; sayGoodbye && oldCompanions is { GoodbyesWaiting: > 0 } && tries < 2; tries++)
-                    await oldCompanions.PublishAsync(brief.Token).ConfigureAwait(false);
+                    await oldCompanions.FinishAsync(brief.Token).ConfigureAwait(false);
 
                 if (oldRequests != null)
                     await oldRequests.FinishAsync(brief.Token).ConfigureAwait(false);
@@ -1204,7 +1279,7 @@ internal sealed class PairService : IDisposable
         });
     }
 
-    /// <summary> Four rounds side by side. </summary>
+    /// <summary> All the rounds with the mailbox side by side, so one that waits holds up no other. </summary>
     private Task LoopAsync(PairSync work, PairLive hands, PairRequests asks, AutoPairs auto, IMailbox box, PairSync companions, LookSync looks, CancellationToken cancel)
         => Task.WhenAll(
             RoundsAsync("passing on your companions", companions.PublishAsync, cancel),
@@ -1243,9 +1318,8 @@ internal sealed class PairService : IDisposable
         }
     }
 
-    private async Task RoundsAsync(string what, Func<CancellationToken, Task> round, CancellationToken cancel)
+    private static async Task RoundsAsync(string what, Func<CancellationToken, Task> round, CancellationToken cancel)
     {
-        var complained = false;
         try
         {
             while (!cancel.IsCancellationRequested)
@@ -1260,11 +1334,7 @@ internal sealed class PairService : IDisposable
                 }
                 catch (Exception e)
                 {
-                    if (!complained)
-                    {
-                        complained = true;
-                        FileLog.Write($"pairing: a round with the mailbox went wrong ({what}): {PairLog.Describe(e)}");
-                    }
+                    PairLog.Fault($"a round with the mailbox went wrong ({what})", e);
                 }
 
                 await Task.Delay(RoundEvery, cancel).ConfigureAwait(false);
@@ -1368,16 +1438,7 @@ internal sealed class PairService : IDisposable
     }
 
     /// <summary> True when the user already has a pair with this player, for the character logged in. </summary>
-    public bool IsPaired(string identity)
-    {
-        foreach (var link in config.Links ?? [])
-        {
-            if (link.Identity == identity && link.IsFor(Identity))
-                return true;
-        }
-
-        return false;
-    }
+    public bool IsPaired(string identity) => SharedWith(identity);
 
     /// <summary> True when a pair with this player has come apart: the other side left it (its last word was an empty setup), or the pair's box is held elsewhere or no longer opens. </summary>
     private bool PairBroken(string identity)
@@ -1388,7 +1449,8 @@ internal sealed class PairService : IDisposable
                 continue;
 
             var status = StatusOf(link);
-            if (status.Received is { Length: 0 } || status.Problem.Length > 0)
+            // A mailbox that did not take the setup is no reason to pair again: a new pair would be refused just the same.
+            if (status.Received is { Length: 0 } || (status.Problem.Length > 0 && !status.Problem.StartsWith("The mailbox", StringComparison.Ordinal)))
                 return true;
         }
 
@@ -1668,6 +1730,9 @@ internal sealed class PairService : IDisposable
         if (on && players != null)
         {
             Sync.Poll();
+
+            // The nearest first, as only so many are watched: with requests and being found off nobody has sorted them yet.
+            players.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
             var skip = config.AutoPairSkip ?? [];
             foreach (var seen in players)
             {
@@ -1782,7 +1847,7 @@ internal sealed class PairService : IDisposable
 
     public void Dispose()
     {
-        (deformer.Acted, deformer.Held, deformer.Released) = (null, null, null);
+        (deformer.Acted, deformer.Held, deformer.Released, deformer.HeldThing) = (null, null, null, null);
         if (Running)
             Stop(sayGoodbye: false);
         EndSession();

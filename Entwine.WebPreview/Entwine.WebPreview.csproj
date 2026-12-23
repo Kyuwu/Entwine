@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <!--
+    The live preview on the website (web/index.html): the plugin itself, in a browser. Its own windows, its own engine and
+    its own mouse handling, over a scene of two made-up skeletons in the picture tool's stand-in for the game (FakeGame).
+    No game files and no sounds are in it, and adult content is always off.
+    Once: setup.ps1 (build tools and ImGui's source). Then: publish.ps1, which puts it on the site.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <ILLinkTreatWarningsAsErrors>false</ILLinkTreatWarningsAsErrors>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <CompressionEnabled>false</CompressionEnabled>
+    <DebuggerSupport>false</DebuggerSupport>
+    <EventSourceSupport>false</EventSourceSupport>
+    <WasmBuildNative>true</WasmBuildNative>
+    <EmccCompileOptimizationFlag>-O2</EmccCompileOptimizationFlag>
+    <EmccLinkOptimizationFlag>-O2</EmccLinkOptimizationFlag>
+    <NoWarn>$(NoWarn);CS0436;CS0649;CS0414;CS0169;CA1416;IL2104;IL3053;WASM0001;WASM0060;WASM0062;WASM0065</NoWarn>
+    <DalamudLibPath>$(AppData)\XIVLauncher\addon\Hooks\dev\</DalamudLibPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio.Core" Version="2.2.1" />
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="..\Entwine\**\*.cs" Exclude="..\Entwine\bin\**;..\Entwine\obj\**" LinkBase="Plugin" />
+    <Compile Include="..\Entwine.Preview\FakeGame.cs" Link="Preview\FakeGame.cs" />
+    <Compile Include="..\Entwine.Tests\Fakes.cs" Link="Tests\Fakes.cs" />
+    <Compile Include="..\Entwine.Tests\PairingFakes.cs" Link="Tests\PairingFakes.cs" />
+    <Compile Include="..\Entwine.Tests\CumStandInFakes.cs" Link="Tests\CumStandInFakes.cs" />
+    <Compile Include="..\Entwine.Tests\IntimateKit.cs" Link="Tests\IntimateKit.cs" />
+    <EmbeddedResource Include="..\Entwine\changelog.json" LogicalName="Entwine.changelog.json" Link="Plugin\changelog.json" />
+    <EmbeddedResource Include="..\Entwine\contributors.json" LogicalName="Entwine.contributors.json" Link="Plugin\contributors.json" />
+    <TrimmerRootAssembly Include="Entwine.WebPreview" />
+    <NativeFileReference Include="native\cimgui.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="ImGui\Dalamud.Bindings.ImGui.csproj" />
+    <Reference Include="Dalamud"><HintPath>$(DalamudLibPath)Dalamud.dll</HintPath></Reference>
+    <Reference Include="Dalamud.Common"><HintPath>$(DalamudLibPath)Dalamud.Common.dll</HintPath></Reference>
+    <Reference Include="FFXIVClientStructs"><HintPath>$(DalamudLibPath)FFXIVClientStructs.dll</HintPath></Reference>
+    <Reference Include="HexaGen.Runtime"><HintPath>$(DalamudLibPath)HexaGen.Runtime.dll</HintPath></Reference>
+    <Reference Include="InteropGenerator.Runtime"><HintPath>$(DalamudLibPath)InteropGenerator.Runtime.dll</HintPath></Reference>
+    <Reference Include="Lumina"><HintPath>$(DalamudLibPath)Lumina.dll</HintPath></Reference>
+    <Reference Include="Lumina.Excel"><HintPath>$(DalamudLibPath)Lumina.Excel.dll</HintPath></Reference>
+    <Reference Include="Microsoft.Extensions.ObjectPool"><HintPath>$(DalamudLibPath)Microsoft.Extensions.ObjectPool.dll</HintPath></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(DalamudLibPath)Newtonsoft.Json.dll</HintPath></Reference>
+    <Reference Include="Serilog"><HintPath>$(DalamudLibPath)Serilog.dll</HintPath></Reference>
+  </ItemGroup>
+  <!-- Compiled ahead of time is what the time goes into: the plugin's engine and what .NET it leans on. The rest would double the
+       download for little, and two of Dalamud's libraries do not get through it. -->
+  <Target Name="OnlyWhatCounts" BeforeTargets="_WasmAotCompileApp">
+    <ItemGroup>
+      <_AOT_InternalForceInterpretAssemblies Include="@(_WasmAssembliesInternal)" Condition="'%(Filename)' != 'Entwine.WebPreview' and '%(Filename)' != 'System.Private.CoreLib' and '%(Filename)' != 'System.Collections'" />
+    </ItemGroup>
+  </Target>
+</Project>

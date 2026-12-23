@@ -28,6 +28,7 @@ internal static class CumSimTests
         FillAndDrips(t);
         PullOutSnaps(t);
         Eyes(t);
+        TakenOut(t);
         Follows(t);
         Stays(t);
         TipDrips(t);
@@ -735,6 +736,34 @@ internal static class CumSimTests
         for (var k = 0; k < scene.Count; k++)
             onHer += scene.Views[k].Body == Her ? 1 : 0;
         t.Check($"cum sim: cleaned, nothing is left on her and both eyes open ({cleaned} pieces cleaned, {opened} eyes opened, {onHer} left)", cleaned > 0 && opened == 2 && onHer == 0);
+    }
+
+    /// <summary> A body whose look becomes one that takes no part: nothing stays on it, and nothing more comes from it. </summary>
+    private static void TakenOut(T t)
+    {
+        using var scene = Make();
+        Climax(scene, 43);
+        scene.Step(40);
+        scene.Look();
+        int Of(Func<CumPieceView, bool> which)
+        {
+            var count = 0;
+            for (var k = 0; k < scene.Count; k++)
+                count += which(scene.Views[k]) ? 1 : 0;
+            return count;
+        }
+
+        var (onHer, before) = (Of(v => v.Stage == CumPieceStage.Skin && v.Body == Her), scene.Sim.Live);
+        scene.Sim.TakeOut(Her);
+        scene.Sim.TakeOut(Him);
+        scene.Step();
+        scene.Look();
+        var (skin, flying) = (Of(v => v.Stage == CumPieceStage.Skin), Of(v => v.Stage == CumPieceStage.Flying));
+        scene.Step(240);
+        scene.Look();
+        var late = Of(v => v.Stage is CumPieceStage.Skin or CumPieceStage.Flying);
+        t.Check($"cum sim: both take no part any more in the middle of it: {onHer} on her and {before} in all before, {skin} on skin and {flying} in the air a frame later, {late} after four more seconds",
+            onHer > 0 && skin == 0 && flying == 0 && late == 0);
     }
 
     private static unsafe void Follows(T t)

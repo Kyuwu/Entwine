@@ -96,7 +96,7 @@ internal static unsafe partial class ToolsFrameChecks
             Scene = (List<SceneMember>)typeof(Deformer).GetField("scene", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(Game.Deformer)!;
         }
 
-        /// <summary> Frames as the plugin runs them: the bodies drawn, Sync and Line up told who is around, the bake, then the main thread's part and the Touch card's view. </summary>
+        /// <summary> Frames as the plugin runs them: the bodies drawn, Sync and Line up told who is around, the bake, then the main thread's part and Overview's view. </summary>
         public long Frames(int count, bool card = true)
         {
             var tools = Game.Plugin.Tools;
@@ -150,7 +150,7 @@ internal static unsafe partial class ToolsFrameChecks
         var screen = new Screen(made);
         Settle(screen);
         var idle = screen.Frames(600);
-        Check($"two characters 1.2 m apart, both in a loop, nobody pressing, the Touch card open: Sync and Line up allocate {idle} bytes in 600 frames",
+        Check($"two characters 1.2 m apart, both in a loop, nobody pressing, Overview open: Sync and Line up allocate {idle} bytes in 600 frames",
             idle == 0);
 
         var tools = screen.Game.Plugin.Tools;

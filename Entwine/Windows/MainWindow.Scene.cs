@@ -39,7 +39,7 @@ internal sealed partial class MainWindow
 
         /// <summary> Where the middle of Add someone was drawn. </summary>
         public Vector2 AddAt;
-        public string PairButton = string.Empty, PairLine = string.Empty, EmptyLine = string.Empty, LeftOut = string.Empty, BarPair = string.Empty;
+        public string PairButton = string.Empty, PairLine = string.Empty, EmptyLine = string.Empty, LeftOut = string.Empty;
         public readonly List<CardSeen> Cards = new();
 
         /// <summary> One card: its name, pills, rows (label, words, button), why nothing goes in, what is free, and its buttons. </summary>
@@ -64,7 +64,7 @@ internal sealed partial class MainWindow
         {
             var scene = deformer.Scene;
             var own = deformer.LocalName.Length > 0 ? deformer.Find(deformer.LocalName) : null;
-            DrawBarPair(seen);
+            DrawBarPair();
 
             if (!HasPairs())
                 DrawPairCard(seen);
@@ -117,7 +117,7 @@ internal sealed partial class MainWindow
     private static Vector4 RoleColour(PlayRole role) => Ui.RoleColour((int)PlayRoles.Effective(role) - (int)PlayRole.Touch);
 
     /// <summary> With pairs already: "Pair with Kio Aster" while a player with Entwine who is not paired yet is targeted, or what became of the request. Nothing otherwise. </summary>
-    private void DrawBarPair(OverviewSeen? seen)
+    private void DrawBarPair()
     {
         var pairing = plugin.Pairing;
         if (!Config.PairingEnabled || !pairing.Running || Plugin.Targets.Target == null || !HasPairs())
@@ -143,8 +143,6 @@ internal sealed partial class MainWindow
         var label = phrases.Get(60, candidate.Name, string.Empty, static (a, _) => $"Pair with {a}###bar-pair");
         if (Ui.Button(label, FontAwesomeIcon.Link, tooltip: "Sends them a pair request. They need Entwine with pairing on too."))
             PairWith(candidate, candidate.Name);
-        if (seen != null)
-            seen.BarPair = label[..label.IndexOf("###", StringComparison.Ordinal)];
     }
 
     /// <summary> True when the user has a pair in Entwine, or a pair's setup came through a sync plugin. </summary>
@@ -184,7 +182,7 @@ internal sealed partial class MainWindow
 
         var session = pairing.Session;
         var target = Pick.Target();
-        var targetName = target is { } t && Pick.HasCharacterModel(t) && !ReferenceEquals(t, Plugin.ObjectTable.LocalPlayer) ? t.Name.TextValue : string.Empty;
+        var targetName = target is { } t && Pick.HasCharacterModel(t) && t.Name.TextValue is { } who && who != plugin.Deformer.LocalName ? who : string.Empty;
         var why = string.Empty;
         var candidate = Config.PairingEnabled ? pairing.Candidate(out why) : null;
         TryPairWhenReady(candidate);
@@ -468,7 +466,7 @@ internal sealed partial class MainWindow
         }
 
         if (me.HugPartner is { } hugged && me.HugWeight > 0.01f)
-            return phrases.Get(4, First(hugged.Label), string.Empty, static (a, _) => $"Hugging {a}.");
+            return HugWords(me.HugWay, First(hugged.Label), ".");
 
         foreach (var hand in me.Hands)
         {
@@ -476,6 +474,8 @@ internal sealed partial class MainWindow
                 return phrases.Get(5, First(touched.Label), string.Empty, static (a, _) => $"Touching {a}.");
         }
 
+        if (adult && plugin.Intimate is { Status: { Running: true, With.Length: 0 } })
+            return "Solo.";
         return NothingGoingOn;
     }
 
@@ -674,8 +674,9 @@ internal sealed partial class MainWindow
         var from = Possible(them, me, mine: false, first);
 
         // Standing apart or turned away is only worth a word while one of the two plays a looping emote: two who just stand and talk are not trying.
+        // In GPose the bodies stand where they were put, often by a posing tool that plays no emote: there it is always worth a word.
         var geometry = why is WhyNotIn.TurnedAway or WhyNotIn.TooFar;
-        if (geometry && !own.Looping && !member.Looping)
+        if (geometry && !own.Looping && !member.Looping && !InGPose)
             why = WhyNotIn.None;
         if (why != WhyNotIn.None && (close || into.Length + from.Length == 0) && !(geometry && !close))
         {
@@ -695,6 +696,9 @@ internal sealed partial class MainWindow
             card?.Rows.Add((string.Empty, from, string.Empty));
         }
     }
+
+    /// <summary> True in the game's group pose; offline, where there is no game, never. </summary>
+    private static bool InGPose => Plugin.ClientState?.IsGPosing == true;
 
     /// <summary> What the giver could go into, in words: "you can go into Mira's vagina or anus", "Mira can go into your anus"; empty when nothing fits. </summary>
     private string Possible(Member giver, Member taker, bool mine, string first)
@@ -753,7 +757,7 @@ internal sealed partial class MainWindow
     private string WhyWords(WhyNotIn why, SceneMember member, string first) => why switch
     {
         WhyNotIn.TheirAdultOff => phrases.Get(30, first, string.Empty, static (a, _) => $"{a} has adult content off."),
-        WhyNotIn.TheirLalafell => phrases.Get(31, first, string.Empty, static (a, _) => $"{a} is a Lalafell: no adult play."),
+        WhyNotIn.TheirBody => phrases.Get(31, first, string.Empty, static (a, _) => $"{a}'s body takes no part in adult play."),
         WhyNotIn.BothGive => "You are both Giver. One of you picks Receiver or Both.",
         WhyNotIn.BothReceive => "You are both Receiver. One of you picks Giver or Both.",
         WhyNotIn.TheyJustTouch => phrases.Get(32, first, string.Empty, static (a, _) => $"{a} only wants hands. Nothing goes in."),
@@ -771,9 +775,6 @@ internal sealed partial class MainWindow
     /// <summary> One muted line of what is free on them: "Free: anus, one hand". </summary>
     private void DrawFreeLine(Member them, bool adult, OverviewSeen.CardSeen? card)
     {
-        if (!Config.Enabled)
-            return;
-
         string? a = null, b = null;
         var holes = 0;
         foreach (var socket in them.Sockets)
@@ -1002,11 +1003,20 @@ internal sealed partial class MainWindow
             var pair = nearest.Source == SetupSource.Pair;
             var theyAdult = pair ? nearest.Runtime.Setup.Adult : Config.AdultContent;
             var why = Together.WhyNot(own.Runtime, nearest.Runtime, theyAdult, pair, deformer.MayLink(own, nearest), least);
-            if (why is WhyNotIn.TurnedAway or WhyNotIn.TooFar && !own.Looping && !nearest.Looping)
+            if (why is WhyNotIn.TurnedAway or WhyNotIn.TooFar && !own.Looping && !nearest.Looping && !InGPose)
                 why = WhyNotIn.None;
             return why == WhyNotIn.None ? (string.Empty, why) : (WhyWords(why, nearest, First(nearest.Name)), why);
         }
     }
+
+    /// <summary> Which way the user and somebody hold each other, in words, with what comes after them. </summary>
+    private string HugWords(HugWay way, string name, string after = "") => way switch
+    {
+        HugWay.Behind => phrases.Get(70, name, after, static (a, b) => $"Holding {a} from behind{b}"),
+        HugWay.Held => phrases.Get(71, name, after, static (a, b) => $"Held by {a}{b}"),
+        HugWay.Side => phrases.Get(72, name, after, static (a, b) => $"An arm round {a}{b}"),
+        _ => phrases.Get(41, name, after, static (a, b) => $"Hugging {a}{b}"),
+    };
 
     /// <summary> The header's line, in words, in the same order as the user's own card: "With Mira Sol" while one is in the other, then "Holding hands with Juno", "Hugging Juno", "With Mira Sol", "Nobody close". Players not using Entwine are not counted. </summary>
     private string HeaderStatus()
@@ -1040,7 +1050,7 @@ internal sealed partial class MainWindow
                     if (Together.Holding(me, member.Runtime) || Together.Holding(member.Runtime, me))
                         return phrases.Get(40, member.Name, string.Empty, static (a, _) => $"Holding hands with {a}");
                     if (Together.Hug(me, member.Runtime) == TogetherNow.Now)
-                        return phrases.Get(41, member.Name, string.Empty, static (a, _) => $"Hugging {a}");
+                        return HugWords(me.HugWay, member.Name);
                 }
 
                 others++;

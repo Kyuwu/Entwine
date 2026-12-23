@@ -36,7 +36,7 @@ internal sealed class StandInLook
     /// <summary> How see-through it is, as <see cref="CumLook.SeeThroughStep"/>. </summary>
     public int Step;
 
-    /// <summary> Its name for the log and files, as rrggbb. </summary>
+    /// <summary> Its name for the log and its Penumbra collection: rrggbb and its see-through step (see <see cref="CumFiles.Key"/>). </summary>
     public string Key = string.Empty;
     public LookStage Stage;
     public Guid Collection;

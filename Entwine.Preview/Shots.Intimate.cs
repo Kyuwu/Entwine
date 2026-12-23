@@ -227,8 +227,14 @@ internal static partial class Shots
             touch.SequenceEqual(firstRows));
         Check("the rest waits under that one More: the pace and the climax, the body's climax row, how loud each sound is",
             !Array.Exists(CardRows, touch.Contains) && !touch.Contains(IntimatePanel.LeadUpRow) && !touch.Contains(IntimatePanel.CompactRow) && !touch.Contains("Body reacts"));
-        Check($"it says what the mode is doing (\"{IntimatePanel.StatusSeen}\"), and while it waits there is no button for its menu",
-            IntimatePanel.StatusSeen == "Waiting: it starts once something goes in." && !IntimatePanel.MenuButtonSeen && IntimatePanel.OpenMenuLabel == "Show the menu");
+        Check($"it says what the mode is doing (\"{IntimatePanel.StatusSeen}\"), and while it waits there is Start in place of the button for its menu",
+            IntimatePanel.StatusSeen == IntimatePanel.StartWords && IntimatePanel.StartSeen && !IntimatePanel.MenuButtonSeen && IntimatePanel.OpenMenuLabel == "Show the menu");
+        game.Plugin.Intimate.OwnTakesNoPart = true;
+        Rows(main);
+        var (never, start) = (IntimatePanel.StatusSeen, IntimatePanel.StartSeen);
+        game.Plugin.Intimate.OwnTakesNoPart = false;
+        Rows(main);
+        Check($"on a body that takes no part it says only that (\"{never}\"), with no Start ({!start})", never == PartsEditor.TakesNoPart && !start && IntimatePanel.StartSeen);
         Shoot("intimate-tab-short", main, new Vector2(470, 900));
 
         moreOf.SetValue(panel, true);
@@ -237,8 +243,8 @@ internal static partial class Shots
             Array.TrueForAll(CardRows, open.Contains) && Array.TrueForAll(PageRows, open.Contains));
         string[] order = ["Intimate mode", "Sounds", "Volume", "Plap sounds", "Moans", IntimatePanel.CompactRow, IntimatePanel.RockRow, IntimatePanel.LeadUpRow, "Climax by itself", "My climax",
             "Distance", "Weight", "Body reacts", "Trembles", "Opens up", "As wide as what is in", "Bulge", "Bends against bodies"];
-        string[] moved = ["Climax face", "Face", "Jiggle", "Mouth face", "At the climax", "While it goes on", "On deep thrusts"];
-        Check($"the faces and the jiggle on deep thrusts are on Body now, not here ({string.Join(", ", open.Where(moved.Contains))})", !Array.Exists(moved, open.Contains));
+        string[] moved = ["Climax face", "Face", "Jiggle", "Mouth face", "At the climax", "While it goes on", "On thrusts"];
+        Check($"the faces and the jiggle on thrusts are on Body now, not here ({string.Join(", ", open.Where(moved.Contains))})", !Array.Exists(moved, open.Contains));
         var inOrder = true;
         for (var i = 0; i < order.Length; i++)
             inOrder &= open.IndexOf(order[i]) >= 0 && (i == 0 || open.IndexOf(order[i]) > open.IndexOf(order[i - 1]));
@@ -284,9 +290,9 @@ internal static partial class Shots
 
         string[] guideRows = ["Show fit lines", "Path and dots", "Opening", "Room inside"];
         var withGuides = Rows(main);
-        Check("the Intimate tab no longer has the fit lines", !Array.Exists(guideRows, withGuides.Contains) && !withGuides.Contains("Guide lines") && !withGuides.Contains("Path and bones"));
+        Check("the Intimate tab no longer has the fit lines", !Array.Exists(guideRows, withGuides.Contains));
         SetPage(settings, SettingsWindow.Page.General, "Brio Two");
-        Check("...and General has no switch for them", !Rows(settings).Contains("Show fit lines") && !Rows(settings).Contains("Guide lines"));
+        Check("...and General has no switch for them", !Rows(settings).Contains("Show fit lines"));
         SetPage(settings, SettingsWindow.Page.Tools, "Brio Two");
         var guidesWere = config.ShowGuides;
         config.ShowGuides = false;

@@ -58,7 +58,6 @@ internal sealed class Overlay
             RunLagProbe(snap);
 
         plugin.Picker.DrawOverlay();
-        plugin.Placer.DrawOverlay();
         plugin.Acts.DrawOverlay();
 
         if (snap.Frame != tracker.Frame)

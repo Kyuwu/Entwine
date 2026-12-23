@@ -15,13 +15,13 @@ internal static class WiringTests
     /// <summary> What the game's frame update has to step, whatever shows. </summary>
     private static readonly string[] UpdateMust =
     [
-        "Tracker.OnFrameworkUpdate", "Companions.Tick", "Sounds.Tick", "drawWatch.Tick", "Acts.TickHidden", "Hotkeys.Tick", "Intimate.Tick", "Deformer.Maintain",
+        "Tracker.OnFrameworkUpdate", "Companions.Tick", "Sounds.Tick", "drawWatch.Tick", "Acts.TickHidden", "Hotkeys.Tick", "Intimate.Tick", "Deformer.Maintain", "Deformer.KissFaces",
         "Tools.Tick", "Toys.Tick", "Pairing.Tick", "Prompts.Tick", "serverBar.Tick", "Configuration.SaveWhenDue",
     ];
 
-    /// <summary> The files that may read the draw pass's own clock: what they time is only seen. </summary>
+    /// <summary> The files that may read the draw pass's own clock: what they time is only seen, or pressed while it is seen (the button of What's new that is held). </summary>
     private static readonly string[] DrawClockMay =
-        ["Plugin.cs", "Windows/ActInput.cs", "Windows/HandPlacer.cs", "Windows/IntimateWindow.cs", "Windows/LineUpNudges.cs", "Windows/Toasts.cs", "Windows/Ui.cs"];
+        ["Plugin.cs", "Windows/ActInput.cs", "Windows/ChangelogWindow.cs", "Windows/IntimateWindow.cs", "Windows/LineUpNudges.cs", "Windows/Toasts.cs", "Windows/Ui.cs"];
 
     public static void Run(T t)
     {
@@ -118,6 +118,10 @@ internal static class WiringTests
         var sounds = Body(deformer, "private void StepSounds(");
         t.Check("wiring: sounds are asked for where the bodies are stepped, not where windows draw",
             sounds.Contains("Sounds?.Play(", StringComparison.Ordinal) && !Read("Windows/IntimateWindow.cs").Contains("Sounds?.Play(", StringComparison.Ordinal));
+        t.Check("wiring: the stroke one hears is the one the body is told of: the sounds ask the engine which, and give the director what it says",
+            Regex.IsMatch(sounds, @"var said = LinkEngine\.StrokeHeard\(link, ref soundSocket\);\s*var socket = said\.Socket;")
+            && Regex.IsMatch(sounds, @"var hard = director\.Step\(said\.Inside, mouth, said\.Depth, said\.Share, count > 0, dt, layersNow, said\.Told\);")
+            && Regex.IsMatch(sounds, @"director\.Rest\(dt\);[^}]*soundSocket = null;") && !sounds.Contains("link.Socket", StringComparison.Ordinal));
 
         // Cum steps once a frame where the bodies are final: in the deformer's render pass, after the whole skins are chosen, before the stand-ins draw.
         var cumStep = new Regex(@"\bCum\??\.Step\(");

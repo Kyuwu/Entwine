@@ -44,6 +44,9 @@ internal sealed partial class CumSim
         public float Far;
         public bool Stranger;
 
+        /// <summary> When its look was last set, by the simulation's clock: with every place taken, whoever was set longest ago makes room. </summary>
+        public double SetAt;
+
         /// <summary> Wet from a squirt: it drips until then, next at <see cref="Next"/>. </summary>
         public double Until, Next;
         public CumRandom Random;
@@ -56,7 +59,7 @@ internal sealed partial class CumSim
     private readonly Squirter[] squirters = new Squirter[MostShooters];
     private int squirterCount;
 
-    private int SquirterIndex(ulong key, bool make)
+    private int SquirterIndex(ulong key)
     {
         for (var k = 0; k < squirterCount; k++)
         {
@@ -64,19 +67,30 @@ internal sealed partial class CumSim
                 return k;
         }
 
-        if (!make)
-            return -1;
+        var at = 0;
+        if (squirterCount < squirters.Length)
+        {
+            at = squirterCount++;
+        }
+        else
+        {
+            // Full: whoever was set longest ago makes room, as with the looks of shooters.
+            for (var k = 1; k < squirters.Length; k++)
+            {
+                if (squirters[k].SetAt < squirters[at].SetAt)
+                    at = k;
+            }
+        }
 
-        // Full: the last place is taken over, as with the looks of shooters.
-        var at = squirterCount < squirters.Length ? squirterCount++ : squirters.Length - 1;
-        squirters[at] = new Squirter { Key = key, Look = CumLook.UsualSquirt, Far = UsualFar };
+        squirters[at] = new Squirter { Key = key, Look = CumLook.UsualSquirt, Far = UsualFar, SetAt = Now };
         return at;
     }
 
     /// <summary> Sets how a body's squirt looks and how far it sprays (0 to 1). "stranger" as in <see cref="SetLook"/>. </summary>
     public void SetSquirt(ulong shooter, in CumLook look, float far, bool stranger = false)
     {
-        ref var squirter = ref squirters[SquirterIndex(shooter, true)];
+        ref var squirter = ref squirters[SquirterIndex(shooter)];
+        squirter.SetAt = Now;
         squirter.Look = look;
         squirter.Far = float.IsFinite(far) ? Math.Clamp(far, 0f, 1f) : UsualFar;
         squirter.Stranger = stranger;
@@ -101,7 +115,7 @@ internal sealed partial class CumSim
 
         way = Whole(way, -Vector3.UnitY);
         var s = float.IsFinite(strength) ? Math.Clamp(strength, 0f, 1f) : 0.5f;
-        var q = SquirterIndex(shooter, true);
+        var q = SquirterIndex(shooter);
         var look = SquirtLookFor(q, out var lk, out var stays);
         var much = lk.Much / CumLook.UsualMuch;
         var reach = 0.45f + 1.1f * squirters[q].Far;

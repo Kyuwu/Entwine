@@ -68,6 +68,31 @@ a:hover {
   text-decoration: none;
 }
 
+/* The pages of the site. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 auto 0 26px;
+}
+
+.tabs a {
+  padding: 6px 11px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tabs a:hover {
+  color: var(--text);
+}
+
+.tabs a[aria-current] {
+  background: var(--card);
+  color: var(--text);
+}
+
 /* A link in the top bar: quiet until you point at it, then it fills pink and the arrow steps out. */
 .pill {
   display: inline-flex;
@@ -121,6 +146,18 @@ a:hover {
   .pill .label,
   .pill .go {
     display: none;
+  }
+
+  /* The pages go on a line of their own under the name. */
+  .top {
+    flex-wrap: wrap;
+    row-gap: 12px;
+  }
+
+  .tabs {
+    order: 1;
+    width: 100%;
+    margin: 0 0 0 -11px;
   }
 }
 
@@ -335,5 +372,282 @@ footer p {
 
   dd {
     margin-bottom: 12px;
+  }
+}
+
+/* The front page is wider than the others: the stage fills it from side to side, and the words under it get columns. */
+.top.wide,
+main.wide,
+footer.wide {
+  max-width: 1180px;
+}
+
+.top.wide {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.stage {
+  position: relative;
+  height: calc(100svh - 150px);
+  min-height: 520px;
+  margin: 0 -24px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: #191a27;
+}
+
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline-offset: -3px;
+  /* A finger that goes up or down scrolls the page, unless one of the plugin's windows is open under it. */
+  touch-action: pan-y pinch-zoom;
+}
+
+.stage canvas[data-window='open'] {
+  touch-action: none;
+}
+
+:root[data-still] .stage {
+  height: 150px;
+  min-height: 0;
+}
+
+:root[data-still] .stage canvas {
+  visibility: hidden;
+}
+
+#stage-note,
+.stage noscript p {
+  position: absolute;
+  inset: 45% 0 auto;
+  margin: 0;
+  padding: 0 24px;
+  color: var(--muted);
+  text-align: center;
+  pointer-events: none;
+}
+
+#together {
+  position: absolute;
+  right: 0;
+  bottom: 14px;
+  left: 0;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  pointer-events: none;
+}
+
+#together[hidden] {
+  display: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+}
+
+.row button {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgb(29 27 41 / 92%);
+  color: var(--text);
+  font: 600 14px/1.4 system-ui, 'Segoe UI', Roboto, sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.row button:hover {
+  border-color: var(--pink);
+}
+
+.row button[aria-pressed='true'] {
+  border-color: var(--pink);
+  background: var(--pink);
+  color: #1c0f17;
+}
+
+.row.quiet button {
+  padding: 3px 9px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.row.quiet button:hover {
+  color: var(--text);
+}
+
+.row .gap {
+  width: 10px;
+}
+
+#walk-note {
+  max-width: 44em;
+  margin: 0;
+  padding: 7px 14px;
+  border: 1px solid var(--pink);
+  border-radius: 8px;
+  background: rgb(29 27 41 / 96%);
+  font-size: 14.5px;
+  text-align: center;
+}
+
+/* Under it: hello, and how to get it beside that. */
+.hello {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+  gap: 64px;
+  align-items: start;
+  padding-top: 44px;
+  border-top: 0;
+}
+
+.get {
+  padding: 22px 24px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  scroll-margin-top: 24px;
+}
+
+.get code {
+  background: var(--bg);
+}
+
+/* Every other part: its name on the left, and what is in it in two columns. */
+main.wide > section:not(.hello) {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 20px 40px;
+  padding: 40px 0;
+}
+
+main.wide dl {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 36px;
+}
+
+main.wide dt {
+  margin-bottom: 2px;
+}
+
+/* A part with one of the plugin's windows beside its words, live. The window stays in sight while they scroll by. */
+main.wide > section.beside:not(.hello) {
+  grid-template-columns: 220px minmax(0, 1fr) 440px;
+}
+
+main.wide .beside dl {
+  grid-template-columns: 1fr;
+}
+
+.window {
+  position: sticky;
+  top: 20px;
+  align-self: start;
+}
+
+.window canvas {
+  display: block;
+  width: 100%;
+  height: 640px;
+  outline-offset: 4px;
+  touch-action: pan-y;
+}
+
+.window.menu canvas {
+  width: 328px;
+  max-width: 100%;
+  height: 406px;
+}
+
+.window.pairs canvas {
+  height: 520px;
+}
+
+:root[data-still] .window {
+  display: none;
+}
+
+@media (max-width: 1080px) {
+  main.wide > section.beside:not(.hello) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  }
+
+  .beside h2 {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 860px) {
+  .hello {
+    grid-template-columns: 1fr;
+    gap: 26px;
+  }
+
+  main.wide > section:not(.hello),
+  main.wide > section.beside:not(.hello) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .window {
+    position: static;
+  }
+
+  main.wide dd {
+    margin-bottom: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  main.wide dl {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  /* No room over the picture: the buttons go under it, the ones a thumb can do without left out. */
+  .stage {
+    height: auto;
+    min-height: 0;
+    padding-bottom: 14px;
+  }
+
+  .stage canvas {
+    height: 58svh;
+    min-height: 360px;
+  }
+
+  #together,
+  #together[hidden] {
+    position: static;
+    display: grid;
+    margin-top: 12px;
+  }
+
+  #together[hidden] {
+    visibility: hidden;
+  }
+
+  #stage-note {
+    top: 26svh;
+  }
+
+  .row.quiet :is([value='settings'], [value='guide'], [value='news'], [value='names'], [value='view']) {
+    display: none;
+  }
+
+  .row button {
+    padding: 5px 9px;
+    font-size: 13px;
+  }
+
+  .row .gap {
+    display: none;
   }
 }

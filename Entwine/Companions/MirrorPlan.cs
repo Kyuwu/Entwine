@@ -112,7 +112,7 @@ internal sealed class MirrorPlan
 
     public static string KeyOf(string owner, string companion) => $"{owner}|{companion}";
 
-    public static MirrorPlan Decide(IReadOnlyList<OwnerInSight> owners, bool show, int most, IReadOnlySet<string> hidden, Func<string, bool> taken,
+    public static MirrorPlan Decide(IReadOnlyList<OwnerInSight> owners, int most, IReadOnlySet<string> hidden, Func<string, bool> taken,
         IReadOnlyDictionary<string, string> named, long nowUnixMs, Func<string?, string>? scene = null)
     {
         var plan = new MirrorPlan();
@@ -149,7 +149,7 @@ internal sealed class MirrorPlan
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (_, _, key) in candidates)
         {
-            if (show && !hidden.Contains(key) && named.TryGetValue(key, out var had))
+            if (!hidden.Contains(key) && named.TryGetValue(key, out var had))
                 used.Add(had);
         }
 
@@ -157,12 +157,6 @@ internal sealed class MirrorPlan
         foreach (var (owner, companion, key) in candidates)
         {
             var modded = companion.CopyOfOwner && owner.Synced;
-            if (!show)
-            {
-                plan.Rows.Add(new MirrorRow(key, owner.Identity, owner.Name, companion.Name, MirrorStatus.NotShown, "showing your pairs' companions is switched off"));
-                continue;
-            }
-
             if (hidden.Contains(key))
             {
                 plan.Rows.Add(new MirrorRow(key, owner.Identity, owner.Name, companion.Name, MirrorStatus.Hidden, "you hid it", modded));

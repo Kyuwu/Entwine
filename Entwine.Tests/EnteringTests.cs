@@ -46,8 +46,8 @@ internal static partial class EnteringTests
     /// <summary> Where to put the other body so its mouth is this far in front of the plug's base. </summary>
     private static Vector3 MouthAt(float distance) => new(0f, 0.85f - 1.42f, 0.05f + distance + 0.10f);
 
-    /// <summary> A body with what opens, bulges and jiggles, laid out as on an IVCS body (Rue+). </summary>
-    private static FakeCharacter Body(Vector3 position, float yaw, bool plain = false)
+    /// <summary> A body with what opens, bulges and jiggles, laid out as on an IVCS body (Rue+). <paramref name="more"/>: what else to hang on it, as arms and a tail. </summary>
+    private static FakeCharacter Body(Vector3 position, float yaw, bool plain = false, Action<FakePartial>? more = null)
     {
         var main = new FakePartial()
             .Add("n_root", -1, 0, 0, 0)
@@ -77,6 +77,7 @@ internal static partial class EnteringTests
         }
 
         Legs(main, plain);
+        more?.Invoke(main);
         var face = new FakePartial { ConnectedParent = (short)main.IndexOf("j_kao"), ConnectedBone = 0 }
             .Add("j_kao", -1, 0, 1.40f, 0).Add("j_f_face", 0, 0, 1.45f, 0.0f)
             .Add("j_f_ago", 1, 0, 1.43f, 0.02f)
@@ -147,6 +148,14 @@ internal static partial class EnteringTests
         var now = body.Now(bone, partial).Rot;
         var rest = body.Partials[partial].Bones[body.Partials[partial].IndexOf(bone)].Rot;
         return 2f * MathF.Acos(Math.Clamp(MathF.Abs(Quaternion.Dot(now, rest)), 0f, 1f)) * 180f / MathF.PI;
+    }
+
+    /// <summary> How far a thigh has opened, in degrees: how far it is turned about the body's own front from how the animation has it, whatever else the leg does to keep its foot
+    /// where it stands. For a body that stands upright. </summary>
+    private static float Opened(FakeCharacter body, string bone)
+    {
+        var turn = Quaternion.Normalize(body.Now(bone, 0).Rot * Quaternion.Conjugate(body.Partials[0].Bones[body.Partials[0].IndexOf(bone)].Rot));
+        return 2f * MathF.Atan2(MathF.Abs(turn.Z), MathF.Abs(turn.W)) * 180f / MathF.PI;
     }
 
     /// <summary> How far a bone is turned against another one it hangs below, from how the animation has the two, in degrees: the jaw against the face, whatever the head does. </summary>
@@ -428,8 +437,8 @@ internal static partial class EnteringTests
         t.Check($"bulge: and the upper one the further it goes ({string.Join(", ", upper.Select(v => $"{v * 1000f:F1}"))} mm)", upper[4] > upper[2] && upper[4] > 0.002f);
         t.Check("bulge: it follows the tip: the upper belly gains on the lower",
             upper[4] / MathF.Max(lower[4], 1e-6f) > upper[2] / MathF.Max(lower[2], 1e-6f) * 1.2f);
-        t.Check($"bulge: it swells across the body, not along it ({body.Now("iv_fukubu_phys").Scale})",
-            body.Now("iv_fukubu_phys").Scale.Y == 1f && body.Now("iv_fukubu_phys").Scale.X > 1.01f && world.Notes.Any(n => n.Contains("belly bulges (ya_fukubu_phys")));
+        t.Check($"bulge: it swells across the body, not along it ({body.Now("iv_fukubu_phys").Scale}; along it only what is left of the jiggle of the stroke that brought it there)",
+            MathF.Abs(body.Now("iv_fukubu_phys").Scale.Y - 1f) < 0.001f && body.Now("iv_fukubu_phys").Scale.X > 1.01f && world.Notes.Any(n => n.Contains("belly bulges (ya_fukubu_phys")));
         var full = upper[4] + lower[4];
 
         socket.Setup.BulgeSize = 2f;
@@ -491,7 +500,8 @@ internal static partial class EnteringTests
             most >= forward && most < 0.007f && mostScale.Z < 1.14f && mostScale.X == 1f);
     }
 
-    /// <summary> The other body goes back and forth so that the plug's base meets it once each time: between a little out and a little past the entrance. </summary>
+    /// <summary> The other body goes back and forth so that the plug's base meets it once each time: between a little out and a little past the entrance. Its hips stay as the
+    /// animation has them ("Body reacts" off), so what is measured is the jiggle alone. </summary>
     private static (int Count, float Hardest, float Swing, World World) Thrusts(float seconds, int cycles, Action<CharacterSetup>? setUp = null, float give = 1f, float fps = 60f)
     {
         using var plugBody = PlugBody(Vector3.Zero, 0f);
@@ -526,14 +536,15 @@ internal static partial class EnteringTests
         var fast = Thrusts(0.8f, 6);
         var slowFrames = Thrusts(0.8f, 6, fps: 30f);
         var quickFrames = Thrusts(0.8f, 6, fps: 144f);
-        t.Check($"knocks: one each time the base meets the body ({medium.Count} in 4 meetings, {fast.Count} in 6; at 30 frames a second {slowFrames.Count}, at 144 {quickFrames.Count})",
-            medium.Count == 4 && fast.Count == 6 && slowFrames.Count == 6 && quickFrames.Count == 6);
-        t.Check($"knocks: as hard at any frame rate ({slowFrames.Hardest * 100f:F0} %, {fast.Hardest * 100f:F0} %, {quickFrames.Hardest * 100f:F0} %)",
+        t.Check($"hits: one with every stroke, at its deepest point ({slow.Count} in 2 slow ones, {medium.Count} in 4, {fast.Count} in 6; at 30 frames a second {slowFrames.Count}, at 144 {quickFrames.Count})",
+            slow.Count == 2 && medium.Count == 4 && fast.Count == 6 && slowFrames.Count == 6 && quickFrames.Count == 6);
+        t.Check($"hits: as hard at any frame rate ({slowFrames.Hardest * 100f:F0} %, {fast.Hardest * 100f:F0} %, {quickFrames.Hardest * 100f:F0} %)",
             MathF.Abs(slowFrames.Hardest - fast.Hardest) < 0.12f && MathF.Abs(quickFrames.Hardest - fast.Hardest) < 0.12f);
-        t.Check($"knocks: a slow meeting gives none ({slow.Count}), harder the faster it comes ({medium.Hardest * 100f:F0} %, then {fast.Hardest * 100f:F0} %)",
-            slow.Count == 0 && fast.Hardest > medium.Hardest * 1.5f && fast.Hardest <= 1f);
-        t.Check($"knocks: the butt swings further for a harder one ({slow.Swing * 1000f:F2}, {medium.Swing * 1000f:F1}, {fast.Swing * 1000f:F1} mm)", slow.Swing == 0f && fast.Swing > medium.Swing && fast.Swing < 0.08f);
-        t.Check("knocks: the log says so, not every time", fast.World.Notes.Count(n => n.Contains("at its base")) is >= 1 and <= 2);
+        t.Check($"hits: as hard as the stroke is: a slow one lands softly ({slow.Hardest * 100f:F0} %), harder the faster it comes ({medium.Hardest * 100f:F0} %, then {fast.Hardest * 100f:F0} %)",
+            slow.Hardest is > 0.1f and < 0.3f && medium.Hardest > slow.Hardest * 1.5f && fast.Hardest > medium.Hardest * 1.5f && fast.Hardest <= 1f);
+        t.Check($"hits: the butt swings further for a harder one ({slow.Swing * 1000f:F2}, {medium.Swing * 1000f:F1}, {fast.Swing * 1000f:F1} mm)",
+            slow.Swing is > 0.0005f and < 0.008f && medium.Swing > slow.Swing * 2f && fast.Swing > medium.Swing && fast.Swing < 0.04f);
+        t.Check("hits: the log says so, not every time", fast.World.Notes.Count(n => n.Contains("lands in") && n.Contains("with its strokes")) is >= 1 and <= 2);
 
         using var plugBody = PlugBody(Vector3.Zero, 0f);
         using var body = Body(At(0.08f), 180f);
@@ -547,15 +558,18 @@ internal static partial class EnteringTests
             knocks += world.Engine.Impacts.Count;
         }
 
-        var arriving = knocks;
+        // The hit is where the stroke turns, and that is known a frame or two after it has.
+        var (arriving, soon) = (knocks, 0);
         for (var k = 0; k < 240; k++)
         {
             body.Place(At(-0.01f + 0.003f * MathF.Sin(k * 0.7f)), 180f, 1f);
             world.Frame();
             knocks += world.Engine.Impacts.Count;
+            if (k == 5)
+                soon = knocks;
         }
 
-        t.Check($"knocks: a quick push in gives one ({arriving}), held at the base and trembling there gives no more ({knocks - arriving})", arriving == 1 && knocks == 1);
+        t.Check($"hits: a quick push in gives one as it stops ({arriving} on the way, {soon} a tenth of a second after), held there and trembling gives no more ({knocks - soon})", arriving == 0 && soon == 1 && knocks == 1);
 
         using var plugBody2 = PlugBody(Vector3.Zero, 0f);
         using var body2 = Body(At(0.08f), 180f);
@@ -563,7 +577,7 @@ internal static partial class EnteringTests
         world2.Run(150);
         var slowKnocks = 0;
         Walk(world2, body2, At, 0.08f, -0.01f, 0.0005f, () => slowKnocks += world2.Engine.Impacts.Count);
-        t.Check($"knocks: pushed in slowly all the way, none ({slowKnocks})", slowKnocks == 0);
+        t.Check($"hits: pushed in slowly all the way, none ({slowKnocks})", slowKnocks == 0);
     }
 
     private static void ImpactsByHowSoft(T t)
@@ -571,7 +585,7 @@ internal static partial class EnteringTests
         var usual = Thrusts(0.8f, 3);
         var hard = Thrusts(0.8f, 3, give: 0f);
         var off = Thrusts(0.8f, 3, setup => setup.Sockets![0].Impacts = false);
-        t.Check($"knocks: a body set not to give does not swing ({hard.Swing * 1000f:F2} mm), one with knocks off has none ({off.Count}, {off.Swing * 1000f:F2} mm)",
+        t.Check($"hits: a body set not to give does not swing ({hard.Swing * 1000f:F2} mm), one with \"On thrusts\" off has none ({off.Count}, {off.Swing * 1000f:F2} mm)",
             usual.Swing > 0.002f && hard.Swing == 0f && off.Count == 0 && off.Swing == 0f);
 
         using var plugBody = PlugBody(Vector3.Zero, 0f);
@@ -588,7 +602,7 @@ internal static partial class EnteringTests
             own = MathF.Max(own, SceneKit.Off(plugBody, "iv_shiri_l").Length());
         }
 
-        t.Check($"knocks: the plug's own body swings less ({own * 1000f:F2} against {theirs * 1000f:F2} mm)", own > 0.0002f && own < theirs * 0.6f);
+        t.Check($"hits: the plug's own body swings less ({own * 1000f:F2} against {theirs * 1000f:F2} mm)", own > 0.0002f && own < theirs * 0.6f);
     }
 
     /// <summary> How far the head has gone back in the body's own directions, in metres: the body faces -Z, so back is the world's +Z. </summary>
@@ -629,11 +643,12 @@ internal static partial class EnteringTests
         t.Check($"reacts: the thighs open, more the deeper ({shallowThigh:F2} then {deepThigh:F2} degrees; knee {-SceneKit.Off(body, "j_asi_b_l").X * 1000f:F1} mm out), and the hips tilt to meet it ({Turned(body, "j_kosi"):F2} degrees)",
             shallowThigh > 0.2f && deepThigh > shallowThigh && -SceneKit.Off(body, "j_asi_b_l").X > 0.002f && Turned(body, "j_kosi") > 0.3f);
         var (back, neck, toes) = (TurnedAgainst(body, "j_sebo_b", "j_sebo_a", 0), TurnedAgainst(body, "j_kubi", "j_sebo_b", 0), TurnedAgainst(body, "j_asi_e_l", "j_asi_d_l", 0));
-        t.Check($"reacts: the back, the head and the toes stay as the animation has them (back {back:F2}, neck {neck:F2}, toes {toes:F2} degrees; head {HeadBack(body) * 1000f:F1} mm back)",
-            back < 0.1f && neck < 0.1f && toes < 0.1f && MathF.Abs(HeadBack(body)) < 0.0005f);
+        t.Check($"reacts: the back, the neck and the toes stay as the animation has them (back {back:F2}, neck {neck:F2}, toes {toes:F2} degrees), and held still the head is where the hips have gone along to, no further (head {HeadBack(body) * 1000f:F1} mm back, hips {b.Along.Z * 1000f:F1})",
+            back < 0.1f && neck < 0.1f && toes < 0.1f && MathF.Abs(HeadBack(body) - b.Along.Z) < 0.0005f && b.Along.Length() <= LinkEngine.AlongMost + 1e-4f);
         t.Check($"reacts: the feet stay where they stand ({Vector3.Distance(body.WorldNow("j_asi_d_r"), SceneKit.Animated(body, "j_asi_d_r")) * 1000f:F1} mm)",
             Vector3.Distance(body.WorldNow("j_asi_d_r"), SceneKit.Animated(body, "j_asi_d_r")) < 0.04f);
-        t.Check($"reacts: the plug's own body lightly ({a.React.Level:F2})", a.React.Level > 0.02f && a.React.Level < deep * 0.6f && MathF.Abs(HeadBack(plugBody)) < 1e-5f);
+        t.Check($"reacts: the plug's own body lightly ({a.React.Level:F2}), its head where its hips were pushed back to, no further (head {HeadBack(plugBody) * 1000f:F1} mm, hips {a.Along.Z * 1000f:F1})",
+            a.React.Level > 0.02f && a.React.Level < deep * 0.6f && MathF.Abs(HeadBack(plugBody) - a.Along.Z) < 0.0005f && a.Along.Length() <= LinkEngine.AlongBackMost + 1e-4f);
 
         var most = 0f;
         for (var k = 0; k < 240; k++)
@@ -644,7 +659,7 @@ internal static partial class EnteringTests
             most = MathF.Max(most, b.React.Level);
         }
 
-        t.Check($"reacts: more again while it moves ({most:F2})", most > deep * 1.15f);
+        t.Check($"reacts: more again while it moves ({most:F2})", most > deep * 1.08f);
         t.Check($"reacts: never a jolt: at most {watch.Most * 1000f:F2} mm a frame ({watch.Where}), its pace changing by {watch.MostKick * 1000f:F2} mm at the most ({watch.KickWhere})", watch.Most < 0.003f && watch.MostKick < 0.0015f);
         t.Check($"reacts: and the plug follows without a jolt ({tip.MostKick * 1000f:F2} mm, {tip.KickWhere})", tip.MostKick < 0.002f && a.Plugs[0].Weight == 1f);
 

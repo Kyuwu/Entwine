@@ -105,11 +105,16 @@ internal sealed class LineUpView
         return $"{number} cm {way}";
     }
 
-    /// <summary> The tooltip of a nudge button: what it does, with the step sizes. </summary>
+    private static readonly System.Collections.Generic.Dictionary<(LineUpAxis, bool, string), string> NudgeTips = new();
+
+    /// <summary> The tooltip of a nudge button: what it does, with the step sizes. Made once for each partner: eight buttons ask every frame. </summary>
     public static string NudgeTip(LineUpAxis axis, int direction, string partner)
     {
+        if (NudgeTips.TryGetValue((axis, direction > 0, partner), out var made))
+            return made;
+
         var who = partner.Length > 0 ? partner : "them";
-        return (axis, direction > 0) switch
+        return NudgeTips[(axis, direction > 0, partner)] = (axis, direction > 0) switch
         {
             (LineUpAxis.Forward, true) => $"Moves {who} 1 cm forward. Shift: 10 cm.",
             (LineUpAxis.Forward, false) => $"Moves {who} 1 cm back. Shift: 10 cm.",

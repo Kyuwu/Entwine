@@ -60,7 +60,7 @@ internal static partial class PairingChecks
             held?.Invoke(serial, right, place, on, pull);
         };
 
-        var caption = string.Empty;
+        var (caption, keys) = (string.Empty, true);
         void Frame()
         {
             game.Frame();
@@ -80,7 +80,7 @@ internal static partial class PairingChecks
                     }
                 }
 
-                game.Plugin.Acts.KeepOn = true;
+                game.Plugin.Acts.KeepOn = keys;
                 game.Plugin.Acts.DrawOverlay();
                 list.AddText(new Vector2(14, 12), 0xFFFFFFFF, caption);
                 var mouse = ImGui.GetMousePos();
@@ -272,5 +272,57 @@ internal static partial class PairingChecks
         game.Config.ActsOnSelf = false;
         Run(3);
         Check($"self mouse: switched off again, one's own belly is not under the mouse ({Says(Over())})", Over() == null);
+
+        // In a round alone it is again, and a hold let go of stays, for the menu's sake; with the round it goes, Touch myself on or off.
+        foreach (var always in new[] { false, true })
+        {
+            (game.Config.IntimateMode, game.Config.ActsOnSelf) = (true, always);
+            Run(5);
+            var started = game.Plugin.Intimate.OpenMenu();
+            Run(5);
+            screen.MoveMouse(click);
+            Run(2);
+            screen.Press(click);
+            Run(40);
+            screen.Release();
+            Run(60);
+            bool Holds() => me.Hands.Any(h => h.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held } act && ReferenceEquals(act.Spot, belly));
+            var (stayed, there) = (game.Plugin.Acts.Kept.Count, Holds());
+            game.Plugin.Intimate.EndRound();
+            Run(90);
+            var (after, gone) = (game.Plugin.Acts.Kept.Count, !Holds());
+            Run(200);
+            game.Plugin.Intimate.OpenMenu();
+            Run(60);
+            Check($"self mouse: in a round alone ({started}), Touch myself {(always ? "on" : "off")}: let go, the hand stays ({stayed}, {there}); the round ends and it comes off ({after} left, {gone}), and the next one does not bring it back ({game.Plugin.Acts.Kept.Count}, {!Holds()})",
+                started == Entwine.Intimate.IntimateService.MenuAsked.Started && stayed == 1 && there && after == 0 && gone && game.Plugin.Acts.Kept.Count == 0 && !Holds());
+            game.Plugin.Intimate.EndRound();
+            Run(200);
+        }
+
+        // The key comes up a moment before the mouse button: in a round alone the hand stays all the same, and outside of one it does not.
+        foreach (var round in new[] { true, false })
+        {
+            game.Config.ActsOnSelf = true;
+            if (round)
+                game.Plugin.Intimate.OpenMenu();
+            Run(5);
+            screen.MoveMouse(click);
+            Run(2);
+            screen.Press(click);
+            Run(40);
+            keys = false;
+            Run(4);
+            screen.Release();
+            Run(4);
+            keys = true;
+            Run(90);
+            var there = me.Hands.Any(h => h.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held } act && ReferenceEquals(act.Spot, belly));
+            Check($"self mouse: the key let go before the button, {(round ? "in a round alone the hand stays" : "with Holds stay off the hand comes off")} ({game.Plugin.Acts.Kept.Count} kept, {there})", there == round && game.Plugin.Acts.Kept.Count == (round ? 1 : 0));
+            game.Plugin.Intimate.EndRound();
+            Run(200);
+        }
+
+        game.Config.ActsOnSelf = false;
     }
 }

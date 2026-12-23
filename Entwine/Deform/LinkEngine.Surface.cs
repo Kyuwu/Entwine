@@ -378,9 +378,9 @@ internal sealed partial class LinkEngine
         return true;
     }
 
-    /// <summary> What an arm must stay out of this frame: both bodies' chests and real skin.
+    /// <summary> What an arm must stay out of this frame: both bodies' chests and real skin, and the thing its hand is on.
     /// The arms of both bodies are left out. </summary>
-    private ArmRoom RoomFor(HandState hand, Member? other, SpotState? touched, Vector3? toward = null)
+    private ArmRoom RoomFor(HandState hand, Member? other, SpotState? touched, Vector3? toward = null, ThingRoom thing = default)
     {
         var room = default(ArmRoom);
         if (hand.Owner.Editor is not { } editor)
@@ -421,6 +421,7 @@ internal sealed partial class LinkEngine
             }
         }
 
+        room.Thing = thing;
         if (!room.Any)
             return room;
 
@@ -574,7 +575,7 @@ internal sealed partial class LinkEngine
             surface.Round = spot.Round * perWorld;
             surface.Floor = (spot.Rise > 0f ? MathF.Min(spot.Rise, spot.Round) : spot.Round) * perWorld;
         }
-        else if (template is PartTemplates.Ears or PartTemplates.Nose)
+        else if (template is PartTemplates.Ears or PartTemplates.Nose or PartTemplates.Lips)
         {
             surface.Round = 0.02f * scale * perWorld;
         }
@@ -617,7 +618,12 @@ internal sealed partial class LinkEngine
         if (wanted == Vector3.Zero)
             return reach;
 
-        wanted = editor.DirectionToModel(wanted);
+        return TurnFingers(act, editor, editor.DirectionToModel(wanted), dt);
+    }
+
+    /// <summary> Turns a hand's fingers softly to point another way, and gives that way in the world. Kept in its own body's model space: a body that turns takes them along. </summary>
+    private static Vector3 TurnFingers(ActRun act, PoseEditor editor, Vector3 wanted, float dt)
+    {
         if (act.WrapWay == Vector3.Zero || !float.IsFinite(act.WrapWay.X + act.WrapWay.Y + act.WrapWay.Z))
         {
             act.WrapWay = wanted;

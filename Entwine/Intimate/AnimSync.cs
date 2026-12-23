@@ -102,9 +102,6 @@ internal sealed class AnimSync
     /// <summary> Why it does not, in a few words for its tooltip; empty while it does. </summary>
     public string WhyNot { get; private set; } = "Not read yet.";
 
-    /// <summary> The last sync's loops, for the log and the checks: the user's own and the partner's, as they were left. </summary>
-    public (LoopClock Own, LoopClock Theirs) Last { get; private set; }
-
     /// <summary> How many syncs were carried out on this screen, and when the last one was (microseconds; long.MinValue for never). </summary>
     public int Count { get; private set; }
 
@@ -117,6 +114,7 @@ internal sealed class AnimSync
     public bool Unread { get; private set; } = true;
 
     private bool asked, askedHere, offTold, ownRefused;
+    private long againUntil = long.MinValue;
     private string askedHow = string.Empty;
     private string lastNote = string.Empty;
 
@@ -140,6 +138,9 @@ internal sealed class AnimSync
         (asked, askedHere, askedHow) = (true, true, "pressed here");
         return true;
     }
+
+    /// <summary> The pace had moved only one of the two loops for a while: they are put in step once more, on this screen, as soon as both are read. Loops of two lengths are left as they are. </summary>
+    public void Again(long now) => againUntil = now + 2_000_000;
 
     /// <summary> The partner's screen says this of their last press: a new and fresh one is carried out here too at the next frame, an old one only goes in the log (once). </summary>
     public SyncHeard Hear(byte number, int msAgo, bool first, string them)
@@ -210,6 +211,13 @@ internal sealed class AnimSync
                 (doneFlag, doneHere) = (true, askedHere);
         }
 
+        if (now < againUntil && both && calm && partner.Character != own.Character)
+        {
+            againUntil = long.MinValue;
+            if (LoopMath.Matched(a, b) && !LoopMath.Together(a, b))
+                Carry(game, own, partner, a, b, $"{them} follows your loop (the pace had moved yours alone)", them, now);
+        }
+
         Keep(game, own, partner, a, b, them, dt);
     }
 
@@ -236,7 +244,6 @@ internal sealed class AnimSync
         }
 
         var nb = b with { Time = tb };
-        Last = (a, nb);
         Count++;
         LastAt = now;
         Lock.Hold(a, nb);
@@ -301,7 +308,6 @@ internal sealed class AnimSync
     /// <summary> One body's loop as the game has it, or none with why. </summary>
     internal static LoopClock Read(ILoopGame game, in PaceTarget target, out LoopWhy why)
     {
-        why = default;
         if (target.Character == 0)
         {
             why = new LoopWhy(LoopNot.NotDrawn);

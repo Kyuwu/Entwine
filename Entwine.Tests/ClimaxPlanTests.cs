@@ -17,6 +17,7 @@ internal static class ClimaxPlanTests
         AskedTwice(t);
         Timer(t);
         TimerWithBuildUp(t);
+        SomebodyComesOrGoes(t);
         Paces(t);
         Wire(t);
     }
@@ -29,7 +30,10 @@ internal static class ClimaxPlanTests
         public double Seconds;
         public readonly List<(PlanPress Press, double At)> Pressed = new();
 
-        public PlanSees Sees => new(true, HasClimax, Step, Top, !HasClimax && Step < Top, !HasClimax);
+        public bool Solo;
+        public float Drive;
+
+        public PlanSees Sees => new(true, HasClimax, Step, Top, !HasClimax && Step < Top, !HasClimax, Solo, Drive);
 
         public void Run(ClimaxPlan plan, float seconds, float fps, float build, float timer, Func<bool>? until = null)
         {
@@ -183,5 +187,27 @@ internal static class ClimaxPlanTests
         IntimateWire.Write(record, IntimateWire.Says.On, new IntimateShared(3, 4, false, 0), default);
         IntimateWire.TryRead(record, out _, out flow, out _);
         t.Check("from an Entwine before 1.1 (bit 4 at 0): it does not know them", !flow.KnowsMorePaces && (record[5] & 16) == 0);
+    }
+
+    /// <summary> Somebody comes into a round alone, or goes out of one: neither the minutes before it nor a lead-up is taken along. </summary>
+    private static void SomebodyComesOrGoes(T t)
+    {
+        foreach (var comes in new[] { true, false })
+        {
+            var (plan, couple) = (new ClimaxPlan(), new Couple { Solo = comes, Drive = 0.1f });
+            couple.Run(plan, 118f, 60f, Climax.BuildFor, 2f);
+            couple.Solo = !comes;
+            couple.Run(plan, 100f, 60f, Climax.BuildFor, 2f);
+            var pressed = couple.Pressed.Count;
+            var (rises, other) = (new ClimaxPlan(), new Couple { Solo = comes, Drive = 0.1f });
+            other.Run(rises, 0.5f, 60f, 30f, 0f);
+            rises.Ask(other.Sees, 30f);
+            other.Run(rises, 3f, 60f, 30f, 0f);
+            var rose = rises.Rising;
+            other.Solo = !comes;
+            other.Run(rises, 40f, 60f, 30f, 0f);
+            t.Check($"somebody {(comes ? "comes in" : "goes")} 118 s into 'Climax by itself' at 2 minutes: nothing is pressed in the next 100 s ({pressed} presses); a lead-up of 30 s begun before ({rose}) is over ({rises.Rising}, {other.Pressed.Count} presses)",
+                pressed == 0 && rose && !rises.Rising && !other.HasClimax);
+        }
     }
 }

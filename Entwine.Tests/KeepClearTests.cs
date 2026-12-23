@@ -302,7 +302,7 @@ internal static class KeepClearTests
         }
     }
 
-    /// <summary> A hand kept clear and then taken by a touch or a place it is put on does not jump back by what keeping clear has moved it in one frame (that would be 22.6 mm at 30. </summary>
+    /// <summary> A hand kept clear and then taken by a touch or a place it is put on does not jump back by what keeping clear has moved it in one frame (that would be 22.6 mm at any frame rate): it goes on from where it was. </summary>
     private static void TakenFromWhereItWas(T t)
     {
         foreach (var what in new[] { "touch", "pin" })

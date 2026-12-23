@@ -153,10 +153,51 @@ internal static class SoundTests
                 && peaks.All(p => p is > 0.5f and <= SoundSynth.Peak + 1e-4f) && peaks.Max() - peaks.Min() < 0.01f && clips.All(c => c.Samples.All(float.IsFinite)));
         }
 
+        Squirts(t);
         var clip = ScdReader.ToStereo(SoundSynth.Plaps()[0], SoundVoice.MixRate);
         var (hard, soft) = (Played(clip, 1f), Played(clip, 0f));
         t.Check(N($"a soft plap is quieter and duller than a hard one (loudest {soft.Max(MathF.Abs):F2} against {hard.Max(MathF.Abs):F2}; highs {Highs(soft):F2} against {Highs(hard):F2} of it)"),
             soft.Max(MathF.Abs) < 0.6f * hard.Max(MathF.Abs) && hard.Max(MathF.Abs) <= SoundSynth.Peak + 1e-3f && Highs(soft) < 0.6f * Highs(hard));
+    }
+
+    /// <summary> A gush is heard: recorded wet sounds, thinner and softer than the climax they come with; and a mix that is too loud is rounded off, never cut flat. </summary>
+    private static void Squirts(T t)
+    {
+        var layers = new SoundLayer[2];
+        var counts = (SoundRecipes.Squirt(0, 0.4f, layers), 0, 0);
+        var small = layers[0];
+        counts.Item2 = SoundRecipes.Squirt(1, 1f, layers);
+        var first = layers[0];
+        counts.Item3 = SoundRecipes.Squirt(4, 0.5f, layers);
+        var later = layers[0];
+        var pulse = new SoundLayer[2];
+        SoundRecipes.Pulse(0, 1f, SoundRecipes.Inside, pulse);
+        t.Check(N($"squirt, played: a small spurt on the way is a drip, softer and quicker ({small.Gain:F2} loud at {small.Rate:F2}) than the first gush of a climax ({first.Gain:F2} at {first.Rate:F2}); later ones are softer again ({later.Gain:F2}); recorded sounds of the pack, at half the loudness of the climax's own pulse ({pulse[0].Gain:F2}) at the most"),
+            counts == (1, 1, 1) && small.Pool == SoundRecipes.CumDrip && first.Pool == SoundRecipes.CumOutside && later.Pool == SoundRecipes.CumOutside
+            && small.Gain < 0.6f * first.Gain && small.Rate > first.Rate + 0.1f && later.Gain < first.Gain && later.Rate > first.Rate
+            && first.Gain <= 0.5f * pulse[0].Gain + 1e-4f && SoundRecipes.All.Contains(first.Pool) && SoundRecipes.All.Contains(small.Pool));
+
+        // Many loud sounds at once, left and right in turns: what would go far over the top comes out whole, under it.
+        var loud = new float[SoundVoice.MixRate * 2];
+        for (var i = 0; i < loud.Length; i += 2)
+            (loud[i], loud[i + 1]) = (2.6f * MathF.Sin(i * 0.013f) + 0.9f * MathF.Sin(i * 0.081f), 1.9f * MathF.Sin(i * 0.013f + 0.4f));
+        var soft = loud.Select(s => s * 0.2f).ToArray();
+        var (before, quiet) = (loud.ToArray(), soft.ToArray());
+        new SoundLimit().Apply(loud);
+        new SoundLimit().Apply(soft);
+
+        // After the first twentieth of a second: next to no samples in a row at the top, and the wave has its own shape, only smaller.
+        var (flat, from, same, own, was) = (0, SoundVoice.MixRate / 20 * 2, 0d, 0d, 0d);
+        for (var i = from; i < loud.Length; i += 2)
+        {
+            flat += MathF.Abs(loud[i]) >= SoundLimit.Top - 1e-5f && MathF.Abs(loud[i - 2]) >= SoundLimit.Top - 1e-5f ? 1 : 0;
+            (same, own, was) = (same + loud[i] * before[i], own + loud[i] * loud[i], was + before[i] * before[i]);
+        }
+
+        var shape = same / Math.Sqrt(own * was);
+        t.Check(N($"a mix that is too loud is turned down, not cut flat: peaks of {before.Max(MathF.Abs):F1} come out at {loud.Max(MathF.Abs):F2}, the wave keeps its shape ({shape:F4} of 1; {flat} of {(loud.Length - from) / 2} samples sit at the top next to another, where a louder peak came), left and right alike; a quiet mix (peaks {quiet.Max(MathF.Abs):F2}) goes out untouched"),
+            before.Max(MathF.Abs) > 3f && loud.Max(MathF.Abs) <= SoundLimit.Top + 1e-4f && flat <= 48 && shape > 0.999 && soft.SequenceEqual(quiet)
+            && MathF.Abs(loud[^2] / before[^2] - loud[^1] / before[^1]) < 1e-3f);
     }
 
     private static float Loudest(SoundClip clip, float from, float to)

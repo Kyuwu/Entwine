@@ -1,7 +1,6 @@
 using System;
 using System.Numerics;
 using Dalamud.Interface;
-using Entwine.Pairs;
 
 namespace Entwine.Windows;
 
@@ -82,19 +81,18 @@ internal static class SyncFeedback
         var gotAt = 0L;
         var gotName = string.Empty;
         var gotWhat = string.Empty;
+        lock (deformer.Gate)
         {
-            lock (deformer.Gate)
+            Pairs.ReceivedSetup? newest = null;
+            foreach (var received in deformer.AllReceived())
             {
-                foreach (var received in deformer.AllReceived())
-                {
-                    if (!received.Settled || received.ChangedAt <= gotAt)
-                        continue;
-
-                    gotAt = received.ChangedAt;
-                    gotName = received.Name;
-                    gotWhat = Words.Summary(received.Setup, plugin.Configuration.AdultContent);
-                }
+                if (received.Settled && received.ChangedAt > gotAt)
+                    (newest, gotAt) = (received, received.ChangedAt);
             }
+
+            // Put into words only while it shows: this runs every frame, for every pair nearby.
+            if (newest != null && Strength(gotAt, now) > 0f)
+                (gotName, gotWhat) = (newest.Name, Words.Summary(newest.Setup, plugin.Configuration.AdultContent));
         }
 
         if (outgoing.Stuck)

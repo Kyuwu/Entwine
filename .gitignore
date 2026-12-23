@@ -19,3 +19,6 @@ preview/
 
 # Crash dumps of command line tools
 *.stackdump
+
+# Build tools and ImGui sources of the website preview (Entwine.WebPreview/setup.ps1)
+.tools/

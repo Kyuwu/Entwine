@@ -85,7 +85,7 @@ internal static class ClaspTests
         }
     }
 
-    /// <summary> Whether a hold rests this frame: both hands hold fully, and each palm faces the way the hold has it (the arrangement. </summary>
+    /// <summary> Whether a hold rests this frame: both hands hold fully, and each palm faces the way the hold has it to within <see cref="Settled"/>, not still turning over to another. </summary>
     internal static bool Rests(HandState a, HandState b, HandBody ha, HandBody hb)
     {
         if (a.Weight < 0.99f || b.Weight < 0.99f)

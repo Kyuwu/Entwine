@@ -1966,6 +1966,9 @@ internal static class SurfaceWork
     /// <summary> True for a tail's model, by its file's name: where it starts it hangs on the hips' bone, and it is no skin of the buttocks. </summary>
     public static bool IsTail(string name) => name.EndsWith("_til.mdl", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary> True for a model of hair, by its file's name. </summary>
+    public static bool IsHair(string name) => name.EndsWith("_hir.mdl", StringComparison.OrdinalIgnoreCase);
+
     /// <summary> Measures every place of the job that is of a kind that is measured. </summary>
     public static BodySurface? Run(SurfaceJob job, Func<string, (MdlGeometry? Model, string Why)> read, RaceDeform? table, List<string> said)
     {
@@ -1982,7 +1985,7 @@ internal static class SurfaceWork
         if (hasShaft)
             places++;
 
-        if (places == 0 && job.Openings.Count == 0)
+        if (places == 0 && job.Openings.Count == 0 && !job.WholeSkin)
             return null;
 
         if (job.Bind == null || job.Bind.Count == 0)
@@ -2050,7 +2053,7 @@ internal static class SurfaceWork
 
             try
             {
-                whole?.Add(model, seen.Attributes, reshape, job.Bind);
+                whole?.Add(model, seen.Attributes, reshape, job.Bind, IsHair(NameOf(seen.GamePath.Length > 0 ? seen.GamePath : seen.Path)));
             }
             catch (Exception e)
             {

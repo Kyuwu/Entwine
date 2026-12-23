@@ -63,6 +63,15 @@ internal sealed class PairLive
     /// <summary> A hold nothing has been heard of for this long is over. </summary>
     public static TimeSpan HoldGone { get; set; } = TimeSpan.FromSeconds(3);
 
+    /// <summary> How often a limb kept on a thing is written again while it stays, how old a box may be to start one, and how long one nothing is heard
+    /// of stays shown: longer than a hold's, as it stays for minutes and every pair in sight is told. </summary>
+    public static TimeSpan ThingEvery { get; set; } = TimeSpan.FromSeconds(3);
+    public static TimeSpan ThingFresh { get; set; } = TimeSpan.FromSeconds(4);
+    public static TimeSpan ThingGone { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary> A limb on a thing the engine has not said is still there for this long is taken off: it lets go on pairs' screens too. </summary>
+    public static TimeSpan ThingStale { get; set; } = TimeSpan.FromSeconds(1.5);
+
     /// <summary> A box whose own time is further than this from the time here is not believed. </summary>
     public static TimeSpan ClockSlack { get; set; } = TimeSpan.FromSeconds(60);
 
@@ -83,7 +92,11 @@ internal sealed class PairLive
 
     private const double BudgetMost = 50, BudgetASecond = 12;
 
-    private const int MaxShots = 8, MaxHolds = 2, MaxRecords = MaxShots + MaxHolds, RecordBytes = 30, HeaderBytes = 17;
+    private const int MaxRecords = 10, MaxShots = 8, RecordBytes = 30, HeaderBytes = 17;
+
+    /// <summary> One for each hand and foot. Where the message is full, pets give way to them. </summary>
+    private const int MaxHolds = 4;
+
     private const long LongAgo = long.MinValue / 2;
 
     /// <summary> Added to a record's kind when a foot does it instead of a hand: versions from before feet do not know these kinds and leave them out. </summary>
@@ -106,6 +119,11 @@ internal sealed class PairLive
         public bool Watched;
         public int Strokes;
         public long At;
+
+        /// <summary> A limb kept on a thing (kind 20): every pair in sight hears of it; where is in <see cref="Thing"/>, last said at <see cref="SaidAt"/>. </summary>
+        public bool OnThing;
+        public ThingSaid Thing;
+        public long SaidAt;
     }
 
     private sealed class Out
@@ -115,7 +133,7 @@ internal sealed class PairLive
         public required byte[] Secret;
         public required string Address;
         public long WrittenAt = LongAgo, FailedAt = LongAgo;
-        public bool Dirty, Urgent, HadHolds;
+        public bool Dirty, Urgent, HadHolds, ThingNews;
 
         public bool IntimateNews;
 
@@ -138,6 +156,9 @@ internal sealed class PairLive
         public ulong Session;
         public uint Highest;
         public readonly Dictionary<uint, (long SeenAt, LiveIn Last)> Holds = new();
+
+        /// <summary> The pair's limbs on things, by limb (ThingSaid.Limb), each with when a newer box last carried it. </summary>
+        public readonly Dictionary<byte, (long SeenAt, ThingIn Last)> Things = new();
 
         public long IntimateTime = long.MinValue;
         public bool HasIntimate;
@@ -170,6 +191,7 @@ internal sealed class PairLive
 
     private readonly List<Sent> shots = new();
     private readonly List<Sent> holds = new();
+    private readonly List<Sent> things = new();
     private readonly Dictionary<string, Out> outs = new(StringComparer.Ordinal);
     private readonly List<Out> farewells = new();
     private readonly Dictionary<string, In> ins = new(StringComparer.Ordinal);
@@ -181,6 +203,12 @@ internal sealed class PairLive
     private List<string> around = [];
     private ulong session = NewSession();
     private uint nextSerial = 1;
+
+    /// <summary> The number of the next placing of a limb on a thing: a counter of its own, begun at random each session, so the numbers every pair in sight
+    /// reads say nothing of pets and holds in between. </summary>
+    private uint nextThingSerial = ThingStart();
+
+    private static uint ThingStart() => Math.Max(BinaryPrimitives.ReadUInt32LittleEndian(RandomNumberGenerator.GetBytes(4)) >> 1, 1u);
 
     private bool tellActs = true, hearActs = true;
 
@@ -249,6 +277,7 @@ internal sealed class PairLive
             {
                 shots.Clear();
                 holds.Clear();
+                things.Clear();
                 outs.Clear();
                 farewells.Clear();
                 EndAll();
@@ -260,6 +289,7 @@ internal sealed class PairLive
                 lineUpHeardAt.Clear();
                 session = NewSession();
                 nextSerial = 1;
+                nextThingSerial = ThingStart();
             }
 
             if (identity.Length > 0)
@@ -273,9 +303,12 @@ internal sealed class PairLive
             {
                 foreach (var hold in holds)
                     Mark(hold, urgent: true);
-                if (holds.Count > 0)
+                foreach (var thing in things)
+                    Mark(thing, urgent: true);
+                if (holds.Count > 0 || things.Count > 0)
                     Kick();
                 holds.Clear();
+                things.Clear();
                 shots.Clear();
             }
 
@@ -305,7 +338,10 @@ internal sealed class PairLive
                 if (outs.ContainsKey(link.Identity) || link.SecretBytes() is not { } secret)
                     continue;
 
-                outs[link.Identity] = new Out { Identity = link.Identity, LinkSecret = link.Secret, Secret = secret, Address = PairCrypto.LiveAddress(secret, myIdentity) };
+                // Out of sight for a blink only: a last word still waiting would empty the box that is written now.
+                var address = PairCrypto.LiveAddress(secret, myIdentity);
+                farewells.RemoveAll(state => state.Address == address);
+                outs[link.Identity] = new Out { Identity = link.Identity, LinkSecret = link.Secret, Secret = secret, Address = address };
             }
 
             gone = null;
@@ -399,17 +435,66 @@ internal sealed class PairLive
         }
     }
 
-    /// <summary> A hold is over. </summary>
+    /// <summary> A hold is over, on a body or on a thing. </summary>
     public void LetGo(int local, bool right)
     {
         lock (gate)
         {
+            var list = holds;
             var at = holds.FindIndex(h => h.Local == local && h.Right == right);
+            if (at < 0)
+                (list, at) = (things, things.FindIndex(t => t.Local == local && t.Right == right));
             if (at < 0)
                 return;
 
-            Mark(holds[at], urgent: true);
-            holds.RemoveAt(at);
+            Mark(list[at], urgent: true);
+            list.RemoveAt(at);
+            Kick();
+        }
+    }
+
+    /// <summary> One of the user's hands or feet is on a thing, or goes on being there: where, in the body's own terms from where it stands now.
+    /// Every pair in sight hears of it; a move too small to see is not written, and one no limb could have takes it off. </summary>
+    public void HoldOnThing(int local, ThingSaid said)
+    {
+        lock (gate)
+        {
+            if (!tellActs || myIdentity.Length == 0)
+                return;
+
+            var now = ticks();
+            var at = things.FindIndex(t => t.Thing.Limb == said.Limb);
+            if (!ThingWire.Fits(said))
+            {
+                if (at >= 0)
+                {
+                    Mark(things[at], urgent: true);
+                    things.RemoveAt(at);
+                    Kick();
+                }
+
+                return;
+            }
+
+            if (at >= 0 && things[at].Local == local)
+            {
+                var thing = things[at];
+                thing.SaidAt = now;
+                if (ThingWire.Moved(thing.Thing, said))
+                {
+                    thing.Thing = said;
+                    Mark(thing, urgent: false);
+                }
+
+                return;
+            }
+
+            // Put somewhere new: a number of its own, so the pairs' screens put the limb there afresh.
+            if (at >= 0)
+                things.RemoveAt(at);
+            var sent = new Sent { Serial = Math.Max(nextThingSerial++, 1u), Local = local, Right = said.Right, Foot = said.Foot, Kind = ActKind.Hold, OnThing = true, Thing = said, At = now, SaidAt = now };
+            things.Add(sent);
+            Mark(sent, urgent: true);
             Kick();
         }
     }
@@ -424,10 +509,11 @@ internal sealed class PairLive
 
             state.Dirty = true;
             state.Urgent |= urgent;
+            state.ThingNews |= urgent && sent.OnThing;
         }
     }
 
-    private static bool Concerns(Out state, Sent sent) => sent.Target == state.Identity || sent.Watched;
+    private static bool Concerns(Out state, Sent sent) => sent.OnThing || sent.Target == state.Identity || sent.Watched;
 
     /// <summary> One round of writing: every box that is due, and last words to pairs no longer told. </summary>
     public async Task WriteAsync(CancellationToken cancel)
@@ -435,7 +521,7 @@ internal sealed class PairLive
         if (!Carried)
             return;
 
-        var writes = new List<(Out State, byte[] Blob, string Token, bool Farewell, bool WasUrgent, bool HasHolds, bool HadNews, bool HadPress, bool HadCum)>();
+        var writes = new List<Write>();
         lock (gate)
         {
             if (myIdentity.Length == 0 || deviceSecret.Length == 0)
@@ -444,12 +530,28 @@ internal sealed class PairLive
             var now = ticks();
             shots.RemoveAll(s => now - s.At > (long)ShotKept.TotalMilliseconds);
 
+            // A limb on a thing the engine stopped saying is there is taken off, so it lets go on pairs' screens too.
+            for (var i = things.Count - 1; i >= 0; i--)
+            {
+                if (now - things[i].SaidAt <= (long)ThingStale.TotalMilliseconds)
+                    continue;
+
+                Mark(things[i], urgent: true);
+                things.RemoveAt(i);
+            }
+
             if (intimateWith.Length > 0 && !IntimateOn && now - intimateOverAt > (long)IntimateLastKept.TotalMilliseconds)
                 ForgetIntimate();
 
             Refill(now);
             var low = tokens < 15;
+
+            // The ones touched and the intimate partner first, then whoever has waited the longest: with little budget nobody is left out for their place in a list.
+            var order = new List<(bool First, Out State)>(outs.Count);
             foreach (var state in outs.Values)
+                order.Add((state.Identity == intimateWith || holds.Exists(sent => sent.Target == state.Identity) || shots.Exists(sent => sent.Target == state.Identity), state));
+            order.Sort(static (a, b) => a.First != b.First ? (a.First ? -1 : 1) : a.State.WrittenAt.CompareTo(b.State.WrittenAt));
+            foreach (var (_, state) in order)
             {
                 var touched = false;
                 var holding = false;
@@ -465,8 +567,14 @@ internal sealed class PairLive
                 foreach (var shot in shots)
                     touched |= shot.Target == state.Identity;
 
-                var gap = touched ? (state.Urgent ? NewGap : DragGap) : (state.Urgent ? WatcherGap : WatcherDragGap);
+                // A limb put on a thing or taken off reaches every pair in sight as soon as a touch does; moved on it, as a watcher hears a drag.
+                var gap = touched || state.ThingNews ? (state.Urgent ? NewGap : DragGap) : (state.Urgent ? WatcherGap : WatcherDragGap);
                 var wait = (long)gap.TotalMilliseconds * (low ? 2 : 1);
+
+                // A pet waiting for a pair who only watches goes before it is too old for them to play: the rewrites of a limb on a thing make that come often.
+                // Not when the budget runs low: then the ones touched go first.
+                if (!low && state.Urgent && !touched && shots.Exists(s => Concerns(state, s)))
+                    wait = Math.Min(wait, (long)(Fresh.TotalMilliseconds / 2));
                 var since = now - state.WrittenAt;
 
                 var partner = intimateWith.Length > 0 && intimateWith == state.Identity;
@@ -492,52 +600,85 @@ internal sealed class PairLive
                                  && since >= (long)IntimateEvery.TotalMilliseconds;
                 news |= lineUpNews;
                 var due = (state.Dirty && since >= wait) || (holding && since >= (long)HoldEvery.TotalMilliseconds)
+                          || (things.Count > 0 && since >= (long)ThingEvery.TotalMilliseconds)
                           || news || (partner && IntimateOn && since >= (long)IntimateEvery.TotalMilliseconds)
                           || toolsNews || cumDue || lineUpKept;
                 var retry = pressWaits || cumWaits ? PressRetryAfter : RetryAfter;
-                if (!due || now - state.FailedAt < (long)retry.TotalMilliseconds || (tokens < 5 && !(touched && state.Urgent) && !news && !toolsNews && !(partner && cumDue)))
+                if (!due || now - state.FailedAt < (long)retry.TotalMilliseconds || (tokens - writes.Count < 5 && !(touched && state.Urgent) && !news && !toolsNews && !(partner && cumDue)))
                     continue;
 
-                writes.Add((state, Seal(state, now), PairCrypto.WriteToken(deviceSecret, state.Address), false, state.Urgent, holding, (partner && state.IntimateNews) || (state.LineUpSays && state.LineUpNews), pressWaits, cumWaits));
-                state.Dirty = state.Urgent = state.ToolsNews = state.CumNews = false;
+                writes.Add(new Write(state, Seal(state, now), PairCrypto.WriteToken(deviceSecret, state.Address), false, state.Urgent, holding || things.Count > 0,
+                    (partner && state.IntimateNews) || (state.LineUpSays && state.LineUpNews), pressWaits, cumWaits, state.ThingNews));
+                state.Dirty = state.Urgent = state.ToolsNews = state.CumNews = state.ThingNews = false;
                 if (partner)
                     state.IntimateNews = false;
                 state.LineUpNews = false;
             }
 
             foreach (var state in farewells)
-                writes.Add((state, Seal(state, now, nothing: true), PairCrypto.WriteToken(deviceSecret, state.Address), true, true, false, false, false, false));
+                writes.Add(new Write(state, Seal(state, now, nothing: true), PairCrypto.WriteToken(deviceSecret, state.Address), true, true, false, false, false, false, false));
             farewells.Clear();
         }
 
-        foreach (var (state, blob, token, farewell, wasUrgent, hasHolds, hadNews, hadPress, hadCum) in writes)
+        // One box to a pair, so in what order they get there says nothing: a few at a time, or with many in sight a pet made meanwhile waits for all of them.
+        var each = new List<Task>(WritesAtOnce);
+        foreach (var write in writes)
         {
-            bool may;
-            lock (gate)
-                may = Take();
+            if (write.Farewell)
+                continue;
 
-            var result = may ? await mailbox.PutAsync(MailKind.Live, state.Address, blob, token, cancel).ConfigureAwait(false) : PutResult.Unreachable;
-            lock (gate)
+            each.Add(PutAsync(write, cancel));
+            if (each.Count < WritesAtOnce)
+                continue;
+
+            await Task.WhenAll(each).ConfigureAwait(false);
+            each.Clear();
+        }
+
+        await Task.WhenAll(each).ConfigureAwait(false);
+        foreach (var write in writes)
+        {
+            if (write.Farewell)
+                await PutAsync(write, cancel).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary> At most this many boxes are on their way at once. </summary>
+    private const int WritesAtOnce = 8;
+
+    /// <summary> One sealed box to put: whose, its bytes and token, whether it is the last word to them, and what news it has in it. </summary>
+    private readonly record struct Write(Out State, byte[] Blob, string Token, bool Farewell, bool WasUrgent, bool HasHolds, bool HadNews, bool HadPress, bool HadCum, bool HadThing);
+
+    /// <summary> Puts one sealed box where its pair looks for it, if the budget has room, and notes how that went: what did not get there stays news. </summary>
+    private async Task PutAsync(Write write, CancellationToken cancel)
+    {
+        var (state, blob, token, farewell, wasUrgent, hasHolds, hadNews, hadPress, hadCum, hadThing) = write;
+        bool may;
+        lock (gate)
+            may = Take();
+
+        var result = may ? await mailbox.PutAsync(MailKind.Live, state.Address, blob, token, cancel).ConfigureAwait(false) : PutResult.Unreachable;
+        lock (gate)
+        {
+            if (result == PutResult.Stored)
             {
-                if (result == PutResult.Stored)
-                {
-                    state.WrittenAt = ticks();
-                    state.HadHolds = hasHolds;
-                    state.FailedAt = LongAgo;
-                    if (hadPress && !state.ToolsNews)
-                        pressesSettled.Add((state.Identity, true));
-                }
-                else if (!farewell)
-                {
-                    state.Dirty = true;
-                    state.Urgent |= wasUrgent;
-                    state.IntimateNews |= hadNews;
-                    state.LineUpNews |= hadNews && state.LineUpSays;
-                    state.ToolsNews |= hadPress;
-                    state.CumNews |= hadCum;
-                    if (may)
-                        state.FailedAt = ticks();
-                }
+                state.WrittenAt = ticks();
+                state.HadHolds = hasHolds;
+                state.FailedAt = LongAgo;
+                if (hadPress && !state.ToolsNews)
+                    pressesSettled.Add((state.Identity, true));
+            }
+            else if (!farewell)
+            {
+                state.Dirty = true;
+                state.Urgent |= wasUrgent;
+                state.ThingNews |= hadThing;
+                state.IntimateNews |= hadNews;
+                state.LineUpNews |= hadNews && state.LineUpSays;
+                state.ToolsNews |= hadPress;
+                state.CumNews |= hadCum;
+                if (may)
+                    state.FailedAt = ticks();
             }
         }
     }
@@ -559,7 +700,7 @@ internal sealed class PairLive
 
             var lineUp = state.LineUpSays;
             var cumRecord = now - cumChangedAt <= Cum.CumWire.Fresh;
-            var room = MaxRecords - (intimate ? 1 : 0) - (lineUp ? 1 : 0) - (pressRecord ? 1 : 0) - (cumRecord ? 1 : 0);
+            var room = MaxRecords - (intimate ? 1 : 0) - (lineUp ? 1 : 0) - (pressRecord ? 1 : 0) - (cumRecord ? 1 : 0) - Math.Min(things.Count, 4);
             var tooMany = -room;
             foreach (var list in (ReadOnlySpan<List<Sent>>)[shots, holds])
             {
@@ -604,9 +745,19 @@ internal sealed class PairLive
                 }
             }
 
+            // Limbs on things go to every pair in sight and never give way to pets: one left out would come off there.
+            foreach (var thing in things)
+            {
+                if (count >= MaxRecords - (intimate ? 1 : 0) - (lineUp ? 1 : 0) - (pressRecord ? 1 : 0) - (cumRecord ? 1 : 0))
+                    break;
+
+                ThingWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), thing.Thing with { Serial = thing.Serial });
+                count++;
+            }
+
             if (intimate)
             {
-                var flow = intimateFlow with { KnowsSync = ToolsWire.ThisBuild.HasFlag(ToolsWire.Knows.Sync), KnowsLineUp = ToolsWire.ThisBuild.HasFlag(ToolsWire.Knows.LineUp), KnowsMorePaces = true };
+                var flow = intimateFlow with { KnowsSync = ToolsWire.ThisBuild.HasFlag(ToolsWire.Knows.Sync), KnowsLineUp = ToolsWire.ThisBuild.HasFlag(ToolsWire.Knows.LineUp), KnowsMorePaces = true, KnowsFinish = true };
                 if (flow.HasClimax)
                     flow = flow with { ClimaxIn = (int)Math.Clamp(flow.ClimaxIn - (now - intimateAt), -3_600_000, 60_000) };
 
@@ -983,6 +1134,7 @@ internal sealed class PairLive
 
         var highest = state.Highest;
         var stillHeld = new HashSet<uint>();
+        var thingsOn = 0;
         var longest = 0;
         for (var i = 0; i < count; i++)
         {
@@ -1020,6 +1172,19 @@ internal sealed class PairLive
                 {
                     (state.HasLineUp, state.LineUp, state.LineUpAge, state.LineUpSeenAt) = (true, lineUp, age, now);
                     lineUpHeardAt[from] = now;
+                }
+
+                continue;
+            }
+
+            if (record[4] == ThingWire.Kind)
+            {
+                // A limb on a thing: taken up only from a fresh box, and kept while each newer box still carries it.
+                if (newer && hearActs && ThingWire.TryRead(record, out var onThing)
+                    && ((state.Things.TryGetValue(onThing.Limb, out var heardBefore) && heardBefore.Last.Said.Serial == onThing.Serial) || age <= (long)ThingFresh.TotalMilliseconds))
+                {
+                    thingsOn |= 1 << onThing.Limb;
+                    state.Things[onThing.Limb] = (now, new ThingIn(from, onThing));
                 }
 
                 continue;
@@ -1072,6 +1237,13 @@ internal sealed class PairLive
 
         state.Highest = highest;
 
+        // A limb on a thing that a newer box no longer carries has come off it.
+        for (byte limb = 0; newer && limb < 4; limb++)
+        {
+            if ((thingsOn & (1 << limb)) == 0)
+                state.Things.Remove(limb);
+        }
+
         List<uint>? over = null;
         foreach (var serial in state.Holds.Keys)
         {
@@ -1101,10 +1273,11 @@ internal sealed class PairLive
     /// <summary> Everything a pair was holding is over. </summary>
     private bool End(string from, In state)
     {
-        var any = state.Holds.Count > 0;
+        var any = state.Holds.Count > 0 || state.Things.Count > 0;
         foreach (var (_, hold) in state.Holds)
             ready.Add(hold.Last with { Ended = true });
         state.Holds.Clear();
+        state.Things.Clear();
         pending.RemoveAll(p => p.Act.From == from);
         return any;
     }
@@ -1130,7 +1303,10 @@ internal sealed class PairLive
                         (silent ??= []).Add(serial);
                 }
 
-                foreach (var serial in silent ?? [])
+                if (silent == null)
+                    continue;
+
+                foreach (var serial in silent)
                 {
                     ready.Add(state.Holds[serial].Last with { Ended = true });
                     state.Holds.Remove(serial);
@@ -1149,6 +1325,32 @@ internal sealed class PairLive
 
                 into.Add(pending[i].Act);
                 pending.RemoveAt(i);
+            }
+        }
+    }
+
+    /// <summary> Every pair's hand or foot on a thing heard of now; one nothing newer was heard of for <see cref="ThingGone"/> is over and left out. </summary>
+    public void TakeThings(List<ThingIn> into)
+    {
+        lock (gate)
+        {
+            var now = ticks();
+            foreach (var (_, state) in ins)
+            {
+                List<byte>? silent = null;
+                foreach (var (limb, heard) in state.Things)
+                {
+                    if (now - heard.SeenAt > (long)ThingGone.TotalMilliseconds)
+                        (silent ??= []).Add(limb);
+                    else
+                        into.Add(heard.Last);
+                }
+
+                if (silent == null)
+                    continue;
+
+                foreach (var limb in silent)
+                    state.Things.Remove(limb);
             }
         }
     }

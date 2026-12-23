@@ -58,7 +58,6 @@ internal sealed class MdlGeometry
     /// <summary> Reads a model file. </summary>
     public static MdlGeometry? Parse(byte[]? data, out string why)
     {
-        why = string.Empty;
         if (data == null || data.Length < 68)
         {
             why = "not a model file (too short)";

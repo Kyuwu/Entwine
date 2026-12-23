@@ -13,7 +13,20 @@ internal static class CumWarmUp
     public static void Start()
     {
         if (Interlocked.Exchange(ref started, 1) == 0)
-            new Thread(static () => Compile()) { IsBackground = true, Priority = ThreadPriority.Lowest, Name = "Entwine cum warm-up" }.Start();
+            new Thread(Run) { IsBackground = true, Priority = ThreadPriority.Lowest, Name = "Entwine cum warm-up" }.Start();
+    }
+
+    /// <summary> Nothing may get out of a thread of its own: it would end the game. </summary>
+    private static void Run()
+    {
+        try
+        {
+            Compile();
+        }
+        catch (Exception)
+        {
+            // What is left is compiled when it is first used, as it always was.
+        }
     }
 
     /// <summary> Returns how many methods were compiled. One that cannot be is left for its first use. </summary>

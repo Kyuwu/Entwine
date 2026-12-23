@@ -58,7 +58,7 @@ internal static class P256
         return Bytes(Affine(shared).X);
     }
 
-    /// <summary> Reads a public key in exactly the form Windows writes, and checks that its point is on the curve (SEC 1 3.2.2, SP 800-56A 5.6.2.3.4. </summary>
+    /// <summary> Reads a public key in exactly the form Windows writes, and checks that its point is on the curve (SEC 1 3.2.2, SP 800-56A 5.6.2.3.4). Anything else throws a CryptographicException. </summary>
     public static (BigInteger X, BigInteger Y) Read(ReadOnlySpan<byte> key)
     {
         if (key.Length != KeyLength || !key[..KeyStart.Length].SequenceEqual(KeyStart))

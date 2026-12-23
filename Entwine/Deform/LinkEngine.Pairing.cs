@@ -19,7 +19,7 @@ internal sealed partial class HandState
     /// <summary> Scratch for this frame's pairing: the hand this one would hold in the set of pairs that holds the most (see LinkEngine.Contest). </summary>
     public HandState? Best;
 
-    /// <summary> The hand this one would hold instead, were all the pairs of its group chosen anew (none. </summary>
+    /// <summary> The hand this one would hold instead, were all the pairs of its group chosen anew (none: nobody), for how long without a break, in seconds, and the step it was last so (see LinkEngine.Contest). </summary>
     public HandState? ContestWith;
     public float ContestFor;
     public long ContestStep = -10;
