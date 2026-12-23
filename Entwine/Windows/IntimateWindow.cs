@@ -42,12 +42,18 @@ internal sealed partial class IntimateWindow : Window
     /// <summary> What the cross says, what it says while it waits for the second click, and the line under the partner's name meanwhile. </summary>
     internal const string EndTip = "End this round for both of you. It asks once first.", EndSureTip = "Click again to end this round for both of you.", EndSure = "Click again to end for both";
 
-    /// <summary> For the offline preview's checks: where the middle of each of the two sockets was drawn last, while the row shows. </summary>
-    internal readonly Vector2[] SocketAt = new Vector2[2];
+    /// <summary> The same for a round alone. </summary>
+    internal const string EndTipSolo = "End this round. It asks once first.", EndSureSolo = "Click again to end";
+
+    /// <summary> The menu's title and the line under it in a round alone: what pairs see of it, or that nobody does. </summary>
+    internal const string SoloName = "Solo", SoloSeen = "Pairs see only the cum", SoloHere = "Only on your screen";
+
+    /// <summary> For the offline preview's checks: where the middle of each of the row (vagina, anus, outside) was drawn last, while it shows. </summary>
+    internal readonly Vector2[] SocketAt = new Vector2[IntimateView.Sockets];
 
     private float shownSteps = -1f;
 
-    private (IntimateStage Stage, IntimateBy By, IntimateMove Move, bool InStep, string Partner, bool MayAgain, string Note, bool Fresh, string Sockets, bool SocketsFresh, (string Note, bool Fresh, int Number) Tools, (string Note, bool Rising) Auto) statusFor;
+    private (IntimateStage Stage, IntimateBy By, IntimateMove Move, bool InStep, string Partner, bool MayAgain, string Note, bool Fresh, string Sockets, bool SocketsFresh, (string Note, bool Fresh, int Number) Tools, (string Note, bool Rising) Auto, SoloMoves Moves) statusFor;
     private string status = string.Empty;
 
     private (IntimateStage Stage, IntimateBy By, IntimateMove Move, int Pace) pressFor;
@@ -123,7 +129,11 @@ internal sealed partial class IntimateWindow : Window
             DrawPace();
             DrawMiddle();
             DrawStatus();
-            DrawTools(DrawSockets());
+            var sockets = DrawSockets();
+            if (view.Solo)
+                NoTools();
+            else
+                DrawTools(sockets);
             DrawCumRow();
         }
 
@@ -154,16 +164,17 @@ internal sealed partial class IntimateWindow : Window
         var room = min.X + width - controls - 8f * S - textX;
 
         const string with = "With";
-        var withWidth = ImGui.CalcTextSize(with).X + 5f * S;
-        list.AddText(new Vector2(textX, min.Y), Theme.U32(Theme.Muted), with);
-        NameShown = Ui.Fit(view.Partner, MathF.Max(40f * S, room - withWidth));
+        var withWidth = view.Solo ? 0f : ImGui.CalcTextSize(with).X + 5f * S;
+        if (!view.Solo)
+            list.AddText(new Vector2(textX, min.Y), Theme.U32(Theme.Muted), with);
+        NameShown = Ui.Fit(view.Solo ? SoloName : view.Partner, MathF.Max(40f * S, room - withWidth));
         list.AddText(new Vector2(textX + withWidth, min.Y), Theme.U32(Theme.Text), NameShown);
 
         // The second line asks while the cross waits for its second click; nothing moves.
         var asks = EndAsks(ImGui.GetTime());
         var second = min.Y + line + 4f * S;
         list.AddCircleFilled(new Vector2(textX + 4f * S, second + line * 0.5f + 1f * S), 3f * S, Theme.U32(asks ? Theme.Bad : view.InStep ? Theme.Good : Theme.Faint), 12);
-        PaceShown = Ui.Fit(asks ? EndSure : view.InStep ? SharedPace : OwnPace, min.X + width - textX - 13f * S);
+        PaceShown = Ui.Fit(asks ? view.Solo ? EndSureSolo : EndSure : view.Solo ? view.OnlyHere ? SoloHere : SoloSeen : view.InStep ? SharedPace : OwnPace, min.X + width - textX - 13f * S);
         list.AddText(new Vector2(textX + 13f * S, second), Theme.U32(asks ? Theme.Bad : Theme.Muted), PaceShown);
 
         var buttonY = min.Y + MathF.Round((line - frame) * 0.5f);
@@ -227,7 +238,7 @@ internal sealed partial class IntimateWindow : Window
     {
         var now = ImGui.GetTime();
         var armed = EndAsks(now);
-        if (Ui.IconButton(id, FontAwesomeIcon.Times, armed ? EndSureTip : EndTip, armed ? Theme.Bad : null))
+        if (Ui.IconButton(id, FontAwesomeIcon.Times, view.Solo ? armed ? EndSureSolo : EndTipSolo : armed ? EndSureTip : EndTip, armed ? Theme.Bad : null))
         {
             if (!armed)
             {
@@ -354,11 +365,11 @@ internal sealed partial class IntimateWindow : Window
 
         ImGui.SetCursorScreenPos(new Vector2(min.X, centre.Y - sideHeight * 0.5f));
         if (SideButton("Slower", FontAwesomeIcon.Minus, new Vector2(sideWidth, sideHeight), canSlower,
-                stage == IntimateStage.BuildUp ? "Holds back: no climax, and a step slower." : "A step slower, for both of you."))
+                SlowerTip))
             view.Slower?.Invoke();
 
         ImGui.SetCursorScreenPos(new Vector2(min.X + width - sideWidth, centre.Y - sideHeight * 0.5f));
-        if (SideButton("Faster", FontAwesomeIcon.Plus, new Vector2(sideWidth, sideHeight), canFaster, "A step faster, for both of you."))
+        if (SideButton("Faster", FontAwesomeIcon.Plus, new Vector2(sideWidth, sideHeight), canFaster, FasterTip))
             view.Faster?.Invoke();
 
         ImGui.SetCursorScreenPos(centre - new Vector2(across * 0.5f));
@@ -371,11 +382,11 @@ internal sealed partial class IntimateWindow : Window
                 DrawClimax(centre, across * 0.5f);
                 break;
             case IntimateStage.After:
-                if (RoundButton("again", centre, across * 0.5f, FontAwesomeIcon.Redo, "Again", Theme.Blue, "Starts again slowly, for both of you.", view.MayAgain, Ready(view.AgainIn, view.StageLength)))
+                if (RoundButton("again", centre, across * 0.5f, FontAwesomeIcon.Redo, "Again", Theme.Blue, AgainTip, view.MayAgain, Ready(view.AgainIn, view.StageLength)))
                     view.Again?.Invoke();
                 break;
             default:
-                if (RoundButton("climax", centre, across * 0.5f, FontAwesomeIcon.Heart, "Climax", Theme.Pink, "A short while faster, then the climax, for both of you at once.", view.MayClimax, Ready(view.ClimaxIn, Deform.Climax.RestAfterAgain)))
+                if (RoundButton("climax", centre, across * 0.5f, FontAwesomeIcon.Heart, "Climax", Theme.Pink, ClimaxTip, view.MayClimax, Ready(view.ClimaxIn, Deform.Climax.RestAfterAgain), view.Solo ? view.Ring : -1f))
                     view.Climax?.Invoke();
                 break;
         }
@@ -384,6 +395,12 @@ internal sealed partial class IntimateWindow : Window
         ImGui.SetCursorScreenPos(min);
         ImGui.Dummy(new Vector2(width, rowHeight));
     }
+
+    /// <summary> What the buttons say under the mouse, with somebody and alone. </summary>
+    private string SlowerTip => view.Stage == IntimateStage.BuildUp ? "Holds back: no climax, and a step slower." : view.Solo ? "A step slower." : "A step slower, for both of you.";
+    private string FasterTip => view.Solo ? "A step faster." : "A step faster, for both of you.";
+    private string ClimaxTip => view.Solo ? "A short while faster, then the climax." : "A short while faster, then the climax, for both of you at once.";
+    private string AgainTip => view.Solo ? "Starts again slowly." : "Starts again slowly, for both of you.";
 
     /// <summary> How far a button that waits is on its way to being ready, 0 to 1: this many seconds left of this many. </summary>
     private static float Ready(float left, float of)
@@ -418,8 +435,9 @@ internal sealed partial class IntimateWindow : Window
         return clicked;
     }
 
-    /// <summary> The round button: a ring in a colour with a soft glow, a sign and a word in it. </summary>
-    private static bool RoundButton(string id, Vector2 centre, float radius, FontAwesomeIcon icon, string label, Vector4 colour, string tooltip, bool enabled = true, float ready = 0f)
+    /// <summary> The round button: a ring in a colour with a soft glow, a sign and a word in it. In a round alone the ring fills from the top (<paramref name="ring"/>, 0 to 1; below 0 for the usual whole one),
+    /// and glows more the fuller it is. </summary>
+    private static bool RoundButton(string id, Vector2 centre, float radius, FontAwesomeIcon icon, string label, Vector4 colour, string tooltip, bool enabled = true, float ready = 0f, float ring = -1f)
     {
         var clicked = ImGui.InvisibleButton(id, new Vector2(radius * 2f)) && enabled;
         var hovered = enabled && ImGui.IsItemHovered();
@@ -428,12 +446,26 @@ internal sealed partial class IntimateWindow : Window
         var strength = enabled ? 1f : 0.4f;
 
         var breath = 0.5f + 0.5f * MathF.Sin((float)(ImGui.GetTime() * Math.PI * 0.5));
+        var fills = ring >= 0f && enabled;
         if (enabled)
-            Ui.GlowCircle(list, centre, radius, colour, hovered ? 1.25f : 0.55f + 0.3f * breath, 7);
+            Ui.GlowCircle(list, centre, radius, colour, hovered ? 1.25f : fills ? (0.25f + 0.55f * ring) * (0.75f + 0.25f * breath) + (ring >= 1f ? 0.35f * breath : 0f) : 0.55f + 0.3f * breath, 7);
 
         var fill = held ? Vector4.Lerp(Theme.Raised, colour, 0.35f) : hovered ? Theme.RaisedHover : Theme.Raised;
         list.AddCircleFilled(centre, radius, Theme.U32(fill, enabled ? 1f : 0.6f), 64);
-        list.AddCircle(centre, radius - 1f * S, Theme.U32(colour, strength), 64, 2f * S);
+        if (fills && ring < 1f)
+        {
+            list.AddCircle(centre, radius - 2f * S, Theme.U32(Theme.Line), 64, 4f * S);
+            if (ring > 0.003f)
+            {
+                list.PathArcTo(centre, radius - 2f * S, -MathF.PI * 0.5f, -MathF.PI * 0.5f + MathF.Tau * ring, 72);
+                list.PathStroke(Theme.U32(colour), ImDrawFlags.None, 4f * S);
+            }
+        }
+        else
+        {
+            list.AddCircle(centre, radius - (fills ? 2f : 1f) * S, Theme.U32(colour, strength), 64, (fills ? 4f : 2f) * S);
+        }
+
         if (!enabled && ready > 0.01f && ready < 1f)
         {
             list.PathArcTo(centre, radius - 1f * S, -MathF.PI * 0.5f, -MathF.PI * 0.5f + MathF.Tau * ready, 72);
@@ -511,7 +543,7 @@ internal sealed partial class IntimateWindow : Window
             list.AddCircleFilled(centre, disc * (1f - inward * 0.9f), Theme.U32(shade), 64);
         }
 
-        const string word = "Together";
+        var word = view.Solo ? Deform.IntimatePace.Coming : Deform.IntimatePace.Together;
         var size = ImGui.CalcTextSize(word);
         BigIcon(list, FontAwesomeIcon.Heart, centre - new Vector2(0f, 11f * S), 1.25f + 0.2f * beat, ink);
         list.AddText(new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y + 6f * S)), ink, word);
@@ -544,7 +576,7 @@ internal sealed partial class IntimateWindow : Window
             pressAge += dt;
 
         var fresh = pressAge < PressShows;
-        var key = (view.Stage, view.LastBy, view.LastMove, view.InStep, view.Partner, view.MayAgain, view.Note, fresh, view.SocketNote, view.SocketNoteFresh, (view.ToolNote, view.ToolNoteFresh, view.PressNumber), (view.AutoNote, view.AutoRising));
+        var key = (view.Stage, view.LastBy, view.LastMove, view.InStep, view.Partner, view.MayAgain, view.Note, fresh, view.SocketNote, view.SocketNoteFresh, (view.ToolNote, view.ToolNoteFresh, view.PressNumber), (view.AutoNote, view.AutoRising), view.Moves);
         if (key != statusFor || status.Length == 0)
         {
             statusFor = key;
@@ -583,6 +615,7 @@ internal sealed partial class IntimateWindow : Window
         {
             IntimateStage.BuildUp => "Faster now. Slower holds back.",
             IntimateStage.Climax => view.InStep ? "Both of you, now." : "Now.",
+            IntimateStage.After when view.Solo => view.MayAgain ? "Resting. Go again when you like." : "Resting.",
             IntimateStage.After when letGo.Length > 0 => letGo,
             IntimateStage.After when !view.MayAgain => "Resting.",
             IntimateStage.After => view.InStep ? "Resting. Either of you can go again." : "Resting. Go again when you like.",
@@ -601,7 +634,7 @@ internal sealed partial class IntimateWindow : Window
         };
     }
 
-    private string Idle() => view.InStep ? "Either of you can set the pace." : "You set the pace.";
+    private string Idle() => view.Solo ? IntimateView.SoloIdle(view.Moves) : view.InStep ? "Either of you can set the pace." : "You set the pace.";
 
     /// <summary> What the row of sockets is called, beside it. </summary>
     private const string SocketsLabel = "Into";
@@ -609,11 +642,28 @@ internal sealed partial class IntimateWindow : Window
     /// <summary> Under the row of sockets while the partner's Entwine is from before socket picks. </summary>
     internal const string SocketsHereOnlyWords = "Only on your screen: they need Entwine 1.0.";
 
-    /// <summary> At the bottom, for both of the two while the body entered has both: its two sockets as one small bar of two, the one picked (or else the one in use) lit. </summary>
+    /// <summary> Under them while the partner's Entwine is from before 1.8 and Outside or Pull out is picked. </summary>
+    internal const string FinishHereOnlyWords = "Outside and Pull out: only on your screen (1.8).";
+
+    private const string FinishLabel = "Finish";
+
+    /// <summary> The two ways a climax ends, as the Finish row shows them, and what each says under the mouse. </summary>
+    internal static readonly string[] FinishNames = ["Inside", "Pull out"];
+    internal const string InsideTip = "The climax ends inside.", PullOutTip = "Comes out just before the climax: cum lands outside.";
+
+    /// <summary> What the aim says under the mouse, and when the one picked cannot be reached as the two are. </summary>
+    internal const string AimTip = "Where it lands. Click for the next place in reach.", AimFarTip = "Out of reach as you are now: it goes straight ahead.";
+
+    /// <summary> For the offline preview's checks: where the middle of Inside, of Pull out and of the aim was drawn last; zero while they do not show. </summary>
+    internal readonly Vector2[] FinishAt = new Vector2[2];
+    internal Vector2 AimAt;
+
+    /// <summary> At the bottom: where it goes (the body's sockets, or outside) and how the climax ends, each as one small bar; the one picked (or else the one in use) lit. </summary>
     private bool DrawSockets()
     {
-        SocketAt[0] = SocketAt[1] = Vector2.Zero;
-        if (!view.ShowSockets)
+        Array.Clear(SocketAt);
+        FinishAt[0] = FinishAt[1] = AimAt = Vector2.Zero;
+        if (view.Solo || (!view.ShowSockets && !view.ShowFinish))
             return false;
 
         var width = Width * S;
@@ -622,36 +672,114 @@ internal sealed partial class IntimateWindow : Window
         var top = ImGui.GetCursorScreenPos() + new Vector2(0f, 6f * S);
         list.AddLine(top, top + new Vector2(width, 0f), Theme.U32(Theme.Line, 0.55f));
         ImGui.Dummy(new Vector2(width, 13f * S));
-        var min = ImGui.GetCursorScreenPos();
         var height = ImGui.GetFrameHeight();
-        var labelY = MathF.Round(min.Y + (height - line) * 0.5f);
-        list.AddText(new Vector2(min.X, labelY), Theme.U32(Theme.Faint), SocketsLabel);
 
-        var labelWidth = ImGui.CalcTextSize(SocketsLabel).X + 16f * S;
-        var each = MathF.Max(ImGui.CalcTextSize(view.SocketNames[0]).X, ImGui.CalcTextSize(view.SocketNames[1]).X) + 30f * S;
-        each = MathF.Floor(Math.Clamp(each, 76f * S, (width - labelWidth) * 0.5f));
-        var barMin = new Vector2(min.X + width - each * 2f, min.Y);
-        var rounding = height * 0.5f;
-        var enabled = view.MayPickSocket;
-        var strength = enabled ? 1f : 0.45f;
-        list.AddRectFilled(barMin, barMin + new Vector2(each * 2f, height), Theme.U32(Theme.Card, strength), rounding);
-
-        var lit = view.SocketPicked >= 0 ? view.SocketPicked : view.SocketIn;
-        var inset = 2f * S;
-        for (var i = 0; i < 2; i++)
+        if (view.ShowSockets)
         {
-            var from = new Vector2(barMin.X + each * i, barMin.Y);
-            SocketAt[i] = from + new Vector2(each, height) * 0.5f;
-            ImGui.SetCursorScreenPos(from);
+            Span<int> ids = stackalloc int[IntimateView.Sockets];
+            var count = 0;
+            for (var i = 0; i < IntimateView.Sockets; i++)
+            {
+                if (view.SocketNames[i].Length > 0)
+                    ids[count++] = i;
+            }
+
+            var min = ImGui.GetCursorScreenPos();
+            list.AddText(new Vector2(min.X, MathF.Round(min.Y + (height - line) * 0.5f)), Theme.U32(Theme.Faint), SocketsLabel);
+            var lit = view.SocketPicked >= 0 ? view.SocketPicked : view.SocketIn;
+            var enabled = view.MayPickSocket;
+            var (clicked, hovered) = DrawPills("socket", min, ImGui.CalcTextSize(SocketsLabel).X + 16f * S, view.SocketNames, ids[..count], lit, enabled, view.SocketReach, view.SocketIn, SocketAt, out _);
+            if (hovered >= 0 && hovered != lit)
+            {
+                var reach = view.SocketReach[hovered] || view.SocketIn == hovered;
+                Ui.Tooltip(!reach ? "Out of reach right now."
+                    : hovered == 2 ? "Stays out and rubs along the outside."
+                    : view.SocketsHereOnly ? $"Goes over to this one.\n{SocketsHereOnlyWords}" : "Goes over to this one.");
+            }
+
+            if (clicked >= 0 && clicked != lit)
+                view.PickSocket?.Invoke(clicked);
+
+            GuideMarks.Rect("menu-into", min, min + new Vector2(width, height));
+            ImGui.SetCursorScreenPos(min);
+            ImGui.Dummy(new Vector2(width, height));
+        }
+
+        if (view.ShowFinish)
+        {
+            Span<int> ids = [0, 1];
+            Span<bool> reach = [view.PullOutHeld.Length == 0, true];
+            var min = ImGui.GetCursorScreenPos();
+            list.AddText(new Vector2(min.X, MathF.Round(min.Y + (height - line) * 0.5f)), Theme.U32(Theme.Faint), FinishLabel);
+            var labelWidth = ImGui.CalcTextSize(FinishLabel).X + 12f * S;
+            var lit = view.PullOut ? 1 : 0;
+            var (clicked, hovered) = DrawPills("finish", min, labelWidth, FinishNames, ids, lit, view.MayFinish, reach, lit, FinishAt, out var barFrom);
+            if (hovered >= 0)
+                Ui.Tooltip(hovered == 1 ? PullOutTip : view.PullOutHeld.Length > 0 ? view.PullOutHeld : InsideTip);
+            if (clicked >= 0 && clicked != lit)
+                view.PickFinish?.Invoke(clicked == 1);
+
+            // The aim folds into the same row: one small chip between the label and the bar, there only with Pull out.
+            if (view.PullOut)
+                DrawAim(list, new Vector2(min.X + labelWidth, min.Y), barFrom - 6f * S, height);
+
+            GuideMarks.Rect("menu-finish", min, min + new Vector2(width, height));
+            ImGui.SetCursorScreenPos(min);
+            ImGui.Dummy(new Vector2(width, height));
+        }
+
+        var hereOnly = view.SocketsHereOnly ? SocketsHereOnlyWords
+            : view.FinishHereOnly && (view.PullOut || view.SocketPicked == 2) ? FinishHereOnlyWords : string.Empty;
+        if (hereOnly.Length > 0)
+        {
+            var words = Ui.Fit(hereOnly, width);
+            var at = ImGui.GetCursorScreenPos() + new Vector2(width - ImGui.CalcTextSize(words).X, 2f * S);
+            list.AddText(at, Theme.U32(Theme.Faint), words);
+            ImGui.Dummy(new Vector2(width, line + 2f * S));
+        }
+
+        return true;
+    }
+
+    /// <summary> One small bar of choices at the right of a row, the one lit drawn raised. Says which was clicked and which the mouse is on (-1 for none), by their numbers. </summary>
+    private (int Clicked, int Hovered) DrawPills(string id, Vector2 min, float labelWidth, ReadOnlySpan<string> names, ReadOnlySpan<int> ids, int lit, bool enabled, ReadOnlySpan<bool> reach, int used,
+        Span<Vector2> at, out float from)
+    {
+        var width = Width * S;
+        var height = ImGui.GetFrameHeight();
+        var list = ImGui.GetWindowDrawList();
+        var count = ids.Length;
+        var each = 0f;
+        foreach (var i in ids)
+            each = MathF.Max(each, ImGui.CalcTextSize(names[i]).X);
+        each = MathF.Floor(Math.Clamp(each + (count > 2 ? 22f : 30f) * S, (count > 2 ? 60f : 76f) * S, (width - labelWidth) / MathF.Max(count, 1)));
+
+        var barMin = new Vector2(min.X + width - each * count, min.Y);
+        from = barMin.X;
+        var strength = enabled ? 1f : 0.45f;
+        list.AddRectFilled(barMin, barMin + new Vector2(each * count, height), Theme.U32(Theme.Card, strength), height * 0.5f);
+
+        var inset = 2f * S;
+        var (clicked, over) = (-1, -1);
+        ImGui.PushID(id);
+        for (var k = 0; k < count; k++)
+        {
+            var i = ids[k];
+            var start = new Vector2(barMin.X + each * k, barMin.Y);
+            at[i] = start + new Vector2(each, height) * 0.5f;
+            ImGui.SetCursorScreenPos(start);
             ImGui.PushID(i);
-            var clicked = ImGui.InvisibleButton("socket", new Vector2(each, height)) && enabled;
+            if (ImGui.InvisibleButton("pill", new Vector2(each, height)) && enabled)
+                clicked = i;
             ImGui.PopID();
             var hovered = enabled && ImGui.IsItemHovered();
-            var on = lit == i;
-            var reach = view.SocketReach[i] || view.SocketIn == i;
+            if (hovered)
+                over = i;
 
-            var boxMin = from + new Vector2(inset);
-            var boxMax = from + new Vector2(each - inset, height - inset);
+            var on = lit == i;
+            var near = reach[i] || used == i;
+            var boxMin = start + new Vector2(inset);
+            var boxMax = start + new Vector2(each - inset, height - inset);
             var boxRounding = (height - inset * 2f) * 0.5f;
             if (on)
             {
@@ -665,30 +793,57 @@ internal sealed partial class IntimateWindow : Window
                 list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.RaisedHover, 0.5f), boxRounding);
             }
 
-            var name = Ui.Fit(view.SocketNames[i], each - 12f * S);
+            var name = Ui.Fit(names[i], each - 12f * S);
             var size = ImGui.CalcTextSize(name);
-            var ink = on ? Theme.Text : reach ? Theme.Muted : Theme.Faint;
-            list.AddText(new Vector2(MathF.Round(from.X + (each - size.X) * 0.5f), MathF.Round(from.Y + (height - size.Y) * 0.5f)), Theme.U32(ink, strength * (on || reach ? 1f : 0.6f)), name);
-
-            if (hovered && !on)
-                Ui.Tooltip(!reach ? "Out of reach right now." : view.SocketsHereOnly ? $"Goes over to this one.\n{SocketsHereOnlyWords}" : "Goes over to this one.");
-            if (clicked && !on)
-                view.PickSocket?.Invoke(i);
+            var ink = on ? Theme.Text : near ? Theme.Muted : Theme.Faint;
+            list.AddText(new Vector2(MathF.Round(start.X + (each - size.X) * 0.5f), MathF.Round(start.Y + (height - size.Y) * 0.5f)), Theme.U32(ink, strength * (on || near ? 1f : 0.6f)), name);
         }
 
-        GuideMarks.Rect("menu-into", min, min + new Vector2(width, height));
-        ImGui.SetCursorScreenPos(min);
-        ImGui.Dummy(new Vector2(width, height));
+        ImGui.PopID();
+        return (clicked, over);
+    }
 
-        if (view.SocketsHereOnly)
+    /// <summary> The aim of a pull-out as one chip: a click goes on to the next place in reach, and round to straight ahead. </summary>
+    private void DrawAim(ImDrawListPtr list, Vector2 min, float right, float height)
+    {
+        var aim = Math.Clamp(view.Aim, 0, view.AimReach.Length - 1);
+        var name = Intimate.IntimateBridge.AimNames[aim];
+        var inReach = view.AimReach[aim];
+        var icon = ImGui.GetTextLineHeight() * 0.8f;
+        var wide = MathF.Min(right - min.X, icon + ImGui.CalcTextSize(name).X + 20f * S);
+        if (wide < icon + 14f * S)
+            return;
+
+        var from = new Vector2(right - wide, min.Y + 2f * S);
+        var to = new Vector2(right, min.Y + height - 2f * S);
+        AimAt = (from + to) * 0.5f;
+        ImGui.SetCursorScreenPos(from);
+        var clicked = ImGui.InvisibleButton("aim", to - from) && view.MayFinish;
+        var hovered = ImGui.IsItemHovered();
+        var strength = view.MayFinish ? 1f : 0.45f;
+        var rounding = (to.Y - from.Y) * 0.5f;
+        list.AddRectFilled(from, to, Theme.U32(hovered && view.MayFinish ? Theme.RaisedHover : Theme.Card, strength), rounding);
+        list.AddRect(from, to, Theme.U32(Theme.Line, strength), rounding, ImDrawFlags.None, S);
+        var ink = inReach ? Theme.Text : Theme.Faint;
+        Ui.IconAt(list, FontAwesomeIcon.Crosshairs, new Vector2(from.X + 9f * S + icon * 0.5f, (from.Y + to.Y) * 0.5f), Theme.U32(inReach ? Theme.Pink : Theme.Faint, strength), 0.8f);
+        var words = Ui.Fit(name, wide - icon - 16f * S);
+        list.AddText(new Vector2(MathF.Round(from.X + 13f * S + icon), MathF.Round((from.Y + to.Y - ImGui.GetTextLineHeight()) * 0.5f)), Theme.U32(ink, strength), words);
+        if (hovered)
+            Ui.Tooltip(inReach ? AimTip : AimFarTip);
+
+        if (!clicked)
+            return;
+
+        for (var step = 1; step <= view.AimReach.Length; step++)
         {
-            var words = Ui.Fit(SocketsHereOnlyWords, width);
-            var at = ImGui.GetCursorScreenPos() + new Vector2(width - ImGui.CalcTextSize(words).X, 2f * S);
-            list.AddText(at, Theme.U32(Theme.Faint), words);
-            ImGui.Dummy(new Vector2(width, line + 2f * S));
-        }
+            var next = (aim + step) % view.AimReach.Length;
+            if (!view.AimReach[next])
+                continue;
 
-        return true;
+            if (next != aim)
+                view.PickAim?.Invoke(next);
+            return;
+        }
     }
 
     /// <summary> The first of somebody's names: "Mira" of "Mira Sol". </summary>

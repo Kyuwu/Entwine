@@ -7,7 +7,7 @@ using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
-/// <summary> Auto-pairing's parts underneath: asking the sync plugins (missing. </summary>
+/// <summary> Auto-pairing's parts underneath: asking the sync plugins (missing, throwing, the wrong signature), and the marks two plugins put up for each other through a mailbox in memory. </summary>
 internal static class AutoPairTests
 {
     private const string Aria = "Aria Vale@73";

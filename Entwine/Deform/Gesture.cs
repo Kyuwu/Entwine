@@ -3,7 +3,7 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary> What a press of the mouse on a place comes to: a pet or a hold; and how a movement of the mouse on the screen is one along the skin or in the world. </summary>
+/// <summary> What a press of the mouse on a place comes to: a pet or a hold; and how a movement of the mouse on the screen is one along the skin. </summary>
 internal static class Gesture
 {
     /// <summary> Let go sooner than this many seconds after pressing, it was a pet; held longer, it is a hold. </summary>
@@ -37,29 +37,5 @@ internal static class Gesture
 
         var on = new Vector2((moved.X * b.Y - moved.Y * b.X) / det, (a.X * moved.Y - a.Y * moved.X) / det);
         return float.IsFinite(on.X + on.Y) ? on : Vector2.Zero;
-    }
-
-    /// <summary> A movement on the screen as the shortest movement in the world that shows as it: flat to the screen, as a thing dragged with the mouse goes. </summary>
-    public static Vector3 InWorld(Vector2 at, Vector2 xAt, Vector2 yAt, Vector2 zAt, float step, Vector2 moved, float most = PullMost)
-    {
-        if (!(step > 0f))
-            return Vector3.Zero;
-
-        var x = (xAt - at) / step;
-        var y = (yAt - at) / step;
-        var z = (zAt - at) / step;
-        var (r1, r2) = (new Vector3(x.X, y.X, z.X), new Vector3(x.Y, y.Y, z.Y));
-
-        var (g11, g12, g22) = (Vector3.Dot(r1, r1), Vector3.Dot(r1, r2), Vector3.Dot(r2, r2));
-        var det = g11 * g22 - g12 * g12;
-        if (!float.IsFinite(det) || det < 1e-6f * g11 * g22 || det <= 0f)
-            return Vector3.Zero;
-
-        var world = r1 * ((moved.X * g22 - moved.Y * g12) / det) + r2 * ((moved.Y * g11 - moved.X * g12) / det);
-        var length = world.Length();
-        if (!float.IsFinite(length))
-            return Vector3.Zero;
-
-        return length > most ? world * (most / length) : world;
     }
 }

@@ -68,6 +68,7 @@ internal sealed class SkinMap
         PartTemplates.Head => 0.09f,
         PartTemplates.Cheeks => 0.04f,
         PartTemplates.Nose => 0.03f,
+        PartTemplates.Lips => 0.035f,
         PartTemplates.Ears => 0.04f,
         PartTemplates.Tail => 0.06f,
         PartTemplates.Shoulders => 0.07f,
@@ -122,6 +123,8 @@ internal sealed class SkinMap
             (PartTemplates.Ears, PartTemplates.Head) => true,
             (PartTemplates.Cheeks, PartTemplates.Head) => true,
             (PartTemplates.Cheeks, PartTemplates.Nose) => true,
+            (PartTemplates.Cheeks, PartTemplates.Lips) => true,
+            (PartTemplates.Lips, PartTemplates.Nose) => true,
             (PartTemplates.Cheeks, PartTemplates.Ears) => sameSide,
             _ => false,
         };

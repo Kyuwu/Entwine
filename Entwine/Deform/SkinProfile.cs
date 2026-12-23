@@ -318,8 +318,6 @@ internal struct SkinView
         x = local.Y - profile.Carry * GiveAtTop.Y;
         y = local.Z - profile.Carry * GiveAtTop.Z;
         skin = Vector3.Zero;
-        faces = 1f;
-        carried = 0f;
         for (var pass = 0; ; pass++)
         {
             if (!profile.Sample(x, y, out var below, out carried, out faces))

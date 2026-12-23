@@ -97,6 +97,7 @@ public static class PartTemplates
     public const string Ears = "spot.ears";
     public const string Tail = "spot.tail";
     public const string Nose = "spot.nose";
+    public const string Lips = "spot.lips";
     public const string Chest = "spot.chest";
     public const string Butt = "spot.butt";
     public const string Crotch = "spot.crotch";
@@ -200,6 +201,8 @@ public static class PartTemplates
             Description = "A hand on the tail, about halfway along." },
         new PartTemplate { Id = Nose, Label = "Nose", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_kao"],
             Description = "A finger on the tip of the nose." },
+        new PartTemplate { Id = Lips, Label = "Lips", Kind = PartKind.Spot, OnByDefault = false, Needs = [MouthBone],
+            Description = "Fingertips on the lips. Where both have adult content on and the mouth takes things in, two fingers go in as it is held at the mouth, and back out onto the lower lip as it is held lower, on the chin." },
         new PartTemplate { Id = LowerLegs, Label = "Lower legs", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_asi_c_l", "j_asi_d_l", "j_asi_c_r", "j_asi_d_r"],
             Description = "A hand on the outside of either leg below the knee." },
         new PartTemplate { Id = Feet, Label = "Feet", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_asi_d_l", "j_asi_e_l", "j_asi_d_r", "j_asi_e_r"],
@@ -333,6 +336,8 @@ public static class PartTemplates
             spots.Add(Make(label, "n_sippo_b", -Vector3.UnitZ, 0.03f, toward: "n_sippo_d", along: 0.5f));
         if (id == Nose)
             spots.Add(Make(label, "j_kao", Vector3.UnitZ, 0.115f, new Vector3(0f, 0.065f, 0f)));
+        if (id == Lips)
+            spots.Add(Make(label, MouthBone, Vector3.UnitZ, 0.012f));
 
         if (id == Shaft)
             spots.Add(Make(label, string.Empty, Vector3.UnitY, 0f));
@@ -397,12 +402,19 @@ public static class PartTemplates
 
     public static string Infer(PlugSetup plug)
     {
-        var bones = Normalise(plug.Bones);
-        if (bones.StartsWith("iv_ochinko_a,iv_ochinko_b", StringComparison.Ordinal))
+        // Asked every frame for a plug of the user's own: the names are read where they stand, without making new texts.
+        var bones = plug.Bones.AsSpan();
+        Span<Range> named = stackalloc Range[3];
+        if (bones.SplitAny(named, ",; \t\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) < 2)
+            return string.Empty;
+
+        var first = bones[named[0]];
+        var second = bones[named[1]];
+        if (first is "iv_ochinko_a" && second.StartsWith("iv_ochinko_b", StringComparison.Ordinal))
             return Plug;
-        if (bones.StartsWith("iv_funyachin_phy_a,iv_funyachin_phy_b", StringComparison.Ordinal))
+        if (first is "iv_funyachin_phy_a" && second.StartsWith("iv_funyachin_phy_b", StringComparison.Ordinal))
             return SoftPlug;
-        return bones.StartsWith("j_f_bero_01,j_f_bero_02", StringComparison.Ordinal) ? Tongue : string.Empty;
+        return first is "j_f_bero_01" && second.StartsWith("j_f_bero_02", StringComparison.Ordinal) ? Tongue : string.Empty;
     }
 
     public static string Infer(SocketSetup socket) => socket.Bone switch
@@ -419,9 +431,6 @@ public static class PartTemplates
         "j_te_l" when hand.Upper == "j_ude_a_l" => LeftHand,
         _ => string.Empty,
     };
-
-    private static string Normalise(string bones)
-        => string.Join(',', (bones ?? string.Empty).Split([',', ';', ' ', '\t', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     /// <summary> True when the setup has this ready-made part and it is switched on. </summary>
     public static bool IsOn(CharacterSetup setup, string id)
@@ -554,7 +563,7 @@ public static class PartTemplates
                     return;
                 }
 
-                if (on && (setup.Plugs?.Count ?? 0) < 4)
+                if (on)
                 {
                     setup.Plugs = new List<PlugSetup>(setup.Plugs ?? []) { NewPlug(id) };
                     ApplyRole(setup);
@@ -630,7 +639,7 @@ public static class PartTemplates
 
         if (preset == SetupPreset.Nothing)
         {
-            setup.Hugs = false;
+            setup.Hugs = setup.HugBehind = setup.HugSide = false;
             return;
         }
 

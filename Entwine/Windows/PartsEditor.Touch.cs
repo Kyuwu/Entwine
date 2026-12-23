@@ -15,7 +15,10 @@ internal sealed partial class PartsEditor
 
     private static readonly string[] HugArmsChoices = ["By height", "Over the shoulders", "Round the waist"];
 
-    private HandUse? touchAdjust;
+    /// <summary> The tiles that have a setting of their own under them, behind their sliders button. </summary>
+    private enum TileSetting { Holding, Hug, Kiss, Reach }
+
+    private TileSetting? touchAdjust;
 
     private readonly List<(string Hand, string What)> nowHolding = new();
     private readonly List<(string Hand, string Owner, string Place)> nowPlaced = new(), nowReach = new();
@@ -23,7 +26,13 @@ internal sealed partial class PartsEditor
 
     private static readonly string[] KeyWords = ["no key", "Alt", "Ctrl", "Shift"];
 
-    private bool hugArms, hugPlaced, kissNow;
+    private bool hugArms, hugPlaced, kissNow, kissNever;
+
+    /// <summary> What keeps this character from kissing somebody near it who may, once that has been so for a moment. </summary>
+    private KissMiss kissMiss;
+
+    /// <summary> How the one drawn holds its hug's other right now. </summary>
+    private HugWay hugWay;
 
     private readonly List<string> withoutPlaces = new();
 
@@ -58,7 +67,7 @@ internal sealed partial class PartsEditor
 
         var handsOff = hands.FindAll(h => !h.Enabled);
         var noHands = hands.Count > 0 && handsOff.Count == hands.Count;
-        if (Ui.BeginCard("touch", (touching || setup.Hugs) && !noHands ? Theme.Blend(0.5f) : null, mine ? "mine-touch" : null))
+        if (Ui.BeginCard("touch", (touching || setup.Hugs || setup.HugBehind || setup.HugSide) && !noHands ? Theme.Blend(0.5f) : null, mine ? "mine-touch" : null))
         {
             Ui.Icon(FontAwesomeIcon.HandHoldingHeart, Theme.Blend(0.5f));
             ImGui.SameLine(0f, 7f * S);
@@ -167,7 +176,7 @@ internal sealed partial class PartsEditor
             ? "Where other hands may rest, pet and hold you. Pick a step, then leave places out."
             : $"Where other hands may rest, pet and hold {name}. Pick a step, then leave places out.");
 
-        var adult = Config.AdultContent && !(member?.Runtime.NoAdult ?? false);
+        var adult = IntimateShown(member, lookedSmall);
         var adjustable = AdjustablePlaces(setup, has, adult);
         if (adjustable.Count > 0)
         {
@@ -293,12 +302,14 @@ internal sealed partial class PartsEditor
         nowHolding.Clear();
         nowReach.Clear();
         nowAct.Clear();
-        hugArms = hugPlaced = kissNow = false;
+        (hugArms, hugPlaced, kissNow, kissNever, kissMiss) = (false, false, false, member?.Runtime.NoAdult ?? false, KissMiss.None);
         if (member == null || !member.Present || !Config.Enabled)
             return null;
 
         var runtime = member.Runtime;
         kissNow = Config.HandsEnabled && runtime.KissWeight > 0.05f && runtime.KissPartner != null;
+        kissMiss = Config.HandsEnabled && !kissNow && runtime.KissMissedFor > 0.4f ? runtime.KissMissed : KissMiss.None;
+        hugWay = runtime.HugWay;
         var hugged = Config.HandsEnabled && runtime.HugWeight > 0.01f ? runtime.HugPartner : null;
         foreach (var hand in runtime.Hands)
         {
@@ -310,7 +321,8 @@ internal sealed partial class PartsEditor
             switch (hand.Use)
             {
                 case HandUse.Act when hand.Act is { } act:
-                    nowAct.Add((hand.Setup.Name, ReferenceEquals(act.Target, runtime) ? $"your own {act.Spot.Setup.Name.ToLowerInvariant()}" : $"{act.Target.Label}'s {act.Spot.Setup.Name.ToLowerInvariant()}"));
+                    nowAct.Add((hand.Setup.Name, act.World is { } onThing ? $"the {onThing.Kind}"
+                        : ReferenceEquals(act.Target, runtime) ? $"your own {act.Spot.Setup.Name.ToLowerInvariant()}" : $"{act.Target.Label}'s {act.Spot.Setup.Name.ToLowerInvariant()}"));
                     break;
                 case HandUse.Placed when hand.Spot != null:
                     nowPlaced.Add((hand.Setup.Name, hand.Spot.Owner.Label, hand.Spot.Setup.Name.ToLowerInvariant()));
@@ -327,7 +339,7 @@ internal sealed partial class PartsEditor
         foreach (var foot in runtime.Feet)
         {
             if (foot.Act is { } act)
-                nowAct.Add((foot.Setup.Name, $"{act.Target.Label}'s {act.Spot.Setup.Name.ToLowerInvariant()}"));
+                nowAct.Add((foot.Setup.Name, act.World is { } onThing ? $"the {onThing.Kind}" : $"{act.Target.Label}'s {act.Spot.Setup.Name.ToLowerInvariant()}"));
         }
 
         return hugged;

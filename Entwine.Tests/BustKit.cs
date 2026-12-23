@@ -40,7 +40,7 @@ internal static class BustKit
         }
     }
 
-    /// <summary> An uneven breast: as round as a ball of a different size in each of eight directions round its top (to the body's side. </summary>
+    /// <summary> An uneven breast: as round as a ball of a different size in each of eight directions round its top, standing <see cref="Rise"/> out of the body, with a cliff under it where the underside goes back in. </summary>
     internal sealed class Truth
     {
         public readonly string Name;

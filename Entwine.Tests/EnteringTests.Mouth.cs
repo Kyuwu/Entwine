@@ -336,7 +336,7 @@ internal static partial class EnteringTests
         }).ToArray();
     }
 
-    /// <summary> How far the lips go into the plug's skin at the worst, in metres, and how far clear of it the clearest is (below 0. </summary>
+    /// <summary> How far the lips go into the plug's skin at the worst, in metres, and how far clear of it the clearest is (below 0: clear), and which lips those are. <paramref name="upper"/>: only the upper lip (true), only the lower and the corners (false), or all (null). </summary>
     private static (float Inner, float Clear, string Where, string ClearWhere) LipsInto(Member a, FakeCharacter face, float radius, bool? upper = null)
     {
         var plug = a.Plugs[0];

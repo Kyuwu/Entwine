@@ -22,10 +22,19 @@ internal static class SoundFiles
     /// <summary> The sounds in the file at a path; one too large is not read at all. </summary>
     public static List<SoundClip> ReadFile(string path, List<string> said, Func<byte[], SoundClip?>? mp3 = null)
     {
-        if (new System.IO.FileInfo(path).Length <= MostBytes)
-            return Read(System.IO.File.ReadAllBytes(path), said, mp3);
+        try
+        {
+            if (new System.IO.FileInfo(path).Length <= MostBytes)
+                return Read(System.IO.File.ReadAllBytes(path), said, mp3);
 
-        said.Add($"the file is larger than {MostBytes / (1024 * 1024)} MB");
+            said.Add($"the file is larger than {MostBytes / (1024 * 1024)} MB");
+        }
+        catch (Exception e)
+        {
+            // In use by another program, or not allowed: only this one is left out.
+            said.Add($"the file could not be opened ({e.GetType().Name})");
+        }
+
         return [];
     }
 

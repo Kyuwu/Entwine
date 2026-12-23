@@ -70,8 +70,8 @@ internal static class IntimatePace
     /// <summary> The fastest pace there is, and the fastest Entwine had before 1.1. </summary>
     public const int Top = 6, OldTop = 4;
 
-    /// <summary> What the window says in place of a pace during the build-up, during the climax, and afterwards until "Again". </summary>
-    public const string Rising = "Building up", Together = "Together", Resting = "Resting";
+    /// <summary> What the window says in place of a pace during the build-up, during the climax with somebody or alone, and afterwards until "Again". </summary>
+    public const string Rising = "Building up", Together = "Together", Coming = "Coming", Resting = "Resting";
 
     /// <summary> The pace intimate mode begins at: the animation as it is, so nothing changes until a button is pressed. </summary>
     public const int Start = 3;
@@ -169,7 +169,7 @@ internal static class Climax
     /// <summary> The fastest the build-up gets, from the pace it began at. </summary>
     public static float Peak(float from) => Math.Clamp(from + PeakMore, PeakLeast, MathF.Max(PeakMost, from + PeakAbove));
 
-    /// <summary> When the swelling of a pulse is at the tip, in seconds into the pulse: the moment the climax sound plays (7.57, 8.32, 9.18, 10.17, 11.31 and 12.63 s after the press. </summary>
+    /// <summary> When the swelling of a pulse is at the tip, in seconds into the pulse: the moment the climax sound plays (see PulseCues). </summary>
     public const float TipAt = 0.46875f;
 
     /// <summary> How far before the base the swelling sets off, as a share of the plug's length: far enough that it has come in whole by the time it is at the first bone. </summary>
@@ -281,14 +281,11 @@ internal static class Climax
 
 /// <summary> What the two share of the flow: which change it is, the pace, and the climax if one is on, as milliseconds until its build-up begins (below 0: since it began). RisingIn: the sender's longer build-up is stepping the pace up, and presses Climax in this many milliseconds; 0 for none. </summary>
 internal readonly record struct IntimateShared(ushort Rev, byte Step, bool HasClimax, int ClimaxIn, bool Mine = false, SocketPick Socket = SocketPick.None, ushort SocketRev = 0,
-    byte SyncNumber = 0, int SyncAgo = 0, bool KnowsSync = false, bool KnowsLineUp = false, bool KnowsMorePaces = false, int RisingIn = 0);
+    byte SyncNumber = 0, int SyncAgo = 0, bool KnowsSync = false, bool KnowsLineUp = false, bool KnowsMorePaces = false, int RisingIn = 0,
+    bool KnowsFinish = false, bool PullOut = false, FinishAim Aim = FinishAim.Auto);
 
 /// <summary> The flow at one moment, for whoever shows it. </summary>
-internal readonly record struct FlowNow(IntimatePhase Phase, int Step, float Speed, ClimaxNow Climax, bool MaySlower, bool MayFaster, bool MayClimax, bool MayAgain)
-{
-    /// <summary> Either of the two pace buttons does something. </summary>
-    public bool MayPace => MaySlower || MayFaster;
-}
+internal readonly record struct FlowNow(IntimatePhase Phase, int Step, float Speed, ClimaxNow Climax, bool MaySlower, bool MayFaster, bool MayClimax, bool MayAgain);
 
 /// <summary> Where the flow is on the clock at one moment, in seconds, for whoever shows it. </summary>
 internal readonly record struct IntimateTimes(IntimatePhase Phase, bool Leading, float StageTime, float StageLength, float AgainIn, float ClimaxIn);
@@ -296,7 +293,7 @@ internal readonly record struct IntimateTimes(IntimatePhase Phase, bool Leading,
 /// <summary> The pace and the climax of one couple on one screen, and what a press of a button does to them. </summary>
 internal sealed class IntimateFlow
 {
-    private const long Never = long.MinValue;
+    internal const long Never = long.MinValue;
 
     /// <summary> The pace picked, 0 to <see cref="IntimatePace.Top"/>. </summary>
     public int Step { get; private set; } = IntimatePace.Start;
@@ -343,26 +340,31 @@ internal sealed class IntimateFlow
 
     private long lag;
 
-    /// <summary> Back to the beginning, as when intimate mode begins. </summary>
-    public void Reset()
+    /// <summary> Back to the beginning, as when intimate mode begins; going over from alone to a partner or back, the speed eases there from what it is. </summary>
+    public void Reset(bool keepSpeed = false, long restsFrom = Never)
     {
         topStep = IntimatePace.Top;
         Step = IntimatePace.Start;
         Rev = 0;
-        ClimaxAt = againAt = Never;
+        (ClimaxAt, againAt) = (Never, restsFrom);
         ClimaxIsMine = false;
         lag = 0;
+        (Over, overVelocity) = keepSpeed ? (Over + speed - IntimatePace.Of(Step), overVelocity + speedVelocity) : (0f, 0f);
         speed = IntimatePace.Of(Step);
         speedVelocity = 0f;
     }
+
+    /// <summary> What is left of the speed from before the round went over to somebody, or to alone: eased out by whoever was in it already, on top of the flow's own speed. </summary>
+    public float Over { get; private set; }
+    private float overVelocity;
+
+    /// <summary> Nothing played at the pace any more as the round went over: there is no speed left to ease out. </summary>
+    public void DropOver() => (Over, overVelocity) = (0f, 0f);
 
     /// <summary> Seconds from one moment to another, both in microseconds. </summary>
     private static float Seconds(long from, long to) => (float)((to - from) / 1_000_000.0);
 
     private IntimatePhase PhaseAt(long now) => HasClimax ? Climax.At(Seconds(ClimaxAt, now), 1f).Phase : IntimatePhase.Flow;
-
-    /// <summary> True from the press of "Climax" to the end of the build-up: the time "Slower" holds it back in. </summary>
-    public bool Building(long now) => HasClimax && PhaseAt(now) is IntimatePhase.Flow or IntimatePhase.Build;
 
     /// <summary> True once the climax that is on is over, the time "Again" is pressed in: one the partner's screen lets go of then was had. </summary>
     public bool WasHad(long now) => HasClimax && PhaseAt(now) is IntimatePhase.After;
@@ -510,6 +512,7 @@ internal sealed class IntimateFlow
             lag = lag > 0 ? Math.Max(0, lag - step) : Math.Min(0, lag + step);
         }
 
+        Over = DeformMath.Ease(Over, 0f, ref overVelocity, dt, IntimatePace.EaseFor);
         var pace = IntimatePace.Of(Step);
         var climax = HasClimax ? Climax.At(Seconds(ClimaxAt + lag, now), pace) : Climax.At(-1f, pace);
         if (HasClimax)
@@ -526,8 +529,9 @@ internal sealed class IntimateFlow
     }
 }
 
-/// <summary> What the engine's state says of the user's own body this frame, as far as intimate mode goes. </summary>
-internal readonly record struct IntimateSeen(bool In, object? Partner, bool PartnerHere, bool Loop, bool Allowed);
+/// <summary> What the engine's state says of the user's own body this frame, as far as intimate mode goes. OwnHere: it is drawn. HandAt: the user's own hand strokes or plays at a place
+/// of theirs. MayAlone: nothing keeps them from being in it alone, as a fight or a body kept out of it that they touch. </summary>
+internal readonly record struct IntimateSeen(bool In, object? Partner, bool PartnerHere, bool Loop, bool Allowed, bool OwnHere = true, bool HandAt = false, bool MayAlone = true);
 
 /// <summary> Tells when intimate mode begins and ends, from what the engine sees frame by frame. </summary>
 internal sealed class IntimateWatch
@@ -547,10 +551,22 @@ internal sealed class IntimateWatch
     /// <summary> After the user left: how long nothing has to be in before it may begin again, in seconds. </summary>
     public const float LeftFor = 3f;
 
+    /// <summary> How long the user's own hand is at it before a round alone begins by itself, in seconds. </summary>
+    public const float HandStarts = 3f;
+
     public bool Active { get; private set; }
 
-    /// <summary> Who with, while it is on. </summary>
+    /// <summary> Who with, while it is on; null for a round alone. </summary>
     public object? Partner { get; private set; }
+
+    /// <summary> On with nobody in it. </summary>
+    public bool Solo => Active && Partner == null;
+
+    /// <summary> The user started it themself: with the partner gone it goes on alone, and alone it goes on until they end it. </summary>
+    public bool ByStart { get; private set; }
+
+    /// <summary> As far as was seen last, nothing keeps the user from starting a round alone. </summary>
+    public bool MayStart { get; private set; }
 
     /// <summary> Why it ended last, in words for the log. </summary>
     public string Why { get; private set; } = string.Empty;
@@ -559,26 +575,63 @@ internal sealed class IntimateWatch
     public float For { get; private set; }
 
     private object? candidate;
-    private float inFor, gap, outFor, goneFor;
-    private bool left, hadLoop;
+    private float inFor, gap, outFor, goneFor, handFor, handGap, handOff, againOut, againGap;
+    private bool left, handLeft, hadLoop, again, leftOwn;
+    private IntimatePhase phaseWas;
 
     /// <summary> The user left, and nothing has been out for long enough since: it does not begin by itself yet. </summary>
     public bool Left => left;
+
+    /// <summary> The round the user left last had somebody in it. </summary>
+    public bool LeftSomebody { get; private set; }
 
     /// <summary> Off at once, whatever goes on: as when the plugin lets go of every bone. </summary>
     public void Stop(string why)
     {
         if (Active)
             End(why);
+        MayStart = false;
         candidate = null;
-        inFor = gap = 0f;
+        inFor = gap = handFor = 0f;
     }
 
     /// <summary> The user wants it back after leaving: it may begin again as soon as a plug has been in for a moment. </summary>
     public void Return()
     {
-        left = false;
+        left = handLeft = false;
         outFor = 0f;
+    }
+
+    /// <summary> The user presses Start: on from now, alone until something goes in. False where something keeps them from it, or it is on already. Pressed for a round
+    /// they left with somebody still in ("Start again"), it is that round again once it has them in it: a round with them as any other, and none of the user's own,
+    /// unless the one they left was. See <see cref="StepAlone"/>. </summary>
+    public bool Begin()
+    {
+        var back = left && LeftSomebody && !leftOwn;
+        Return();
+        if (Active || !MayStart)
+            return false;
+
+        Start(null);
+        (ByStart, again, againOut, againGap) = (true, back, 0f, 0f);
+        return true;
+    }
+
+    /// <summary> The round ends for a reason that is not its own to see: a change of zone, a logout. A hand still there does not begin it again. </summary>
+    public bool EndFor(string why)
+    {
+        if (!Active)
+            return false;
+
+        End(why);
+        (handLeft, handOff) = (true, 0f);
+        return true;
+    }
+
+    private void Start(object? partner)
+    {
+        (Active, Partner, Why, ByStart, again) = (true, partner, string.Empty, false, false);
+        outFor = goneFor = For = handFor = handGap = 0f;
     }
 
     /// <summary> True when this depth counts as in, for a plug of this length (both in metres) at this strength (0 to 1). </summary>
@@ -589,67 +642,134 @@ internal sealed class IntimateWatch
     public void Leave()
     {
         if (Active)
+        {
+            // What is left: a round with somebody in it or not, and the user's own or not. One begun again that still waits for whoever was in it is the round before it,
+            // and it has them in it also while nobody has been in for no longer than between two strokes, counted from the press at the earliest.
+            (LeftSomebody, leftOwn) = (Partner != null || candidate != null || (again && againGap <= GapMost), ByStart && !again);
             End("left by the user");
-        left = true;
+        }
+        else if (!left)
+        {
+            // No round to leave: nothing is left over from one that was, however long ago. Somebody who is in right now is.
+            (LeftSomebody, leftOwn) = (candidate != null, false);
+        }
+
+        left = handLeft = true;
+        handOff = 0f;
     }
 
     private void End(string why)
     {
-        Active = false;
+        Active = ByStart = again = false;
+        Partner = candidate = null;
+        Why = why;
+        inFor = gap = outFor = goneFor = For = handFor = handGap = 0f;
+        hadLoop = false;
+    }
+
+    /// <summary> The round with the partner is over by itself: the user goes on alone where they had started it themself or their hand is at it; else it ends. </summary>
+    private void Over(string why, in IntimateSeen seen)
+    {
+        if (!(ByStart || seen.HandAt) || !seen.MayAlone || !seen.OwnHere)
+        {
+            End(why);
+            return;
+        }
+
         Partner = candidate = null;
         Why = why;
         inFor = gap = outFor = goneFor = For = 0f;
         hadLoop = false;
     }
 
+    /// <summary> True once the same partner has been in for long enough, a short while out not counted. </summary>
+    private bool Joins(in IntimateSeen seen, float dt)
+    {
+        if (seen.In && seen.Partner != null && seen.PartnerHere)
+        {
+            if (!ReferenceEquals(seen.Partner, candidate))
+            {
+                // With two in, now one and now the other is the deeper one: that is a short while out, not a new start.
+                if (candidate != null && (gap += dt) <= GapMost)
+                    return false;
+                (candidate, inFor) = (seen.Partner, 0f);
+            }
+
+            inFor += dt;
+            gap = 0f;
+            return inFor >= StartAfter;
+        }
+
+        if (candidate != null)
+        {
+            gap += dt;
+            if (gap > GapMost)
+                (candidate, inFor, gap) = (null, 0f, 0f);
+        }
+
+        return false;
+    }
+
+    /// <summary> True once the user's own hand has been at it for long enough, a short while off not counted; after they left, only once it has been off for a while. </summary>
+    private bool HandBegins(in IntimateSeen seen, float dt)
+    {
+        handOff = seen.HandAt ? 0f : handOff + dt;
+        if (handLeft && handOff < LeftFor)
+            return false;
+
+        handLeft = false;
+        if (seen.HandAt && seen.MayAlone && seen.OwnHere)
+            (handFor, handGap) = (handFor + dt, 0f);
+        else if ((handGap += dt) > GapMost)
+            handFor = 0f;
+        return handFor >= HandStarts;
+    }
+
     /// <summary> One frame. </summary>
     public bool Step(in IntimateSeen seen, IntimatePhase phase, float dt)
     {
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f;
+        MayStart = seen.Allowed && seen.MayAlone && seen.OwnHere;
+        if (phaseWas == IntimatePhase.After && phase == IntimatePhase.Flow)
+            outFor = 0f;
+        phaseWas = phase;
         if (!seen.Allowed)
         {
-            if (Active)
-                End("no longer allowed");
+            EndFor("no longer allowed");
             candidate = null;
-            inFor = gap = 0f;
+            inFor = gap = handFor = 0f;
             return false;
         }
 
         if (left)
         {
             outFor = seen.In ? 0f : outFor + dt;
+            handOff = seen.HandAt ? 0f : handOff + dt;
+            LeftSomebody |= seen.In;
             if (outFor < LeftFor)
                 return false;
             left = false;
             outFor = 0f;
         }
 
+        var hand = HandBegins(seen, dt);
         if (!Active)
         {
-            if (seen.In && seen.Partner != null && seen.PartnerHere)
+            if (Joins(seen, dt))
             {
-                if (!ReferenceEquals(seen.Partner, candidate))
-                    (candidate, inFor) = (seen.Partner, 0f);
-                inFor += dt;
-                gap = 0f;
-                if (inFor >= StartAfter)
-                {
-                    Active = true;
-                    Partner = candidate;
-                    Why = string.Empty;
-                    outFor = goneFor = For = 0f;
-                    hadLoop = seen.Loop;
-                }
+                Start(candidate);
+                hadLoop = seen.Loop;
             }
-            else if (candidate != null)
+            else if (hand)
             {
-                gap += dt;
-                if (gap > GapMost)
-                    (candidate, inFor, gap) = (null, 0f, 0f);
+                Start(null);
             }
 
             return Active;
         }
+
+        if (Partner == null)
+            return StepAlone(seen, phase, dt);
 
         For += dt;
         hadLoop |= seen.Loop;
@@ -657,8 +777,8 @@ internal sealed class IntimateWatch
         goneFor = seen.PartnerHere ? 0f : goneFor + dt;
         if (goneFor > GoneAfter)
         {
-            End("the partner is gone");
-            return false;
+            Over("the partner is gone", seen);
+            return Active;
         }
 
         var inNow = seen.In && ReferenceEquals(seen.Partner, Partner);
@@ -668,12 +788,56 @@ internal sealed class IntimateWatch
 
         var limit = phase == IntimatePhase.After ? EndAfterClimax : hadLoop && !seen.Loop ? EndAfterLoop : EndAfter;
         if (outFor > limit)
-            End(phase == IntimatePhase.After ? "out for a while after the climax" : hadLoop && !seen.Loop ? "the emote is over" : "out for a while");
+            Over(phase == IntimatePhase.After ? "out for a while after the climax" : hadLoop && !seen.Loop ? "the emote is over" : "out for a while", seen);
+        return Active;
+    }
+
+    /// <summary> One frame of a round alone. Something in for a moment makes it a round with whoever that is, but not in the middle of a climax: then it waits for the end of that. </summary>
+    private bool StepAlone(in IntimateSeen seen, IntimatePhase phase, float dt)
+    {
+        For += dt;
+        goneFor = seen.OwnHere ? 0f : goneFor + dt;
+        if (!seen.MayAlone || goneFor > GoneAfter)
+        {
+            EndFor(seen.MayAlone ? "the user is gone" : "not while that goes on");
+            return false;
+        }
+
+        var coming = phase is IntimatePhase.Build or IntimatePhase.Climax;
+        var joins = Joins(seen, dt);
+
+        // Begun again for a round left with somebody in: it is that round again until nobody has been in for EndAfter, the time a round with them usually bears them
+        // out. That goes by anybody being in, whoever of two is the deeper one, and is not counted while a climax goes on; however long it then takes to have them in
+        // it. With nobody in for longer than that, whoever comes in comes later, and joins a round that stays the user's.
+        if (again)
+        {
+            var anybody = seen.In && seen.Partner != null && seen.PartnerHere;
+            againGap = anybody ? 0f : againGap + dt;
+            againOut = anybody || coming ? 0f : againOut + dt;
+            again = againOut <= EndAfter;
+        }
+
+        if (joins && !coming)
+        {
+            // That round again is a round with them as any other, and none of the user's own: it ends by itself once they are out, as it would have.
+            if (again)
+                ByStart = false;
+            again = false;
+            Partner = candidate;
+            outFor = goneFor = For = 0f;
+            hadLoop = seen.Loop;
+            return true;
+        }
+
+        // Begun by the hand it is over some time after that is off; begun with Start it goes on until the user ends it.
+        outFor = ByStart || seen.HandAt || coming ? 0f : outFor + dt;
+        if (outFor > (phase == IntimatePhase.After ? EndAfterClimax : EndAfter))
+            End("the hand has been off for a while");
         return Active;
     }
 }
 
-/// <summary> The flow as it goes to the partner: one record of a live box (30 bytes. </summary>
+/// <summary> The flow as it goes to the partner: one record of a live box (30 bytes, as a pet or a hold is), of a kind that plugins from before intimate mode skip. </summary>
 internal static class IntimateWire
 {
     /// <summary> The kind of record, where a pet has 0 and a hold 2: anything above 2 is skipped by a plugin that does not know it. </summary>
@@ -690,7 +854,7 @@ internal static class IntimateWire
         Left = 2,
     }
 
-    private const byte KnowsSyncBit = 4, KnowsLineUpBit = 8, KnowsMorePacesBit = 16;
+    private const byte KnowsSyncBit = 4, KnowsLineUpBit = 8, KnowsMorePacesBit = 16, KnowsFinishBit = 64;
 
     /// <summary> The longest a rising build-up may be said to last, in tenths of a second. </summary>
     private const int RisingMost = 700;
@@ -698,13 +862,14 @@ internal static class IntimateWire
     /// <summary> Where in its loop the sender's own animation is (0 to 255 for once round) and how long the loop is in hundredths of a second; 0 for no loop. </summary>
     public readonly record struct Loop(byte Phase, ushort Hundredths);
 
-    // Reserved, written as zero and not read: bytes 8, 9, 15, 28 and 29, and bits 32, 64 and 128 of byte 5. Earlier dev builds read a cum look from
-    // them when bit 32 was set, so they stay free.
+    // Reserved, written as zero and not read: bytes 8, 9, 15 and 29, and bits 32 and 128 of byte 5. Earlier dev builds read a cum look from
+    // them when bit 32 was set, so they stay free. Byte 28 is the finish (1.8): bit 1 for a pull-out, the aim above it; read only with bit 64 of byte 5.
     public static void Write(Span<byte> record, Says says, in IntimateShared flow, Loop loop)
     {
         record[..Bytes].Clear();
         record[4] = Kind;
-        record[5] = (byte)(((byte)says & 3) | (flow.KnowsSync ? KnowsSyncBit : 0) | (flow.KnowsLineUp ? KnowsLineUpBit : 0) | (flow.KnowsMorePaces ? KnowsMorePacesBit : 0));
+        record[5] = (byte)(((byte)says & 3) | (flow.KnowsSync ? KnowsSyncBit : 0) | (flow.KnowsLineUp ? KnowsLineUpBit : 0) | (flow.KnowsMorePaces ? KnowsMorePacesBit : 0)
+                           | (flow.KnowsFinish ? KnowsFinishBit : 0));
         BinaryPrimitives.WriteUInt16LittleEndian(record[6..], (ushort)Math.Clamp(flow.SyncAgo, 0, ushort.MaxValue));
         record[10] = flow.Step;
         record[11] = (byte)(!flow.HasClimax ? 0 : flow.Mine ? 2 : 1);
@@ -716,6 +881,8 @@ internal static class IntimateWire
         record[23] = (byte)flow.Socket;
         BinaryPrimitives.WriteUInt16LittleEndian(record[24..], flow.SocketRev);
         BinaryPrimitives.WriteUInt16LittleEndian(record[26..], (ushort)Math.Clamp((flow.RisingIn + 99) / 100, 0, RisingMost));
+        if (flow.KnowsFinish)
+            record[28] = (byte)((flow.PullOut ? 1 : 0) | ((byte)flow.Aim << 1));
     }
 
     /// <summary> Reads one record. </summary>
@@ -734,54 +901,20 @@ internal static class IntimateWire
 
         var socket = (SocketPick)record[23];
         var socketRev = BinaryPrimitives.ReadUInt16LittleEndian(record[24..]);
-        if (socket > SocketPick.Anus)
+        var knowsFinish = (record[5] & KnowsFinishBit) != 0;
+        if (socket > (knowsFinish ? SocketPick.Outside : SocketPick.Anus))
             (socket, socketRev) = (SocketPick.None, (ushort)0);
+
+        var aim = knowsFinish ? (FinishAim)(record[28] >> 1) : FinishAim.Auto;
+        if (aim > FinishAim.Back)
+            aim = FinishAim.Auto;
 
         says = (Says)(record[5] & 3);
         flow = new IntimateShared(BinaryPrimitives.ReadUInt16LittleEndian(record[12..]), step, record[11] != 0, record[11] != 0 ? climaxIn : 0, record[11] == 2, socket, socketRev,
             record[14], BinaryPrimitives.ReadUInt16LittleEndian(record[6..]), (record[5] & KnowsSyncBit) != 0, (record[5] & KnowsLineUpBit) != 0,
-            (record[5] & KnowsMorePacesBit) != 0, Math.Min((int)BinaryPrimitives.ReadUInt16LittleEndian(record[26..]), RisingMost) * 100);
+            (record[5] & KnowsMorePacesBit) != 0, Math.Min((int)BinaryPrimitives.ReadUInt16LittleEndian(record[26..]), RisingMost) * 100,
+            knowsFinish, knowsFinish && (record[28] & 1) != 0, aim);
         loop = new Loop(record[20], BinaryPrimitives.ReadUInt16LittleEndian(record[21..]));
         return true;
-    }
-}
-
-/// <summary> Keeps the looping animations of two bodies in step by small changes of speed, never a jump. </summary>
-internal static class LoopStep
-{
-    /// <summary> Two loops count as made for each other when they are as long as each other to within this, in seconds (one frame of an animation). </summary>
-    public const float SameLength = 1f / 30f;
-
-    /// <summary> How much faster or slower the one that follows plays at the most, and for how far behind it plays that much, in seconds. </summary>
-    public const float TrimMost = 0.25f, TrimFullAt = 0.5f;
-
-    /// <summary> How far apart counts as in step, in seconds: below this nothing is changed. </summary>
-    public const float InStep = 1f / 60f;
-
-    /// <summary> How far the one that leads is ahead in the loop, in seconds, the short way round: below 0 for behind. </summary>
-    public static float Ahead(float leadTime, float followTime, float length)
-    {
-        if (!(length > 1e-3f))
-            return 0f;
-
-        var d = (leadTime - followTime) % length;
-        if (d > 0.5f * length)
-            d -= length;
-        else if (d < -0.5f * length)
-            d += length;
-        return d;
-    }
-
-    /// <summary> What the one that follows multiplies its speed by this frame: 1 when in step or when the two loops are not made for each other. </summary>
-    public static float Trim(float leadTime, float leadLength, float followTime, float followLength, float most = TrimMost)
-    {
-        if (!(leadLength > 1e-3f) || MathF.Abs(leadLength - followLength) > SameLength)
-            return 1f;
-
-        var ahead = Ahead(leadTime, followTime, leadLength);
-        if (MathF.Abs(ahead) < InStep)
-            return 1f;
-
-        return 1f + Math.Clamp(ahead / TrimFullAt, -1f, 1f) * most;
     }
 }

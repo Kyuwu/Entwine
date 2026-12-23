@@ -42,12 +42,12 @@ internal sealed partial class EnterState
 
     /// <summary> How far the plug's shape at the lips goes by where its skin is this frame, 0 to 1, and what that skin has against what was worked out: as wide, as tall for its width, and its middle that much further off (see LinkEngine.FollowSkin). </summary>
     public float MouthSkinBy;
+    public float MouthSkin, MouthSkinWide = 1f, MouthSkinWideVelocity, MouthSkinTall = 1f, MouthSkinTallVelocity;
+    public Vector2 MouthSkinOff, MouthSkinOffVelocity;
 
     /// <summary> Where the points of its body's <see cref="NeckSample"/> are this frame, with the bones they were placed by, in its body's model space (see LinkEngine.NeckRoom). </summary>
     public Vector3[] NeckAt = [];
     public Xform[] NeckBones = [];
-    public float MouthSkin, MouthSkinWide = 1f, MouthSkinWideVelocity, MouthSkinTall = 1f, MouthSkinTallVelocity;
-    public Vector2 MouthSkinOff, MouthSkinOffVelocity;
 
     /// <summary> How much further along the plug the edges of the lips are than where it crosses the front of the lips, on average, in metres: as last placed, and eased. </summary>
     public float MouthLipsDeepNow, MouthLipsDeep, MouthLipsDeepVelocity;
@@ -132,7 +132,7 @@ internal sealed partial class EnterState
     /// <summary> How far in the plug is as a share of all the way, for the jaw's last few degrees: as <see cref="Full"/> while a plug is in, kept once it is out. </summary>
     public float MouthDeep, MouthDeepVelocity;
 
-    /// <summary> How far the mouth face is switched on, 0 to 1: up over <see cref="LinkEngine.MouthSwitchOn"/> while it may show (its switch. </summary>
+    /// <summary> How far the mouth face is switched on, 0 to 1: up over <see cref="LinkEngine.MouthSwitchOn"/> while it may show, down as quickly while it may not, so a face switched on with a plug already in does not come all at once. </summary>
     public float MouthAllowed;
 }
 
@@ -329,8 +329,28 @@ internal sealed partial class LinkEngine
         => socket.Setup.Template == PartTemplates.Mouth && MouthFaces && socket.Owner.Setup is { Faces: true, MouthFace: true } && !socket.Owner.NoAdult && OpensBySelf(socket) && !socket.Enter.Light;
 
     /// <summary> How far a mouth opens by itself with a plug in it (Settle), from how far it would (<paramref name="opened"/>). </summary>
-    private float MouthOpening(SocketState socket, float opened)
-        => GoesRound(socket) ? Anticipation + (opened - Anticipation) * DeformMath.SmoothStep(0f, MouthInFull, MathF.Max(socket.Enter.Depth, socket.Enter.MouthPast)) : opened;
+    private float MouthOpening(SocketState socket, float opened) => MouthOpening(socket, opened, MathF.Max(socket.Enter.Depth, socket.Enter.MouthPast));
+
+    /// <summary> The same for what is so far in past the lips, in metres: a plug, or fingers. </summary>
+    private float MouthOpening(SocketState socket, float opened, float inLips)
+        => GoesRound(socket) ? Anticipation + (opened - Anticipation) * DeformMath.SmoothStep(0f, MouthInFull, inLips) : opened;
+
+    /// <summary> Two fingers side by side pass the lips flatter than a plug: at the least this much as tall as they are wide together. And how much of a plug's depth theirs counts as for the jaw. </summary>
+    private const float FingersFlat = 0.5f, FingersDeep = 0.4f;
+
+    /// <summary> How wide the mouth goes for what passes the lips so thick, by this body's own setting and by what a face can open. </summary>
+    private void MouthFits(SocketState socket, float radius, bool swelling, float dt)
+    {
+        var e = socket.Enter;
+        e.MouthAcross = radius;
+        var round = radius * FitOf(socket);
+        if (socket.Owner.Editor is { Ready: true } faced)
+            round = MathF.Min(round, MouthWidest * FaceScale(faced) * faced.WorldPerModel);
+        e.MouthFit = radius > 1e-5f && float.IsFinite(round) ? Math.Clamp(round / radius, MouthFitLeast, 1f) : 1f;
+        var wide = round / ShaftRadiusUsual;
+        if (float.IsFinite(wide))
+            e.MouthWide = e.Mouth > 0f ? SpringTo(e.MouthWide, wide, ref e.MouthWideVelocity, dt, swelling && wide > e.MouthWide ? MouthSwells : MouthWideTime) : wide;
+    }
 
     /// <summary> How much of the mouth face shows, how thick the plug is at the lips, and how far the cheeks draw in. </summary>
     private void SettleMouth(SocketState socket, bool ready, float dt)
@@ -348,9 +368,14 @@ internal sealed partial class LinkEngine
         }
 
         var plug = e.Plug;
+
+        // Fingers at the mouth and no plug: the mouth goes round them instead, by where their hand has them.
+        var fingers = plug == null && e.FingerStep >= stepCount - 1 && e.FingerStrength > 0f && (e.FingerDepth > 0f || e.FingerOnLips > 0f);
+        if (fingers)
+            e.Light = false;
         e.MouthIn = plug != null && (e.MouthIn ? e.Depth > 0f : e.Depth >= InAtAll);
         var allowed = GoesRound(socket);
-        var on = ready && plug != null && allowed;
+        var on = ready && (plug != null || fingers) && allowed;
         var want = 0f;
         if (!on)
             e.MouthSkin = 0f;
@@ -365,7 +390,29 @@ internal sealed partial class LinkEngine
             e.MouthGapSpeed = 0f;
         e.MouthGapWas = gap;
 
-        if (on)
+        if (on && fingers)
+        {
+            want = e.FingerDepth > 0f ? MouthAhead + (1f - MouthAhead) * DeformMath.SmoothStep(0f, MouthInFull, e.FingerDepth) : MouthAhead * e.FingerOnLips;
+            want *= e.FingerStrength * DeformMath.SmoothStep(0f, 1f, e.MouthAllowed);
+
+            var radius = Math.Clamp(e.FingerHalf, 0.004f, 0.1f);
+            var oval = e.FingerThick > 0f ? Math.Clamp(e.FingerThick / radius, FingersFlat, 1f) : 1f;
+            if (e.Mouth > 0f)
+            {
+                e.MouthOval = SpringTo(e.MouthOval, oval, ref e.MouthOvalVelocity, dt, ShapeTime);
+                e.MouthOff = new Vector2(SpringTo(e.MouthOff.X, 0f, ref e.MouthOffVelocity.X, dt, ShapeTime), SpringTo(e.MouthOff.Y, 0f, ref e.MouthOffVelocity.Y, dt, ShapeTime));
+            }
+            else
+            {
+                (e.MouthOval, e.MouthOvalVelocity, e.MouthOff, e.MouthOffVelocity) = (oval, 0f, Vector2.Zero, Vector2.Zero);
+            }
+
+            // Fingers go where their hand puts them, not where the mouth aims: the lips go by where they pass.
+            (e.MouthSkin, e.MouthAcrossBone, e.MouthAcrossBefore) = (0f, -1, 0f);
+            e.MouthFollows = Math.Clamp(SpringTo(e.MouthFollows, 0f, ref e.MouthFollowsVelocity, dt, FollowsTime), 0f, 1f);
+            MouthFits(socket, radius, false, dt);
+        }
+        else if (on)
         {
             var inLips = MathF.Max(e.Depth, e.MouthPast);
             want = inLips > 0f || e.MouthBetween
@@ -393,20 +440,14 @@ internal sealed partial class LinkEngine
                 (e.MouthOval, e.MouthOvalVelocity, e.MouthOff, e.MouthOffVelocity) = (oval, 0f, off, Vector2.Zero);
             }
 
-            e.MouthAcross = radius;
-            var round = radius * FitOf(socket);
-            if (owner.Editor is { Ready: true } faced)
-                round = MathF.Min(round, MouthWidest * FaceScale(faced) * faced.WorldPerModel);
-            e.MouthFit = radius > 1e-5f && float.IsFinite(round) ? Math.Clamp(round / radius, MouthFitLeast, 1f) : 1f;
-            var wide = round / ShaftRadiusUsual;
-            if (float.IsFinite(wide))
-                e.MouthWide = e.Mouth > 0f ? SpringTo(e.MouthWide, wide, ref e.MouthWideVelocity, dt, swelling && wide > e.MouthWide ? MouthSwells : MouthWideTime) : wide;
+            MouthFits(socket, radius, swelling, dt);
         }
 
         e.Mouth = DeformMath.Ease(e.Mouth, want, ref e.MouthVelocity, dt, want > e.Mouth ? MouthRise : MouthFall);
         e.MouthSqueeze = 1f + (e.MouthFit - 1f) * Math.Clamp(e.Mouth, 0f, 1f);
 
-        e.MouthDeep = Math.Clamp(SpringTo(e.MouthDeep, plug != null ? Math.Clamp(e.Full, 0f, 1f) : e.MouthDeep, ref e.MouthDeepVelocity, dt, DeepTime), 0f, 1f);
+        var deepNow = plug != null ? Math.Clamp(e.Full, 0f, 1f) : fingers ? FingersDeep * Math.Clamp(e.FingerFull, 0f, 1f) : e.MouthDeep;
+        e.MouthDeep = Math.Clamp(SpringTo(e.MouthDeep, deepNow, ref e.MouthDeepVelocity, dt, DeepTime), 0f, 1f);
         (e.MouthDt, e.MouthFollowsDone) = (dt, false);
 
         var eyes = Expressions.During(owner.Setup) == null ? 1f : 0f;
@@ -415,19 +456,21 @@ internal sealed partial class LinkEngine
         else
             (e.EyesShare, e.EyesShareVelocity) = (eyes, 0f);
 
-        var shown = e.Depth * e.Strength;
-        if (!ReferenceEquals(plug, e.MouthPlug))
-            (e.MouthLastDepth, e.MouthPlug) = (-1f, plug);
-        if (on && e.Depth > 0f && e.MouthLastDepth >= 0f && dt > 0f)
+        // What is in draws the cheeks in as it draws back: a plug, or fingers.
+        var (inDepth, inStrength) = fingers ? (e.FingerDepth, e.FingerStrength) : (e.Depth, e.Strength);
+        var shown = inDepth * inStrength;
+        if (!ReferenceEquals(plug, e.MouthPlug) || fingers != e.MouthFingers)
+            (e.MouthLastDepth, e.MouthPlug, e.MouthFingers) = (-1f, plug, fingers);
+        if (on && inDepth > 0f && e.MouthLastDepth >= 0f && dt > 0f)
             e.DrawBack += ((e.MouthLastDepth - shown) / dt - e.DrawBack) * (1f - MathF.Exp(-dt / 0.08f));
         else
             e.DrawBack *= MathF.Exp(-dt / 0.1f);
-        e.MouthLastDepth = on && e.Depth > 0f ? shown : -1f;
+        e.MouthLastDepth = on && inDepth > 0f ? shown : -1f;
 
-        var hollow = on && e.Depth > 0f ? DeformMath.SmoothStep(DrawBackFrom, DrawBackFull, e.DrawBack) * e.Strength : 0f;
-        if (on && e.Depth > 0f)
+        var hollow = on && inDepth > 0f ? DeformMath.SmoothStep(DrawBackFrom, DrawBackFull, e.DrawBack) * inStrength : 0f;
+        if (on && inDepth > 0f)
         {
-            var sucks = SuckRest * DeformMath.SmoothStep(0f, MouthInFull, e.Depth) * e.Strength;
+            var sucks = SuckRest * DeformMath.SmoothStep(0f, MouthInFull, inDepth) * inStrength;
             hollow = (sucks + (1f - sucks) * hollow) * (owner.Editor is { Ready: true } sized ? 1f - Thick(MouthRadius(e, sized), FaceScale(sized)) : 1f);
         }
         e.Hollow = DeformMath.Ease(e.Hollow, hollow, ref e.HollowVelocity, dt, hollow > e.Hollow ? HollowRise : HollowFall);
@@ -442,6 +485,30 @@ internal sealed partial class LinkEngine
             e.MouthLineCount = Math.Min(Math.Min(plug.Count, plug.ChainWorld.Length - 1) + 1, e.MouthLine.Length);
             for (var i = 0; i < e.MouthLineCount; i++)
                 e.MouthLine[i] = bent.ToModel(plug.ChainWorld[i]);
+        }
+
+        if (on && fingers && owner.Editor is { Ready: true } faceOf)
+        {
+            // The line the lips go by is the fingers' own, from the knuckles to the tips; where it passes the lips is where the mouth goes round it.
+            (e.MouthLineCount, e.MouthLine[0], e.MouthLine[1]) = (2, e.FingerKnuckleModel, e.FingerEndModel);
+            var (before, after) = (Vector3.Dot(e.FingerKnuckleModel, e.MouthFrame.Front) - e.MouthLipsAt, Vector3.Dot(e.FingerEndModel, e.MouthFrame.Front) - e.MouthLipsAt);
+            if (e.MouthGuessed && before > 0f && after < 0f)
+            {
+                var line = e.FingerEndModel - e.FingerKnuckleModel;
+                var passes = e.FingerKnuckleModel + line * (before / (before - after));
+                (e.MouthAlong, e.MouthCrossed) = (Vector3.Distance(e.FingerKnuckleModel, passes) * faceOf.WorldPerModel, true);
+                e.MouthCrossAt = e.MouthCrossShare <= 0f
+                    ? passes
+                    : new Vector3(
+                        SpringTo(e.MouthCrossAt.X, passes.X, ref e.MouthCrossVelocity.X, dt, MouthMissTime),
+                        SpringTo(e.MouthCrossAt.Y, passes.Y, ref e.MouthCrossVelocity.Y, dt, MouthMissTime),
+                        SpringTo(e.MouthCrossAt.Z, passes.Z, ref e.MouthCrossVelocity.Z, dt, MouthMissTime));
+                var away = passes - e.MouthGuess;
+                miss = e.MouthMiss + new Vector2(Vector3.Dot(away, e.MouthFrame.Side), Vector3.Dot(away, e.MouthFrame.Up));
+                if (!(miss.Length() <= MouthMissMost))
+                    miss = float.IsFinite(miss.X + miss.Y) ? miss * (MouthMissMost / miss.Length()) : Vector2.Zero;
+                slopeMiss = Math.Clamp(e.MouthSlopeMiss + Vector3.Dot(SafeNormal(line), e.MouthFrame.Up) - e.MouthSlope, -0.8f, 0.8f);
+            }
         }
 
         var more = plug is { Solved: true } ? SkinPastChain(plug) : 0f;
@@ -1206,7 +1273,7 @@ internal sealed partial class LinkEngine
     /// <summary> How long a lip takes to follow where the mouth face puts it, in seconds (see <see cref="EnterState.MouthLipMove"/>). </summary>
     private const float LipTime = 0.02f;
 
-    /// <summary> <see cref="MiddleBy"/> for one lip (its place among those read. </summary>
+    /// <summary> <see cref="MiddleBy"/> for a corner of the mouth (<paramref name="slot"/>: its place, after those of the lips), eased over <see cref="DepthTime"/>: where the plug's middle is at its depth, and how much taller than thick it is there. </summary>
     private static Vector3 MiddleAt(EnterState e, int slot, ReadOnlySpan<Vector3> line, in BodyFrame face, float lips, Vector3 middle, Vector3 at, ref float stretch)
     {
         var tall = stretch;
@@ -1293,7 +1360,7 @@ internal sealed partial class LinkEngine
         /// <summary> Which corner it is one of, 0 the face's left and 1 its right; -1 for none. </summary>
         public int Corner;
 
-        public bool Upper, OnJaw;
+        public bool Upper;
     }
 
     /// <summary> As many lip bones as the mouth face reads at the most. </summary>
@@ -1313,7 +1380,7 @@ internal sealed partial class LinkEngine
 
                 var onJaw = jaw.Valid && bone.Partial == jaw.Partial && editor.IsDescendant(bone.Partial, bone.Index, jaw.Index);
                 var rest = onJaw && back != Quaternion.Identity ? Vector3.Transform(now.Pos - pivot, back) + pivot : now.Pos;
-                lips[count++] = new Lip { Bone = bone, Rest = rest, Upper = upper, OnJaw = onJaw, Edge = -1, Corner = -1 };
+                lips[count++] = new Lip { Bone = bone, Rest = rest, Upper = upper, Edge = -1, Corner = -1 };
             }
         }
 
@@ -1400,7 +1467,7 @@ internal sealed partial class LinkEngine
         return count;
     }
 
-    /// <summary> Where the middle of the plug passes the lips: from the entrance (as the socket has it. </summary>
+    /// <summary> Where the middle of the plug passes the lips: from the entrance (lifted by <paramref name="aim"/>) out along the way in, to as far forward as the lips are, and off that by <paramref name="miss"/>. False when the socket is not found. </summary>
     private static bool PlugAtLips(SocketState socket, PoseEditor editor, in BodyFrame face, float lips, Vector3 aim, Vector3 miss, out Vector3 entrance, out Vector3 inward, out Vector3 middle)
     {
         (entrance, inward, middle) = (default, -face.Front, default);
@@ -1681,7 +1748,8 @@ internal sealed partial class LinkEngine
             else
                 e.MouthReachVelocity = 0f;
 
-            e.MouthReachIn = Math.Clamp(SpringTo(e.MouthReachIn, DeformMath.SmoothStep(0f, MouthInFull, MathF.Max(e.Depth, e.MouthPast)), ref e.MouthReachInVelocity, e.MouthDt, ReachInTime), 0f, 1f);
+            var inLips = MathF.Max(MathF.Max(e.Depth, e.MouthPast), e.MouthFingers ? e.FingerDepth : 0f);
+            e.MouthReachIn = Math.Clamp(SpringTo(e.MouthReachIn, DeformMath.SmoothStep(0f, MouthInFull, inLips), ref e.MouthReachInVelocity, e.MouthDt, ReachInTime), 0f, 1f);
             reach += (e.MouthReach - reach) * e.MouthReachIn;
         }
 
@@ -1904,11 +1972,21 @@ internal sealed partial class LinkEngine
 
         var moved = MoveFaceBones(editor, bones[..count], moves[..count]);
 
-        var eyes = level * (0.6f + 0.4f * e.MouthDeep) * Moving(e.Motion) * e.EyesShare * (1f - Math.Clamp(member.React.Peak, 0f, 1f));
+        var eyes = level * (0.6f + 0.4f * e.MouthDeep) * Moving(e.MouthFingers ? e.FingerMotion : e.Motion) * e.EyesShare * (1f - Math.Clamp(member.React.Peak, 0f, 1f));
         if (eyes > 1e-4f)
-            moved |= WriteExpression(editor, face, MouthEyes, eyes, 1f);
+        {
+            // Eyes a kiss has shut are the kiss's: the lids of this face give way, as every other face's do.
+            var shut = member.Setup.KissEyes ? Math.Clamp(member.KissEyes, 0f, 1f) * (1f - Math.Clamp(member.React.Peak, 0f, 1f)) : 0f;
+            moved |= WriteExpression(editor, face, MouthEyes, eyes, 1f, 1f - shut);
+        }
 
-        if (!e.MouthNoted && e.Mouth > 0.05f && ((crossed && e.Depth > 0f) || !hasLips || e.Depth > NoteDeep))
+        if (!e.MouthNoted && e.Mouth > 0.05f && e.MouthFingers && e.Plug == null && crossed && e.FingerDepth > 0f)
+        {
+            e.MouthNoted = true;
+            Note?.Invoke($"{member.Label} \"{socket.Setup.Name}\": the mouth goes round two fingers, {2f * e.MouthAcross * 100f:F1} cm across and {e.MouthOval * 100f:F0} % as tall where they pass the lips: "
+                         + (lipsMoved > 0 ? $"{lipsMoved} lip bones, {cornersMoved} corners" : "no lip bones on this face, only the jaw"));
+        }
+        else if (!e.MouthNoted && e.Mouth > 0.05f && ((crossed && e.Depth > 0f) || !hasLips || e.Depth > NoteDeep))
         {
             e.MouthNoted = true;
             var plug = e.Plug;

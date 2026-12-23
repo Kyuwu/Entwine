@@ -474,6 +474,20 @@ internal static class ActTests
             front &= !LinkEngine.AcrossBody(right, spot.WorldPos, false) && !LinkEngine.AcrossBody(left, spot.WorldPos, false);
         t.Check("across: right in front either hand goes to the head and to both shoulders", front);
 
+        // Straight down the body there is no "round the body": a hand between its own legs lies a few centimetres to one side of a long line down from the chest. So the
+        // further below the chest a point lies, the further past the middle it has to be to count as across.
+        var middle = (right.ShoulderWorld + left.ShoulderWorld) * 0.5f;
+        var toRight = Vector3.Normalize(right.ShoulderWorld - left.ShoulderWorld);
+        var ahead = Vector3.Cross(Vector3.UnitY, toRight);
+        Vector3 Past(float past, float down, float before) => middle - toRight * past - Vector3.UnitY * down + ahead * before;
+        bool Across(HandState hand, Vector3 point) => LinkEngine.AcrossBody(hand, point, false);
+        var (high, low) = (LinkEngine.AcrossBy(right, Past(0.04f, 0f, 0.06f)), LinkEngine.AcrossBy(right, Past(0.04f, 0.40f, 0.06f)));
+        t.Check($"across: four centimetres past the middle is across for the right hand at the chest's own height ({high?.Sine:F2} of the way round) and for neither hand forty centimetres "
+                + $"further down the body ({low?.Sine:F2}, {-(low?.Lateral ?? 0f) * 100f:F1} cm past the middle and {(low?.Forward ?? 0f) * 100f:F1} ahead); ten centimetres past it down there still is",
+            Across(right, Past(0.04f, 0f, 0.06f)) && !Across(left, Past(0.04f, 0f, 0.06f)) && Across(left, Past(-0.04f, 0f, 0.06f)) && !Across(right, Past(0.04f, 0.40f, 0.06f))
+            && !Across(left, Past(0.04f, 0.40f, 0.06f)) && !Across(left, Past(-0.04f, 0.40f, 0.06f)) && !Across(right, Past(-0.04f, 0.40f, 0.06f)) && Across(right, Past(0.10f, 0.40f, 0.03f))
+            && Across(left, Past(-0.10f, 0.40f, 0.03f)));
+
         var ask = Ask(b, "Head", ActKind.Hold);
         right.Asked = ask;
         for (var frame = 0; frame < 60; frame++)
@@ -807,7 +821,7 @@ internal static class ActTests
 
         all.Sanitize();
         t.Check($"travels: every ready-made place fits a setup, switched on for everything ({all.Spots!.Count} of {CharacterSetup.MaxSpots})",
-            all.Spots.Count == 33 && all.Spots.All(s => (s.Enabled || PartTemplates.Find(s.Template) is { Rests: false }) && s.Grab && s.Pet) && PartTemplates.Spots.All(p => PartTemplates.Allows(all, p.Id, Deform.Allow.Grab)));
+            all.Spots.Count == 34 && all.Spots.All(s => (s.Enabled || PartTemplates.Find(s.Template) is { Rests: false }) && s.Grab && s.Pet) && PartTemplates.Spots.All(p => PartTemplates.Allows(all, p.Id, Deform.Allow.Grab)));
     }
 
     /// <summary> What a setup code carries, as the text inside it. </summary>

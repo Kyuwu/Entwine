@@ -10,7 +10,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary> Sync and Line up as people see them: the intimate menu's bottom row (for the one entered and the giver. </summary>
+/// <summary> Sync and Line up as people see them: the intimate menu's bottom row and the Overview cards' Sync and Line up row, in every state they have. And the checks: every button reaches what it does once, and a held nudge goes again. </summary>
 internal static partial class Shots
 {
     private static int toolsPassed, toolsFailed;

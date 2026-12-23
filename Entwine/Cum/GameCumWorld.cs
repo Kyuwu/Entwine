@@ -352,7 +352,7 @@ internal sealed class GameCumWorld : ICumWorld
     {
         (at, way) = (default, Vector3.UnitZ);
         ref var slot = ref slots[body];
-        if (PenisOf(slot.Member) is not { } plug || !BonesTip(plug, out at, out way))
+        if (slot.Who.NoAdult || PenisOf(slot.Member) is not { } plug || !BonesTip(plug, out at, out way))
             return false;
 
         at = OnItsSkin(body, plug, at, way) + way * TipOut;
@@ -398,6 +398,8 @@ internal sealed class GameCumWorld : ICumWorld
         var link = LinkEngine.IntimateLinkOf(body);
         if (link is { In: true, Gives: true, Socket.Enter.Plug: { } inside } && ReferenceEquals(inside.Owner, body))
             return inside;
+        if (link is { Outside: true, Gives: true } && LinkEngine.OutsideOf(body) is { } lying)
+            return lying;
 
         foreach (var plug in body.Plugs)
         {
@@ -511,7 +513,7 @@ internal sealed class GameCumWorld : ICumWorld
     {
         opening = default;
         var template = socket == 0 ? PartTemplates.Vagina : socket == 1 ? PartTemplates.Anus : socket == CumSim.Mouth ? PartTemplates.Mouth : null;
-        if (template == null)
+        if (template == null || slots[body].Who.NoAdult)
             return false;
 
         foreach (var s in slots[body].Member.Sockets)

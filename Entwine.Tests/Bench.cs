@@ -42,6 +42,9 @@ internal static unsafe class Bench
 
         public int Notes;
 
+        /// <summary> Whether what the scene is about is going on, once its frames are done; what is there instead where not. </summary>
+        public Func<string?> Missing = static () => null;
+
         public Member Add(FakeCharacter body, string label, bool local = false)
         {
             Bodies.Add(body);
@@ -329,7 +332,131 @@ internal static unsafe class Bench
             };
             return s;
         }),
+        ("things", "1 character, both hands on a wall further than its back alone gets, drawn a little to and fro", () =>
+        {
+            var s = new Scene();
+            var user = s.Add(Body(Vector3.Zero, 0f), "User", local: true);
+            AsUser(user, hugs: false, touch: false);
+            var asks = new ActAsk?[2];
+            s.Each = frame =>
+            {
+                s.Sway(frame);
+                if (frame < 30 || user.Hands.Count < 2)
+                    return;
+
+                for (var i = 0; i < 2; i++)
+                {
+                    var from = user.Hands[i].ShoulderPlain;
+                    var ask = asks[i] ??= OnThing(s, 4000 + i, new Vector3(from.X, from.Y - 0.05f, from.Z + 1.35f * user.Hands[i].ReachWorld), -Vector3.UnitZ);
+                    if (frame % 60 == 0)
+                        ask.World = ask.World! with { Point = ask.World.Point with { Y = ask.World.Point.Y + (frame % 120 == 0 ? 0.01f : -0.01f) } };
+                    ask.Quiet = 0f;
+                    user.Hands[i].Asked = ask;
+                }
+            };
+            s.Missing = () => user.Hands.Exists(h => h.Standard && h.Act is not { World: not null, Phase: ActPhase.Held }) ? $"a hand is off the wall ({user.Hands[0].Refused} {user.Hands[1].Refused})" : null;
+            return s;
+        }),
+        ("thing-told", "2, a pair told to have a hand on a wall and a foot aside on the floor", () =>
+        {
+            var s = new Scene();
+            AsUser(s.Add(Body(Vector3.Zero, 0f), "User", local: true), hugs: false, touch: false);
+            var friend = s.Add(Body(new Vector3(-1.5f, 0f, 0f), 30f), "Friend");
+            friend.Setup.Hugs = false;
+            ActAsk? hand = null, foot = null;
+            s.Each = frame =>
+            {
+                s.Sway(frame);
+                if (frame < 30 || friend.Hands.Count < 2 || friend.Feet.Count < 2)
+                    return;
+
+                hand ??= Told(OnThing(s, 5000, friend.Hands[Right].ShoulderPlain + new Vector3(0.1f, -0.1f, 1.2f * friend.Hands[Right].ReachWorld), -Vector3.UnitZ), new Vector3(-1.5f, 0f, 0f), 30f);
+                foot ??= Told(OnThing(s, 5001, friend.Feet[Left].GripWorld + new Vector3(0.12f, 0f, 0.05f), Vector3.UnitY), new Vector3(-1.5f, 0f, 0f), 30f);
+                hand.Quiet = foot.Quiet = 0f;
+                (friend.Hands[Right].Asked, friend.Feet[Left].Asked) = (hand, foot);
+            };
+            s.Missing = () => friend.Hands[Right].Act is { Phase: ActPhase.Held } && friend.Feet[Left].Act is { Phase: ActPhase.Held } ? null : $"the friend's hand or foot is off ({friend.Hands[Right].Refused} {friend.Feet[Left].Refused})";
+            return s;
+        }),
+        ("kiss", "2 in a hug and a kiss, one a head taller, both with their whole real skin", () =>
+        {
+            var s = new Scene();
+            var user = s.Add(Body(Vector3.Zero, 0f), "User", local: true);
+            AsUser(user);
+            var friendBody = Body(new Vector3(0f, 0f, 0.34f), 180f);
+            friendBody.Place(new Vector3(0f, 0f, 0.34f), 180f, 1.14f);
+            var friend = s.Add(friendBody, "Friend");
+            friend.Setup.Hugs = user.Setup.Kiss = friend.Setup.Kiss = true;
+            s.Each = frame =>
+            {
+                s.Sway(frame);
+                if (frame == 5)
+                    Skinned(s);
+            };
+            s.Missing = () => user.KissWeight > 0.9f && user.HugWeight > 0.9f ? null : $"kissing {user.KissWeight:F2}, hugging {user.HugWeight:F2}";
+            return s;
+        }),
+        ("behind", "2, one holding the other from behind", () =>
+        {
+            var s = new Scene();
+            var user = s.Add(Body(Vector3.Zero, 0f), "User", local: true);
+            AsUser(user);
+            var friend = s.Add(Body(new Vector3(0f, 0f, 0.36f), 0f), "Friend");
+            friend.Setup.Hugs = user.Setup.HugBehind = friend.Setup.HugBehind = true;
+            s.Each = s.Sway;
+            s.Missing = () => user.HugWay == HugWay.Behind && user.HugWeight > 0.9f ? null : $"hugging {user.HugWay} {user.HugWeight:F2}";
+            return s;
+        }),
+        ("outside", "2, a plug kept out of the body it was in, lying along its real skin, that body moving", () =>
+        {
+            var s = new Scene();
+            var user = s.Add(Body(Vector3.Zero, 0f), "User", local: true);
+            var friendBody = Body(PlugAt(0.06f), 180f);
+            var friend = s.Add(friendBody, "Friend");
+            user.Setup.Holding = friend.Setup.Holding = user.Setup.Hugs = friend.Setup.Hugs = false;
+            foreach (var setup in new[] { user.Setup, friend.Setup })
+            {
+                PartTemplates.SetMouthTakes(setup, false);
+                PartTemplates.SetTongueGives(setup, false);
+            }
+
+            friend.Setup.Plugs![0].Enabled = false;
+            s.Each = frame =>
+            {
+                s.Sway(frame);
+                if (frame == 5)
+                    Skinned(s);
+                if (frame == 60)
+                    user.KeepOut = friend;
+                friendBody.Place(PlugAt(0.06f + 0.02f * MathF.Sin(MathF.Tau * frame * Dt / 1.6f)), 180f, 1f);
+            };
+            s.Missing = () => user.Plugs[0].OutWeight > 0.9f && user.Plugs[0].OutOnSkin ? null : $"the plug lies outside {user.Plugs[0].OutWeight:F2}, on real skin {user.Plugs[0].OutOnSkin}";
+            return s;
+        }),
     ];
+
+    private static ActAsk OnThing(Scene s, int serial, Vector3 point, Vector3 facing)
+        => new() { Serial = serial, Kind = ActKind.Hold, Target = s.World.Engine.Things, Spot = s.World.Engine.Thing, World = new WorldPlace(point, facing, Vector3.Zero), Strength = 1f };
+
+    /// <summary> The same as a pair's plugin tells it: in their body's own terms. </summary>
+    private static ActAsk Told(ActAsk ask, Vector3 root, float yaw)
+    {
+        var told = ask.World!.From(root, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw * DeformMath.RadiansPerDegree));
+        (ask.Told, ask.World) = (told, WorldPlace.FromOwn(Vector3.Zero, Quaternion.Identity, told.Point, told.Normal, told.Along));
+        return ask;
+    }
+
+    /// <summary> Every body gets a whole made-up skin on its bones, as bodies in the game have for touching. </summary>
+    private static void Skinned(Scene s)
+    {
+        for (var i = 0; i < s.World.Members.Count; i++)
+        {
+            var editor = s.World.Editors[i];
+            editor.Begin(s.World.Characters[i].Skel);
+            s.World.Members[i].Surface = new BodySurface { WholeSkin = RealSkinTests.BodySkin(editor, 1f, 0f) };
+            editor.End();
+        }
+    }
 
     /// <summary> Where to put the other body so its socket is this far in front of the plug's base, facing back. </summary>
     private static Vector3 PlugAt(float distance) => new(0f, 0.05f, 0.05f + distance + 0.03f);
@@ -718,7 +845,7 @@ internal static unsafe class Bench
     private static string Short(ulong sum) => ((uint)(sum ^ (sum >> 32))).ToString("x8", CultureInfo.InvariantCulture);
 
     /// <summary> One scene made anew and played for <see cref="SumFrames"/> frames. </summary>
-    internal static (ulong Sum, double Bytes) PoseSum(Func<object> make, int byteFrames = 0)
+    internal static (ulong Sum, double Bytes, string? Missing) PoseSum(Func<object> make, int byteFrames = 0)
     {
         SameHandNumbers();
         using var scene = (Scene)make();
@@ -732,10 +859,10 @@ internal static unsafe class Bench
         var allocated = 0L;
         for (var k = 0; k < byteFrames; k++)
             allocated += FrameBytes(scene, SumFrames + k);
-        return (hash, byteFrames > 0 ? allocated / (double)byteFrames : 0.0);
+        return (hash, byteFrames > 0 ? allocated / (double)byteFrames : 0.0, scene.Missing());
     }
 
-    /// <summary> Which frame a held hand's fingers are worked out on goes by odd or even of a number that counts every hand ever made in this process (LinkEngine.ClaspFingers). </summary>
+    /// <summary> Which frame a busy hold's wrists are looked at anew on goes by a number that counts every hand ever made in this process (LinkEngine.BusyWristsFit). </summary>
     private static void SameHandNumbers()
     {
         var nobody = new Member(CharacterSetup.CreateDefault("nobody"), "nobody");
@@ -817,13 +944,6 @@ internal static unsafe class Bench
         }
     }
 
-    /// <summary> Every scene's name, and how to make it: for the checks. </summary>
-    internal static IEnumerable<(string Name, Func<object> Make)> AllScenes()
-    {
-        foreach (var (name, _, make) in Scenes)
-            yield return (name, make);
-    }
-
     /// <summary> The file the sums are kept in, beside this source file; null when this build is run somewhere the sources are not. </summary>
     internal static string? RecordedPath([System.Runtime.CompilerServices.CallerFilePath] string here = "")
     {
@@ -858,17 +978,17 @@ internal static unsafe class Bench
     }
 
     /// <summary> Every scene's sum on bodies of one kind, with the kind of body put back after. </summary>
-    internal static List<(string Scene, ulong Sum, double Bytes)> Sums(bool game, bool skin, int byteFrames = 0)
+    internal static List<(string Scene, ulong Sum, double Bytes, string? Missing)> Sums(bool game, bool skin, int byteFrames = 0)
     {
         var (wasGame, wasReal, wasMeasured) = (BenchBody.Game, BenchBody.Real, Measured);
         (BenchBody.Game, BenchBody.Real, Measured) = (game, null, skin);
         try
         {
-            var sums = new List<(string, ulong, double)>();
+            var sums = new List<(string, ulong, double, string?)>();
             foreach (var (name, _, make) in Scenes)
             {
-                var (sum, bytes) = PoseSum(make, byteFrames);
-                sums.Add((name, sum, bytes));
+                var (sum, bytes, missing) = PoseSum(make, byteFrames);
+                sums.Add((name, sum, bytes, missing));
             }
 
             return sums;
@@ -896,14 +1016,14 @@ internal static unsafe class Bench
         Console.WriteLine($"{"bodies",-6} {"scene",-10} {"sum",-16}  against {path ?? "(no file: the sources are not here)"}");
         foreach (var (size, _, game, skin) in Sizes)
         {
-            foreach (var (scene, sum, _) in Sums(game, skin))
+            foreach (var (scene, sum, _, missing) in Sums(game, skin))
             {
                 var text = sum.ToString("x16", CultureInfo.InvariantCulture);
                 lines.Add($"{size} {scene} {text}");
                 var same = recorded.TryGetValue((size, scene), out var was) && was == sum;
                 if (!same)
                     changed++;
-                Console.WriteLine($"{size,-6} {scene,-10} {text}  {(same ? "as recorded" : recorded.ContainsKey((size, scene)) ? $"CHANGED (recorded: {was:x16})" : "not recorded")}");
+                Console.WriteLine($"{size,-6} {scene,-10} {text}  {(missing != null ? $"NOT WHAT IT SAYS: {missing}; " : string.Empty)}{(same ? "as recorded" : recorded.ContainsKey((size, scene)) ? $"CHANGED (recorded: {was:x16})" : "not recorded")}");
             }
         }
 

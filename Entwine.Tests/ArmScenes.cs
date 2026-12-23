@@ -191,7 +191,7 @@ internal static class ArmScenes
             Console.WriteLine(N($"{key}: frames with a share {t.Frames}; wrong-way elbow {t.Wrong} fr ({t.WrongBent} bent past 30), hinge most {t.Hinge:F0}; upper arm past {ArmScan.BehindMost:F0} behind {t.Behind} fr (most {t.BehindMost:F0}); wrist behind the back {t.Back} fr (most {t.BackMost * 100f:F1} cm); elbow forward {t.Forward} fr; elbow step most {t.Step:F1} mm/fr"));
     }
 
-    /// <summary> "arms [word] [out=FILE]": every scene of the twist scan (holds. </summary>
+    /// <summary> "arms [word] [out=FILE]": every scene of the twist scan (holds, acts, placed hands) and the companion's, each arm measured: the worst per scene, and per kind. </summary>
     public static void Probe(string? only, string? file, bool trace)
     {
         var writer = file != null ? new StreamWriter(file) : null;

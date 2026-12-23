@@ -11,9 +11,13 @@ internal enum FaceAxis
     Front,
 }
 
-/// <summary> One bone of a face as an expression has it at full: moved by <paramref name="Move"/> (metres on a face of usual size. </summary>
+/// <summary> One bone of a face as an expression has it at full: moved by <paramref name="Move"/> (metres on a face of usual size, X to its left) and turned by <paramref name="Turn"/> degrees about <paramref name="Axis"/>. "{s}" in the name stands for both sides. </summary>
 internal readonly record struct FaceMove(string Bone, Vector3 Move, float Turn = 0f, FaceAxis Axis = FaceAxis.Side, FacePart Part = FacePart.Whole)
 {
+    /// <summary> The same bone on the face's left side and its right, where the name leaves the side open: worked out once, as faces are written every frame. </summary>
+    public string? Left { get; } = Bone.Contains("{s}", System.StringComparison.Ordinal) ? Bone.Replace("{s}", "l", System.StringComparison.Ordinal) : null;
+    public string? Right { get; } = Bone.Contains("{s}", System.StringComparison.Ordinal) ? Bone.Replace("{s}", "r", System.StringComparison.Ordinal) : null;
+
     /// <summary> How much of this move shows at a level of the face. </summary>
     public float At(float level) => Part switch
     {
@@ -188,11 +192,9 @@ internal static class Expressions
         ], Adult: true),
     ];
 
-    /// <summary> The face of a kiss: eyes shut, lips pushed out and together. </summary>
-    public static readonly Expression Kiss = new("kiss", "Kiss", "Eyes shut, lips out and together.",
+    /// <summary> The face of a kiss: lips pushed out and together, the inner brows up a little. The eyes shut by their lids turning (<see cref="LinkEngine.LidDown"/>). </summary>
+    public static readonly Expression Kiss = new("kiss", "Kiss", "Lips out and together.",
     [
-        new("j_f_mabup_01_{s}", new Vector3(0f, -0.0038f, 0f)),
-        new("j_f_mabdn_01_{s}", new Vector3(0f, 0.0014f, 0f)),
         new("j_f_mmayu_{s}", new Vector3(0f, 0.0008f, 0f)),
         new("j_f_ulip_01_{s}", new Vector3(-0.0008f, -0.0003f, 0.0032f)),
         new("j_f_dlip_01_{s}", new Vector3(-0.0008f, 0.0012f, 0.0034f)),
@@ -247,7 +249,7 @@ internal static class Expressions
     {
         (id, strength, problem) = (null, null, string.Empty);
         var words = new System.Collections.Generic.List<string>(typed.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        if (words.Count > 0 && float.TryParse(words[^1].TrimEnd('%'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var percent))
+        if (words.Count > 0 && float.TryParse(words[^1].TrimEnd('%'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var percent) && float.IsFinite(percent))
         {
             strength = Math.Clamp(percent / 100f, 0.1f, CharacterSetup.MaxFaceStrength);
             words.RemoveAt(words.Count - 1);

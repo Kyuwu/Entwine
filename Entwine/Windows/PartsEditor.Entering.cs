@@ -27,7 +27,7 @@ internal sealed partial class PartsEditor
 
     private static readonly string[] FeelChoices = ["Firm", "Soft", "Heavy"];
 
-    /// <summary> The Jiggle card: soft parts that move with the body, the jiggle on deep thrusts (adult content on), and how soft the body is under a hand. </summary>
+    /// <summary> The Jiggle card: soft parts that move with the body, the jiggle on thrusts (adult content on), and how soft the body is under a hand. </summary>
     private void DrawJiggleCard(CharacterSetup setup, SceneMember? member, HashSet<string>? has, bool mine, string name, string? mark = null)
     {
         var noAdult = member?.Runtime.NoAdult ?? lookedSmall;
@@ -96,7 +96,7 @@ internal sealed partial class PartsEditor
         if (thrusts)
         {
             var jiggle = sockets.TrueForAll(s => s == null || s.Impacts);
-            if (Ui.SwitchRow("On deep thrusts", "A jiggle when something goes in deep and hits home.", ref jiggle))
+            if (Ui.SwitchRow("On thrusts", "A jiggle with each thrust: more the harder it lands and the nearer the two bodies come.", ref jiggle))
             {
                 sockets.ForEach(s =>
                 {
@@ -273,7 +273,7 @@ internal sealed partial class PartsEditor
         Ui.RowLine();
 
         Ui.Section("Reactions");
-        var reacts = LevelRow("react", "Body reacts", "Hips tilt to meet what is in; ears twitch and a tail wags, for a kiss and a hug too. 0 is off.",
+        var reacts = LevelRow("react", "Body reacts", "Hips tilt to meet what is in and go along with each thrust; ears twitch and a tail wags, for a kiss and a hug too. 0 is off.",
             setup.Reacts, setup.ReactStrength, CharacterSetup.MaxReactStrength);
         if (reacts is { } r)
             (setup.Reacts, setup.ReactStrength) = (r > 0f, r > 0f ? r : setup.ReactStrength);

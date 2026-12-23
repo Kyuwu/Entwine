@@ -209,9 +209,10 @@ internal static class TouchTests
             PartTemplates.Set(a.Setup, template.Id, true);
         world.Run(2);
 
-        var missing = a.Spots.Where(s => !s.Found && !s.IsShaft && s.Setup.Template != PartTemplates.Balls).Select(s => s.Setup.Name).ToList();
+        // The lips sit on the tongue's tip, which this body's plain face lacks: they are found on a whole face (the finger mouth checks hold a hand there).
+        var missing = a.Spots.Where(s => !s.Found && !s.IsShaft && s.Setup.Template is not (PartTemplates.Balls or PartTemplates.Lips)).Select(s => s.Setup.Name).ToList();
         t.Check($"spots: every ready-made spot is found on a body with the usual bones ({a.Spots.Count} spots{(missing.Count > 0 ? ", missing " + string.Join(", ", missing) : string.Empty)})",
-            a.Spots.Count == 33 && missing.Count == 0);
+            a.Spots.Count == 34 && missing.Count == 0);
 
         var centre = one.WorldNow("j_sebo_a");
         bool Side(string name, Func<Vector3, bool> test) => a.Spots.First(s => s.Setup.Name == name) is var spot && test(spot.WorldPos - centre) && test(spot.WorldOut);

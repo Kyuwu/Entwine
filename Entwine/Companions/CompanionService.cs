@@ -622,6 +622,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
             }
         }
 
+        // With none left too: a real player may have the name a companion of a pair's had.
+        KeepMirrorSpeeds();
         if (summoned.Count == 0 || local == null)
         {
             heading.Reset();
@@ -634,7 +636,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         heading.Update(me, myFacing, dt);
         var mine = mineHold.Step(plugin.Deformer.EmoteOf((GameObject*)local.Address), dt);
 
-        KeepMirrorSpeeds();
         scratch.Clear();
         scratch.AddRange(summoned);
         foreach (var companion in scratch)
@@ -722,7 +723,13 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 if (companion.Member is { } held)
                     (held.Runtime.GazeAtLocal, held.Runtime.LeansIntoPets, held.Runtime.HandInHand, held.Runtime.HandInHandSide) = (false, false, false, 0);
                 if (there)
+                {
                     StepFile(companion, chara, ExtraOf(companion), tick);
+                    // Once, for its pairs: they are told of it in GPose too, and without its look they see a plain copy of the user.
+                    if (companion.SharedLook == null)
+                        ReadShared(companion, chara, tick);
+                }
+
                 continue;
             }
 
@@ -737,11 +744,14 @@ internal sealed unsafe partial class CompanionService : IDisposable
             var config = companion.Config;
             var picked = !config.Mirrors && Emotes.TryGet(config.Emote, out var chosen) ? chosen : (EmoteChoice?)null;
             var rebuilding = !there && companion.Rebuilding && tick - companion.RedrawAt < RebuildHoldMs;
-            var stand = companion.StandIn.Step(config.StandsInMe && (there || rebuilding), config.Mirrors, picked, Emotes, seen, rebuilding);
+
+            // One that takes no part in anything for adults does not do along what a round goes on with, nor stands in it.
+            var sitsOut = companion.Member is { Runtime.NoAdult: true } && plugin.Intimate is { State.Active: true };
+            var stand = companion.StandIn.Step(config.StandsInMe && !sitsOut && (there || rebuilding), config.Mirrors, picked, Emotes, seen, rebuilding);
             if (stand.Began)
                 StandInBegins(companion, chara, user, facing);
 
-            if (config.Mirrors)
+            if (config.Mirrors && !sitsOut)
             {
                 var stop = companion.Mirror.Step(Emotes, seen, out var play);
                 if (play is { } emote)
@@ -752,6 +762,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
             else
             {
                 companion.Mirror.Reset();
+                if (sitsOut && companion is { Loop: not null, LoopPicked: false })
+                    StopLoop(companion, chara, "it takes no part in a round");
             }
 
             if (stand.Play is { } own)
@@ -971,6 +983,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
     private void Dismiss(string name, string why)
     {
         comeBack.RemoveAll(entry => entry.Name == name);
+        afterGPose.RemoveAll(entry => entry.Name == name);
         foreach (var companion in summoned)
         {
             if (companion.Name == name)
@@ -1217,7 +1230,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
     private void ChangeLook(Summoned companion, Character* chara, int userIndex, long tick)
     {
         var config = companion.Config;
-        var again = companion.LookAgain;
+        // The look can stay "from a file" while another file was picked, or the one before could not be read: all of it is done anew then.
+        var again = companion.LookAgain || (ExtraOf(companion).File is { } file
+            && (config.Look != CompanionLook.File || file.Path != config.LookFile || file.Problem.Length > 0));
         companion.LookChanged = false;
         companion.LookAgain = false;
 
@@ -1425,7 +1440,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             else if (!companion.TargetTold)
             {
                 companion.TargetTold = true;
-                FileLog.Write($"companions: {companion.Name}: not targetable in the game; picked in Entwine, it looks at you");
+                FileLog.Write($"companions: {companion.Name}: not targetable in the game; picked in Entwine, the emote wheel plays for it");
             }
 
             var system = TargetSystem.Instance();

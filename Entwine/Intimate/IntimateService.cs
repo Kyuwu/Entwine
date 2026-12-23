@@ -16,15 +16,16 @@ internal sealed class IntimateService : IDisposable
         /// <summary> It is on: the menu shows. </summary>
         Shown,
 
-        /// <summary> The user had left it: it starts again by itself once the two are joined for a moment. </summary>
-        Returns,
+        /// <summary> It was not on: it is now, with nobody in it yet, and its menu shows. </summary>
+        Started,
 
-        /// <summary> It is not on, or not allowed. </summary>
+        /// <summary> Something keeps the user from being in it alone (<see cref="WhyNotAlone"/>): it starts by itself once the two are joined for a moment. </summary>
+        NotNow,
+
+        /// <summary> Not allowed: one of its switches is off. </summary>
         NotOn,
     }
 
-    /// <summary> How long after intimate mode last could begin, was on or still showed, pairing keeps listening for it, in seconds: time for its last word to go out. </summary>
-    public const float EngagedFor = 5f;
     private readonly Plugin plugin;
     private readonly object gate;
 
@@ -53,6 +54,9 @@ internal sealed class IntimateService : IDisposable
     /// <summary> The toast when the user kept moving until the lock let go. </summary>
     internal const string StayFreeTitle = "Free to move", StayFreeWords = "You kept trying to move, so Stay in place is off.";
 
+    /// <summary> What the toast says when something that is no key moved the character, like following somebody: that cannot be held. </summary>
+    internal const string StayMovedWords = "Something moved you, like /follow, so Stay in place is off.";
+
     /// <summary> The one clock (IntimateBridge.Now). </summary>
     public Func<long> Clock { get; set; } = IntimateBridge.Now;
 
@@ -74,10 +78,27 @@ internal sealed class IntimateService : IDisposable
 
     private string partnerName = string.Empty;
     private PaceTarget partner = PaceTarget.None;
+
+    /// <summary> Who the round was with in the last step, null for alone; and how much the pace shows on the user's own loop while a hand of theirs takes it instead. </summary>
+    private object? roundWith;
+    private float loopShare = 1f, loopVelocity, setShare = 1f, setVelocity;
+
+    /// <summary> The user's own held hand strokes at their own places, or did a moment ago. Written by the deformer with the gate held. </summary>
+    public bool HandAt { get; set; }
+
+    /// <summary> The speed the user set for their own emotes (1 is the game's): alone the pace goes from there. Written by the deformer with the gate held. </summary>
+    public float OwnSet { get; set; } = 1f;
+
+    /// <summary> What keeps the user from being in it alone right now, in words after "Not": empty while nothing does. Written by the deformer with the gate held. </summary>
+    public string WhyNotAlone { get; set; } = string.Empty;
+
+    /// <summary> The user's own body takes no part in anything for adults: nothing ever starts for it. Written by the deformer with the gate held. </summary>
+    public bool OwnTakesNoPart { get; set; }
     private bool anyLoop, busy, paced;
+
+    /// <summary> Alone, the pace has had the user's loop at another speed than everybody else's: it is out of step with them. </summary>
+    private bool drifted, stepAgain;
     private int starts;
-    private float engagedFor;
-    private volatile bool engaged;
 
     private int startsSeen;
     private bool lookOn;
@@ -107,7 +128,7 @@ internal sealed class IntimateService : IDisposable
             PositionCondition = ImGuiCond.FirstUseEver,
         };
 
-        IntimateBridge.Wire(View, State, gate, () => Clock(), Pressed, Picked);
+        IntimateBridge.Wire(View, State, gate, () => Clock(), Pressed, Picked, Finished);
         View.SetSounds = on =>
         {
             plugin.Configuration.IntimateSounds = on;
@@ -167,7 +188,11 @@ internal sealed class IntimateService : IDisposable
 
     /// <summary> What the plan needs to know of the flow right now. </summary>
     private PlanSees SeePlan(long now)
-        => new(State.Active, State.Flow.HasClimax, State.Flow.Step, State.Flow.TopStep, State.May(IntimateButton.Faster, now), State.May(IntimateButton.Climax, now));
+        => new(State.Active, State.Flow.HasClimax, State.Flow.Step, State.Flow.TopStep, State.May(IntimateButton.Faster, now), State.May(IntimateButton.Climax, now),
+            State.Solo, State.Solo ? ClimaxPlan.RingDrive(State.Touch, ownLoop, IntimatePace.Of(State.Flow.Step)) : 0f, State.Flow.WasHad(now));
+
+    /// <summary> The user's own looping animation plays this frame. </summary>
+    private bool ownLoop;
 
     /// <summary> "Climax", from the menu or its key: at once, or after the pace has gone up for the build-up set in the settings. </summary>
     public void AskClimax()
@@ -211,7 +236,10 @@ internal sealed class IntimateService : IDisposable
     {
         var config = plugin.Configuration;
         View.Compact = config.IntimateCompact;
+        View.Sounds = config.IntimateSounds;
         StepStay(config);
+        if (Interlocked.Exchange(ref overWords, null) is { } over)
+            plugin.Toasts.Say(RoundOverTitle, over, Windows.ToastKind.Info, TimeSpan.FromSeconds(5));
         if (config.AdultContent && config.IntimateMode || View.Active)
             StepPlan();
     }
@@ -240,12 +268,15 @@ internal sealed class IntimateService : IDisposable
         if (why == null)
             return;
 
+        var walked = stayWalked && on && ended == StayEnd.None && View.StayNote.Length == 0;
         View.Stay = false;
         (stayWalked, stayIdle) = (false, 0);
         StayPut?.LetGo(why);
         FileLog.Write($"intimate menu: stay in place off ({why})");
         if (ended == StayEnd.KeptMoving && on)
             plugin.Toasts.Say(StayFreeTitle, StayFreeWords, Windows.ToastKind.Info, TimeSpan.FromSeconds(4));
+        else if (walked)
+            plugin.Toasts.Say(StayFreeTitle, StayMovedWords, Windows.ToastKind.Info, TimeSpan.FromSeconds(4));
     }
 
     /// <summary> The plan's presses, and its line in the menu. </summary>
@@ -278,20 +309,20 @@ internal sealed class IntimateService : IDisposable
                 State.Dirty = true;
         }
 
-        if (!sees.Active || sees.HasClimax)
+        if (!sees.Active || sees.HasClimax || sees.Solo)
             Interlocked.Exchange(ref partnerRisesUntil, 0);
 
         var theirs = Plan.Rising ? 0f : PartnerRisingLeft;
         var rising = Plan.Rising || theirs > 0f;
         var left = Plan.Rising ? Plan.RisingLeft : theirs > 0f ? theirs : config.ClimaxTimer * 60f - Plan.GoingFor;
-        var key = (rising, (int)MathF.Ceiling(left), config.ClimaxTimer);
+        View.Ring = sees.Solo ? Plan.Ring : 0f;
+        var key = (rising, (int)MathF.Ceiling(left), sees.Solo ? -1f : config.ClimaxTimer);
         if (key == planWordsFor)
             return;
 
         planWordsFor = key;
-        View.AutoNote = theirs > 0f ? ClimaxPlan.RisingWords(theirs) : Plan.Words(config.ClimaxTimer);
+        View.AutoNote = theirs > 0f ? ClimaxPlan.RisingWords(theirs) : Plan.Words(config.ClimaxTimer, sees.Solo);
         View.AutoRising = rising;
-        View.Sounds = config.IntimateSounds;
     }
 
     /// <summary> A socket of the menu's row was pressed: one line in the log, by its name. </summary>
@@ -304,53 +335,90 @@ internal sealed class IntimateService : IDisposable
         FileLog.Write(result == PickResult.Taken ? $"intimate menu: {name} picked" : $"intimate menu: {name} picked, out of reach");
     }
 
+    /// <summary> How the climax ends was picked on the menu: kept for the next round, with one line in the log. </summary>
+    private void Finished(bool pullOut, FinishAim aim)
+    {
+        var config = plugin.Configuration;
+        (config.IntimatePullOut, config.IntimateAim) = (pullOut, (int)aim);
+        config.Save();
+        FileLog.Write($"intimate menu: finish {(pullOut ? $"pulled out, aimed {IntimateBridge.AimNames[(int)aim].ToLowerInvariant()}" : "inside")}");
+    }
+
     /// <summary> True while anything of intimate mode is on, or still fading from the bodies. </summary>
     public bool Busy => busy || State.Active || State.Shown > 0f;
 
-    /// <summary> Whether intimate mode is running and with whom, for the window.
+    /// <summary> Whether intimate mode is running and with whom, for the window; with nobody for a round alone.
     /// "Left": the round was ended, and it waits until nothing is in before it may start again. </summary>
     public (bool Running, string With, bool Left) Status
     {
         get
         {
             lock (gate)
-                return (State.Active, State.Active ? partnerName : string.Empty, !State.Active && State.Watch.Left);
+                return (State.Active, State.Active && !State.Solo ? partnerName : string.Empty, !State.Active && State.Watch is { Left: true, LeftSomebody: true });
         }
     }
+
+    /// <summary> What a toast is still to say of a round that something ended by itself; null for nothing. </summary>
+    private string? overWords;
 
     /// <summary> The toast's title when a round is ended, and what it says when the user ended it. </summary>
     internal const string RoundOverTitle = "Round over", RoundOverWords = "Ended for both of you. It starts again once you pull out.";
 
-    /// <summary> The cross on the menu or the Leave key: the round ends for both, and a toast says so. </summary>
+    /// <summary> The cross on the menu or the Leave key: the round ends for both, and a toast says so. Alone the menu just goes. </summary>
     public void EndRound()
     {
-        if (Leave())
+        bool solo;
+        lock (gate)
+            solo = State.Solo;
+        if (Leave() && !solo)
             plugin.Toasts.Say(RoundOverTitle, RoundOverWords, Windows.ToastKind.Info, TimeSpan.FromSeconds(5));
     }
 
     /// <summary> What the toast says when the partner ended the round. </summary>
     internal static string PartnerEndedWords(string name) => $"{Windows.ToolsView.FirstName(name)} ended the round. It starts again once you pull out.";
 
-    /// <summary> True while intimate mode could begin any moment (allowed, and a plug is in), is on or still shows, and for <see cref="EngagedFor"/> seconds after. </summary>
-    public bool Engaged => engaged;
-
     /// <summary> Once a frame after the state was stepped, in the render hook with the gate held. Joined: the plug is still in a socket of the partner, at any depth. </summary>
-    public void Stepped(bool was, in PaceTarget own, in PaceTarget with, string name, bool loop, string whyOff, float dt, bool near = false, bool joined = true)
+    public void Stepped(bool was, in PaceTarget own, in PaceTarget with, string name, bool loop, string whyOff, float dt, bool joined = true, string tells = "")
     {
+        if (tells.Length > 0)
+            Interlocked.Exchange(ref overWords, tells);
         var on = State.Active;
-        engagedFor = near || on || State.Shown > 0f ? EngagedFor : MathF.Max(0f, engagedFor - MathF.Max(dt, 0f));
-        engaged = engagedFor > 0f;
-        if (on && !was)
+        var now = on ? State.Partner : null;
+        var joins = on && now != null && (!was || !ReferenceEquals(now, roundWith));
+        var leaves = on && was && now == null && roundWith != null;
+        roundWith = now;
+        // As the pace had let go of the two already, no speed of it is left to ease out.
+        if (leaves && !hold.Held)
+            State.Flow.DropOver();
+        if (joins || leaves)
+            hold.Reset();
+        if (on && !was && now == null)
         {
             starts++;
-            FileLog.Write($"intimate mode: on with {name} ({(State.Gives ? "own plug in" : "entered")}, {(loop ? "a looping animation plays" : "no looping animation")})");
+            FileLog.Write($"intimate mode: on, alone ({(State.Watch.ByStart ? "started from the menu" : "begun by the user's own hand")})");
+        }
+        else if (leaves)
+        {
+            FileLog.Write($"intimate mode: goes on alone ({State.Watch.Why})");
+        }
+
+        if (joins)
+        {
+            (stepAgain, drifted) = (was && drifted, false);
+            starts++;
+            FileLog.Write($"intimate mode: on with {name} ({(State.Gives ? "own plug in" : "entered")}, {(loop ? "a looping animation plays" : "no looping animation")}{(was ? ", over from alone" : string.Empty)})");
+
+            // The one who gives begins with the finish they picked last: said to the partner like any pick.
+            var config = plugin.Configuration;
+            if (State.Gives && config.IntimatePullOut)
+                State.BeginFinish(true, (FinishAim)Math.Clamp(config.IntimateAim, 0, (int)FinishAim.Back));
         }
         else if (!on && was)
         {
             FileLog.Write($"intimate mode: off ({whyOff})");
         }
 
-        if (on)
+        if (now != null)
             (partner, partnerName) = (with, name);
 
         // Kept in place: held for as long as the round goes on and the character does not walk off by something other than a key.
@@ -362,9 +430,17 @@ internal sealed class IntimateService : IDisposable
                 StayPut?.Hold();
         }
 
-        anyLoop = loop;
+        (anyLoop, ownLoop) = (loop, own.LoopsNow);
         busy = on || State.Shown > 0f;
-        var change = hold.Step(on, joined, own, with, dt);
+
+        // Alone the pace is the user's hand's while that goes on, and their loop goes back to its own speed.
+        var solo = on && now == null;
+        if (on && !was)
+            (setShare, setVelocity) = (solo ? 1f : 0f, 0f);
+        else if (on)
+            setShare = DeformMath.Ease(setShare, solo ? 1f : 0f, ref setVelocity, dt, IntimatePace.EaseFor);
+        loopShare = DeformMath.Ease(loopShare, solo && HandAt ? 0f : 1f, ref loopVelocity, dt, IntimatePace.EaseFor);
+        var change = hold.Step(on, joined || solo, own, solo ? PaceTarget.None : with, dt);
         var works = busy && Pace is { Works: true };
         if (change == PaceHoldChange.LetGo && works && (pacing || own.Paced || with.Paced))
         {
@@ -381,11 +457,20 @@ internal sealed class IntimateService : IDisposable
             toldOff = false;
 
         pacing = works && (hold.Apply(own).Paced || hold.Apply(with).Paced);
+        if (stepAgain && now != null && MathF.Abs(State.Flow.Over) < 0.005f && setShare < 0.005f)
+        {
+            stepAgain = false;
+            plugin.Tools?.InStepAgain(name);
+        }
+
+        stepAgain &= now != null;
+        var ownSpeed = (1f + (State.Speed - 1f) * loopShare) * (1f + (OwnSet - 1f) * setShare);
+        drifted = on && (drifted || (solo && pacing && MathF.Abs(ownSpeed - 1f) > 0.02f));
         if (busy)
         {
             if (Pace is { Works: true } pace)
             {
-                pace.Write(hold.Apply(own), hold.Apply(with), State.Speed, dt);
+                pace.Write(hold.Apply(own), hold.Apply(with), ownSpeed, State.PartnerSpeed, dt);
                 paced = true;
             }
         }
@@ -399,18 +484,8 @@ internal sealed class IntimateService : IDisposable
     /// <summary> Line up let go of someone because one of the two moved away: with the partner, the pace lets go too. </summary>
     public void Moved(string name)
     {
-        if (State.Active && string.Equals(name, partnerName, StringComparison.Ordinal))
+        if (State is { Active: true, Solo: false } && string.Equals(name, partnerName, StringComparison.Ordinal))
             hold.Moved();
-    }
-
-    /// <summary> A frame in which intimate mode is neither allowed nor showing anything: pairing stops listening for it a while later. </summary>
-    public void Idle(float dt)
-    {
-        if (engagedFor <= 0f)
-            return;
-
-        engagedFor = MathF.Max(0f, engagedFor - MathF.Max(dt, 0f));
-        engaged = engagedFor > 0f;
     }
 
     /// <summary> The deformer let go of every bone (an error, or the plugin unloads): intimate mode is off at once with nothing left to fade, and every speed goes back. </summary>
@@ -423,8 +498,6 @@ internal sealed class IntimateService : IDisposable
         hold.Reset();
         pacing = toldOff = false;
         busy = false;
-        engagedFor = 0f;
-        engaged = false;
         if (paced)
         {
             paced = false;
@@ -441,20 +514,24 @@ internal sealed class IntimateService : IDisposable
         if (!allowed && !View.Active && !lookOn && startsSeen == starts)
             return;
 
-        bool on, loop;
+        bool on, loop, solo;
         int started;
         string with;
         lock (gate)
         {
             var now = Clock();
-            IntimateBridge.Fill(View, State, partnerName, State.InStep(now), now);
+            solo = State.Solo;
+            IntimateBridge.Fill(View, State, solo ? string.Empty : partnerName, State.InStep(now), now, ownLoop);
             (on, loop, started, with) = (State.Active, anyLoop, starts, partnerName);
         }
 
+        View.MaySlower |= Plan.Rising;
         if (on)
-            View.Tools = plugin.Tools.ViewOf(plugin.Tools.Who(with));
+            View.Tools = solo ? noTools : plugin.Tools.ViewOf(plugin.Tools.Who(with));
 
-        View.Note = IntimateBridge.NoteFor(on, loop, Pace is { Works: true });
+        View.Note = solo ? on && View.Moves == SoloMoves.Emote && Pace is not { Works: true } ? IntimateBridge.NoSpeedNote : string.Empty
+            : IntimateBridge.NoteFor(on, loop, Pace is { Works: true });
+        View.OnlyHere = !(config.PairingEnabled && plugin.Cum is { On: true });
         plugin.Cum?.FillView(View.Cum);
 
         if (started != startsSeen)
@@ -475,11 +552,18 @@ internal sealed class IntimateService : IDisposable
 
     private bool menuLive;
 
-    /// <summary> The menu's key, as Windows.Hotkeys hears it: shows the menu, or hides it again, while intimate mode is on. </summary>
+    /// <summary> Sync and Line up of a round alone: nothing to press. </summary>
+    private readonly ToolsView noTools = new();
+
+    /// <summary> The menu's key, as Windows.Hotkeys hears it: shows the menu, or hides it again, while intimate mode is on; while it is not, it starts one alone. </summary>
     public void FlipMenu()
     {
         if (!menuLive)
+        {
+            if (OpenMenu() == MenuAsked.NotNow)
+                plugin.Toasts.Say("Not now", NotNowWords, Windows.ToastKind.Info, TimeSpan.FromSeconds(4));
             return;
+        }
 
         Window.IsOpen = !Window.IsOpen;
 
@@ -491,24 +575,29 @@ internal sealed class IntimateService : IDisposable
         }
     }
 
-    /// <summary> Brings the menu back, as /entwine intimate does; after the user left. </summary>
+    /// <summary> Why a round alone does not start now, in one plain sentence. </summary>
+    public string NotNowWords => Stopped ? "Entwine stopped after an error." : WhyNotAlone.Length > 0 ? $"Not {WhyNotAlone}." : "Not while your character is not there.";
+
+    /// <summary> Bones are no longer moved, after an error or without the hook: a round would be a menu and nothing else. </summary>
+    public bool Stopped => plugin.Deformer.Fault != null || plugin.RenderHook is { Failure: not null };
+
+    /// <summary> Opens the menu, as its button, its key and /entwine intimate do: brings it back while a round goes on, and starts one alone while none does. </summary>
     public MenuAsked OpenMenu()
     {
         var config = plugin.Configuration;
-        if (!config.AdultContent || !config.IntimateMode)
+        if (!config.Enabled || !config.AdultContent || !config.IntimateMode)
             return MenuAsked.NotOn;
 
-        bool on, left;
+        bool on, started;
         lock (gate)
         {
-            left = State.Watch.Left;
-            State.Return();
+            started = !Stopped && State.Begin();
             on = State.Active;
         }
 
         if (on)
             Window.IsOpen = true;
-        return on ? MenuAsked.Shown : left ? MenuAsked.Returns : MenuAsked.NotOn;
+        return started ? MenuAsked.Started : on ? MenuAsked.Shown : MenuAsked.NotNow;
     }
 
     /// <summary> The user leaves intimate mode, as /entwine intimate off does: off at once, and not on again until nothing has been in for a moment. </summary>
@@ -524,7 +613,7 @@ internal sealed class IntimateService : IDisposable
         }
     }
 
-    /// <summary> True while what the menu's buttons do is told to the partner, and the partner's is taken: adult content, the mode and its sharing all on. </summary>
+    /// <summary> True while what the menu's buttons do is told to the partner, and the partner's is taken: Entwine, adult content and intimate mode all on. </summary>
     public bool Sharing
     {
         get
@@ -568,7 +657,7 @@ internal sealed class IntimateService : IDisposable
         string ended;
         lock (gate)
         {
-            if (!State.Active || partner.Companion || partner.ObjectIndex != fromIndex || partner.GameObjectId != fromId)
+            if (!State.Active || State.Solo || partner.Companion || partner.ObjectIndex != fromIndex || partner.GameObjectId != fromId)
                 return false;
 
             // The partner ended the round (End on their menu, their Leave key, or /entwine intimate off): it ends here too, so both speeds go back.
@@ -601,6 +690,8 @@ internal sealed class IntimateService : IDisposable
         {
             lock (gate)
             {
+                if (State.EndFor("a change of zone"))
+                    FileLog.Write("intimate mode: off (a change of zone)");
                 paced = false;
                 partner = PaceTarget.None;
                 hold.Reset();

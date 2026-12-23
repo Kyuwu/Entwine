@@ -5,7 +5,7 @@ namespace Entwine.Deform;
 
 internal sealed partial class LinkEngine
 {
-    /// <summary> The bones a belly bulges with, in the order they are tried: IVCS and YAS bodies (Rue. </summary>
+    /// <summary> The bones a belly bulges with, in the order they are tried: IVCS and YAS bodies have their own, any other body bulges with its lower spine. </summary>
     private static readonly string[] BellyBones = ["ya_fukubu_phys", "iv_fukubu_phys", "iv_fukubu_phys_l", "iv_fukubu_phys_r"];
 
     private static readonly string[] BellyFallback = ["j_sebo_a"];

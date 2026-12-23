@@ -49,25 +49,28 @@ its exact look (1 to 3 KB) in a look box of its own, written when it changes; on
 sees the plain look.
 
 **Live boxes** carry what happens right now: one per pair and direction, always 349 bytes, locked the same way,
-written only to pairs in sight and read like setups. They are used for pets and holds, and for intimate mode. A
+written only to pairs in sight and read like setups. They are used for pets and holds, for hands and feet kept on things, and for intimate mode. A
 live box nobody writes is gone after 20 seconds.
 
 **What hands do**: the last few pets and the holds going on, with where and how firmly,
 inside the lock. It goes to the one touched and to your other pairs in sight (a pair on an older version
 can still keep their own out of it). Written when something happens and every second during a hold. A pet is played only if it happened within
 0.4 s by the mailbox's clock, and a hold ends after 3 s without word. So a mailbox can at worst replay a recent pet
-once or keep a hold showing for 3 s; it can't make one up. The receiver checks its own player's settings before
+once, keep a hold showing for 3 s or a hand or foot on a thing for 10 s; it can't make one up. The receiver checks its own player's settings before
 anything plays.
 
 **Intimate mode**, with adult content and intimate mode on: while it is on with a pair, your live box for that partner holds one more record of 30 bytes. Nobody
 else's box gets it. It says whether the mode is on or over, the pace, a change number, and the climax: when it
-starts (or how long ago it did) and which of you pressed it. Written at once when something changes and every
+starts (or how long ago it did) and which of you pressed it. Also which opening is picked, and since 1.8 whether it stays outside, whether the climax ends
+inside or pulled out, and where it is aimed (the last pick is said again as a round begins). Written at once when something changes and every
 second while the mode is on, also with no hands busy. The partner's plugin takes it only while its own screen
 has the two of you in intimate mode, only within 3 s by the mailbox's clock, and never from a box older than the
 last one it read. A record never starts intimate mode: each screen starts it from what it sees itself. So a mailbox
 can at worst hold changes back or put the two screens a few seconds apart; it can't make a change up.
 
-**Cum**, with adult content and cum on: for 3 s after you press Cum, push out, clean yourself or begin a climax as the one who gives, the live box for each pair in sight holds one more record of 30 bytes (kind 19): a number for the event, how long ago it was, a seed for the shapes, what it was and how often you cleaned up. A shot is played only within 3 s; plugins from before skip the record.
+**Cum**, with adult content and cum on: for 3 s after you press Cum, push out, clean yourself or begin a climax as the one who gives (since 1.8 the climax of a round on your own goes out as a press of Cum), the live box for each pair in sight holds one more record of 30 bytes (kind 19): a number for the event, how long ago it was, a seed for the shapes, what it was and how often you cleaned up. A shot is played only within 3 s; plugins from before skip the record.
+
+**Hands and feet on things** (kind 20): while you keep a hand or foot on the ground, a wall or furniture, the live box for each pair in sight holds one record of 30 bytes per limb: which limb, a number for the placing, and where, as an offset from your own character's feet and facing (8 m at the most), with the way the surface faces and the way the fingers or toes lie. Never a place in the world, a zone, or what the thing is. Written when a limb is put down, moved or lifted, and every 3 s while it stays; a pair's screen lets go after 10 s without word, and takes a new one only from a box at most 4 s old. Plugins from before skip the record and show the plain animation.
 
 ## What the mailbox sees
 
@@ -80,8 +83,8 @@ can at worst hold changes back or put the two screens a few seconds apart; it ca
 - While pairing is on: a random token about once a minute, to count who is online. Kept in memory for two and a
   half minutes, never on disk, not tied to a box or name. It is kept with your IP address only so one address
   can't add more than 16.
-- When live boxes are written, so roughly when two players touch or
-  are in intimate mode, and for how long. The boxes look the same either way and say nothing of where or on whom.
+- When live boxes are written, so roughly when someone touches someone or something, or two players
+  are in intimate mode, and for how long; a hand or foot kept on a thing writes every 3 s while it stays. The boxes look the same either way and say nothing of where or on whom.
   Live boxes live in memory for 20 seconds.
 - It counts what it does for whoever runs it: requests by sort and answer, boxes held, bytes, and check-ins by
   Entwine version. Counts only: no address, token, name or IP is in them. See "Insights" below.

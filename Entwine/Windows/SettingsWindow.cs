@@ -941,7 +941,7 @@ internal sealed partial class SettingsWindow : Window
             Command("/entwine feet", "clicks use your hands, your feet, or whatever reaches, in turn");
             Command("/entwine feel gentle", "how your hands pet and stroke: gentle, natural or firm");
             Command("/entwine stay", "a hold stays when you let go, or not; /entwine lift takes every hand and foot that stays off");
-            Command("/entwine part penis", "switches one of your parts on or off");
+            Command("/entwine part left hand", "switches one of your parts on or off");
             Command("/entwine face smile 80", "keeps a face on, that strong; face off drops it");
             Command("/entwine speed 70", "your looping animations at that speed, kept and seen by pairs; speed off ends it");
 
@@ -969,8 +969,8 @@ internal sealed partial class SettingsWindow : Window
                 Command("/entwine keeps", "a hand you moved to and fro on a penis strokes on by itself, or not");
                 if (Config.IntimateMode)
                 {
-                    Command("/entwine intimate", "brings the intimate menu back");
-                    Command("/entwine intimate off", "ends the round for both of you");
+                    Command("/entwine intimate", "opens the intimate menu, or starts on your own");
+                    Command("/entwine intimate off", "ends the round");
                     Command("/entwine climax", "as the button; also faster, slower, again");
                 }
 

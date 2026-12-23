@@ -17,6 +17,9 @@ internal sealed class CumView
     /// <summary> The bar does something. </summary>
     public bool MayCum { get; set; }
 
+    /// <summary> Why the bar does nothing though nothing is coming, in one sentence for its hover; empty where it does, or says so itself. </summary>
+    public string WhyNot { get; set; } = string.Empty;
+
     /// <summary> The user's own body is filled and nothing is in it: Push out shows at the bottom of the menu. </summary>
     public bool MayPushOut { get; set; }
 

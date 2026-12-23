@@ -2,19 +2,6 @@ using System;
 using System.Linq;
 using Entwine.Tests;
 
-if (args.Contains("fuzzseeds"))
-{
-    FuzzProbe.Run();
-    return 0;
-}
-
-if (args.Contains("fuzztrace"))
-{
-    var atZ = Array.IndexOf(args, "fuzztrace");
-    FuzzTrace.Trace(int.Parse(args[atZ + 1]), int.Parse(args[atZ + 2]), int.Parse(args[atZ + 3]));
-    return 0;
-}
-
 if (args.Contains("groupchecks"))
 {
     if (args.Contains("overlap"))
@@ -164,14 +151,23 @@ if (args.Contains("only"))
         case "feet": FeetTests.Run(only); break;
         case "footacts": FootActTests.Run(only); break;
         case "pairlive": PairLiveTests.Run(only); break;
+        case "pairworld": PairLiveTests.RunWorld(only); break;
         case "stroke": StrokeTests.Run(only); break;
         case "rhythm": StrokeFlowTests.Run(only); break;
         case "keeps": KeepsGoingTests.Run(only); break;
         case "lock": StayTriesTests.Run(only); break;
         case "lean": LeanTests.Run(only); break;
+        case "world": WorldTests.Run(only); break;
+        case "worldhold": WorldHoldTests.Run(only); break;
+        case "stance": StanceTests.Run(only); break;
+        case "reach": ReachSolveTests.Run(only); ReachBodyTests.Run(only); break;
+        case "shuteyes": ShutEyesFaceTests.Run(only); break;
         case "kiss": KissTests.Run(only); break;
         case "hugface": HugFaceTests.Run(only); break;
         case "hugs": HugTests.Run(only); break;
+        case "holds": HugWayTests.Run(only); break;
+        case "hugmore": HugHandOverTests.Run(only); HugSteadyTests.Run(only); HugReturnTests.Run(only); break;
+        case "mix": MixTests.Run(only); break;
         case "hugskin": HugSkinTests.Run(only); break;
         case "touch": TouchTests.Run(only); break;
         case "grip": GripTests.Run(only); break;
@@ -210,6 +206,9 @@ if (args.Contains("only"))
         case "relay": RelayTests.Run(only); break;
         case "penisshown": PenisShownTests.Run(only); break;
         case "fingering": FingeringTests.Run(only); break;
+        case "fingermouth": EnteringTests.RunFingerMouth(only); break;
+        case "finish": FinishTests.Run(only); break;
+        case "outside": EnteringTests.RunOutside(only); break;
         case "companions": CompanionTests.Run(only); break;
         case "paircompanions": PairCompanionTests.Run(only); break;
         case "companioncommands": CompanionCommandTests.Run(only); break;
@@ -221,6 +220,7 @@ if (args.Contains("only"))
         case "together": TogetherTests.Run(only); break;
         case "faces": EnteringTests.RunFaces(only); break;
         case "sway": EnteringTests.RunSway(only); break;
+        case "along": EnteringTests.RunAlong(only); break;
         case "skin": SkinTests.Run(only); break;
         case "bones": SubtreeTests.Run(only); break;
         case "cost": BenchChecks.Run(only); break;
@@ -231,6 +231,16 @@ if (args.Contains("only"))
         case "join": EnteringTests.RunJoin(only); break;
         case "cummodel": CumModelTests.Run(only); break;
         case "cumstandins": CumStandInTests.Run(only); break;
+        default:
+            // Any suite by its own name, as "only RigTests".
+            if (Suites.All.FirstOrDefault(s => s.Name.Equals(which, StringComparison.OrdinalIgnoreCase)) is not { } named)
+            {
+                Console.WriteLine($"FAIL  there is no group \"{which}\"");
+                return 1;
+            }
+
+            named.Run(only);
+            break;
     }
 
     Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
@@ -407,6 +417,105 @@ if (args.Contains("scene-record"))
 if (args.Contains("opening-saved"))
 {
     EnteringTests.MeasureSavedOpening(args[Array.IndexOf(args, "opening-saved") + 1]);
+    return 0;
+}
+
+if (args.Contains("kiss-saved"))
+{
+    var at = Array.IndexOf(args, "kiss-saved");
+    EnteringTests.KissOnSavedScene(args[at + 1], args[at + 2], args[at + 3], args);
+    return 0;
+}
+
+if (args.Contains("things-everywhere") || args.Contains("pointer-everywhere") || args.Contains("reach-map"))
+{
+    int Whole(string word, int otherwise) => args.FirstOrDefault(a => a.StartsWith(word + "=")) is { } said ? int.Parse(said[(word.Length + 1)..]) : otherwise;
+    Action<string[], int, int, int> play = args.Contains("things-everywhere") ? EnteringTests.ThingsEverywhere : args.Contains("reach-map") ? EnteringTests.ReachMap : EnteringTests.PointerEverywhere;
+    play(args.Where(System.IO.Directory.Exists).ToArray(), Whole("seed", 1), Whole("each", 20), Whole("case", -1));
+    return 0;
+}
+
+if (args.Contains("kiss-everywhere"))
+{
+    int Whole(string word, int otherwise) => args.FirstOrDefault(a => a.StartsWith(word + "=")) is { } said ? int.Parse(said[(word.Length + 1)..]) : otherwise;
+    EnteringTests.KissEverywhere(args.Where(System.IO.Directory.Exists).ToArray(), Whole("seed", 1), Whole("each", 12), args.FirstOrDefault(a => a.StartsWith("draw=")) is { } draw ? draw[5..] : null, Whole("case", -1), args.Contains("hugs"));
+    return 0;
+}
+
+if (args.Contains("scene-after"))
+{
+    // "scene-after FOLDER... [draw=INTO] [every=12]": what a saved scene has of the plugin's own work in the game.
+    var seen = args.FirstOrDefault(a => a.StartsWith("draw=")) is { } wanted ? wanted[5..] : null;
+    var each = args.FirstOrDefault(a => a.StartsWith("every=")) is { } step ? int.Parse(step[6..]) : 12;
+    foreach (var folder in args.Where(a => System.IO.Directory.Exists(a) && !a.StartsWith("draw=")))
+        EnteringTests.SavedBeforeAfter(folder, seen, each);
+    return 0;
+}
+
+if (args.Contains("strokes-saved"))
+{
+    // "strokes-saved FOLDER... [fps=60] [seconds=12] [reacts] [lined] [closer=CM] [nothings] [trace] [draw=INTO [from=6] [for=2.4] [every=2]]"
+    float Said(string word, float otherwise) => args.FirstOrDefault(a => a.StartsWith(word + "=")) is { } said ? float.Parse(said[(word.Length + 1)..], System.Globalization.CultureInfo.InvariantCulture) : otherwise;
+    var into = args.FirstOrDefault(a => a.StartsWith("draw=")) is { } drawn ? drawn[5..] : null;
+    foreach (var folder in args.Where(a => System.IO.Directory.Exists(a) && !a.StartsWith("draw=")))
+        EnteringTests.StrokesOnSaved(folder, Said("seconds", 12f), Said("fps", 60f), args.Contains("reacts"), Said("closer", 0f) / 100f, args.Contains("lined"), into, Said("from", 6f), Said("for", 2.4f), (int)Said("every", 2f), !args.Contains("nothings"), args.Contains("trace"));
+    return 0;
+}
+
+if (args.Contains("strokes-past"))
+    return EnteringTests.StrokesPast(args);
+
+if (args.Contains("solo-everywhere"))
+    return EnteringTests.SoloEverywhere(args);
+
+if (args.Contains("holds-everywhere"))
+{
+    int Whole(string word, int otherwise) => args.FirstOrDefault(a => a.StartsWith(word + "=")) is { } said ? int.Parse(said[(word.Length + 1)..]) : otherwise;
+    EnteringTests.HoldsEverywhere(args.Where(System.IO.Directory.Exists).ToArray(), Whole("seed", 1), Whole("each", 12), Whole("case", -1));
+    return 0;
+}
+
+if (args.Contains("kiss-guesses"))
+{
+    EnteringTests.KissGuesses(args.Where(System.IO.Directory.Exists).ToArray(), args.FirstOrDefault(a => a.StartsWith("seed=")) is { } seed ? int.Parse(seed[5..]) : 1, args.FirstOrDefault(a => a.StartsWith("each=")) is { } each ? int.Parse(each[5..]) : 60);
+    return 0;
+}
+
+if (args.Contains("kiss-grid"))
+{
+    EnteringTests.KissGrid(args.Where(System.IO.Directory.Exists).ToArray(), args.Contains("deep"));
+    return 0;
+}
+
+if (args.Contains("kiss-walk"))
+{
+    EnteringTests.KissWalk(args.Where(System.IO.Directory.Exists).ToArray(), args.FirstOrDefault(a => a.StartsWith("seed=")) is { } seed ? int.Parse(seed[5..]) : 1, args.FirstOrDefault(a => a.StartsWith("each=")) is { } each ? int.Parse(each[5..]) : 40);
+    return 0;
+}
+
+if (args.Contains("kiss-proof"))
+{
+    EnteringTests.KissProof(args.Where(System.IO.Directory.Exists).ToArray(), args.FirstOrDefault(a => a.StartsWith("seed=")) is { } seed ? int.Parse(seed[5..]) : 1, args.FirstOrDefault(a => a.StartsWith("each=")) is { } each ? int.Parse(each[5..]) : 60);
+    return 0;
+}
+
+if (args.Contains("kiss-replay"))
+{
+    EnteringTests.KissReplay(args[Array.IndexOf(args, "kiss-replay") + 1], show: true, ways: args.Contains("ways") || args.Contains("inputs"), inputs: args.Contains("inputs"), into: args.FirstOrDefault(a => a.StartsWith("draw=")) is { } draw ? draw[5..] : null);
+    return 0;
+}
+
+if (args.Contains("kiss-look"))
+{
+    var at = Array.IndexOf(args, "kiss-look");
+    EnteringTests.KissLook(args[at + 1], args[at + 2], args[at + 3]);
+    return 0;
+}
+
+if (args.Contains("things-saved"))
+{
+    var at = Array.IndexOf(args, "things-saved");
+    EnteringTests.ThingsOnSavedScene(args[at + 1], args[at + 2], args);
     return 0;
 }
 

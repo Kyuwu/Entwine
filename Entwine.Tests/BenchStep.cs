@@ -54,11 +54,17 @@ internal sealed partial class LinkEngine
         }
 
         stepCount++;
+        stepOn = enabled;
         foreach (var member in members)
+        {
+            (member.BowWritten, member.BowNeck) = (Quaternion.Identity, 0f);
             member.Sync();
+        }
+
         Mark(Stage.Upkeep);
 
         EaseSurfaces(members, dt);
+        ReadTouchSkins(members);
         Mark(Stage.Skin);
 
         var gazing = Gazes(members, enabled, dt);
@@ -93,6 +99,19 @@ internal sealed partial class LinkEngine
 
         Mark(Stage.Upkeep);
 
+        if (Begins(EnginePart.Reaching))
+            HelpReach(members, enabled, dt);
+        if (Begins(EnginePart.Kisses))
+            LiftForKisses(members, dt);
+        if (Begins(EnginePart.Reaching))
+            FollowFeet(members, enabled, dt);
+        if (Begins(EnginePart.Thrusts))
+            GoWithStrokes(members, enabled, dt);
+        else
+            ForgetStrokes(members);
+        Begins(EnginePart.None);
+        Mark(Stage.HugLean);
+
         Emotes(members, enabled && handsEnabled, dt);
         SettleActs(members, enabled, dt);
         Mark(Stage.EmotesActs);
@@ -101,13 +120,22 @@ internal sealed partial class LinkEngine
         Mark(Stage.Pins);
 
         PairHugs(members, enabled && handsEnabled, blendTime, dt);
+        if (Begins(EnginePart.Kisses))
+            PairKisses(members, enabled && handsEnabled, dt);
+        Begins(EnginePart.None);
         Mark(Stage.PairHugs);
 
         var leaned = LeanForHugs(members, blendTime, dt);
         Mark(Stage.HugLean);
 
+        ReadSway(members, dt);
         var gave = WriteGive(members, dt);
+        gave |= WriteSway(members);
         gave |= WriteReactions(members, blendTime, dt);
+        if (gave && Begins(EnginePart.Thrusts))
+            KeepPlanted(members);
+        gave |= Begins(EnginePart.Kisses) && WriteKisses(members, dt);
+        Begins(EnginePart.None);
         Mark(Stage.GiveReact);
 
         if (leaned || gave)
@@ -149,6 +177,13 @@ internal sealed partial class LinkEngine
         Mark(Stage.PairSpots);
 
         KeepClear(members, enabled && handsEnabled, dt);
+        touchStamp++;
+        foreach (var member in members)
+        {
+            foreach (var hand in member.Hands)
+                hand.Carried = BackTaken(member) ? hand.ShoulderWorld - hand.ShoulderPlain : Vector3.Zero;
+        }
+
         Mark(Stage.PairSpots);
 
         var any = testWeight > 0f || gazing;
@@ -163,13 +198,19 @@ internal sealed partial class LinkEngine
             }
 
             foreach (var plug in member.Plugs)
-                any |= plug.Weight > 0f;
+                any |= plug.Weight > 0f || plug.OutWeight > 0f;
             Mark(Stage.Sockets);
 
             foreach (var hand in member.Hands)
             {
+                hand.ClearShown = Vector3.Zero;
                 int stage;
-                if (hand.Act != null)
+                if (hand.Act is { World: not null, Phase: not ActPhase.Return } && Begins(EnginePart.Things))
+                {
+                    UpdateWorldAct(hand, dt);
+                    stage = Stage.ArmAct;
+                }
+                else if (hand.Act != null)
                 {
                     UpdateAct(hand, blendTime, dt);
                     stage = Stage.ArmAct;
@@ -190,19 +231,42 @@ internal sealed partial class LinkEngine
                     stage = Stage.ArmHold;
                 }
 
+                Begins(EnginePart.None);
+                if (hand.Act == null && hand.ArmStep != stepCount && hand.Clear != Vector3.Zero)
+                    ShowClear(hand, dt);
                 hand.Use = Moving(hand);
                 RememberShown(hand);
-                any |= hand.Weight > 0f;
+                any |= hand.Weight > 0f || hand.Clear != Vector3.Zero;
                 Mark(stage);
             }
 
-            any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active;
+            foreach (var foot in member.Feet)
+            {
+                if (foot.Act is { World: not null, Phase: not ActPhase.Return } && Begins(EnginePart.Things))
+                    UpdateWorldAct(foot, dt);
+                else if (foot.Act != null)
+                    UpdateAct(foot, blendTime, dt);
+                Begins(EnginePart.None);
+                NoteThing(foot);
+                foot.Use = Moving(foot);
+                RememberShown(foot);
+                any |= foot.Weight > 0f;
+            }
+
+            Mark(Stage.ArmAct);
+
+            any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active || member.Climax.Shows || member.React.Peak > 0f || member.Sway.Count > 0 || member.KissLift != 0f
+                   || member.KissWeight > 0f || member.KissEyes > 0f || member.KissFace > 0f || member.Stands || member.Glad > 0f || member.React.Pleased > 0f || CumEyesShow(member);
         }
 
         any |= FinishFingers(members, dt);
         Mark(Stage.Fingers);
 
+        BeginMarkSkin(members);
+        Mark(Stage.Skin);
+
         CheckHeld(members);
+        ReadRims(members);
         Mark(Stage.HeldCheck);
 
         HasWeight = any;
@@ -244,7 +308,7 @@ internal sealed partial class LinkEngine
             ReadPlug(plug, member.Editor);
     }
 
-    /// <summary> The nearest socket for the window to name, worked out the long way for every socket (the whole of PlugSolver.Assess. </summary>
+    /// <summary> The nearest socket for the window to name, worked out the long way for every socket (the whole of PlugSolver.Assess): which one, how far, at what angle, and the plug's reach. </summary>
     internal (SocketState? Socket, float Distance, float Angle, float Reach) BenchNearest(PlugState plug, List<Member> members)
     {
         var owner = plug.Owner;

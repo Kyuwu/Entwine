@@ -3,7 +3,18 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary> What an arm keeps out of: the measured outer skin round large breasts (see <see cref="SkinProfile"/>), and the real skin of the body it goes to and of its own (see <see cref="TouchSkin"/>). </summary>
+/// <summary> The surface of a thing a hand is on, for its arm to stay out of: a point of it, the way out of it, the way along it toward the body and how far it goes on that way before it
+/// ends (endless for a wall), all in the arm's model lengths. </summary>
+internal readonly record struct ThingRoom(Vector3 At, Vector3 Out, Vector3 Toward, float Edge)
+{
+    public bool On => Edge > 0f;
+
+    /// <summary> How far under the surface a point is; far above it past its edge. </summary>
+    public float Under(Vector3 point) => Vector3.Dot(point - At, Toward) > Edge ? float.MinValue : -Vector3.Dot(point - At, Out);
+}
+
+/// <summary> What an arm keeps out of: the measured outer skin round large breasts (see <see cref="SkinProfile"/>), the real skin of the body it goes to and of its own (see
+/// <see cref="TouchSkin"/>), and the thing its hand is on. </summary>
 internal struct ArmRoom
 {
     /// <summary> How much room an arm keeps from the skin past its own thickness, in metres at the body's usual size. </summary>
@@ -23,8 +34,17 @@ internal struct ArmRoom
     /// <summary> The real skin of the body the hand goes to (not its own), and of its own body, its arms left out. </summary>
     public RealSkinView Body, OwnBody;
 
+    /// <summary> The thing the hand is on. </summary>
+    public ThingRoom Thing;
+
+    /// <summary> How far down the forearm, and how much of the arm's thickness, is kept out of a thing: the wrist lies on it. </summary>
+    private const float ThingForearm = 0.7f, ThingThick = 0.6f;
+
     /// <summary> True when there is anything at all to keep out of. </summary>
-    public readonly bool Any => Count > 0 || Body.On || OwnBody.On;
+    public readonly bool Any => Count > 0 || Body.On || OwnBody.On || Thing.On;
+
+    /// <summary> True when the elbow goes round it softly: what is touched all the time would swing it at every move. </summary>
+    public readonly bool Soft => Body.On || Thing.On;
 
     public void Add(in SkinView view, bool touched)
     {
@@ -51,18 +71,29 @@ internal struct ArmRoom
         }
     }
 
-    /// <summary> How deep an arm from <paramref name="shoulder"/> through <paramref name="elbow"/> to <paramref name="wrist"/> goes into any of the slabs. </summary>
-    public readonly float Into(Vector3 shoulder, Vector3 elbow, Vector3 wrist)
+    /// <summary> How deep an arm from <paramref name="shoulder"/> through <paramref name="elbow"/> to <paramref name="wrist"/> goes into any of the slabs.
+    /// Once it is known to be deeper than <paramref name="enough"/> no more is asked: then it says some depth past that. </summary>
+    public readonly float Into(Vector3 shoulder, Vector3 elbow, Vector3 wrist, float enough = float.MaxValue)
     {
         var deepest = float.MinValue;
         if (Body.On)
         {
             for (var k = 0; k < Samples; k++)
             {
+                if (deepest > enough)
+                    return deepest;
+
                 var t = k / (float)(Samples - 1);
                 deepest = MathF.Max(deepest, RealDepth(Vector3.Lerp(shoulder, elbow, 0.3f + 0.7f * t), Upper));
                 deepest = MathF.Max(deepest, RealDepth(Vector3.Lerp(elbow, wrist, 0.8f * t), ForearmFrom + (ForearmTo - ForearmFrom) * 0.8f * t));
             }
+        }
+
+        for (var k = 0; k < Samples && Thing.On; k++)
+        {
+            var t = k / (float)(Samples - 1);
+            deepest = MathF.Max(deepest, Upper * ThingThick + Thing.Under(Vector3.Lerp(shoulder, elbow, 0.5f + 0.5f * t)));
+            deepest = MathF.Max(deepest, ForearmFrom * ThingThick + Thing.Under(Vector3.Lerp(elbow, wrist, ThingForearm * t)));
         }
 
         return MathF.Max(deepest, IntoSlabs(shoulder, elbow, wrist));

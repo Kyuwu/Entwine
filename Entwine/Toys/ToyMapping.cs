@@ -162,7 +162,7 @@ public static class ToyMapping
         return MathF.Min(strength, Math.Clamp(float.IsFinite(most) ? most : 0f, 0f, 1f));
     }
 
-    /// <summary> The same with the climax of intimate mode: a toy that follows what the user's side of it is (everything. </summary>
+    /// <summary> The same with the climax of intimate mode: a toy that follows everything, or the user's side of it, goes by the climax's pattern for as much as <see cref="ToyClimax.Mix"/> says, inside its own range and never above <paramref name="most"/>. </summary>
     public static float Strength(ToySetting setting, in ToyFeel feel, in ToyClimax climax, float most)
     {
         var mix = float.IsFinite(climax.Mix) ? Math.Clamp(climax.Mix, 0f, 1f) : 0f;

@@ -29,6 +29,14 @@ internal sealed partial class IntimateWindow
 
     private string toolsWhyFor = string.Empty, toolsWhy = string.Empty;
 
+    /// <summary> A round alone has no Sync and no Line up: nothing of them shows. </summary>
+    private void NoTools()
+    {
+        SyncAt = LineUpAt = FoldAt = Vector2.Zero;
+        ToolsWhyShown = string.Empty;
+        NudgesShown = false;
+    }
+
     private void DrawTools(bool afterSockets)
     {
         var tools = view.Tools;
@@ -161,7 +169,10 @@ internal sealed partial class IntimateWindow
         var cum = view.Cum;
         CumAt = PushOutAt = Vector2.Zero;
         var now = ImGui.GetTime();
-        if (!cum.Shows && !cum.MayPushOut)
+
+        // Alone Climax is the one button for it; Cum keeps its key and /entwine cum.
+        var shows = cum.Shows && !view.Solo;
+        if (!shows && !cum.MayPushOut)
         {
             if (cumRowWas != default)
                 (cumRowWas, cumRowAt) = (default, now);
@@ -175,14 +186,14 @@ internal sealed partial class IntimateWindow
         ImGui.Dummy(new Vector2(width, 2f * S));
         var min = ImGui.GetCursorScreenPos();
         var top = MathF.Round(min.Y - ImGui.GetWindowPos().Y);
-        var row = (cum.Shows, cum.MayPushOut, top);
+        var row = (shows, cum.MayPushOut, top);
         if (row != cumRowWas)
             (cumRowWas, cumRowAt) = (row, now);
         var calm = now - cumRowAt >= Settle;
 
-        var pushWidth = cum.MayPushOut ? MathF.Floor(cum.Shows ? MathF.Max(ImGui.CalcTextSize(PushOutLabel).X + 48f * S, (width - gap) * 0.38f) : width) : 0f;
-        var cumWidth = cum.Shows ? (cum.MayPushOut ? width - gap - pushWidth : width) : 0f;
-        if (cum.Shows)
+        var pushWidth = cum.MayPushOut ? MathF.Floor(shows ? MathF.Max(ImGui.CalcTextSize(PushOutLabel).X + 48f * S, (width - gap) * 0.38f) : width) : 0f;
+        var cumWidth = shows ? (cum.MayPushOut ? width - gap - pushWidth : width) : 0f;
+        if (shows)
         {
             var size = new Vector2(cumWidth, height);
             CumAt = min + size * 0.5f;
@@ -191,7 +202,7 @@ internal sealed partial class IntimateWindow
             DrawBar(list, min, size, height * 0.5f, press, cum.Coming, cum.MayCum);
             BarLabel(list, min, height, FontAwesomeIcon.Tint, cum.Coming ? "Coming" : CumLabel, cum.Coming, cum.MayCum, press.Hovered, cumWidth);
             if (press.Hovered)
-                Ui.Tooltip(cum.Coming ? "Coming now." : CumView.Tip);
+                Ui.Tooltip(cum.Coming ? "Coming now." : cum.WhyNot.Length > 0 ? cum.WhyNot : CumView.Tip);
             if (press.Clicked && calm)
                 cum.Cum?.Invoke();
         }

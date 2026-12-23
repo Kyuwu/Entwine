@@ -84,7 +84,7 @@ internal static partial class EnteringTests
         return face.Now(bone, 1).Pos.Y - carried.Y;
     }
 
-    /// <summary> How far the outer row of a lip lies from its edge (upper lip. </summary>
+    /// <summary> How far the outer row of a lip lies from its edge, now and as the face has it at rest, in metres: a lower lip in the jaw's own frame, so the jaw's turn does not count. </summary>
     private static (float Now, float AtRest) RowGap(FakeCharacter face, string outer, string edge)
     {
         if (outer.StartsWith("j_f_u", StringComparison.Ordinal))

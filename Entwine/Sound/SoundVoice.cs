@@ -11,6 +11,43 @@ internal enum SoundKind
     Moan,
 }
 
+/// <summary> Keeps a mix under the top by turning all of it down for a moment: many loud sounds at once stay whole, where the sound card would cut them flat. </summary>
+internal sealed class SoundLimit
+{
+    /// <summary> The loudest a sample goes out; how long the mix stays down after a peak, and how long it then takes to come back up, in seconds. </summary>
+    public const float Top = 0.95f, Stays = 0.04f, Back = 0.15f;
+
+    private readonly float step = 1f - MathF.Exp(-1f / (Back * SoundVoice.MixRate));
+    private float gain = 1f;
+    private int held;
+
+    /// <summary> Left and right in turns, as the mixer has them; both are turned down alike. A mix that stays under the top goes out untouched. </summary>
+    public void Apply(Span<float> stereo)
+    {
+        for (var i = 0; i + 1 < stereo.Length; i += 2)
+        {
+            var loud = MathF.Max(MathF.Abs(stereo[i]), MathF.Abs(stereo[i + 1]));
+            // Staying down between the peaks of one loud sound keeps its waves whole: coming up at once would press every top flat anew.
+            if (held > 0)
+                held--;
+            else
+                gain += (1f - gain) * step;
+
+            // So close to all of it, it is all of it: a float would never get there by itself.
+            if (gain > 0.9995f)
+                gain = 1f;
+
+            if (loud * gain > Top)
+                (gain, held) = (Top / loud, (int)(Stays * SoundVoice.MixRate));
+            if (gain >= 0.9999f)
+                continue;
+
+            stereo[i] *= gain;
+            stereo[i + 1] *= gain;
+        }
+    }
+}
+
 /// <summary> One sound playing once: a little faster or slower, at a set loudness, and duller the softer it is, the way a soft touch sounds. </summary>
 internal sealed class SoundVoice
 {

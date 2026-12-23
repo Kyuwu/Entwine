@@ -94,6 +94,25 @@ internal static partial class PairingChecks
             read.Companions is { Count: 2 } && read.Companions[0] is { Name: "Lina Faye", Look: CompanionLook.Design, DesignName: "Summer dress", Follows: false, Mirrors: true, Emote: 16 }
             && read.Companions[0].Design == design && read.Companions[1].Name == "Tali Moon");
 
+        // The lips came in 1.8: a face open to touch has them allowed after the update, one that is not keeps them off.
+        var lipless = new Configuration { Version = 16, Setups = [CharacterSetup.CreateOpen("Open Olive"), CharacterSetup.CreateOpen("Shy Sera")] };
+        foreach (var setup in lipless.Setups)
+            PartTemplates.SetOffered(setup, PartTemplates.Lips, false);
+        PartTemplates.SetOffered(lipless.Setups[1], PartTemplates.Cheeks, false);
+        lipless.Prepare();
+        var (open, shy) = (PartTemplates.IsOffered(lipless.SavedSetup("Open Olive")!, PartTemplates.Lips), PartTemplates.IsOffered(lipless.SavedSetup("Shy Sera")!, PartTemplates.Lips));
+        Check($"settings: from 1.7, the lips are allowed on a face that was open to touch ({open}) and nowhere else ({shy})", open && !shy);
+
+        // Reset everything and Paste code take every setting of a setup, not only the ones from when they were written.
+        var changed = CharacterSetup.CreateDefault("Copy Cat");
+        var copied = CharacterSetup.CreateDefault("Copy Cat");
+        var switches = typeof(CharacterSetup).GetProperties().Where(p => p is { CanRead: true, CanWrite: true } && (p.PropertyType == typeof(bool) || p.PropertyType == typeof(float))).ToList();
+        foreach (var property in switches)
+            property.SetValue(changed, property.PropertyType == typeof(bool) ? !(bool)property.GetValue(copied)! : (float)property.GetValue(copied)! * 0.5f + 0.125f);
+        Windows.PartsEditor.CopyInto(changed, copied);
+        var left = switches.Where(p => !Equals(p.GetValue(copied), p.GetValue(changed))).Select(p => p.Name).ToList();
+        Check($"settings: Reset everything and Paste code take over every switch and slider of a setup but {string.Join(", ", left)}", left.All(name => name is "RoleGuessed" or "Watched" or "Adult"));
+
         var eight = new Configuration
         {
             Version = 8,

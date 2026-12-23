@@ -6,7 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary> Companions, as far as they can be judged without the game: how one finds its way to its spot beside the user (arriving. </summary>
+/// <summary> Companions, as far as they can be judged without the game: how one finds its way to its spot beside the user and keeps it, that several get spots of their own, what counts as a name, what is kept of a saved list, and which emotes there are. </summary>
 internal static class CompanionTests
 {
     private const float Frame = 1f / 60f;

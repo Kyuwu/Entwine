@@ -6,7 +6,8 @@ using FFXIVClientStructs.FFXIV.Client.Game.Character;
 
 namespace Entwine.Companions;
 
-/// <summary> Five things companions do besides the rest: they react when petted (a lean of the head into the hand. </summary>
+/// <summary> What companions do besides the rest: react when petted, walk hand in hand, find a way round walls,
+/// fill the emote wheel, and wear a look from a file. </summary>
 internal sealed unsafe partial class CompanionService
 {
     /// <summary> What this file keeps for one companion. </summary>

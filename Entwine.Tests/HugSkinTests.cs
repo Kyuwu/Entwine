@@ -16,8 +16,8 @@ internal static unsafe class HugSkinTests
             t.Check($"hug on real skin, trunk {trunk:F1}: both hug ({real.Hands} hands round), the palms lie on the back's skin ({real.Palm * 1000f:F0} mm off it at the most; by the guess {guessed.Palm * 1000f:F0} mm) "
                     + $"and the arms stay out of it ({real.Arm * 1000f:F0} mm in at the most; by the guess {guessed.Arm * 1000f:F0})",
                 real.Hands == 2 && guessed.Hands == 2 && real.Palm < 0.015f && real.Palm < guessed.Palm && real.Arm < 0.012f);
-            t.Check($"hug on real skin, trunk {trunk:F1}: the hands hold still once there ({real.Step * 1000f:F2} mm a frame at the most) and the chest is measured by its skin ({real.Depth * 100f:F1} cm before its bone; none without: {guessed.Depth * 100f:F1})",
-                real.Step < 0.002f && real.Depth > 0.05f && guessed.Depth == 0f);
+            t.Check($"hug on real skin, trunk {trunk:F1}: the hands hold still once there ({real.Step * 1000f:F2} mm a frame at the most) and the chest is measured by its skin ({real.Depth * 100f:F1} cm before its bone; guessed without: {guessed.Depth * 100f:F1})",
+                real.Step < 0.002f && real.Depth > 0.05f && MathF.Abs(real.Depth - guessed.Depth) > 0.005f && guessed.Depth is > 0.1f and < 0.16f);
         }
 
         var (restGuessed, restReal) = (Rest(keep: false), Rest(keep: true));

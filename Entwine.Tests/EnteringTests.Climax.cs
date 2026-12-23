@@ -367,7 +367,7 @@ internal static partial class EnteringTests
 
         var most = new (float Hips, float Opening, float Belly, float Bulge, float Arch, float Shiver)[6];
         var shivers = 0;
-        float lastShiver = 0f, lastShiverTime = 0f;
+        float lastShiver = 0f, lastShiverTime = 0f, pushedBack = 0f, seen = 0f;
         c.Until(() => c.State.Now.Phase == IntimatePhase.After, dt, 10f, () =>
         {
             Sample();
@@ -378,12 +378,16 @@ internal static partial class EnteringTests
             if (k < 0)
                 return;
 
-            most[k] = (MathF.Max(most[k].Hips, c.Hips()), MathF.Max(most[k].Opening, c.Opening()), MathF.Max(most[k].Belly, c.Belly()), MathF.Max(most[k].Bulge, e.Bulge),
+            // What the hips press in by themselves: the body they press into answers it as it does a stroke, and pushes them a little back.
+            (pushedBack, seen) = (MathF.Max(pushedBack, c.PushedBack()), MathF.Max(seen, c.Hips()));
+            most[k] = (MathF.Max(most[k].Hips, c.Pressed()), MathF.Max(most[k].Opening, c.Opening()), MathF.Max(most[k].Belly, c.Belly()), MathF.Max(most[k].Bulge, e.Bulge),
                 MathF.Max(most[k].Arch, Turned(c.Taker, "j_asi_a_l")), MathF.Max(most[k].Shiver, c.B.React.Shiver));
         });
 
-        t.Check($"climax, bodies: the hips of the one whose plug it is press in and push with each pulse ({string.Join(", ", most.Select(m => F(m.Hips, "F1")))} mm at the most)",
-            most[0].Hips is > 18f and < 21f && Enumerable.Range(1, 5).All(k => most[k].Hips < most[k - 1].Hips) && most[5].Hips > 12f * 0.99f);
+        t.Check($"climax, bodies: the hips of the one whose plug it is press in and push with each pulse ({string.Join(", ", most.Select(m => F(m.Hips, "F1")))} mm at the most); "
+                + $"the body they press into pushes them back a little, {F(pushedBack, "F1")} mm at the most, so {F(seen, "F1")} mm of it is seen",
+            most[0].Hips is > 18f and < 21f && Enumerable.Range(1, 5).All(k => most[k].Hips < most[k - 1].Hips) && most[5].Hips > 12f * 0.99f
+            && pushedBack is > 0.3f and < LinkEngine.AlongBackMost * 1000f && seen is > 15f and < 19.7f);
         t.Check($"climax, bodies: the opening goes round the swelling as it passes ({string.Join(", ", most.Select(m => F(m.Opening, "F1")))} mm at its edge, {F(before.Opening, "F1")} before)",
             most.All(m => m.Opening > before.Opening + 3f && m.Opening < before.Opening + 12f));
         t.Check($"climax, bodies: the belly swells as it reaches the tip ({string.Join(", ", most.Select(m => F(m.Belly, "F1")))} mm, {F(before.Belly, "F1")} before; bulge at most {F(most.Max(m => m.Bulge))} of {F(before.Bulge)})",
@@ -481,7 +485,9 @@ internal static partial class EnteringTests
             {
                 rates.Sample(HeadPace, SceneKit.Off(c.Taker, "j_kao") * 1000f, dt, 0f);
                 girth = MathF.Max(girth, c.Girth(2));
-                hips = MathF.Max(hips, c.Hips());
+
+                // What the hips press in by themselves: how much of it the other body pushes back goes by how far the two skins press into each other, not by the strength.
+                hips = MathF.Max(hips, c.Pressed());
                 back = MathF.Max(back, Turned(c.Taker, "j_asi_a_l") - arch);
                 lid = MathF.Max(lid, -FaceMoved(c.Giver, "j_f_mabup_01_l").Y * 1000f);
             });
@@ -500,8 +506,11 @@ internal static partial class EnteringTests
             MathF.Abs(half.Girth / usual.Girth - 0.5f) < 0.03f && MathF.Abs(half.Hips / usual.Hips - 0.5f) < 0.03f && MathF.Abs(half.Arch / usual.Arch - 0.5f) < 0.08f);
         t.Check($"climax, strength: ...and the head goes half as fast ({F(half.Head, "F0")} of {F(usual.Head, "F0")} mm a second), the breath after half as deep ({F(half.Breath, "F1")} of {F(usual.Breath, "F1")} degrees)",
             MathF.Abs(half.Head / usual.Head - 0.5f) < 0.1f && MathF.Abs(half.Breath / usual.Breath - 0.5f) < 0.08f);
-        t.Check($"climax, strength: at twice, the most it goes to, twice as much ({twice.Girth * 100f:F0} %, {F(twice.Hips, "F1")} mm, {F(twice.Head, "F0")} mm a second)",
-            CharacterSetup.MaxClimaxStrength == 2f && twice.Girth / usual.Girth is > 1.7f and < 2.05f && MathF.Abs(twice.Hips / usual.Hips - 2f) < 0.1f && twice.Head / usual.Head is > 1.5f and < 2.3f);
+        // The head goes more than twice as fast: hips that press twice as far in press the two skins more than twice as far into each other, and the body entered goes
+        // along with that, its head after it.
+        t.Check($"climax, strength: at twice, the most it goes to, twice as much ({twice.Girth * 100f:F0} %, {F(twice.Hips, "F1")} mm), the head {twice.Head / usual.Head:F1} times as fast ({F(twice.Head, "F0")} mm a second), "
+                + "as the body goes along with hips that press further in",
+            CharacterSetup.MaxClimaxStrength == 2f && twice.Girth / usual.Girth is > 1.7f and < 2.05f && MathF.Abs(twice.Hips / usual.Hips - 2f) < 0.1f && twice.Head / usual.Head is > 1.5f and < 3f);
         t.Check($"climax, strength: at none the bodies keep still and the faces still show (lids {F(none.Lid, "F1")} mm; {none.Girth * 100f:F1} %, {F(none.Hips, "F2")} mm, {F(none.Arch, "F2")} degrees, breath {F(none.Breath, "F2")})",
             none.Girth == 0f && none.Hips == 0f && MathF.Abs(none.Arch) < 0.01f && none.Breath < 0.01f && none.Lid > 3.3f);
         t.Check($"climax, strength: at none and with the face off there is nothing to see at all (lids {F(nothing.Lid, "F1")} mm, as the chosen face has them)", nothing.Girth == 0f && nothing.Hips == 0f && nothing.Lid < 2.6f);
@@ -514,6 +523,7 @@ internal static partial class EnteringTests
         var pulses = new List<float[]>();
         var hips = new List<float>();
         var girth = new List<float>();
+        var seen = new List<float>();
         foreach (var fps in FrameRates)
         {
             var dt = 1f / fps;
@@ -522,7 +532,7 @@ internal static partial class EnteringTests
             var began = new List<float>();
             var lastPulse = -1;
             var pressed = double.NaN;
-            float pushed = 0f, swollen = 0f;
+            float pushed = 0f, swollen = 0f, shown = 0f;
             void Sample()
             {
                 var at = double.IsNaN(pressed) ? 0f : (float)(c.Seconds - pressed) - dt;
@@ -531,7 +541,8 @@ internal static partial class EnteringTests
                 if (pulse != lastPulse && pulse >= 0)
                     began.Add(at);
                 lastPulse = pulse;
-                pushed = MathF.Max(pushed, c.Hips());
+                // What the hips press in by themselves, and what is seen of it: the body they press into pushes them a little back, on a spring.
+                (pushed, shown) = (MathF.Max(pushed, c.Pressed()), MathF.Max(shown, c.Hips()));
                 swollen = MathF.Max(swollen, c.Girth(2));
             }
 
@@ -549,14 +560,16 @@ internal static partial class EnteringTests
             all.Add(rates);
             pulses.Add(began.ToArray());
             hips.Add(pushed);
+            seen.Add(shown);
             girth.Add(swollen);
         }
 
         var expected = Climax.PulseAt.Select(p => ToClimax + p).ToArray();
         t.Check($"climax, frame rates: the pulses begin at the same times at 30, 60 and 144 fps, within a frame ({string.Join(" / ", pulses.Select(p => string.Join(", ", p.Select(x => F(x)))))})",
             Enumerable.Range(0, 3).All(k => pulses[k].Length == 6 && pulses[k].Zip(expected, (a, b) => a - b).All(d => d > -1e-3f && d < 1.5f / FrameRates[k])));
-        t.Check($"climax, frame rates: as far each time (hips {string.Join(", ", hips.Select(h => F(h, "F2")))} mm, the swelling +{string.Join(", ", girth.Select(g => $"{(g - 1f) * 100f:F1}"))} %)",
-            hips.Max() - hips.Min() < 0.15f && girth.Max() - girth.Min() < 0.012f);
+        t.Check($"climax, frame rates: as far each time (hips {string.Join(", ", hips.Select(h => F(h, "F2")))} mm, {string.Join(", ", seen.Select(h => F(h, "F2")))} of it seen with the other body pushing back, "
+                + $"the swelling +{string.Join(", ", girth.Select(g => $"{(g - 1f) * 100f:F1}"))} %)",
+            hips.Max() - hips.Min() < 0.15f && seen.Max() - seen.Min() < 0.3f && seen.Min() > 10f && girth.Max() - girth.Min() < 0.012f);
 
         foreach (var name in all[0].Names)
         {
@@ -719,34 +732,39 @@ internal static partial class EnteringTests
     private static void ReactionSwitches(T t)
     {
         const float dt = 1f / 60f;
-        (float Girth, float Hips, float Arch, float Shiver, float Excite, float Opening, float Belly, float Bulge, float Eye, float OtherLid, float Before) Play(Action<Couple> setUp)
+        (float Girth, float Hips, float Arch, float Shiver, float Excite, float Opening, float Belly, float Bulge, float Eye, float OtherLid, float Before, float Pressed) Play(Action<Couple> setUp)
         {
             using var c = new Couple();
             setUp(c);
             c.Begin(dt).Run(1f, dt);
-            var arch = Turned(c.Taker, "j_asi_a_l");
+
+            // The thighs by how far they open, whatever else the legs do: a body goes along as the other's hips press in, and its legs give for that. And the hips of the one
+            // whose plug it is by what is seen of them, and by what they press in by themselves: the body they press into pushes them a little back.
+            var arch = Opened(c.Taker, "j_asi_a_l");
             var (opening, belly, excite) = (c.Opening(), c.Belly(), c.B.React.Excite);
             c.Press(IntimateButton.Climax);
-            (float Girth, float Hips, float Arch, float Shiver, float Excite, float Opening, float Belly, float Bulge, float Eye, float OtherLid, float Before) most = default;
+            (float Girth, float Hips, float Arch, float Shiver, float Excite, float Opening, float Belly, float Bulge, float Eye, float OtherLid, float Before, float Pressed) most = default;
             c.Until(() => c.State.Now.Climax.Pulse == 2, dt, 12f, () =>
             {
                 if (c.State.Now.Phase != IntimatePhase.Climax)
                     return;
 
-                most = (MathF.Max(most.Girth, c.Girth(2) - 1f), MathF.Max(most.Hips, c.Hips()), MathF.Max(most.Arch, Turned(c.Taker, "j_asi_a_l") - arch), MathF.Max(most.Shiver, c.B.React.Shiver),
+                most = (MathF.Max(most.Girth, c.Girth(2) - 1f), MathF.Max(most.Hips, c.Hips()), MathF.Max(most.Arch, Opened(c.Taker, "j_asi_a_l") - arch), MathF.Max(most.Shiver, c.B.React.Shiver),
                     MathF.Max(most.Excite, c.B.React.Excite - excite), MathF.Max(most.Opening, c.Opening() - opening), MathF.Max(most.Belly, c.Belly() - belly), MathF.Max(most.Bulge, c.B.Sockets[0].Enter.Bulge),
-                    MathF.Max(most.Eye, TurnedAgainst(c.Taker, "j_f_eye_l", "j_f_face", 1)), MathF.Max(most.OtherLid, -FaceMoved(c.Giver, "j_f_mabup_01_l").Y * 1000f), opening);
+                    MathF.Max(most.Eye, TurnedAgainst(c.Taker, "j_f_eye_l", "j_f_face", 1)), MathF.Max(most.OtherLid, -FaceMoved(c.Giver, "j_f_mabup_01_l").Y * 1000f), opening,
+                    MathF.Max(most.Pressed, c.Pressed()));
             });
             return most;
         }
 
         var all = Play(_ => { });
-        t.Check($"climax, switches: everything on: plug +{all.Girth * 100f:F0} %, hips {F(all.Hips, "F1")} mm, thighs +{F(all.Arch, "F1")} degrees, shiver x{F(all.Shiver)}, trembling +{F(all.Excite)}, opening +{F(all.Opening, "F1")} mm, belly +{F(all.Belly, "F1")} mm",
-            all is { Girth: > 0.29f, Hips: > 18f, Arch: > 0.7f, Shiver: > 0.99f, Excite: > 0.4f, Opening: > 3f, Belly: > 4f, Eye: > 9f, OtherLid: > 3.3f });
+        t.Check($"climax, switches: everything on: plug +{all.Girth * 100f:F0} %, hips {F(all.Pressed, "F1")} mm ({F(all.Hips, "F1")} of it seen, the rest pushed back), thighs +{F(all.Arch, "F1")} degrees, shiver x{F(all.Shiver)}, "
+                + $"trembling +{F(all.Excite)}, opening +{F(all.Opening, "F1")} mm, belly +{F(all.Belly, "F1")} mm",
+            all is { Girth: > 0.29f, Pressed: > 18f, Hips: > 10f, Arch: > 0.7f, Shiver: > 0.99f, Excite: > 0.4f, Opening: > 3f, Belly: > 4f, Eye: > 9f, OtherLid: > 3.3f });
 
         var still = Play(c => c.B.Setup.Reacts = false);
         t.Check($"climax, switches: \"Reacts\" off on the one entered: no thighs opening further ({F(still.Arch, "F2")} degrees) and no shiver ({F(still.Shiver)}); the opening, the belly, the face and the trembling as they were",
-            still.Arch < 0.5f && still.Shiver == 0f && still.Opening > 3f && still.Belly > 4f && still.Eye > 9f && still.Excite > 0.4f && still.Girth > 0.29f && still.Hips > 18f);
+            still.Arch < 0.5f && still.Shiver == 0f && still.Opening > 3f && still.Belly > 4f && still.Eye > 9f && still.Excite > 0.4f && still.Girth > 0.29f && still.Pressed > 18f);
         var stillOther = Play(c => c.A.Setup.Reacts = false);
         t.Check($"climax, switches: \"Reacts\" off on the other: its hips keep still ({F(stillOther.Hips, "F2")} mm); its plug swells all the same (+{stillOther.Girth * 100f:F0} %)",
             stillOther.Hips == 0f && stillOther.Girth > 0.29f && stillOther.OtherLid > 3.3f && stillOther.Arch > 0.7f);
@@ -768,7 +786,7 @@ internal static partial class EnteringTests
             withoutOther.Girth == 0f && withoutOther.Hips == 0f && withoutOther.OtherLid < 2.6f && withoutOther.Arch > 0.7f && withoutOther.Eye > 9f && MathF.Abs(withoutOther.Opening) < 0.5f);
         var without = Play(c => c.B.Setup.Climax = false);
         t.Check($"climax, switches: \"Climax\" off on the one entered: no thighs opening further (+{F(without.Arch, "F2")}), no shiver, no face ({F(without.Eye, "F2")} degrees); the plug in it still swells (+{without.Girth * 100f:F0} %) and its opening goes round it (+{F(without.Opening, "F1")} mm)",
-            without.Arch < 0.5f && without.Shiver == 0f && without.Eye < 0.1f && without.Excite < 0.1f && without.Girth > 0.29f && without.Hips > 18f && without.Opening > 3f);
+            without.Arch < 0.5f && without.Shiver == 0f && without.Eye < 0.1f && without.Excite < 0.1f && without.Girth > 0.29f && without.Pressed > 18f && without.Opening > 3f);
 
         foreach (var fps in new[] { 60f, 144f })
         {
@@ -1201,7 +1219,7 @@ internal static partial class EnteringTests
             (float Girth, float Hips, float Arch, float Opening, float Excite, float Eye, float OtherLid) most = default;
             c.Until(() => c.State.Now.Climax.Pulse == 1, dt, 12f, () =>
             {
-                most = (MathF.Max(most.Girth, c.Girth(2) - 1f), MathF.Max(most.Hips, c.Hips()), MathF.Max(most.Arch, Turned(c.Taker, "j_asi_a_l") - arch), MathF.Max(most.Opening, c.Opening() - opening),
+                most = (MathF.Max(most.Girth, c.Girth(2) - 1f), MathF.Max(most.Hips, c.Pressed()), MathF.Max(most.Arch, Turned(c.Taker, "j_asi_a_l") - arch), MathF.Max(most.Opening, c.Opening() - opening),
                     MathF.Max(most.Excite, c.B.React.Excite - excite), MathF.Max(most.Eye, TurnedAgainst(c.Taker, "j_f_eye_l", "j_f_face", 1)), MathF.Max(most.OtherLid, -FaceMoved(c.Giver, "j_f_mabup_01_l").Y * 1000f));
             });
 
@@ -1403,13 +1421,15 @@ internal static partial class EnteringTests
         ShareCode.TryDecode(ShareCode.EncodeForPairs(theirs), out theirs, out _);
         c.B.Setup = theirs;
         c.Run(1f, dt);
-        var arch = Turned(c.Taker, "j_asi_a_l");
+
+        // By how far the thighs open, whatever else the legs do: its body still goes along as the user's hips press in, and its legs give for that.
+        var arch = Opened(c.Taker, "j_asi_a_l");
         c.Press(IntimateButton.Climax);
         float eye = 0f, further = 0f, girth = 0f;
         c.Until(() => c.State.Now.Climax.Pulse == 1, dt, 12f, () =>
         {
             eye = MathF.Max(eye, TurnedAgainst(c.Taker, "j_f_eye_l", "j_f_face", 1));
-            further = MathF.Max(further, Turned(c.Taker, "j_asi_a_l") - arch);
+            further = MathF.Max(further, Opened(c.Taker, "j_asi_a_l") - arch);
             girth = MathF.Max(girth, c.Girth(2) - 1f);
         });
         t.Check($"climax, settings: a pair set to take no part shows none of it on this screen (eyes {F(eye, "F2")} degrees, thighs +{F(further, "F2")}), while the user's own plug swells (+{girth * 100f:F0} %)",

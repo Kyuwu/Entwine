@@ -27,8 +27,9 @@ internal sealed partial class LinkEngine
 
         var hasTarget = false;
         var target = Vector3.Zero;
-        if (local != null)
-            hasTarget = EyesOf(local.Editor!, out target, out _, out _, out _);
+        // Where the eyes are as the animation has them, and where the hips and a kiss moved them last step: those come later in this one.
+        if (local != null && (hasTarget = EyesOf(local.Editor!, out target, out _, out _, out _)))
+            target = local.Moved(target);
 
         var on = false;
         foreach (var member in members)

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using Entwine.Deform;
@@ -236,91 +235,8 @@ internal static partial class EnteringTests
             }
         }
 
-        public void Text(int x, int y, string text, (byte, byte, byte) colour)
-        {
-            foreach (var ch in text)
-            {
-                if (Glyphs.TryGetValue(ch, out var glyph))
-                {
-                    for (var k = 0; k < 35; k++)
-                    {
-                        if (glyph[k] == '1')
-                            Put(x + k % 5, y + k / 5, colour);
-                    }
-                }
+        public void Text(int x, int y, string text, (byte, byte, byte) colour) => HandPicture.Text(rgb, width, x, y, text, colour);
 
-                x += 6;
-            }
-        }
-
-        public void Save(string path)
-        {
-            using var raw = new MemoryStream();
-            using (var z = new ZLibStream(raw, CompressionLevel.Optimal, leaveOpen: true))
-            {
-                for (var y = 0; y < height; y++)
-                {
-                    z.WriteByte(0);
-                    z.Write(rgb, y * width * 3, width * 3);
-                }
-            }
-
-            using var png = new MemoryStream();
-            png.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-            var header = new byte[13];
-            Big(header, 0, (uint)width);
-            Big(header, 4, (uint)height);
-            (header[8], header[9]) = (8, 2);
-            Chunk(png, "IHDR", header);
-            Chunk(png, "IDAT", raw.ToArray());
-            Chunk(png, "IEND", []);
-            File.WriteAllBytes(path, png.ToArray());
-        }
-
-        private static void Big(byte[] into, int at, uint value) => (into[at], into[at + 1], into[at + 2], into[at + 3]) = ((byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value);
-
-        private static void Chunk(Stream stream, string type, byte[] data)
-        {
-            var size = new byte[4];
-            Big(size, 0, (uint)data.Length);
-            stream.Write(size);
-            var body = new byte[4 + data.Length];
-            for (var i = 0; i < 4; i++)
-                body[i] = (byte)type[i];
-            data.CopyTo(body, 4);
-            stream.Write(body);
-
-            var crc = 0xFFFFFFFFu;
-            foreach (var b in body)
-            {
-                crc ^= b;
-                for (var k = 0; k < 8; k++)
-                    crc = (crc & 1) != 0 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
-            }
-
-            var sum = new byte[4];
-            Big(sum, 0, crc ^ 0xFFFFFFFFu);
-            stream.Write(sum);
-        }
-
-        private static readonly Dictionary<char, string> Glyphs = new()
-        {
-            ['A'] = "01110100011000111111100011000110001", ['B'] = "11110100011000111110100011000111110", ['C'] = "01110100011000010000100001000101110",
-            ['D'] = "11110100011000110001100011000111110", ['E'] = "11111100001000011110100001000011111", ['F'] = "11111100001000011110100001000010000",
-            ['G'] = "01110100011000010111100011000101111", ['H'] = "10001100011000111111100011000110001", ['I'] = "01110001000010000100001000010001110",
-            ['J'] = "00111000100001000010000101001001100", ['K'] = "10001100101010011000101001001010001", ['L'] = "10000100001000010000100001000011111",
-            ['M'] = "10001110111010110101100011000110001", ['N'] = "10001110011010110011100011000110001", ['O'] = "01110100011000110001100011000101110",
-            ['P'] = "11110100011000111110100001000010000", ['Q'] = "01110100011000110001101011001001101", ['R'] = "11110100011000111110101001001010001",
-            ['S'] = "01111100001000001110000010000111110", ['T'] = "11111001000010000100001000010000100", ['U'] = "10001100011000110001100011000101110",
-            ['V'] = "10001100011000110001100010101000100", ['W'] = "10001100011000110101101011010101010", ['X'] = "10001100010101000100010101000110001",
-            ['Y'] = "10001100011000101010001000010000100", ['Z'] = "11111000010001000100010001000011111",
-            ['0'] = "01110100011001110101110011000101110", ['1'] = "00100011000010000100001000010001110", ['2'] = "01110100010000100010001000100011111",
-            ['3'] = "11111000100010000010000011000101110", ['4'] = "00010001100101010010111110001000010", ['5'] = "11111100001111000001000011000101110",
-            ['6'] = "00110010001000011110100011000101110", ['7'] = "11111000010001000100010000100001000", ['8'] = "01110100011000101110100011000101110",
-            ['9'] = "01110100011000101111000010001001100", ['.'] = "00000000000000000000000000110001100", [','] = "00000000000000000000001100010001000",
-            ['-'] = "00000000000000011111000000000000000", ['/'] = "00001000010001000100010001000010000", [':'] = "00000011000110000000011000110000000",
-            ['('] = "00010001000100001000010000010000010", [')'] = "01000001000001000010000100010001000", ['+'] = "00000001000010011111001000010000000",
-            ['='] = "00000000001111100000111110000000000", ['%'] = "11000110010001000100010001001100011",
-        };
+        public void Save(string path) => File.WriteAllBytes(path, HandPicture.Png(width, height, rgb));
     }
 }

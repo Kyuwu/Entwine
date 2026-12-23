@@ -36,7 +36,7 @@ internal sealed partial class LinkEngine
         var (want, quick) = (0f, 0f);
         if (AutoReactions && member.Setup.Reacts && !member.InEmote)
         {
-            want = MathF.Max(GladForKiss * member.KissFace, GladForHug * member.HugWeight);
+            want = MathF.Max(GladForKiss * MathF.Max(member.KissFace, member.KissEyes), GladForHug * member.HugWeight);
             if (!member.NoAdult)
             {
                 quick = Math.Clamp(MathF.Max(0.5f * react.Excite, react.Peak), 0f, 1f);

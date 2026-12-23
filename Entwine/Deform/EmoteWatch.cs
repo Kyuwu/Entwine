@@ -12,6 +12,9 @@ internal sealed unsafe class EmoteWatch
     private volatile EmoteSorter? sorter;
     private int tried;
 
+    /// <summary> The animations of the faces of /shuteyes and /straightface, 0 until the sheets are read or where they have none. </summary>
+    public (ushort Shut, ushort Plain) Faces => sorter is { } known ? (known.ShutEyesTimeline, known.StraightFaceTimeline) : default;
+
     /// <summary> Sorts the emotes, once: whoever calls first does the work, on its own thread, and every other call returns at once. </summary>
     public void Build()
     {
@@ -41,6 +44,7 @@ internal sealed unsafe class EmoteWatch
             var sorted = EmoteSorter.Sort(rows);
             sorter = sorted;
             FileLog.Write($"emotes: {sorted.Once.Count} animations of emotes that are over by themselves make hands let go; {sorted.Loops.Count} of looping emotes do not");
+            FileLog.Write($"emotes: the shut-eyes face is animation {sorted.ShutEyesTimeline}, the plain face {sorted.StraightFaceTimeline} (0: not found, and a kiss turns the lids itself)");
         }
         catch (Exception e)
         {

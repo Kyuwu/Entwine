@@ -121,11 +121,16 @@ internal sealed class HandPlacer
     public void DrawOverlay()
     {
         if (!Active)
+        {
+            cardFrame = -100;
             return;
+        }
 
         if (ImGui.GetFrameCount() - cardFrame > 1)
         {
-            Drop();
+            // Just switched on it waits for its card. A card that is gone, as with the window closed, ends it: while it is on the mouse pets nobody.
+            if (cardFrame > 0)
+                Toggle();
             return;
         }
 
@@ -382,25 +387,22 @@ internal sealed class HandPlacer
         }
     }
 
-    private static int Nearest<TItem>(List<TItem> items, Vector2 mouse, float radius) where TItem : struct, System.Runtime.CompilerServices.ITuple
+    /// <summary> The handle nearest the mouse within this many pixels; -1 for none. </summary>
+    private static int Nearest(List<(HandSetup Hand, string Owner, Vector2 At, bool Pinned, Vector3 Shoulder, float Reach)> items, Vector2 mouse, float radius)
+        => Nearest(items, static item => item.At, mouse, radius);
+
+    /// <summary> The ring nearest the mouse, the same way. </summary>
+    private static int Nearest(List<(string Owner, string Spot, bool Adult, Vector2 At, Vector3 World)> items, Vector2 mouse, float radius)
+        => Nearest(items, static item => item.At, mouse, radius);
+
+    private static int Nearest<TItem>(List<TItem> items, Func<TItem, Vector2> at, Vector2 mouse, float radius)
     {
-        var best = -1;
-        var bestDistance = radius * radius;
+        var (best, least) = (-1, radius * radius);
         for (var i = 0; i < items.Count; i++)
         {
-            var item = items[i];
-            for (var k = 0; k < item.Length; k++)
-            {
-                if (item[k] is not Vector2 at)
-                    continue;
-
-                var distance = Vector2.DistanceSquared(at, mouse);
-                if (distance <= bestDistance)
-                {
-                    best = i;
-                    bestDistance = distance;
-                }
-            }
+            var distance = Vector2.DistanceSquared(at(items[i]), mouse);
+            if (distance <= least)
+                (best, least) = (i, distance);
         }
 
         return best;

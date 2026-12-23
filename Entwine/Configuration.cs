@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 16;
+    public const int CurrentVersion = 17;
 
     public int Version { get; set; } = 0;
 
@@ -24,28 +24,28 @@ public class Configuration : IPluginConfiguration
     /// <summary> The main switch. </summary>
     public bool Enabled { get; set; } = false;
 
-    /// <summary> Seconds to fade an effect in or out. </summary>
     /// <summary> Every setting as it comes: what a right click on a slider goes back to. </summary>
     internal static readonly Configuration Defaults = new();
 
+    /// <summary> Seconds to fade an effect in or out. </summary>
     public float BlendTime { get; set; } = 0.25f;
 
     /// <summary> Adds the members of the party to the scene automatically. </summary>
     public bool PartyMode { get; set; } = false;
 
-    /// <summary> Hands of different characters take hold of each other when they come close. </summary>
+    /// <summary> Once the switch for hands taking hold of each other. Always on now (see <see cref="Prepare"/>), as each setup has its own; only the offline checks turn it off. </summary>
     public bool HandsEnabled { get; set; } = true;
 
-    /// <summary> The key that, held, lets a click on another character be a pet or a hold with one hand (the left button for the left hand. </summary>
+    /// <summary> The key that, held, lets a click on another character be a pet or a hold with one hand: the left button for the left one, the right for the right. </summary>
     public int ActKey { get; set; } = 1;
 
-    /// <inheritdoc/>
+    /// <summary> The same with both hands at once. Both keys go by their place in Windows.ActInput.KeyNames. </summary>
     public int ActBothKey { get; set; } = 2;
 
     /// <summary> Entwine shows in the game's server info bar, at the top right, where a click switches it on or off. </summary>
     public bool ServerBar { get; set; } = true;
 
-    /// <summary> How the rings on the places others allow show while the key is held (see Windows.ActInput.RingNames). </summary>
+    /// <summary> How much shows while petting and holding: nothing, the marks, or a dot on every place in reach too (see Windows.ActInput.RingNames). </summary>
     public int ActRings { get; set; } = 1;
 
     /// <summary> Petting and holding the user's own body with the mouse, as others' (see Windows.ActInput): only where its own hands reach, never an arm. </summary>
@@ -105,6 +105,10 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> The intimate menu as one slim strip: the pace, Climax and Cum, without the rest. </summary>
     public bool IntimateCompact { get; set; } = false;
+
+    /// <summary> How the user's own climax ends, as last picked on the menu: pulled out, and where aimed (Deform.FinishAim). A round begins with it. </summary>
+    public bool IntimatePullOut { get; set; } = false;
+    public int IntimateAim { get; set; } = 0;
 
     /// <summary> Before 1.1: the key that brought the intimate menu back, one of <see cref="Companions.CompanionWheel.KeyNames"/> by its place. </summary>
     public int IntimateKey { get; set; } = 0;
@@ -289,11 +293,6 @@ public class Configuration : IPluginConfiguration
     /// <summary> Brings a loaded file up to date and fills in the lists. </summary>
     public void Prepare()
     {
-        if (Version < 1)
-        {
-            TestBone = "n_hara";
-        }
-
         if (Version == 0)
         {
             LastSeenVersion = Changelog.Running;
@@ -371,6 +370,16 @@ public class Configuration : IPluginConfiguration
             ShowGuides = false;
         }
 
+        // The lips came as a place in 1.8: on for a face that is open to touch already, so they are no exception nobody made.
+        if (Version is > 0 and < 17)
+        {
+            foreach (var setup in Setups ?? [])
+            {
+                if (setup != null && PartTemplates.IsOffered(setup, PartTemplates.Cheeks) && PartTemplates.IsOffered(setup, PartTemplates.Nose))
+                    PartTemplates.SetOffered(setup, PartTemplates.Lips, true);
+            }
+        }
+
         var rolesCame = Version is > 0 and < 15;
 
         HandsEnabled = true;
@@ -427,8 +436,6 @@ public class Configuration : IPluginConfiguration
             ToyAddress = Toys.ToyLink.DefaultAddress;
         Companions = Entwine.Companions.CompanionConfig.SanitizeAll(Companions);
         PairsCompanionsMost = Math.Clamp(PairsCompanionsMost, 1, Entwine.Companions.MirrorPlan.MostAllowed);
-        WheelKey = Math.Clamp(WheelKey, 0, Entwine.Companions.CompanionWheel.KeyNames.Length - 1);
-        IntimateKey = Math.Clamp(IntimateKey, 0, Entwine.Companions.CompanionWheel.KeyNames.Length - 1);
         Setups ??= [];
         SceneNames ??= [];
         PreferOwn ??= [];
@@ -555,10 +562,10 @@ public class Configuration : IPluginConfiguration
     [NonSerialized]
     internal int Written;
 
-    /// <summary> Notes a change: listeners hear of it now, the file gets it within a moment (see <see cref="SaveWhenDue"/>). </summary>
+    /// <summary> Notes a change: listeners hear of it now, the file gets it within a moment (see <see cref="SaveWhenDue()"/>). </summary>
     public void Save() => Save(Environment.TickCount64);
 
-    /// <inheritdoc/>
+    /// <summary> The same at a time given, for the checks. </summary>
     internal void Save(long now)
     {
         now = Math.Max(1, now);
@@ -608,7 +615,16 @@ public class Configuration : IPluginConfiguration
         System.Threading.Interlocked.Exchange(ref unsavedSince, 0);
         unsavedSmall = false;
         Written++;
-        Plugin.PluginInterface.SavePluginConfig(this);
+        try
+        {
+            Plugin.PluginInterface.SavePluginConfig(this);
+        }
+        catch
+        {
+            // Not on the disk (full, or the file is in use): it goes with the next save, or as the plugin unloads.
+            unsavedSmall = true;
+            throw;
+        }
     }
 }
 

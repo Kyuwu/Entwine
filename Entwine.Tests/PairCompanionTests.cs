@@ -235,9 +235,9 @@ internal static class PairCompanionTests
     private static OwnerInSight Owner(string identity, float distance, string companions, bool synced = false, string? setup = null, int index = 12)
         => new(identity, identity[..identity.IndexOf('@')], index, (ulong)(1000 + index), distance, synced, companions, setup);
 
-    private static MirrorPlan Decide(IReadOnlyList<OwnerInSight> owners, bool show = true, int most = 2, HashSet<string>? hidden = null, HashSet<string>? taken = null,
+    private static MirrorPlan Decide(IReadOnlyList<OwnerInSight> owners, int most = 2, HashSet<string>? hidden = null, HashSet<string>? taken = null,
         IReadOnlyDictionary<string, string>? named = null, long now = Now)
-        => MirrorPlan.Decide(owners, show, most, hidden ?? new HashSet<string>(), name => taken?.Contains(name) == true,
+        => MirrorPlan.Decide(owners, most, hidden ?? new HashSet<string>(), name => taken?.Contains(name) == true,
             named ?? new Dictionary<string, string>(), now, code => string.IsNullOrEmpty(code) ? string.Empty : "scene:" + code);
 
     private static void Plan(T t)
@@ -251,10 +251,6 @@ internal static class PairCompanionTests
         t.Check("pairs' companions, plan: a copy of its owner, whom a sync plugin syncs the user with, wears what that sync plugin gives its owner; one that is not a copy does not",
             lina.Modded && !plan.Wishes[1].Modded && !Decide([brio with { Synced = false }]).Wishes[0].Modded);
         t.Check("pairs' companions, plan: each takes part with the setup its owner shares", lina.Scene == "scene:ENT1:brio" && Decide([brio with { Setup = null }]).Wishes[0].Scene == string.Empty);
-
-        var off = Decide([brio], show: false);
-        t.Check("pairs' companions, plan: pairs' companions switched off: none shows, and each says why",
-            off.Wishes.Count == 0 && off.Rows.Count == 2 && off.Rows.All(row => row.Status == MirrorStatus.NotShown && row.Why.Contains("switched off")));
 
         t.Check("pairs' companions, plan: its owner out of sight: none of theirs is there", Decide([]).Wishes.Count == 0 && Decide([]).Rows.Count == 0);
         t.Check("pairs' companions, plan: its owner dismissed it: gone from the plan",

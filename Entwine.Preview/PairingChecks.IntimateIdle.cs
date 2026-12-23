@@ -60,10 +60,6 @@ internal static partial class PairingChecks
         two.MiraHers.Character.Place(new(0f, 0f, 1.5f), 180f, 1f);
         var ended = two.Until(() => !a.Active && !m.Active, 12000);
 
-        var (hers, theirs) = (aria.Plugin.Intimate, mira.Plugin.Intimate);
-        var frames = 0;
-        var quiet = two.Until(() => ++frames > 0 && !hers.Engaged && !theirs.Engaged, 30000);
-        Check($"intimate, apart again: the mode ended on both, and {Entwine.Intimate.IntimateService.EngagedFor:F0} s of their frames later ({frames} frames) neither listens for it",
-            ended && quiet && frames >= (int)(Entwine.Intimate.IntimateService.EngagedFor * 60f) - 30);
+        Check("intimate, apart again: the mode ended on both", ended);
     }
 }

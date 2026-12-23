@@ -31,6 +31,13 @@ internal sealed class EmoteSorter
 
     public readonly FrozenDictionary<ushort, string> Once, Loops;
 
+    /// <summary> The keys of the faces of /shuteyes and /straightface: names of files, the same in every language. </summary>
+    public const string ShutEyesKey = "facial/pose/bow", StraightFaceKey = "facial/pose/base";
+
+    /// <summary> The animations of those two faces (see <see cref="ShutEyesFace"/>), 0 where the sheet has none. </summary>
+    public ushort ShutEyesTimeline { get; private init; }
+    public ushort StraightFaceTimeline { get; private init; }
+
     private EmoteSorter(FrozenDictionary<ushort, string> once, FrozenDictionary<ushort, string> loops)
     {
         Once = once;
@@ -42,6 +49,7 @@ internal sealed class EmoteSorter
     {
         var once = new Dictionary<ushort, string>();
         var loops = new Dictionary<ushort, string>();
+        ushort shut = 0, plain = 0;
         foreach (var row in rows)
         {
             if (row.Animations.Length == 0)
@@ -54,6 +62,12 @@ internal sealed class EmoteSorter
             var name = row.Name.Length > 0 ? row.Name : $"emote #{row.Id}";
             foreach (var (id, key, _) in row.Animations)
             {
+                // The faces of /shuteyes and /straightface, by the name of their file, which no language changes.
+                if (shut == 0 && key == ShutEyesKey)
+                    shut = id;
+                else if (plain == 0 && key == StraightFaceKey)
+                    plain = id;
+
                 if (id == 0 || key.StartsWith("facial/", StringComparison.Ordinal))
                     continue;
 
@@ -64,7 +78,7 @@ internal sealed class EmoteSorter
         foreach (var id in loops.Keys)
             once.Remove(id);
 
-        return new EmoteSorter(once.ToFrozenDictionary(), loops.ToFrozenDictionary());
+        return new EmoteSorter(once.ToFrozenDictionary(), loops.ToFrozenDictionary()) { ShutEyesTimeline = shut, StraightFaceTimeline = plain };
     }
 
     /// <summary> The emote a character's animation slots show: one that is over by itself before a loop, as with a pet while seated; otherwise a loop; otherwise none. </summary>

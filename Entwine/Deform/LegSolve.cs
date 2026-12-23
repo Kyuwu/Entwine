@@ -76,6 +76,13 @@ internal struct LegRoom
     private float first;
 }
 
+/// <summary> A leg's way round the other one: the angles it goes by first, those it goes by after that, and how many of the two there are. </summary>
+internal struct LegWay
+{
+    public LegAngles First, Then;
+    public int Count;
+}
+
 /// <summary> Where a leg is to put its sole: the point for the middle of the sole, which way it faces and the toes point (zero for as the leg carries them), and how much the facing counts. </summary>
 internal struct LegGoal
 {
@@ -403,6 +410,137 @@ internal static class LegSolve
         var found = Solve(kept, new LegGoal { SoleAt = at[4] }, a, 4).Angles;
         (found.Pitch, found.Turn, found.Tilt) = (a.Pitch, a.Turn, a.Tilt);
         return found;
+    }
+
+    /// <summary> How a leg is tried round the other one: so much further out to its own side, so much further up, in degrees; and how far the knee is bent then (none: as much as at either end). </summary>
+    private static readonly float[] RoundOut = [0f, 8f, 16f, 26f, 36f], RoundUp = [0f, 20f, 40f], RoundBend = [-1f, 45f, 12f];
+
+    /// <summary> Where a leg goes next on its way to <paramref name="to"/>: straight there where the other leg is not between, going no <paramref name="deeper"/> into it anywhere; else by up to
+    /// two places first: forward on its own side and then over, to its side before that, or up on its own side and across from there. The way it is on is kept while it is good. </summary>
+    /// <param name="search"> Whether a new way is looked for when that one is not. </param>
+    /// <param name="blocked"> The other leg is between and there is no way round that was found. </param>
+    public static LegAngles WayRound(in LegFrame f, in LegAngles from, in LegAngles to, float deeper, ref LegWay way, bool search, out bool blocked)
+    {
+        blocked = false;
+        if (!f.HasOther || !Clears(f, to, deeper) || Free(f, from, to, deeper))
+        {
+            way = default;
+            return to;
+        }
+
+        if (way.Count == 2 && Far(from, way.First) < 2f * Degree)
+            way = new LegWay { First = way.Then, Count = 1 };
+        if (way.Count > 0 && Free(f, from, way.First, deeper) && Free(f, way.Count == 1 ? way.First : way.Then, to, deeper) && (way.Count == 1 || Free(f, way.First, way.Then, deeper)))
+            return way.First;
+
+        way = default;
+        blocked = !search || !Find(f, from, to, deeper, ref way);
+        return blocked ? to : way.First;
+    }
+
+    private static bool Find(in LegFrame f, in LegAngles from, in LegAngles to, float deeper, ref LegWay way)
+    {
+        var low = MathF.Min(SoleHigh(f, from), SoleHigh(f, to));
+        var (side, up, bent) = (MathF.Max(from.Out, to.Out), MathF.Max(from.Flex, to.Flex), MathF.Max(from.Bend, to.Bend));
+
+        // The thigh turned about itself half way between the two ends, else as the animation has it: with both ends across the other leg only that gets out from under it.
+        foreach (var roll in (ReadOnlySpan<float>)[0.5f * (from.Roll + to.Roll), f.Was.Roll])
+        foreach (var aside in RoundOut)
+        foreach (var lift in RoundUp)
+        foreach (var knee in RoundBend)
+        {
+            var (flex, bend) = (lift > 0f ? up + lift * Degree : to.Flex, knee < 0f ? bent + lift * Degree : knee * Degree);
+            var over = Place(f, from, to, flex, side + aside * Degree, roll, bend, low);
+            if (!Clears(f, over, deeper))
+                continue;
+
+            var there = Free(f, from, over, deeper);
+            if (Free(f, over, to, deeper))
+            {
+                if (there)
+                {
+                    way = new LegWay { First = over, Count = 1 };
+                    return true;
+                }
+
+                var first = Place(f, from, to, from.Flex, side + aside * Degree, roll, bend, low);
+                if (Free(f, first, over, deeper) && Free(f, from, first, deeper))
+                {
+                    way = new LegWay { First = first, Then = over, Count = 2 };
+                    return true;
+                }
+            }
+            else if (there)
+            {
+                var across = Place(f, from, to, flex, to.Out, to.Roll, bend, low);
+                if (Free(f, across, to, deeper) && Free(f, over, across, deeper))
+                {
+                    way = new LegWay { First = over, Then = across, Count = 2 };
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary> Angles on the way between two others: the thigh so far forward, out and turned about itself, and the knee bent so far or as much more as keeps the sole no lower than
+    /// <paramref name="low"/>. </summary>
+    private static LegAngles Place(in LegFrame f, in LegAngles from, in LegAngles to, float flex, float side, float roll, float bend, float low)
+    {
+        var a = LegAngles.Mix(from, to, 0.5f, 0.5f);
+        (a.Flex, a.Out, a.Roll, a.Bend) = (flex, side, roll, bend);
+        Within(f, ref a);
+        for (var i = 0; i < 6 && SoleHigh(f, a) < low; i++)
+        {
+            a.Bend += 12f * Degree;
+            Within(f, ref a);
+        }
+
+        return a;
+    }
+
+    /// <summary> How high the middle of the sole is at these angles, in the body's model space. </summary>
+    private static float SoleHigh(in LegFrame f, in LegAngles a)
+    {
+        Span<Vector3> at = stackalloc Vector3[5];
+        Points(f, a, at);
+        return at[4].Y;
+    }
+
+    /// <summary> True when a leg going evenly from one set of angles to another gets nowhere deeper into the other leg than so much. </summary>
+    private static bool Free(in LegFrame f, in LegAngles from, in LegAngles to, float deeper)
+    {
+        var steps = Math.Clamp((int)MathF.Ceiling(Far(from, to) / (5f * Degree)), 1, 24);
+        for (var i = steps; i > 0; i--)
+        {
+            if (!Clears(f, LegAngles.Mix(from, to, (float)i / steps, 0f), deeper))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary> How far two sets of angles are from each other at the hip and the knee: the most any one of them differs, in radians. </summary>
+    private static float Far(in LegAngles a, in LegAngles b)
+    {
+        var most = 0f;
+        for (var i = 0; i < 4; i++)
+            most = MathF.Max(most, MathF.Abs(b[i] - a[i]));
+        return most;
+    }
+
+    /// <summary> True when a leg at these angles is nowhere deeper in the other one than so much. </summary>
+    private static bool Clears(in LegFrame f, in LegAngles a, float deeper)
+    {
+        Ways(f, a, out var thigh, out var piece, out var shin, out _);
+        for (var i = 0; i < ClearPoints; i++)
+        {
+            if (f.Room[i] - FromOther(f, ClearPoint(f, i, thigh, piece, shin)) > deeper)
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary> Where a leg's hip, knee, knee piece's end, ankle and the middle of its sole are at these angles. </summary>

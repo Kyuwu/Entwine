@@ -187,7 +187,7 @@ internal static class LineUpMath
         return (Vector3.Lerp(from, spot, w), WrapRadians(fromFacing + WrapRadians(facing - fromFacing) * w));
     }
 
-    /// <summary> A companion that Line up stopped asking while it still stood part of the way (the line-up stopped at once. </summary>
+    /// <summary> A companion that Line up stopped asking while it still stood part of the way: how far on its way it still is this frame, easing back by itself from <paramref name="weight"/> last frame. 0 once it is back. </summary>
     public static float CompanionBack(float weight, float dt)
     {
         if (!float.IsFinite(weight) || weight <= 0f)
@@ -539,7 +539,7 @@ internal sealed class LineUpState
     }
 }
 
-/// <summary> The line-up as it goes to a paired partner: one record of a live box (30 bytes. </summary>
+/// <summary> The line-up as it goes to a paired partner: one record of a live box (30 bytes, as a pet or a hold is), of its own kind (<see cref="ToolsWire.LineUpKind"/>), so plugins from before the line-up skip it. </summary>
 internal static class LineUpWire
 {
     public const byte Kind = ToolsWire.LineUpKind;

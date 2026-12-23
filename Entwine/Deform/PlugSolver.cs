@@ -39,7 +39,7 @@ internal struct SocketTarget
 
     public bool HasAccept;
 
-    /// <summary> The way on inside the body, as points to pass in turn: what is in keeps to the body's own line (up the spine. </summary>
+    /// <summary> The way on inside the body, as points to pass in turn: what is in keeps to the body's own line (up the spine, down the throat). Null or empty: it turns to <see cref="Accept"/> where there is one, and runs straight on otherwise. </summary>
     public Vector3[]? Channel;
 
     public int ChannelCount;

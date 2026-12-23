@@ -430,13 +430,14 @@ internal static partial class EnteringTests
             var steps = new Steps(plugBody, PlugBones.Skip(1).Select(n => (n, 0)).ToArray());
             var changes = new List<string>();
             var last = plug.Target;
-            var time = 0f;
+            var (time, along) = (0f, 0f);
             void Step(float raise)
             {
                 body.Place(BehindAt(0.04f) + new Vector3(0f, raise, 0f), 0f, 1f);
                 world.Frame(dt);
                 time += dt;
                 steps.Sample();
+                along = MathF.Max(along, b.Along.Length());
                 if (ReferenceEquals(plug.Target, last))
                     return;
 
@@ -458,11 +459,13 @@ internal static partial class EnteringTests
             for (var k = 0; k < (int)(3f * fps); k++)
                 Step(0f);
 
+            // Coming back down onto the plug is a stroke as any other: the body takes it as a hit and its hips go along with it, {along} mm at the most, and the plug goes with
+            // the socket it is in. So its pace changes a little more than the going over alone has it (7.1 m/s each second at 144 fps with the hips held still).
             t.Check($"pick at {fps:F0} fps: the body jumps out of reach of the anus halfway over ({weight:F2} left in the vagina): the anus is not taken while it is away ({awayChanges} changes), "
                     + $"the plug is back in the vagina ({away.Weight:F2}) and the menu says the anus is out of reach; once back it goes over ({string.Join(", ", changes)}); "
-                    + $"its pace changes by at most {steps.MostKick / (dt * dt):F1} m/s each second ({steps.KickWhere})",
+                    + $"its pace changes by at most {steps.MostKick / (dt * dt):F1} m/s each second ({steps.KickWhere}), the hips of the body it is in going {along * 1000f:F1} mm along as it comes back",
                 weight < 0.5f && awayChanges == 0 && ReferenceEquals(away.In, vagina) && away.Weight > 0.9f && away.Menu is { AnusInReach: false, In: SocketPick.Vagina }
-                && changes.Count == 1 && ReferenceEquals(plug.Target, anus) && plug.Weight > 0.98f && steps.MostKick / (dt * dt) < 8f);
+                && changes.Count == 1 && ReferenceEquals(plug.Target, anus) && plug.Weight > 0.98f && steps.MostKick / (dt * dt) < 9f && along > 0.002f && along < LinkEngine.AlongMost + 1e-4f);
         }
     }
 

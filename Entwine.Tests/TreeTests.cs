@@ -83,7 +83,6 @@ internal static class TreeTests
         t.Check("path: fills in what lies between", Names(tree, tree.PathDown(tree.Find("j_kosi"), tree.Find("iv_ochinko_c"))).SequenceEqual(["j_kosi", "iv_ochinko_a", "iv_ochinko_b", "iv_ochinko_c"]));
         t.Check("path: one bone", Names(tree, tree.PathDown(tree.Find("j_kao"), tree.Find("j_kao"))).SequenceEqual(["j_kao"]));
         t.Check("path: bones on different branches cannot work together", tree.PathDown(tree.Find("iv_kougan_l"), tree.Find("iv_ochinko_c")) == null && tree.PathDown(tree.Find("j_te_r"), tree.Find("j_asi_a_l")) == null);
-        t.Check("chain check", tree.IsChain([tree.Find("j_kosi"), tree.Find("iv_ochinko_a"), tree.Find("iv_ochinko_d")]) && !tree.IsChain([tree.Find("iv_ochinko_d"), tree.Find("iv_ochinko_a")]));
 
         t.Check("arm: found from the hand", tree.ArmFor(tree.Find("j_te_r"), out var upper, out var lower, out var grip));
         t.Check("arm: upper arm and forearm, helper bones skipped", tree[upper].Name == "j_ude_a_r" && tree[lower].Name == "j_ude_b_r");

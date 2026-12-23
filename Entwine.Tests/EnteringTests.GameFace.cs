@@ -98,9 +98,12 @@ internal static partial class EnteringTests
     private const float GameMouthLine = 1.4145f;
 
     /// <summary> A body with the game's face skeleton (<see cref="GameFace"/>) on a made-up body like <see cref="FaceBody"/>'s: the face's own j_kao where the body's is. </summary>
-    private static FakeCharacter GameFaceBody(Vector3 position, float yaw)
+    internal static FakeCharacter GameFaceBody(Vector3 position, float yaw, bool turnedAsInGame = false)
     {
         var kao = GameFace[0];
+
+        // The table's turns stand a quarter turn about the upright against the game's own file. Taken out, every bone is turned as in the game.
+        var toGame = turnedAsInGame ? Quaternion.CreateFromAxisAngle(Vector3.UnitY, -MathF.PI / 2f) : Quaternion.Identity;
         var main = new FakePartial()
             .Add("n_root", -1, 0, 0, 0)
             .Add("n_hara", 0, 0, 0.90f, 0)
@@ -110,6 +113,8 @@ internal static partial class EnteringTests
         main.Add("j_sebo_c", main.IndexOf("j_sebo_b"), 0, 1.24f, kao.Z * 0.5f);
         main.Add("j_kubi", main.IndexOf("j_sebo_c"), 0, kao.Y - 0.10f, kao.Z);
         main.Add("j_kao", main.IndexOf("j_kubi"), 0, kao.Y, kao.Z);
+        if (turnedAsInGame)
+            main.Bones[main.IndexOf("j_kao")].Rot = Quaternion.Normalize(toGame * new Quaternion(kao.Qx, kao.Qy, kao.Qz, kao.Qw));
         main.Add("iv_omanko", main.IndexOf("j_kosi"), 0, 0.80f, 0.03f);
         main.Add("iv_koumon", main.IndexOf("j_kosi"), 0, 0.82f, -0.05f);
         Legs(main, plain: false);
@@ -118,7 +123,7 @@ internal static partial class EnteringTests
         foreach (var bone in GameFace)
         {
             face.Add(bone.Name, bone.Parent, bone.X, bone.Y, bone.Z);
-            face.Bones[^1].Rot = Quaternion.Normalize(new Quaternion(bone.Qx, bone.Qy, bone.Qz, bone.Qw));
+            face.Bones[^1].Rot = Quaternion.Normalize(toGame * new Quaternion(bone.Qx, bone.Qy, bone.Qz, bone.Qw));
         }
 
         return new FakeCharacter(position, yaw, 1f, main, face);

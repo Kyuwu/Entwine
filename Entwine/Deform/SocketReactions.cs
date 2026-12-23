@@ -16,7 +16,25 @@ internal sealed partial class LinkEngine
     private const float ShiverCut = 0.15f;
 
     /// <summary> How much of the plug has to go in, with some speed, for an entry to count as deep; and how far apart two shivers are at the least, in seconds. </summary>
-    private const float DeepShare = 0.8f, ShiversApart = 2.5f;
+    internal const float DeepShare = 0.8f, ShiversApart = 2.5f;
+
+    /// <summary> How deep a plug is in, and how far its tip is short of the entrance, as the animation has the two bodies: what their hips have gone apart with the strokes
+    /// is taken off again. With hips that are still, as it was solved. </summary>
+    private static (float Depth, float Gap) AsPosed(EnterState e)
+    {
+        var apart = e.Plug != null ? e.AlongApart : 0f;
+        if (!(apart > 0f))
+            return (e.Depth, e.Gap);
+
+        if (e.Depth > 0f)
+            return (e.Depth + apart, 0f);
+
+        return apart > e.Gap ? (apart - e.Gap, 0f) : (0f, e.Gap - apart);
+    }
+
+    /// <summary> How much of a plug is in as the animation has it, as a share of its length: hips that go along with the strokes have it that much less far in than that. </summary>
+    private static float PoseShare(EnterState e)
+        => e.Share + (e.Length > 1e-4f ? Math.Clamp((AsPosed(e).Depth - MathF.Max(e.Depth, 0f)) / e.Length, 0f, DeepShare * 0.5f) : 0f);
 
     /// <summary> How long a reaction takes to come in and to go again, in seconds. </summary>
     private const float ReactRise = 0.6f, ReactFall = 1.0f;
@@ -26,6 +44,9 @@ internal sealed partial class LinkEngine
 
     /// <summary> A body with a hand at one of its places for adults reacts by this share of what it does with something in it. </summary>
     public const float TouchReacts = 0.5f;
+
+    /// <summary> What a hand there is felt as in a round alone with the ring full. </summary>
+    public const float WarmTouch = 0.85f;
 
     /// <summary> How far apart two twitches of the ears or of the tail are at the least, in seconds. </summary>
     private const float TwitchApart = 0.35f;
@@ -67,9 +88,11 @@ internal sealed partial class LinkEngine
                 if (e.Plug == null || e.Light || !socket.Setup.Enabled)
                     continue;
 
-                var presence = e.Depth > 0f
-                    ? 0.6f + 0.4f * DeformMath.SmoothStep(0f, DeepShare, MathF.Max(e.Share, e.Full))
-                    : 0.25f * (1f - DeformMath.SmoothStep(0f, AnticipateFrom * 1.5f, e.Gap));
+                // By how deep the animation has the plug: hips that go along with the strokes have it less far in, and a body reacts no less for that.
+                var (deep, gap) = AsPosed(e);
+                var presence = deep > 0f
+                    ? 0.6f + 0.4f * DeformMath.SmoothStep(0f, DeepShare, MathF.Max(PoseShare(e), e.Full))
+                    : 0.25f * (1f - DeformMath.SmoothStep(0f, AnticipateFrom * 1.5f, gap));
                 var w = presence * Moving(e.Motion) * e.Strength * socket.Weight;
                 if (w > strongest)
                 {
@@ -82,7 +105,8 @@ internal sealed partial class LinkEngine
                         react.Toward = Vector3.Normalize(toward);
                 }
 
-                if (member.Setup.Reacts && e.Depth > 0f && e.Share >= DeepShare && e.WasShare < DeepShare && e.Motion > 0.04f && react.SinceShiver > ShiversApart)
+                // Deep is by where the animation has the plug, this step and the one before alike.
+                if (member.Setup.Reacts && e.Depth > 0f && PoseShare(e) >= DeepShare && e.WasShare < DeepShare && e.Motion > 0.04f && react.SinceShiver > ShiversApart)
                 {
                     react.Shiver = 0.5f + 0.5f * DeformMath.SmoothStep(0.04f, 0.4f, e.Motion);
                     react.ShiverTime = 0f;
@@ -93,11 +117,11 @@ internal sealed partial class LinkEngine
             var own = 0f;
             foreach (var plug in member.Plugs)
             {
-                if (plug.Target is not { } target || !ReferenceEquals(target.Enter.Plug, plug) || target.Enter.Light || target.Enter.Depth <= 0f)
+                if (plug.Target is not { } target || !ReferenceEquals(target.Enter.Plug, plug) || target.Enter.Light || AsPosed(target.Enter).Depth <= 0f)
                     continue;
 
                 var e = target.Enter;
-                own = MathF.Max(own, (0.6f + 0.4f * DeformMath.SmoothStep(0f, DeepShare, MathF.Max(e.Share, e.Full))) * Moving(e.Motion) * e.Strength * PlugSideReacts);
+                own = MathF.Max(own, (0.6f + 0.4f * DeformMath.SmoothStep(0f, DeepShare, MathF.Max(PoseShare(e), e.Full))) * Moving(e.Motion) * e.Strength * PlugSideReacts);
             }
 
             if (own > strongest)
@@ -105,6 +129,10 @@ internal sealed partial class LinkEngine
             entered = MathF.Max(strongest, own);
 
             var touched = TouchReacts * Math.Clamp(member.Sensitive / PetMost, 0f, 1f) * (0.6f + 0.4f * Math.Clamp((member.Sensitive - PetMost) / 0.45f, 0f, 1f));
+
+            // Alone it is felt more and more as the ring fills.
+            var warm = touched > 0f ? ClimaxOf(member).Warm : 0f;
+            touched += MathF.Max(WarmTouch - touched, 0f) * warm * Math.Clamp(touched / (TouchReacts * 0.6f), 0f, 1f);
             react.Touched = touched > entered;
             if (react.Touched)
                 (entered, hips) = (touched, false);
@@ -115,7 +143,7 @@ internal sealed partial class LinkEngine
         if (entered <= 0f)
             react.Touched = false;
         foreach (var socket in member.Sockets)
-            socket.Enter.WasShare = socket.Enter.Share;
+            socket.Enter.WasShare = PoseShare(socket.Enter);
         react.Want = want;
         react.Entered = entered;
         react.Hips = hips;
@@ -184,7 +212,7 @@ internal sealed partial class LinkEngine
                 react.Face = react.FaceVelocity = react.Excite = react.ExciteVelocity = 0f;
                 react.Peak = react.PeakVelocity = react.Pleased = react.PleasedVelocity = 0f;
                 react.CumEyeShown[0] = react.CumEyeShown[1] = react.CumEyeVelocity[0] = react.CumEyeVelocity[1] = 0f;
-                var shows = react.Held > 1e-4f || member.KissFace > 1e-4f;
+                var shows = react.Held > 1e-4f || member.KissFace > 1e-4f || member.KissEyes > 1e-4f;
                 if ((shows || member.Glad > 0f) && member.Ready && member.Editor is { } own)
                 {
                     // A kiss and a hug are for everybody: the face of the one, and ears and a tail that are glad.
@@ -217,7 +245,7 @@ internal sealed partial class LinkEngine
             var jaw = false;
             foreach (var socket in member.Sockets)
                 jaw |= socket.Setup.Template == PartTemplates.Mouth && (socket.Enter.Open * socket.Enter.DriveMix * socket.Weight > 1e-4f || MouthShows(socket) > 1e-4f);
-            var face = react.Face > 1e-4f || react.Peak > 1e-4f || react.Pleased > 1e-4f || react.Held > 1e-4f || member.KissFace > 1e-4f || CumEyesShow(member);
+            var face = react.Face > 1e-4f || react.Peak > 1e-4f || react.Pleased > 1e-4f || react.Held > 1e-4f || member.KissFace > 1e-4f || member.KissEyes > 1e-4f || CumEyesShow(member);
             var tender = AutoReactions && member.Setup.Reacts && !member.InEmote && (member.EarsFelt > 0f || member.TailFelt > 0f || member.Glad > 0f);
             var tremble = react.Excite > 1e-4f;
             var push = climax.Gives && (climax.Press > 1e-4f || climax.Beat > 1e-4f || climax.Rock > 1e-5f);
@@ -256,8 +284,11 @@ internal sealed partial class LinkEngine
         var tilt = 0f;
         if (hips > 0f && BodyFrame.At(editor, "j_kosi", out var pivot))
         {
-            moved |= TurnBone(editor, "j_asi_a_l", body.Front, ThighsOpen * rad * hips);
-            moved |= TurnBone(editor, "j_asi_a_r", body.Front, -ThighsOpen * rad * hips);
+            // A leg that stands while the hips go with the strokes opens about its hip as the animation has that, and about the body's front as it is without the back's
+            // lean behind the hips: so its foot is where it is with the hips still, and does not slide to and fro with them.
+            var front = FrontStood(member, body);
+            moved |= TurnBone(editor, "j_asi_a_l", front, ThighsOpen * rad * hips, StoodThrough(member, right: false));
+            moved |= TurnBone(editor, "j_asi_a_r", front, -ThighsOpen * rad * hips, StoodThrough(member, right: true));
 
             var arm = react.Socket - pivot;
             var turn = Vector3.Cross(arm, react.Toward);
@@ -282,8 +313,9 @@ internal sealed partial class LinkEngine
         return moved;
     }
 
-    /// <summary> Turns a bone and everything on it about the bone itself. </summary>
-    private static bool TurnBone(PoseEditor editor, string name, Vector3 axis, float angle)
+    /// <summary> Turns a bone and everything on it about the bone itself; or about where the bone is with <paramref name="stood"/> taken off it, as a leg that stood while its
+    /// hips went so far turns about its hip as that was. </summary>
+    private static bool TurnBone(PoseEditor editor, string name, Vector3 axis, float angle, Vector3 stood = default)
     {
         if (MathF.Abs(angle) < 1e-6f || axis.LengthSquared() < 1e-8f)
             return false;
@@ -292,7 +324,8 @@ internal sealed partial class LinkEngine
         if (!bone.Valid || !editor.TryGet(bone, out var now))
             return false;
 
-        editor.MoveSubtree(bone, now.Pos, now.Pos, Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), angle), includeSelf: true, exclude: BoneRef.None);
+        var about = now.Pos - stood;
+        editor.MoveSubtree(bone, about, about, Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), angle), includeSelf: true, exclude: BoneRef.None);
         return true;
     }
 

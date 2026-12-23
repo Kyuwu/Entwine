@@ -352,7 +352,7 @@ internal static class Program
     private static int RunTogetherChecks()
     {
         Console.OutputEncoding = new UTF8Encoding(false);
-        return PairingChecks.RunTogether() > 0 ? 1 : 0;
+        return PairingChecks.RunTogether() + PairingChecks.RunSolo() > 0 ? 1 : 0;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -380,7 +380,7 @@ internal static class Program
         failed += PairingChecks.RunIntimateIdle();
         failed += AnimSpeedChecks.Run();
         failed += LoopClocksChecks.Run() + SyncChecks.Run() + ToolsFrameChecks.Run() + PairingChecks.RunSyncPair();
-        failed += PairingChecks.RunLineUp() + PairingChecks.RunTogether();
+        failed += PairingChecks.RunLineUp() + PairingChecks.RunTogether() + PairingChecks.RunSolo();
         var shots = Shots.Run(output, dalamud, fonts);
         return failed > 0 ? 1 : shots;
     }

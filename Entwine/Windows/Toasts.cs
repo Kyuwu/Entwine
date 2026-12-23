@@ -169,11 +169,12 @@ internal sealed class ToastWindow : Window
             return;
         }
 
+        // By place: a button pressed on one may put up another, as Accept does when it cannot pair.
         var top = ImGui.GetCursorPosY();
-        foreach (var toast in toasts)
+        for (var i = 0; i < toasts.Count; i++)
         {
-            ImGui.SetCursorPosY(top + toast.Y);
-            DrawToast(toast);
+            ImGui.SetCursorPosY(top + toasts[i].Y);
+            DrawToast(toasts[i]);
         }
     }
 

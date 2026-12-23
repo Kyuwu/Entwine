@@ -64,6 +64,13 @@ internal static partial class Shots
         Check($"nobody close: the own card says nothing goes on (\"{alone.Cards.FirstOrDefault()?.Line}\")",
             alone.Cards.FirstOrDefault() is { Own: true, Line: "Nothing going on." });
 
+        // One part off after an error: said in a card of its own, and the rest of the page is there as ever.
+        typeof(Deformer).GetProperty(nameof(Deformer.PartOff))!.SetValue(fresh.Deformer, "Kissing");
+        var partOff = OverviewOf(first, new Vector2(470, 760));
+        Shoot("overview-part-off", first, new Vector2(470, 760));
+        Check("one part off after an error: the user's own card is there all the same", partOff.Cards.FirstOrDefault() is { Own: true, Line: "Nothing going on." });
+        typeof(Deformer).GetProperty(nameof(Deformer.PartOff))!.SetValue(fresh.Deformer, null);
+
         // A scene with a pair, one set up by hand and one not using Entwine.
         var game = Populated();
         game.Config.AdultContent = true;
