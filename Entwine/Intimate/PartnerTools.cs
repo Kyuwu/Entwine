@@ -75,7 +75,7 @@ internal sealed partial class PartnerTools : IDisposable
             view.Companion = partner.Companion;
             view.Here = partner.Here;
             FillSync(view, partner, now);
-            FillLineUp(view.LineUp, partner, now);
+            FillLineUp(view.LineUp, partner);
             FillNote(view, partner.Name, now);
             return view;
         }
@@ -163,7 +163,7 @@ internal sealed partial class PartnerTools : IDisposable
             return new ToolSaid(false, ToolsWho.NobodyWords(null));
 
         lock (gate)
-            return LineUpToggled(partner, Clock());
+            return LineUpToggled(partner);
     }
 
     /// <summary> One nudge of the line-up with this partner. </summary>

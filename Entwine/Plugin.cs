@@ -34,6 +34,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IDataManager Data { get; private set; } = null!;
     [PluginService] internal static IDtrBar DtrBar { get; private set; } = null!;
     [PluginService] internal static IGameConfig GameConfig { get; private set; } = null!;
+    [PluginService] internal static ITextureProvider Textures { get; private set; } = null!;
 
     private const string CommandName = "/entwine";
 
@@ -43,9 +44,6 @@ public sealed class Plugin : IDalamudPlugin
     internal RenderHook RenderHook { get; }
     internal Overlay Overlay { get; }
     internal BonePicker Picker { get; }
-
-    /// <summary> Putting the user's hands on others by dragging them there. </summary>
-    internal HandPlacer Placer { get; }
 
     /// <summary> Holding and petting with the mouse, while its key is held. </summary>
     internal ActInput Acts { get; }
@@ -81,7 +79,7 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Intimate mode: its state, its menu and its look. </summary>
     internal IntimateService Intimate { get; }
 
-    /// <summary> Sync and Line up with one partner, with or without intimate mode: the Touch card, the menu's bottom row, /entwine sync and /entwine lineup. </summary>
+    /// <summary> Sync and Line up with one partner, with or without intimate mode: Overview, the menu's bottom row, /entwine sync and /entwine lineup. </summary>
     internal PartnerTools Tools { get; }
 
     /// <summary> Sets the speed the two characters of intimate mode play their looping animations at, on this computer only. </summary>
@@ -121,6 +119,20 @@ public sealed class Plugin : IDalamudPlugin
         Warmup.Start();
 
         Configuration = LoadConfiguration();
+        if (Configuration.Version == 0 && PluginInterface.ConfigFile is { Exists: true } unread)
+        {
+            // Fresh though there is a file: the first save writes over it, and every setup the user made is in it.
+            try
+            {
+                unread.CopyTo(unread.FullName + ".unreadable", overwrite: true);
+                FileLog.Write($"the settings that could not be read are kept as {unread.Name}.unreadable");
+            }
+            catch (Exception e)
+            {
+                FileLog.Write($"the settings that could not be read could not be kept either: {e.Message}");
+            }
+        }
+
         Configuration.Prepare();
 
         Theme.Snap(Configuration.Enabled);
@@ -143,8 +155,8 @@ public sealed class Plugin : IDalamudPlugin
         Pairing.LooksOut = Companions.SharedLooks;
         Overlay = new Overlay(this);
         Picker = new BonePicker(this);
-        Placer = new HandPlacer(this);
         Acts = new ActInput(this) { Typing = IsTyping };
+        Deformer.SurfaceRay = Acts.Surface;
         Theme.PushIconFont = () => PluginInterface.UiBuilder.IconFontHandle.Push();
         mainWindow = new MainWindow(this) { IsOpen = Configuration.WindowOpen };
         settingsWindow = new SettingsWindow(this);
@@ -158,6 +170,7 @@ public sealed class Plugin : IDalamudPlugin
         Tools = new PartnerTools(this);
 
         Tools.LoopGame = new LoopClocks();
+        Deformer.FaceGame = new FaceSlot(Deformer.BodyOf, Deformer.PoseKeptOf);
 
         AnimSpeed = new AnimSpeed(() => Configuration.Enabled && ((Configuration.AdultContent && Configuration.IntimateMode) || Tools is { SpeedAsked: true }));
         Intimate.Pace = AnimSpeed;
@@ -189,7 +202,7 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} on|off|toggle - Turns Entwine on or off\n"
                           + $"    {CommandName} hide - Hides everything of Entwine, for pictures (again to show)\n"
                           + $"    {CommandName} touch - Lets you pet and hold without a key (again to stop)\n"
-                          + $"    {CommandName} feet - Clicks pet and hold with your feet (again for your hands)\n"
+                          + $"    {CommandName} feet - Clicks use your hands, your feet, or whatever reaches, in turn\n"
                           + $"    {CommandName} feel gentle|natural|firm - How your hands pet and stroke\n"
                           + $"    {CommandName} stay - A hold stays when you let go (again to stop)\n"
                           + $"    {CommandName} lift - Takes every hand and foot that stays off\n"
@@ -201,10 +214,10 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} lineup [name] - Draws them onto your spot, or lets go\n"
                           + $"    {CommandName} lineup reset [name] - Clears the line-up nudges\n"
                           + $"    {CommandName} toys stop - Stops every toy and turns the toy link off\n"
-                          + $"    {CommandName} intimate - Opens the intimate menu (18+)\n"
-                          + $"    {CommandName} intimate off - Ends the round for both of you\n"
+                          + $"    {CommandName} intimate - Opens the intimate menu, or starts on your own (18+)\n"
+                          + $"    {CommandName} intimate off - Ends the round\n"
                           + $"    {CommandName} climax|faster|slower|again - As in the intimate menu\n"
-                          + $"    {CommandName} cum - Your penis cums now (18+, cum on)\n"
+                          + $"    {CommandName} cum - You cum now (18+, cum on)\n"
                           + $"    {CommandName} cum push - Pushes out the cum that fills you\n"
                           + $"    {CommandName} clean - Cleans the cum off you, on your pairs' screens too\n"
                           + $"    {CommandName} clean all - Cleans all cum on your screen\n"
@@ -232,7 +245,6 @@ public sealed class Plugin : IDalamudPlugin
     {
         try
         {
-            TakeOverSettingsFromWorkingName();
             return PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         }
         catch (Exception e)
@@ -241,21 +253,6 @@ public sealed class Plugin : IDalamudPlugin
             FileLog.Write($"settings could not be read, starting fresh: {e.Message}");
             return new Configuration();
         }
-    }
-
-    /// <summary> Before it had its name this plugin was called Dovetail. </summary>
-    private static void TakeOverSettingsFromWorkingName()
-    {
-        var file = PluginInterface.ConfigFile;
-        if (file.Exists || file.DirectoryName == null)
-            return;
-
-        var old = System.IO.Path.Combine(file.DirectoryName, "Dovetail.json");
-        if (!System.IO.File.Exists(old))
-            return;
-
-        System.IO.File.WriteAllText(file.FullName, System.IO.File.ReadAllText(old).Replace("Dovetail", "Entwine"));
-        FileLog.Write("settings taken over from the working name Dovetail");
     }
 
     public void Dispose()
@@ -324,6 +321,7 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> On the game's own thread: every bone goes back, intimate mode ends, and then the speeds of the two animations go back and the hook comes out. </summary>
     private void ReleaseEverything()
     {
+        Deformer.DropFaces();
         Deformer.ReleaseAll();
         Tools.Dispose();
         Intimate.Dispose();
@@ -366,6 +364,15 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception e)
         {
             Failed("scene", "Entwine scene upkeep failed.", e);
+        }
+
+        try
+        {
+            Deformer.KissFaces();
+        }
+        catch (Exception e)
+        {
+            Failed("faces", "Entwine could not put on or take off the shut-eyes face of a kiss.", e);
         }
 
         try
@@ -456,8 +463,17 @@ public sealed class Plugin : IDalamudPlugin
     {
         drawWatch.Drawn();
         Theme.Tick(Configuration.Enabled, ImGui.GetIO().DeltaTime);
-        if (!Hidden)
-            Overlay.Draw();
+        try
+        {
+            if (!Hidden)
+                Overlay.Draw();
+        }
+        catch (Exception e)
+        {
+            // Else nothing after it draws either: every window gone, and the log filled once a frame.
+            Failed("overlay", "Entwine could not draw over the game.", e);
+        }
+
         Hotkeys.Poll();
         Wheel.PollKey();
         Intimate.Draw();
@@ -576,8 +592,11 @@ public sealed class Plugin : IDalamudPlugin
                 SetEnabled(!Configuration.Enabled);
                 break;
             case "hide":
-            case "show":
+            case "show" when Hidden:
                 FlipHidden(inChat: true);
+                break;
+            case "show":
+                Chat.Print("[Entwine] Nothing is hidden.");
                 break;
             case "settings":
             case "config":
@@ -613,6 +632,10 @@ public sealed class Plugin : IDalamudPlugin
             case "lift":
                 LiftHands();
                 break;
+            case "world" when Configuration.DeveloperTools:
+                Acts.WorldTrial = !Acts.WorldTrial;
+                Chat.Print(Acts.WorldTrial ? "[Entwine] World trial on: a print shows where the pointer meets the world. /entwine world again to stop." : "[Entwine] World trial off.");
+                break;
             case "wheel":
                 if (!Wheel.Flip())
                     Chat.Print("[Entwine] No companion is out.");
@@ -626,11 +649,14 @@ public sealed class Plugin : IDalamudPlugin
             case "intimate" when Configuration.AdultContent && Configuration.IntimateMode:
                 switch (Intimate.OpenMenu())
                 {
-                    case IntimateService.MenuAsked.Returns:
-                        Chat.Print("[Entwine] Intimate mode will start again by itself.");
+                    case IntimateService.MenuAsked.Started:
+                        Chat.Print("[Entwine] Solo is on. Its menu is open.");
+                        break;
+                    case IntimateService.MenuAsked.NotNow:
+                        Chat.Print($"[Entwine] {Intimate.NotNowWords}");
                         break;
                     case IntimateService.MenuAsked.NotOn:
-                        Chat.Print("[Entwine] Intimate mode is on and waiting: it starts by itself once something goes in. Its menu opens then.");
+                        Chat.Print("[Entwine] Entwine is off.");
                         break;
                 }
 
@@ -705,7 +731,7 @@ public sealed class Plugin : IDalamudPlugin
         var local = ObjectTable.LocalPlayer?.Name.TextValue ?? string.Empty;
         if (template == null || template.Kind == PartKind.Spot || (template.Adult && !Configuration.AdultContent))
         {
-            (title, words) = ("Parts", which.Length == 0 ? "Add a part's name, as in /entwine part penis." : $"No part called \"{which}\".");
+            (title, words) = ("Parts", which.Length == 0 ? "Add a part's name, as in /entwine part left hand." : $"No part called \"{which}\".");
         }
         else if (local.Length == 0)
         {
@@ -833,7 +859,7 @@ public sealed class Plugin : IDalamudPlugin
         var (title, words) = Configuration.TouchWith switch
         {
             Configuration.TouchFeet => ("Feet", "Clicks use your feet now. Left button: left foot. Right button: right foot."),
-            Configuration.TouchAuto => ("Auto", "Clicks use whatever reaches: a hand, or a foot where only a foot gets there."),
+            Configuration.TouchAuto => ("Auto", "Clicks use your hands. Your feet for the ground and low steps, or where no hand gets there."),
             _ => ("Hands", "Clicks use your hands again."),
         };
         FileLog.Write($"clicks use {LimbWord(Configuration.TouchWith)} by {by}");

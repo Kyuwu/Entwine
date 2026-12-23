@@ -191,7 +191,7 @@ internal static partial class Shots
         var fresh = new Configuration();
         fresh.Prepare();
         SceneCheck("settings: a new user has the mode on, no key, no rocking; and no adult content, so none of it does anything",
-            fresh is { IntimateMode: true, IntimateKey: 0, RockWhenStill: false, AdultContent: false } && Configuration.CurrentVersion == 16
+            fresh is { IntimateMode: true, IntimateKey: 0, RockWhenStill: false, AdultContent: false } && Configuration.CurrentVersion == 17
             && fresh.KeyBinds?.ContainsKey(Entwine.Windows.Hotkeys.Menu) != true);
 
         var mine = CharacterSetup.CreateDefault("Aria Vale");
@@ -199,7 +199,7 @@ internal static partial class Shots
         var before = new Configuration { Version = 11, Enabled = true, AdultContent = true, Setups = [mine], SceneNames = ["Aria Vale"] };
         before.Prepare();
         var file = Newtonsoft.Json.Linq.JObject.FromObject(before);
-        foreach (var name in new[] { "IntimateMode", "IntimateCompact", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar", "IntimateSounds", "IntimateVolume", "PlapSounds", "MouthSounds", "CumSounds", "ActsOnSelf" })
+        foreach (var name in new[] { "IntimateMode", "IntimateCompact", "IntimateKey", "IntimatePullOut", "IntimateAim", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar", "IntimateSounds", "IntimateVolume", "PlapSounds", "MouthSounds", "CumSounds", "ActsOnSelf" })
             file.Remove(name);
         foreach (var setup in (Newtonsoft.Json.Linq.JArray)file["Setups"]!)
         {
@@ -215,7 +215,7 @@ internal static partial class Shots
         old.Prepare();
         SceneCheck("settings: settings from before intimate mode are brought to the current version with the same defaults, and every other switch as it was",
             was == 11 && !text.Contains("Intimate") && !text.Contains("Climax") && old.Version == Configuration.CurrentVersion
-            && old is { IntimateMode: true, IntimateCompact: false, IntimateKey: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, IntimateSounds: true, IntimateVolume: 0.7f, PlapSounds: { Source: SoundSource.Own, Files.Count: 0 }, MouthSounds: { Source: SoundSource.Own, Files.Count: 0 }, CumSounds: { Source: SoundSource.Own, Files.Count: 0 }, Enabled: true, AdultContent: true, ActsOnSelf: false }
+            && old is { IntimateMode: true, IntimateCompact: false, IntimateKey: 0, IntimatePullOut: false, IntimateAim: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, IntimateSounds: true, IntimateVolume: 0.7f, PlapSounds: { Source: SoundSource.Own, Files.Count: 0 }, MouthSounds: { Source: SoundSource.Own, Files.Count: 0 }, CumSounds: { Source: SoundSource.Own, Files.Count: 0 }, Enabled: true, AdultContent: true, ActsOnSelf: false }
             && old.ClimaxBuildUp == Deform.Climax.BuildFor
             && old.Setups is [{ Name: "Aria Vale", Climax: true, ClimaxFace: true, ClimaxStrength: 1f }] && old.SceneNames is ["Aria Vale"]);
 
@@ -446,9 +446,10 @@ internal static partial class Shots
         chat = scene.Game.Chat.Count;
         scene.Game.Command("intimate");
         var line = scene.Game.Chat.Count == chat + 1 ? scene.Game.Chat[^1] : string.Empty;
-        var back = scene.Until(() => state.Active, 3f);
-        SceneCheck($"...it stays off with the plug in; asked back (/entwine intimate), the chat says \"{line}\" and it is on {Sec(back)} s later",
-            stays && line == "[Entwine] Intimate mode will start again by itself." && MathF.Abs(back - IntimateWatch.StartAfter) < 0.05f && service.Window.IsOpen);
+        var atOnce = state.Solo;
+        var back = scene.Until(() => state.Partner != null, 3f);
+        SceneCheck($"...it stays off with the plug in; asked for (/entwine intimate), the chat says \"{line}\", it is on at once and with the partner {Sec(back)} s later",
+            stays && atOnce && line == "[Entwine] Solo is on. Its menu is open." && MathF.Abs(back - IntimateWatch.StartAfter) < 0.05f && service.Window.IsOpen);
         chat = scene.Game.Chat.Count;
         scene.Game.Command("intimate off");
         scene.Frame();
@@ -459,9 +460,10 @@ internal static partial class Shots
         scene.Run(IntimateWatch.LeftFor + 0.5f);
         chat = scene.Game.Chat.Count;
         scene.Game.Command("intimate");
-        SceneCheck($"apart, /entwine intimate says \"{(scene.Game.Chat.Count > chat ? scene.Game.Chat[^1] : string.Empty)}\"", scene.Game.Chat.Count == chat + 1 && scene.Game.Chat[^1] == "[Entwine] Intimate mode is on and waiting: it starts by itself once something goes in. Its menu opens then." && !state.Active);
+        SceneCheck($"apart, /entwine intimate says \"{(scene.Game.Chat.Count > chat ? scene.Game.Chat[^1] : string.Empty)}\", and it is on alone with its menu open",
+            scene.Game.Chat.Count == chat + 1 && scene.Game.Chat[^1] == "[Entwine] Solo is on. Its menu is open." && state.Solo && service.Window.IsOpen);
         scene.Together();
-        scene.Until(() => state.Active, 4f);
+        scene.Until(() => state.Partner != null, 4f);
 
         scene.Run(1f);
         var paced = scene.Pace.Written.Count > 0;

@@ -17,6 +17,9 @@ internal sealed class WholeSkin
     public float[] Weight = [];
     public Vector3[] Local = [], LocalNormal = [];
 
+    /// <summary> For each point, that it is of the hair's own model; empty where that is not known. </summary>
+    public bool[] Hair = [];
+
     /// <summary> For each point, the points nearest it at rest (<see cref="AroundEach"/> of them, -1 where there are fewer): how a drop running over the skin finds its way. </summary>
     public int[] Around = [];
     public const int AroundEach = 8;
@@ -587,15 +590,15 @@ internal sealed class WholeSkin
 /// <summary> Gathers the skin of a body's models for <see cref="WholeSkin"/>, keeping one point per little cube of space. Runs in the background. </summary>
 internal sealed class WholeSkinBuilder
 {
-    private readonly record struct Kept(Vector3 At, Vector3 Normal, string[] Bones, float[] Shares);
+    private readonly record struct Kept(Vector3 At, Vector3 Normal, string[] Bones, float[] Shares, bool Hair);
 
     private readonly Dictionary<(int, int, int), int> cells = new();
     private readonly List<Kept> kept = new();
 
     public int Count => kept.Count;
 
-    /// <summary> Adds what one model shows, reshaped as the game reshapes it for this kind of body. </summary>
-    public void Add(MdlGeometry model, uint enabledAttributes, IReadOnlyList<RaceDeform.Step>? reshape, BindPose? skeleton)
+    /// <summary> Adds what one model shows, reshaped as the game reshapes it for this kind of body. Where <paramref name="hair"/> and skin are in one cell, the skin is kept. </summary>
+    public void Add(MdlGeometry model, uint enabledAttributes, IReadOnlyList<RaceDeform.Step>? reshape, BindPose? skeleton, bool hair = false)
     {
         RaceDeform.Matrix[][]? matrices = null;
         if (reshape is { Count: > 0 })
@@ -676,7 +679,8 @@ internal sealed class WholeSkinBuilder
                     continue;
 
                 var key = ((int)MathF.Floor(position.X / WholeSkin.Spacing), (int)MathF.Floor(position.Y / WholeSkin.Spacing), (int)MathF.Floor(position.Z / WholeSkin.Spacing));
-                if (cells.ContainsKey(key))
+                var taken = cells.TryGetValue(key, out var there);
+                if (taken && (hair || !kept[there].Hair))
                     continue;
 
                 var carriers = new List<string>(mesh.Influences);
@@ -702,8 +706,15 @@ internal sealed class WholeSkinBuilder
                 if (carriers.Count == 0)
                     continue;
 
+                var point = new Kept(position, Vector3.Normalize(normals[v]), carriers.ToArray(), shares.ToArray(), hair);
+                if (taken)
+                {
+                    kept[there] = point;
+                    continue;
+                }
+
                 cells[key] = kept.Count;
-                kept.Add(new Kept(position, Vector3.Normalize(normals[v]), carriers.ToArray(), shares.ToArray()));
+                kept.Add(point);
             }
         }
     }
@@ -717,12 +728,15 @@ internal sealed class WholeSkinBuilder
         if (kept.Count > WholeSkin.Most)
         {
             gap = WholeSkin.Spacing * MathF.Sqrt(kept.Count / (float)WholeSkin.Most);
-            var coarse = new HashSet<(int, int, int)>();
+            var coarse = new Dictionary<(int, int, int), int>();
             for (var v = 0; v < kept.Count; v++)
             {
                 var p = kept[v].At;
-                if (coarse.Add(((int)MathF.Floor(p.X / gap), (int)MathF.Floor(p.Y / gap), (int)MathF.Floor(p.Z / gap))))
+                var key = ((int)MathF.Floor(p.X / gap), (int)MathF.Floor(p.Y / gap), (int)MathF.Floor(p.Z / gap));
+                if (coarse.TryAdd(key, picked.Count))
                     picked.Add(v);
+                else if (kept[picked[coarse[key]]].Hair && !kept[v].Hair)
+                    picked[coarse[key]] = v;
             }
 
             if (picked.Count > WholeSkin.Most)
@@ -744,6 +758,7 @@ internal sealed class WholeSkinBuilder
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
         var at = new List<Vector3>();
         var (boneOf, weight, local, localNormal) = (new List<ushort>(), new List<float>(), new List<Vector3>(), new List<Vector3>());
+        var hair = new List<bool>();
         Span<int> order = stackalloc int[16];
         var (outward, inward) = (0, 0);
         foreach (var v in picked)
@@ -813,6 +828,7 @@ internal sealed class WholeSkinBuilder
                 inward++;
 
             at.Add(vertex.At);
+            hair.Add(vertex.Hair);
         }
 
         if (at.Count < WholeSkin.Least)
@@ -829,7 +845,7 @@ internal sealed class WholeSkinBuilder
         return new WholeSkin
         {
             Bones = bones.ToArray(), RestAt = restAt, BoneOf = boneOf.ToArray(), Weight = weight.ToArray(), Local = local.ToArray(), LocalNormal = localNormal.ToArray(),
-            Around = WholeSkin.AroundOf(restAt, gap), Gap = gap,
+            Hair = hair.ToArray(), Around = WholeSkin.AroundOf(restAt, gap), Gap = gap,
         };
     }
 

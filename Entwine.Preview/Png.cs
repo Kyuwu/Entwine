@@ -4,7 +4,7 @@ using System.IO.Compression;
 
 namespace Entwine.Preview;
 
-/// <summary> Writes a picture as a PNG file. </summary>
+/// <summary> Writes a picture as a PNG file, and reads the plain ones the plugin carries. </summary>
 internal static class Png
 {
     private static readonly uint[] CrcTable = BuildCrcTable();
@@ -34,6 +34,59 @@ internal static class Png
 
         Chunk(file, "IDAT", packed.ToArray());
         Chunk(file, "IEND", []);
+    }
+
+    /// <summary> Reads a PNG of eight bits a channel, with or without see-through and not interlaced, as RGBA; null for any other. </summary>
+    public static (int Width, int Height, byte[] Rgba)? Load(Stream file)
+    {
+        using var whole = new MemoryStream();
+        file.CopyTo(whole);
+        var bytes = whole.ToArray();
+        int Number(int at) => bytes[at] << 24 | bytes[at + 1] << 16 | bytes[at + 2] << 8 | bytes[at + 3];
+        if (bytes.Length < 33 || bytes[24] != 8 || bytes[25] is not (2 or 6) || bytes[28] != 0)
+            return null;
+
+        var (width, height, channels) = (Number(16), Number(20), bytes[25] == 6 ? 4 : 3);
+        using var packed = new MemoryStream();
+        for (var at = 8; at + 8 <= bytes.Length;)
+        {
+            var length = Number(at);
+            if (bytes[at + 4] == 'I' && bytes[at + 5] == 'D' && bytes[at + 6] == 'A' && bytes[at + 7] == 'T')
+                packed.Write(bytes, at + 8, length);
+            at += length + 12;
+        }
+
+        packed.Position = 0;
+        using var zlib = new ZLibStream(packed, CompressionMode.Decompress);
+        var stride = width * channels;
+        var (row, above, rgba) = (new byte[stride], new byte[stride], new byte[width * height * 4]);
+        for (var y = 0; y < height; y++)
+        {
+            var filter = zlib.ReadByte();
+            zlib.ReadExactly(row);
+            for (var x = 0; x < stride; x++)
+            {
+                var (left, up, corner) = (x >= channels ? row[x - channels] : 0, (int)above[x], x >= channels ? above[x - channels] : 0);
+                row[x] += (byte)(filter switch { 1 => left, 2 => up, 3 => (left + up) / 2, 4 => Paeth(left, up, corner), _ => 0 });
+            }
+
+            for (var x = 0; x < width; x++)
+            {
+                for (var c = 0; c < 4; c++)
+                    rgba[(y * width + x) * 4 + c] = c < channels ? row[x * channels + c] : (byte)255;
+            }
+
+            (row, above) = (above, row);
+        }
+
+        return (width, height, rgba);
+    }
+
+    private static int Paeth(int left, int up, int corner)
+    {
+        var guess = left + up - corner;
+        var (a, b, c) = (Math.Abs(guess - left), Math.Abs(guess - up), Math.Abs(guess - corner));
+        return a <= b && a <= c ? left : b <= c ? up : corner;
     }
 
     private static void Chunk(Stream file, string type, byte[] data)

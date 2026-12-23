@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>1.7.0.0</Version>
+    <Version>1.8.0.0</Version>
     <!-- Manifest fields, read by DalamudPackager -->
     <Author>Choco</Author>
     <Name>Entwine</Name>
@@ -28,6 +28,8 @@
     <!-- What is new in each version, shown in the plugin. Every release adds its entry at the top of this file. -->
     <EmbeddedResource Include="changelog.json" LogicalName="Entwine.changelog.json" />
     <EmbeddedResource Include="contributors.json" LogicalName="Entwine.contributors.json" />
+    <!-- The small pictures in What's new: a section of changelog.json names its own. -->
+    <EmbeddedResource Include="Pictures\*.png" LogicalName="Entwine.Pictures.%(Filename)%(Extension)" />
     <!-- The sounds Entwine brings along, and the list that sorts them; made by tools/soundpack. -->
     <EmbeddedResource Include="SoundPack\*" LogicalName="Entwine.SoundPack.%(Filename)%(Extension)" />
   </ItemGroup>

@@ -3,6 +3,13 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
+/// <summary> A wall the head keeps off while the back leans: where the head is before that, a point of the wall and the way it faces along the ground, and how near the head may come,
+/// in metres. </summary>
+internal readonly record struct HeadLimit(Vector3 Head, Vector3 At, Vector3 Out, float Gap)
+{
+    public bool Any => Out != Vector3.Zero;
+}
+
 /// <summary> The spine a body leans over with: where its bones are before anything leaned, lowest first, and how a lean is spread over them. Pure arithmetic: no game, no window. </summary>
 internal struct LeanSpine
 {
@@ -38,6 +45,9 @@ internal struct LeanSpine
         Count++;
     }
 
+    /// <summary> The same spine carried along by so much. </summary>
+    public readonly LeanSpine Moved(Vector3 by) => this with { A = A + by, B = B + by, C = C + by };
+
     public readonly Vector3 At(int bone) => bone switch { 0 => A, 1 => B, _ => C };
 
     /// <summary> How much of a lean each bone takes: a little more in the upper back than low down. </summary>
@@ -55,6 +65,56 @@ internal struct LeanSpine
     /// <summary> How long a lean this deep takes, in seconds; the angle in radians. </summary>
     public static float TimeFor(float angle) => Time + TimeMore * Math.Clamp(angle / (DeepFrom * DeformMath.RadiansPerDegree), 0f, 1f);
 
+    /// <summary> How much of two hands' leans added up the back needs, from half of it to all: the least that brings both shoulders as near as they have to come, or
+    /// where none does, what leaves the worse of the two the least short. It goes over smoothly from one to the other. </summary>
+    public readonly float ShareFor(Vector3 bow, ReadOnlySpan<Bow> hands)
+    {
+        var turn = bow.Length();
+        if (!(turn > 1e-4f) || !float.IsFinite(turn))
+            return 1f;
+
+        // Along a bow a shoulder comes nearer and then goes away again, so the worse of the two has one best place.
+        var (axis, low, high) = (bow / turn, 0.5f, 1f);
+        for (var i = 0; i < 12; i++)
+        {
+            var (a, b) = (low + (high - low) / 3f, high - (high - low) / 3f);
+            if (Lacks(axis, turn * a, hands) <= Lacks(axis, turn * b, hands))
+                high = b;
+            else
+                low = a;
+        }
+
+        var best = 0.5f * (low + high);
+        if (Lacks(axis, turn * best, hands) > 0f)
+            return best;
+
+        (low, high) = (0.5f, best);
+        if (Lacks(axis, turn * low, hands) <= 0f)
+            return low;
+        for (var i = 0; i < 10; i++)
+        {
+            var middle = 0.5f * (low + high);
+            if (Lacks(axis, turn * middle, hands) <= 0f)
+                high = middle;
+            else
+                low = middle;
+        }
+
+        return high;
+    }
+
+    /// <summary> How much the worse of the hands still lacks once the back leans so far, in metres; not above zero when all have what they need. </summary>
+    private readonly float Lacks(Vector3 axis, float angle, ReadOnlySpan<Bow> hands)
+    {
+        var most = float.MinValue;
+        foreach (ref readonly var hand in hands)
+            most = MathF.Max(most, Vector3.Distance(Carried(hand.Shoulder, axis, angle), hand.Point) - hand.Near);
+        return most;
+    }
+
+    /// <summary> One of two hands the back leans for: its shoulder, the point it goes to, and how near the shoulder has to come. </summary>
+    public readonly record struct Bow(Vector3 Shoulder, Vector3 Point, float Near);
+
     /// <summary> Where a point the upper back carries is once the body leans this far about an axis. </summary>
     public readonly Vector3 Carried(Vector3 point, Vector3 axis, float angle)
     {
@@ -65,6 +125,37 @@ internal struct LeanSpine
         }
 
         return point;
+    }
+
+    /// <summary> How far of such a lean about an axis, in radians, keeps the head off a wall: all of it, or as much as leaves the head its room, or no nearer than it is already. </summary>
+    public readonly float Clear(Vector3 axis, float angle, in HeadLimit limit)
+    {
+        if (!limit.Any || !(angle > 0f))
+            return angle;
+
+        var least = MathF.Min(limit.Gap, Vector3.Dot(limit.Head - limit.At, limit.Out)) - 1e-3f;
+        const int steps = 12;
+        for (var k = 1; k <= steps; k++)
+        {
+            if (Off(this, limit, angle * k / steps) >= least)
+                continue;
+
+            var (low, high) = (angle * (k - 1) / steps, angle * k / steps);
+            for (var i = 0; i < 10; i++)
+            {
+                var middle = 0.5f * (low + high);
+                if (Off(this, limit, middle) >= least)
+                    low = middle;
+                else
+                    high = middle;
+            }
+
+            return low;
+        }
+
+        return angle;
+
+        float Off(in LeanSpine spine, in HeadLimit wall, float at) => Vector3.Dot(spine.Carried(wall.Head, axis, at) - wall.At, wall.Out);
     }
 
     /// <summary> How much further a back that bends all along has to lean than one that hinges low down, to bring a shoulder as far. </summary>
@@ -80,25 +171,25 @@ internal struct LeanSpine
     }
 
     /// <summary> How the body has to lean for a shoulder to come within <paramref name="reach"/> of a point, bending as much of the whole back as gets it there: the lean, and how low the bend has to be for it (see <see cref="Low"/>). With all of it low down it leans as a back with one hinge, so nothing such a back reaches is out of reach. </summary>
-    public readonly bool Solve(Vector3 shoulder, float reach, Vector3 point, out Vector3 lean, out float low, float mostDegrees)
+    public readonly bool Solve(Vector3 shoulder, float reach, Vector3 point, out Vector3 lean, out float low, float mostDegrees, in HeadLimit limit = default)
     {
         var spine = this;
         for (var step = 0; step <= 4; step++)
         {
             spine.Low = low = Count > 1 ? step * 0.25f : 1f;
-            if (spine.For(shoulder, reach, point, out lean, mostDegrees))
+            if (spine.For(shoulder, reach, point, out lean, mostDegrees, limit))
                 return true;
             if (Count <= 1)
                 break;
         }
 
         spine.Low = low = 1f;
-        spine.For(shoulder, reach, point, out lean, mostDegrees);
+        spine.For(shoulder, reach, point, out lean, mostDegrees, limit);
         return false;
     }
 
     /// <summary> The same with the bend as low as <see cref="Low"/> says. False when it does not get there within what it may. </summary>
-    public readonly bool For(Vector3 shoulder, float reach, Vector3 point, out Vector3 lean, float mostDegrees)
+    public readonly bool For(Vector3 shoulder, float reach, Vector3 point, out Vector3 lean, float mostDegrees, in HeadLimit limit = default)
     {
         lean = Vector3.Zero;
         if (Vector3.Distance(shoulder, point) <= reach)
@@ -110,9 +201,9 @@ internal struct LeanSpine
 
         axis = Vector3.Normalize(axis);
         if (Count <= 1 || Low >= 1f)
-            return Hinged(A, shoulder, reach, point, out lean, mostDegrees);
+            return Hinged(A, shoulder, reach, point, out lean, Clear(axis, mostDegrees * DeformMath.RadiansPerDegree, limit) / DeformMath.RadiansPerDegree);
 
-        var most = mostDegrees * DeformMath.RadiansPerDegree * More(shoulder);
+        var most = Clear(axis, mostDegrees * DeformMath.RadiansPerDegree * More(shoulder), limit);
         var spine = this;
         float Short(float angle) => Vector3.Distance(spine.Carried(shoulder, axis, angle), point) - reach;
 

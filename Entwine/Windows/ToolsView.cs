@@ -37,7 +37,7 @@ internal sealed class ToolsView
     /// <summary> The nudges show under the row while the line-up is on. </summary>
     public bool NudgesOpen { get; set; } = true;
 
-    /// <summary> Words for the menu's status line and the Touch card's row: a press of Sync or Line up here or on the partner's screen ("Animations synced.". </summary>
+    /// <summary> Words for the menu's status line and the Emotes row of an Overview card: a press of Sync or Line up here or on the partner's screen ("Animations synced."), or why the line-up let go; empty for none. </summary>
     public string ToolNote { get; set; } = string.Empty;
 
     /// <summary> <see cref="ToolNote"/> is about a press: it comes before a pace press. </summary>

@@ -103,7 +103,6 @@ internal static class CircleTests
     }
 
     private static readonly MethodInfo? SitsM = typeof(LinkEngine).GetMethod("Sits", BindingFlags.NonPublic | BindingFlags.Static);
-    private static readonly MethodInfo? NaturalSideM = typeof(LinkEngine).GetMethod("NaturalSide", BindingFlags.NonPublic | BindingFlags.Static);
     private static readonly MethodInfo? PairedM = typeof(LinkEngine).GetMethod("Paired", BindingFlags.NonPublic | BindingFlags.Static);
     private static readonly MethodInfo? CrossesM = typeof(LinkEngine).GetMethod("CrossesTheOther", BindingFlags.NonPublic | BindingFlags.Static);
     private static readonly MethodInfo? CrossingM = typeof(LinkEngine).GetMethod("Crossing", BindingFlags.NonPublic | BindingFlags.Static);
@@ -116,22 +115,6 @@ internal static class CircleTests
         => CrossingM == null ? 0f : (float)CrossingM.Invoke(null, [a, b, oa, ob])!;
 
     private static HandState? Other(HandState hand) => hand.Owner.Hands.FirstOrDefault(h => !ReferenceEquals(h, hand) && h.Standard && h.Found && h.IsRight != hand.IsRight);
-
-    /// <summary> Whether a hold is the one people make: each hand holds a hand whose shoulder is over on its own side of its body (seen along the line of its own shoulders). </summary>
-    public static bool Natural(HandState h, HandState p)
-    {
-        static bool OnItsSide(HandState hand, HandState other)
-        {
-            if (Other(hand) is not { } twin)
-                return true;
-            var right = hand.IsRight ? hand.ShoulderWorld - twin.ShoulderWorld : twin.ShoulderWorld - hand.ShoulderWorld;
-            var middle = (hand.ShoulderWorld + twin.ShoulderWorld) * 0.5f;
-            var x = Vector3.Dot(other.ShoulderWorld - middle, right);
-            return hand.IsRight ? x > 0f : x < 0f;
-        }
-
-        return OnItsSide(h, p) && OnItsSide(p, h);
-    }
 
     public static List<Ring> Scenes()
     {
@@ -176,7 +159,7 @@ internal static class CircleTests
         return list;
     }
 
-    /// <summary> Aria and Brio face each other, Lina stands at the side facing the gap between them (on Aria's left. </summary>
+    /// <summary> Aria and Brio face each other, Lina stands at the side facing the gap between them (on Aria's left, Brio's right), so the natural ring is Aria R in Brio L, Brio R in Lina L and Lina R in Aria L. </summary>
     public static List<Ring> Triangles()
     {
         var list = new List<Ring>();
@@ -722,8 +705,6 @@ internal static class CircleTests
             return $"out of grab distance ({Bucket(gap)} cm, grab {grab * 100f:F0})";
         if (!Call(PairedM, a, b, false))
             return "bodies do not pair that way (Paired)";
-        if (typeof(LinkEngine).GetField("GroupRule")?.GetValue(null) is true && !Call(NaturalSideM, a, b, false))
-            return "not on each other's side (experiment)";
         var meet = LinkEngine.MeetingPoint(a, b, out _);
         if (!Call(SitsM, a, meet, false))
             return $"{Who(a)} would sit across its body or behind its back";

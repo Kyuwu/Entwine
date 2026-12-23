@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Numerics;
 
 namespace Entwine.Deform;
@@ -38,7 +37,10 @@ internal struct ClimaxBody
     /// <summary> How much of intimate mode there is on this body, 0 to 1: 1 while it is on, fading as it ends. </summary>
     public float Shown;
 
-    public readonly bool Shows => Level > 0f || PulseStrength > 0f || Beat > 0f || Press > 0f || Face > 0f || Breath > 0f || Rock > 0f;
+    /// <summary> How far it is alone in it, 0 to 1, eased as a partner comes or goes; and alone, how far the ring has filled: what a hand there is felt as rises with it. </summary>
+    public float Alone, Warm;
+
+    public readonly bool Shows => Level > 0f || PulseStrength > 0f || Beat > 0f || Press > 0f || Face > 0f || Breath > 0f || Rock > 0f || Warm > 0f;
 
     /// <summary> What one of the two shows at a moment of the timeline, as much of it as <paramref name="shown"/> says (1 for all; it fades as intimate mode ends). </summary>
     public static ClimaxBody From(in ClimaxNow now, bool gives, float shown = 1f)
@@ -141,6 +143,9 @@ internal sealed partial class LinkEngine
     /// <summary> How far the hips of the body whose plug is in press in through the climax, and push in with each pulse, in metres on a body of usual size. </summary>
     public const float ClimaxPress = 0.012f, ClimaxPush = 0.008f;
 
+    /// <summary> How much of that is left for a body whose plug lies outside the other, kept out of it; and for one alone, with nobody to press into. </summary>
+    public const float ClimaxOutside = 0.35f, ClimaxAlone = 0.6f;
+
     /// <summary> How much more the belly bulges for a swelling at the tip as thick again as the plug. </summary>
     public const float BulgeWithPump = 1.6f, FillAPulse = 0.06f, FillFades = 20f;
 
@@ -184,6 +189,7 @@ internal sealed partial class LinkEngine
         c.Breath *= by;
         c.Face *= part;
         c.Rock *= gate;
+        c.Warm *= part;
         return c;
     }
 
@@ -211,13 +217,26 @@ internal sealed partial class LinkEngine
         }
     }
 
+    /// <summary> How far the hips of the body whose plug is in go in by themselves this frame, in metres: pressed in through its climax and pushed in with each pulse, where that body
+    /// reacts at all, and rocked by the clock where the animation stands still. Zero for a body that gives nothing. </summary>
+    private static float HipsPush(Member member, in ClimaxBody c)
+    {
+        if (!c.Gives)
+            return 0f;
+
+        // A plug pulled out has nothing to press into: its hips only give a little with each pulse, so it lies still on the other body.
+        var lies = 0f;
+        foreach (var plug in member.Plugs)
+            lies = MathF.Max(lies, plug.OutWeight * (1f - Math.Clamp(plug.Weight, 0f, 1f)));
+
+        var metres = (member.Setup.Reacts ? ClimaxPress * c.Press + ClimaxPush * c.Beat : 0f) * (1f - (1f - ClimaxOutside) * Math.Clamp(lies, 0f, 1f)) * (1f - (1f - ClimaxAlone) * Math.Clamp(c.Alone, 0f, 1f)) + c.Rock;
+        return float.IsFinite(metres) ? MathF.Max(metres, 0f) : 0f;
+    }
+
     /// <summary> The hips of the body whose plug is in press in a little through the climax and push in with each pulse, where that body reacts at all; the feet stay where they stand. </summary>
     private static bool PushHips(Member member, PoseEditor editor, in ClimaxBody c)
     {
-        if (!c.Gives)
-            return false;
-
-        var metres = (member.Setup.Reacts ? ClimaxPress * c.Press + ClimaxPush * c.Beat : 0f) + c.Rock;
+        var metres = HipsPush(member, c);
         if (metres <= 1e-5f)
             return false;
 
@@ -227,7 +246,7 @@ internal sealed partial class LinkEngine
             if (!plug.Found || plug.Count < 2 || plug.Setup.Template == PartTemplates.Tongue)
                 continue;
 
-            var toward = plug.Target != null && plug.Solved ? editor.DirectionToModel(plug.InwardWorld) : plug.Rest[1].Pos - plug.Rest[0].Pos;
+            var toward = plug.Rest[1].Pos - plug.Rest[0].Pos;
             if (toward.LengthSquared() > 1e-10f && float.IsFinite(toward.X + toward.Y + toward.Z))
             {
                 way = Vector3.Normalize(toward);
@@ -400,8 +419,24 @@ internal sealed class IntimateState
     /// <summary> On right now. </summary>
     public bool Active => Watch.Active;
 
-    /// <summary> Who with, while it is on. </summary>
+    /// <summary> Who with, while it is on; null for a round alone. </summary>
     public object? Partner => Watch.Partner;
+
+    /// <summary> On with nobody in it: the pace moves the user's own hand or emote, and the climax is theirs alone. </summary>
+    public bool Solo => Watch.Solo;
+
+    /// <summary> Alone: the user's climax is a penis's (cum); else the other side's (squirt, shivers). Handed over by the host each frame. </summary>
+    public bool SoloGives = true;
+
+    /// <summary> What a hand does at the user's own places after the last step, handed over by the host each frame: what the pace moves alone, and what fills the ring. </summary>
+    public SoloTouch Touch;
+
+    /// <summary> How full the ring of a round alone is, handed over by the host each frame; and what the body shows of it, which follows softly. </summary>
+    public float Ring;
+    private float warm, warmVelocity, breathTurns;
+
+    /// <summary> How long the body takes to follow the ring, in seconds; and how deep its breath gets with a full one, as a share of the one after a climax. </summary>
+    private const float WarmTime = 1.2f, WarmBreath = 0.5f;
 
     /// <summary> Whose body still shows it: the partner while it is on, and the one it was on with until it has faded out. </summary>
     public object? ShownPartner { get; private set; }
@@ -424,11 +459,16 @@ internal sealed class IntimateState
     /// <summary> The partner's Entwine takes a socket picked in the menu: its record says it knows Sync or Line up, which came in the same version (1.0). </summary>
     public bool PartnerTakesPicks { get; private set; }
 
-    /// <summary> How much of it shows, 0 to 1: 1 while it is on, fading to 0 after. </summary>
+    /// <summary> How much of it shows, 0 to 1: 1 while it is on, fading to 0 after; and how much of it the partner's body shows, which comes and goes with the partner. </summary>
     public float Shown { get; private set; }
+    public float PartnerShown { get; private set; }
 
-    /// <summary> The speed the two bodies' animations play at this frame: the flow's while it is on, back to 1 as it fades. </summary>
-    public float Speed => 1f + (Now.Speed - 1f) * Shown;
+    /// <summary> The speed the user's animation plays at this frame, and the partner's: the flow's while it is on, back to 1 as it fades. </summary>
+    public float Speed => 1f + (Now.Speed + Flow.Over - 1f) * Shown;
+    public float PartnerSpeed => 1f + (Now.Speed + (partnerEases ? Flow.Over : 0f) - 1f) * PartnerShown;
+
+    /// <summary> The partner was in the round before it went over last, so what is left of its speed is theirs too; one who joins begins at the flow's own. </summary>
+    private bool partnerEases;
 
     /// <summary> With no looping animation playing, the body whose plug is in rocks its hips by itself, so the pace has something to set: off unless switched on. </summary>
     public bool RockWhenStill;
@@ -465,9 +505,16 @@ internal sealed class IntimateState
     /// <summary> Each of the two has a plug in the other, handed over by the host each frame: the menu says "Both: Giver and Receiver". </summary>
     public bool BothGive;
 
-    private float shownVelocity;
+    private float shownVelocity, partnerVelocity;
     private ClimaxNow last = Climax.None;
-    private bool lastGives;
+
+    /// <summary> What is left of a climax goes on on the side it was on, also where the round has gone over to somebody else meanwhile. </summary>
+    private bool lastGives, wentOver;
+
+    /// <summary> What still shows of a climax was the user's own, alone: whoever came in after it had none of it. </summary>
+    private bool notTheirs, cameIn;
+    private long ownTailAt = long.MinValue;
+    private ClimaxNow theirs = Climax.None;
 
     private long shownAt = long.MinValue, tailAt = long.MinValue, breathAt = long.MinValue;
     private int shownNumber;
@@ -487,19 +534,29 @@ internal sealed class IntimateState
     /// <summary> One frame. </summary>
     public void Step(in IntimateSeen seen, bool gives, long now, float dt)
     {
-        var was = Watch.Active;
+        var (was, partnerWas) = (Watch.Active && !Fresh, Watch.Partner);
+        Fresh = false;
         var phase = !was ? IntimatePhase.Off : Now.Phase == IntimatePhase.Flow && Flow.HasClimax ? IntimatePhase.Build : Now.Phase;
         var on = Watch.Step(seen, phase, dt);
-        if (on && !was)
+        var over = on && was && !ReferenceEquals(partnerWas, Watch.Partner);
+        if (on && (!was || over))
         {
-            Flow.Reset();
+            // Going over from alone to a partner, or back: both screens begin alike, and what the bodies still show goes on.
+            Flow.Reset(keepSpeed: over, over && Flow.WasHad(now) ? now : IntimateFlow.Never);
             Socket.Reset();
-            refusedAt = partnerPickedAt = long.MinValue;
+            PartnerKnowsFinish = false;
+            refusedAt = partnerPickedAt = partnerFinishAt = long.MinValue;
             Dirty = true;
             (LastBy, LastDid) = (IntimateWho.Nobody, IntimateDid.Nothing);
             partnerOnAt = long.MinValue;
-            shownAt = tailAt = breathAt = long.MinValue;
-            lastLevel = lastFace = lastPress = 0f;
+            wentOver = over;
+            cameIn = notTheirs = over && partnerWas == null;
+            partnerEases = over && partnerWas != null;
+            if (!over)
+            {
+                shownAt = tailAt = breathAt = long.MinValue;
+                lastLevel = lastFace = lastPress = 0f;
+            }
         }
         else if (!on && was)
         {
@@ -509,7 +566,7 @@ internal sealed class IntimateState
 
         if (on)
         {
-            Gives = gives || (Gives && !seen.In);
+            Gives = Watch.Solo ? SoloGives : gives || (Gives && !seen.In);
             Now = Flow.Advance(now, dt);
 
             if (shownAt != long.MinValue && (!Flow.HasClimax || Flow.ClimaxNumber != shownNumber))
@@ -519,8 +576,17 @@ internal sealed class IntimateState
                 breathAt = Flow.ShownAt + (long)((Climax.BuildFor + (double)Climax.ClimaxFor) * 1_000_000.0);
 
             last = WithTail(Now.Climax, now, dt);
-            lastGives = Gives;
-            ShownPartner = Watch.Partner;
+
+            // Until a climax they had themself is let go of: what is left then is of both.
+            if (cameIn)
+                (ownTailAt, cameIn) = (tailAt, false);
+            else if (tailAt != ownTailAt && tailAt != long.MinValue)
+                notTheirs = false;
+            theirs = notTheirs ? Now.Climax : last;
+            wentOver &= tailAt != long.MinValue && !Flow.HasClimax;
+            if (!wentOver)
+                lastGives = Gives;
+            ShownPartner = Watch.Partner ?? ShownPartner;
         }
         else
         {
@@ -528,12 +594,18 @@ internal sealed class IntimateState
         }
 
         Shown = DeformMath.Ease(Shown, on ? 1f : 0f, ref shownVelocity, dt, on ? 0.3f : FadeFor);
+        var with = Watch.Partner != null;
+        PartnerShown = DeformMath.Ease(PartnerShown, with ? 1f : 0f, ref partnerVelocity, dt, with ? 0.3f : FadeFor);
+        if (!with && PartnerShown <= 0f)
+            ShownPartner = null;
 
-        rock = DeformMath.Ease(rock, on && RockWhenStill && !seen.Loop ? 1f : 0f, ref rockVelocity, dt, 0.8f);
+        warm = DeformMath.Ease(warm, Watch.Solo && float.IsFinite(Ring) ? Math.Clamp(Ring, 0f, 1f) : 0f, ref warmVelocity, dt, WarmTime);
+        breathTurns = warm > 0f ? (breathTurns + dt * (0.3f + 0.25f * warm)) % 1f : 0f;
+        rock = DeformMath.Ease(rock, with && RockWhenStill && !seen.Loop ? 1f : 0f, ref rockVelocity, dt, 0.8f);
         rockTurns = rock > 0f ? rockTurns + dt * RockHertz * Now.Speed : 0f;
         if (!on && Shown <= 0f)
         {
-            last = Climax.None;
+            last = theirs = Climax.None;
             Now = new FlowNow(IntimatePhase.Off, Flow.Step, 1f, Climax.None, false, false, false, false);
             ShownPartner = null;
         }
@@ -593,7 +665,7 @@ internal sealed class IntimateState
         return flow.Pulse < 0 && pulse.Pulse >= 0 ? shown with { Pulse = pulse.Pulse, PulseTau = pulse.PulseTau, PulseStrength = pulse.PulseStrength } : shown;
     }
 
-    /// <summary> Of a climax let go of this far into it (seconds from the start of its build-up). </summary>
+    /// <summary> Of a climax let go of <paramref name="cut"/> seconds after its build-up began, the pulse that was going on then as it plays out: <paramref name="t"/> seconds after that beginning, and <paramref name="left"/> as strong. </summary>
     private static ClimaxNow PulseLeft(float cut, float t, float left)
     {
         var c = cut - Climax.BuildFor;
@@ -657,10 +729,64 @@ internal sealed class IntimateState
         return times.Phase == IntimatePhase.After || (times.Phase == IntimatePhase.Flow && !times.Leading);
     }
 
+    /// <summary> How long before the climax a pull-out begins, in seconds: out and lying still by the first pulse. </summary>
+    public const float PullOutLead = 0.8f;
+
+    /// <summary> The partner's Entwine knows Outside and the finish (1.8): else those show only on this screen. </summary>
+    public bool PartnerKnowsFinish { get; private set; }
+
+    private long partnerFinishAt = long.MinValue;
+
+    /// <summary> What the partner's last pick of the finish was: a pull-out, or where one goes; false for inside. </summary>
+    public bool PartnerSaidOut { get; private set; }
+
+    /// <summary> True for a few seconds after the partner picked how the climax ends: the menu says so. </summary>
+    public bool PartnerFinishFresh(long now) => partnerFinishAt != long.MinValue && now - partnerFinishAt < (long)(PartnerPickShowsFor * 1_000_000.0);
+
+    /// <summary> True while the menu's Finish row does something: a penis is with the other body, and no climax is going on. </summary>
+    public bool MayFinish(long now) => Active && Sockets.Finishes && Flow.Times(now).Phase != IntimatePhase.Climax;
+
+    /// <summary> The user picked how the climax ends, or where a pull-out is aimed. Either of the two may ask for a pull-out, and only they take it back. </summary>
+    public bool PickFinish(bool pullOut, FinishAim aim, long now)
+    {
+        if (aim > FinishAim.Back || !MayFinish(now) || (Socket.OutMine == pullOut && Socket.Aim == aim))
+            return false;
+
+        Socket.SetFinish(pullOut, aim);
+        partnerFinishAt = long.MinValue;
+        Dirty = true;
+        return true;
+    }
+
+    /// <summary> As a round begins: the finish the user picked last. It is no press: a pick already made in this round stays. </summary>
+    public void BeginFinish(bool pullOut, FinishAim aim)
+    {
+        if (!Active || Socket.Rev != 0 || aim > FinishAim.Back)
+            return;
+
+        Socket.SetFinish(pullOut, aim);
+        Dirty = true;
+    }
+
+    /// <summary> True from just before the climax until Again, with a pull-out picked: the plug is out then. </summary>
+    public bool PulledOut(long now)
+    {
+        if (!Active || !Socket.Out)
+            return false;
+
+        var times = Flow.Times(now);
+        return times.Phase is IntimatePhase.Climax or IntimatePhase.After
+               || ((times.Phase == IntimatePhase.Build || (times.Phase == IntimatePhase.Flow && times.Leading)) && times.StageLength - times.StageTime <= PullOutLead);
+    }
+
+    /// <summary> True while the plug stays out of the body it is with: Outside is picked, or it is pulled out for the climax. </summary>
+    /// <remarks> Outside is a pick among the vagina and the anus: beside a mouth, where the row does not show, it holds nothing out. </remarks>
+    public bool KeepsOut(long now) => Active && ((Socket.Pick == SocketPick.Outside && !Sockets.Mouth) || PulledOut(now));
+
     /// <summary> The user pressed a socket of the menu's row. </summary>
     public PickResult Pick(SocketPick pick, long now)
     {
-        if (pick is not (SocketPick.Vagina or SocketPick.Anus) || !MayPick(now))
+        if (pick is not (SocketPick.Vagina or SocketPick.Anus or SocketPick.Outside) || !MayPick(now) || Sockets.NameOf(pick).Length == 0)
             return PickResult.NotNow;
 
         if (Socket.Pick == pick)
@@ -688,7 +814,7 @@ internal sealed class IntimateState
             return OutOfReachNote(Sockets.NameOf(refused));
 
         var pick = Socket.Pick;
-        return pick != SocketPick.None && Sockets.In != pick && !Sockets.InReach(pick) ? OutOfReachNote(Sockets.NameOf(pick)) : string.Empty;
+        return pick is SocketPick.Vagina or SocketPick.Anus && Sockets.In != pick && !Sockets.InReach(pick) ? OutOfReachNote(Sockets.NameOf(pick)) : string.Empty;
     }
 
     private string noteName = string.Empty, noteText = string.Empty;
@@ -717,13 +843,22 @@ internal sealed class IntimateState
     /// <summary> The user wants it back after leaving: it begins again once a plug has been in for a moment. </summary>
     public void Return() => Watch.Return();
 
+    /// <summary> Started by a press since the last frame: that frame is still to begin it. </summary>
+    public bool Fresh { get; private set; }
+
+    /// <summary> The user presses Start: on from now, alone until something goes in. False where something keeps them from it, or it is on already. </summary>
+    public bool Begin() => Fresh = Watch.Begin();
+
+    /// <summary> A round alone ends for a reason of the world outside it, as a change of zone. </summary>
+    public bool EndFor(string why) => Watch.EndFor(why);
+
     /// <summary> Off at once with nothing left to fade: as when the plugin lets go of every bone. </summary>
     public void Stop(string why)
     {
         if (Active)
             Dirty = true;
         Watch.Stop(why);
-        Shown = shownVelocity = rock = rockVelocity = rockTurns = 0f;
+        Shown = shownVelocity = PartnerShown = partnerVelocity = rock = rockVelocity = rockTurns = warm = warmVelocity = 0f;
         last = Climax.None;
         shownAt = tailAt = breathAt = long.MinValue;
         lastLevel = lastFace = lastPress = 0f;
@@ -731,16 +866,23 @@ internal sealed class IntimateState
         Now = new FlowNow(IntimatePhase.Off, Flow.Step, 1f, Climax.None, false, false, false, false);
     }
 
-    /// <summary> What this screen says besides the flow: on with whoever reads it, or that the user has left. </summary>
-    public IntimateWire.Says Says => Active ? IntimateWire.Says.On : Watch.Left ? IntimateWire.Says.Left : IntimateWire.Says.None;
+    /// <summary> What this screen says besides the flow: on with whoever reads it, or that the user has left. A round alone is nobody's to hear of. </summary>
+    public IntimateWire.Says Says => Active && Partner != null ? IntimateWire.Says.On : Watch.Left ? IntimateWire.Says.Left : IntimateWire.Says.None;
 
     /// <summary> What to tell the partner right now: the flow, and the socket picked. </summary>
-    public IntimateShared Share(long now) => Flow.Share(now) with { Socket = Socket.Pick, SocketRev = Socket.Rev };
+    /// <remarks> A partner from before 1.8 would throw away a record that says Outside, and the two counts would drift: it hears "none picked". </remarks>
+    public IntimateShared Share(long now) => Flow.Share(now) with
+    {
+        Socket = Socket.Pick == SocketPick.Outside && !PartnerKnowsFinish ? SocketPick.None : Socket.Pick,
+        SocketRev = Socket.Rev,
+        PullOut = Socket.OutMine,
+        Aim = Socket.Aim,
+    };
 
     /// <summary> The partner's screen said this. </summary>
     public bool Hear(IntimateWire.Says says, in IntimateShared theirs, long heardAt, bool theirsWinsTies, long now)
     {
-        if (!Active)
+        if (!Active || Partner == null)
             return false;
 
         if ((says & IntimateWire.Says.On) == 0)
@@ -754,9 +896,22 @@ internal sealed class IntimateState
 
         Flow.TopStep = theirs.KnowsMorePaces ? IntimatePace.Top : IntimatePace.OldTop;
 
-        var picked = Socket.Merge(theirs.Socket, theirs.SocketRev, theirsWinsTies);
-        if (picked && Socket.Pick != SocketPick.None)
+        // Outside picked before the partner's first word arrived went out as "none picked": it is said anew, as a newer pick.
+        if (theirs.KnowsFinish && !PartnerKnowsFinish && Socket.Pick == SocketPick.Outside)
+        {
+            Socket.Set(SocketPick.Outside);
+            Dirty = true;
+        }
+
+        PartnerKnowsFinish = theirs.KnowsFinish;
+        var (hadPick, hadOut, hadAim) = (Socket.Pick, Socket.OutTheirs, Socket.Aim);
+        // A partner from before 1.8 says back the "none picked" it heard for Outside: that is no pick of theirs.
+        var echo = !theirs.KnowsFinish && Socket.Pick == SocketPick.Outside && theirs.Socket == SocketPick.None && theirs.SocketRev == Socket.Rev;
+        var picked = !echo && Socket.Merge(theirs.Socket, theirs.SocketRev, theirsWinsTies, theirs.KnowsFinish, theirs.PullOut, theirs.Aim);
+        if (picked && Socket.Pick != hadPick && Socket.Pick != SocketPick.None)
             (PartnerPicked, partnerPickedAt) = (Socket.Pick, now);
+        if (picked && (Socket.OutTheirs != hadOut || Socket.Aim != hadAim))
+            (partnerFinishAt, PartnerSaidOut) = (now, Socket.OutTheirs || Socket.OutTheirs == hadOut);
         var (step, had, wasHad) = (Flow.Step, Flow.HasClimax, Flow.WasHad(heardAt));
         if (!Flow.Merge(theirs, heardAt, theirsWinsTies))
             return picked;
@@ -778,10 +933,18 @@ internal sealed class IntimateState
     /// <summary> What the user's own body, and the partner's, show of the climax this frame. </summary>
     public ClimaxBody BodyOf(bool own)
     {
-        var body = ClimaxBody.From(last, own ? lastGives : !lastGives, Shown);
+        var (shown, speed) = own ? (Shown, Speed) : (PartnerShown, PartnerSpeed);
+        var body = ClimaxBody.From(own ? last : theirs, own ? lastGives : !lastGives, shown);
         if (body.Gives)
-            body.Rock = RockDepth * rock * Shown * (0.5f - 0.5f * MathF.Cos(2f * MathF.PI * rockTurns));
-        body.Rate = Shown > 0f ? Math.Clamp(0.6f + 0.4f * Speed, 0.7f, 1.25f) : 0f;
+            body.Rock = RockDepth * rock * shown * (0.5f - 0.5f * MathF.Cos(2f * MathF.PI * rockTurns));
+        body.Rate = shown > 0f ? Math.Clamp(0.6f + 0.4f * speed, 0.7f, 1.25f) : 0f;
+        if (!own)
+            return body;
+
+        // With a partner in it both shares are the same number, so nothing of this is there.
+        body.Alone = MathF.Max(Shown - PartnerShown, 0f);
+        body.Warm = warm * shown;
+        body.Breath += Climax.BreathTurn * WarmBreath * body.Warm * (0.5f - 0.5f * MathF.Cos(2f * MathF.PI * breathTurns));
         return body;
     }
 
@@ -790,7 +953,8 @@ internal sealed class IntimateState
 }
 
 /// <summary> What the engine's own state says of one body as far as intimate mode goes: the deepest plug that counts as in, either way round. </summary>
-internal readonly record struct IntimateLink(bool In, Member? Partner, bool Gives, float Depth, float Share, SocketState? Socket);
+/// <remarks> Outside: nothing is in, but a plug kept out of the socket lies along the body beside it, which counts as with it. </remarks>
+internal readonly record struct IntimateLink(bool In, Member? Partner, bool Gives, float Depth, float Share, SocketState? Socket, bool Outside = false, float Along = 0f);
 
 internal sealed partial class LinkEngine
 {
@@ -813,6 +977,19 @@ internal sealed partial class LinkEngine
             var e = socket.Enter;
             if (e.Plug is { } plug && !e.Light && IntimateWatch.CountsAsIn(e.Depth, e.Length, e.Strength) && e.Depth > best.Depth)
                 best = new IntimateLink(true, plug.Owner, false, e.Depth, e.Share, socket);
+        }
+
+        if (best.In)
+            return best;
+
+        // Nothing is in: a plug kept out (the menu's Outside, a pull-out) that lies along the body counts as with it.
+        if (OutsideOf(body) is { OutOf: { } lain } lying && ReferenceEquals(lain.Enter.Beside, lying))
+            return new IntimateLink(true, lain.Owner, true, 0f, 0f, lain, Outside: true, Along: lying.OutAlong);
+
+        foreach (var socket in body.Sockets)
+        {
+            if (socket.Enter.Beside is { } by)
+                return new IntimateLink(true, by.Owner, false, 0f, 0f, socket, Outside: true, Along: by.OutAlong);
         }
 
         return best;

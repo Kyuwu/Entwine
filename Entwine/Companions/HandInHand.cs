@@ -21,7 +21,8 @@ internal static class HandInHand
         return Math.Clamp((userShoulders + companionShoulders) * 0.5f + ShoulderGap, 0.44f, 1f);
     }
 
-    /// <summary> As <see cref="BesideFor(float, float)"/>, for two whose hands hang <paramref name="handsApart"/> apart in height (metres. </summary>
+    /// <summary> As <see cref="BesideFor(float, float)"/>, and further out for two whose hands hang <paramref name="handsApart"/> metres apart in height;
+    /// <paramref name="lowerReach"/> is how far the arm of the one whose hands hang lower reaches, in metres. </summary>
     public static float BesideFor(float userShoulders, float companionShoulders, float handsApart, float lowerReach)
     {
         var beside = BesideFor(userShoulders, companionShoulders);
@@ -39,7 +40,7 @@ internal static class HandInHand
         return BesideFor(userShoulders, theirShoulders, theirHang - userHang, theirHang > userHang ? userReach : theirReach);
     }
 
-    /// <summary> How far beside the user it walks, going from <paramref name="current"/> toward what the two bodies ask for now (<paramref name="wanted"/>. </summary>
+    /// <summary> How far beside the user it walks, going from <paramref name="current"/> toward what the two bodies ask for now (<paramref name="wanted"/>), unhurried; at once the first time. </summary>
     public static float BesideSettled(float current, float wanted, float dt, bool first)
     {
         if (!float.IsFinite(wanted))
@@ -75,7 +76,7 @@ internal static class HandInHand
         return Vector3.Dot(at - user, toLeft) < 0f;
     }
 
-    /// <summary> The spot beside the user's hand on that side, <paramref name="beside"/> out from them (see <see cref="BesideFor"/>). </summary>
+    /// <summary> The spot beside the user's hand on that side, <paramref name="beside"/> out from them (see <see cref="BesideFor(Deform.Member, Deform.Member)"/>). </summary>
     public static Vector3 Spot(Vector3 user, float heading, bool right, float beside = Beside)
     {
         var forward = new Vector3(MathF.Sin(heading), 0f, MathF.Cos(heading));

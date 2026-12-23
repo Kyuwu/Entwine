@@ -608,15 +608,19 @@ internal static class StrokeTests
         owner.ResetPose();
     }
 
-    /// <summary> A hold that was moved to and fro goes on by itself once the mouse stands still (HoldRhythm), and a pair's screen strokes along. </summary>
+    /// <summary> A hold that was moved to and fro goes on by itself once the mouse stands still (HoldRhythm), and a pair's screen strokes along.
+    /// A companion's hand that the user's mouse moves does the same as the user's own. </summary>
     private static void KeepsGoing(T t)
     {
-        foreach (var keeps in new[] { true, false })
+        var (ownStrokes, ownBack) = (new List<float>(), new List<float>());
+        foreach (var (keeps, companion) in new[] { (true, false), (false, false), (true, true) })
         {
             using var owner = Owner(new Vector3(0f, 0f, 0.40f), 180f);
             LongerChain(owner, 1.4f);
             using var actor = Actor(Vector3.Zero, 0f);
             var (world, a, b) = Scene(actor, owner);
+            if (companion)
+                (a.IsLocal, a.Companion) = (false, true);
             world.Engine.KeepsGoing = keeps;
             var spot = Shaft(b);
             var hand = HandOf(a, true);
@@ -650,17 +654,28 @@ internal static class StrokeTests
                 continue;
             }
 
-            t.Check($"keeps going: moved to and fro and then held still, the hand strokes on by itself ({reach * 100f:F1} cm, shown 6), closed round it ({round} of 4 at the least) and never inside ({deepest * 1000f:F1} mm)",
+            var whose = companion ? "a companion's hand the mouse moves" : "the hand";
+            t.Check($"keeps going: moved to and fro and then held still, {whose} strokes on by itself ({reach * 100f:F1} cm, shown 6), closed round it ({round} of 4 at the least) and never inside ({deepest * 1000f:F1} mm)",
                 hand.Act is { Phase: ActPhase.Held } && reach is > 0.04f and < 0.075f && round >= 3 && deepest < 0.0015f);
-            var said = hand.Act!.Pull;
-            var theirs = default(HoldRhythm);
-            theirs.Hear(said);
-            t.Check($"keeps going: its pairs are told the rhythm ({theirs.Length * 100f:F1} cm every {theirs.Period:F2} s)", theirs.Going && MathF.Abs(theirs.Length - 0.06f) < 0.012f && MathF.Abs(theirs.Period - 0.8f) < 0.12f);
+            if (!companion)
+            {
+                var said = hand.Act!.Pull;
+                var theirs = default(HoldRhythm);
+                theirs.Hear(said);
+                t.Check($"keeps going: its pairs are told the rhythm ({theirs.Length * 100f:F1} cm every {theirs.Period:F2} s)", theirs.Going && MathF.Abs(theirs.Length - 0.06f) < 0.012f && MathF.Abs(theirs.Period - 0.8f) < 0.12f);
+            }
 
             var back = new List<float>();
             Run(0.6f, time => 0.04f * MathF.Min(time / 0.3f, 1f), back);
             var wanted = spot.ShaftLength * 0.5f + 0.04f;
-            t.Check($"keeps going: moved again, the hand goes where the mouse is ({back[^1] * 100f:F1} cm along for {wanted * 100f:F1})", MathF.Abs(back[^1] - wanted) < 0.012f && hand.Act.Pull == Vector3.Zero);
+            t.Check($"keeps going: moved again, {whose} goes where the mouse is ({back[^1] * 100f:F1} cm along for {wanted * 100f:F1})", MathF.Abs(back[^1] - wanted) < 0.012f && hand.Act!.Pull == Vector3.Zero);
+
+            // The same mouse, the same hand: a companion's goes the way the user's own went, stroke for stroke.
+            if (!companion)
+                (ownStrokes, ownBack) = (own, back);
+            else
+                t.Check($"keeps going: a companion's hand goes the very way the user's own went ({MathF.Abs(reach - (ownStrokes.Skip(90).Max() - ownStrokes.Skip(90).Min())) * 1000f:F2} mm apart in reach, {MathF.Abs(back[^1] - ownBack[^1]) * 1000f:F2} mm at the end)",
+                    ownStrokes.Count == own.Count && ownBack.Count == back.Count && own.Zip(ownStrokes).All(pair => MathF.Abs(pair.First - pair.Second) < 0.0005f) && back.Zip(ownBack).All(pair => MathF.Abs(pair.First - pair.Second) < 0.0005f));
         }
 
         {

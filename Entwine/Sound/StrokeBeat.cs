@@ -20,8 +20,17 @@ internal sealed class StrokeBeat
     private bool started;
     private float depth, last, speed, lowest, fastest, since;
 
-    /// <summary> Forgets the strokes so far: the plug came out, or the mode ended. </summary>
-    public void Reset() => started = false;
+    /// <summary> How long ago the last plap was, in seconds: of the steps it was given, and of the time it was told has gone by without one. </summary>
+    public float Since => since;
+
+    /// <summary> Forgets the strokes so far: the plug came out, or the mode ended. <paramref name="dt"/>: the time that goes by meanwhile, in seconds, for whoever reads
+    /// <see cref="Since"/> as time on the clock. </summary>
+    public void Reset(float dt = 0f)
+    {
+        started = false;
+        if (dt > 0f && float.IsFinite(dt))
+            since += dt;
+    }
 
     /// <summary> Once a frame with how deep the plug is, in metres. </summary>
     public float Step(float raw, float dt)

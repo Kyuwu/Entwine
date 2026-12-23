@@ -14,7 +14,7 @@ internal sealed partial class PartnerTools
     /// <summary> How long after a partner's view was drawn or pressed their loop counts as looked at: only then does an odd one go in the log. </summary>
     private const long LookedFor = 1_000_000;
 
-    /// <summary> A partner's loop is read every frame while it matters (kept together, a press waiting, or looked at). </summary>
+    /// <summary> A partner's loop that does not matter right now is read once in this many frames; one kept together, pressed or looked at every frame. </summary>
     private const int IdleEvery = 8;
 
     /// <summary> The Sync button's tooltip while it can be pressed: with a partner whose screen does the same, a pair whose screen has said nothing yet, and anybody else. </summary>
@@ -82,6 +82,17 @@ internal sealed partial class PartnerTools
         pressesOut.Add((partner.Name, sync.Presses.Number, now));
         var reach = partner.Companion ? Reach.Here : ReachOf(partner.Name, ToolsWire.Knows.Sync);
         return new ToolSaid(true, $"{first}'s animation is put in step with yours. {(reach == Reach.Here ? "Only on your screen." : "On its way to their screen.")}");
+    }
+
+    /// <summary> Somebody came into a round in which the pace had moved the user's own loop alone: the two are put in step again, here only. With the gate held. </summary>
+    public void InStepAgain(string name)
+    {
+        if (syncFailure != null || LoopGame is not { Works: true })
+            return;
+
+        var now = Clock();
+        lookedAt[name] = now;
+        SyncOf(name).Again(now);
     }
 
     /// <summary> The Sync part of the partner's view: whether it can be pressed, its tooltip, and whether it is lit. </summary>
@@ -242,9 +253,9 @@ internal sealed partial class PartnerTools
         ownTarget = PaceTarget.None;
     }
 
-    /// <summary> A scene character as Sync reads it. </summary>
-    private static PaceTarget TargetOf(SceneMember member)
-        => new(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1, member.Slot.IsSet ? member.Slot.GameObjectId : 0, member.Looping, member.Runtime.Emoting, member.FromCompanion, member.Moving, member.LoopEnded);
+    /// <summary> A scene character as Sync and whoever sets the animations' speed are told of it; nobody for null. </summary>
+    internal static PaceTarget TargetOf(SceneMember? member)
+        => member == null ? PaceTarget.None : new PaceTarget(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1, member.Slot.IsSet ? member.Slot.GameObjectId : 0, member.Looping, member.Runtime.Emoting, member.FromCompanion, member.Moving, member.LoopEnded);
 
     /// <summary> Which screens a press reaches. </summary>
     private enum Reach

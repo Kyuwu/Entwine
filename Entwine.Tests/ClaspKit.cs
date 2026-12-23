@@ -5,7 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary> One hand of a made-up body as solid shapes, in the world: the palm as a slab round a four-cornered core (wrist to knuckles. </summary>
+/// <summary> One hand of a made-up body as solid shapes, in the world: the palm as a slab round a four-cornered core, every finger and the thumb as round pieces from each joint to the next and on to the tip. The arm comes along for pictures only. </summary>
 internal sealed class HandBody
 {
     /// <summary> A round piece: every point within <see cref="Radius"/> of the line from <see cref="From"/> to <see cref="To"/>. </summary>

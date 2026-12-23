@@ -87,6 +87,19 @@ internal static class SoundRecipes
         return count;
     }
 
+    /// <summary> One gush from a pussy: which pulse of a climax (0 is a small spurt on the way to one, 1 the first and biggest) and how strong, 0 to 1. Says how many layers.
+    /// Recorded wet sounds, played quicker so they are thinner, and soft: the climax's own pulse sounds with them. </summary>
+    public static int Squirt(int index, float strength, Span<SoundLayer> into)
+    {
+        strength = Math.Clamp(strength, 0f, 1f);
+
+        // A spurt on the way is a drip or two. A gush is what lands outside; the first is the fullest, each one after a little softer and thinner.
+        into[0] = index <= 0
+            ? new SoundLayer(CumDrip, 0.2f + 0.12f * strength, 0.7f, 1.3f)
+            : new SoundLayer(CumOutside, (0.3f + 0.2f * strength) * MathF.Max(0.6f, 1f - 0.08f * (index - 1)), 0.85f, index == 1 ? 1.12f : 1.18f + 0.03f * Math.Min(index - 2, 4));
+        return 1;
+    }
+
     /// <summary> Drips, when it comes out after a climax inside. </summary>
     public static SoundLayer Drip() => new(CumDrip, 0.6f, 0.85f, 1f);
 

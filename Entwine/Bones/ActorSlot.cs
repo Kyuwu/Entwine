@@ -91,7 +91,7 @@ internal sealed unsafe class ActorSlot
         if (gposeCopyIndex >= GPoseFirst && gposeCopyIndex < objects.Length)
         {
             var cached = objects[gposeCopyIndex].Value;
-            if (cached != null && cached->DrawObject != null && cached->Name.SequenceEqual(name))
+            if (cached != null && cached->DrawObject != null && SameName(cached->Name, name))
                 return cached;
         }
 
@@ -100,7 +100,7 @@ internal sealed unsafe class ActorSlot
         for (var i = GPoseFirst; i < end; i++)
         {
             var candidate = objects[i].Value;
-            if (candidate == null || candidate->DrawObject == null || !candidate->Name.SequenceEqual(name))
+            if (candidate == null || candidate->DrawObject == null || !SameName(candidate->Name, name))
                 continue;
 
             gposeCopyIndex = i;
@@ -108,5 +108,12 @@ internal sealed unsafe class ActorSlot
         }
 
         return null;
+    }
+
+    /// <summary> Two names in the game's fixed buffers are the same up to where each ends: what lies after the end may differ, as it does after a name was written over a longer one. </summary>
+    internal static bool SameName(ReadOnlySpan<byte> one, ReadOnlySpan<byte> other)
+    {
+        var (a, b) = (one.IndexOf((byte)0), other.IndexOf((byte)0));
+        return (a < 0 ? one : one[..a]).SequenceEqual(b < 0 ? other : other[..b]);
     }
 }

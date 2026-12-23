@@ -82,13 +82,6 @@ internal sealed class CumSlots
                || 4 * BitOperations.PopCount(tubes[at]) >= 3 * TubesEach;
     }
 
-    /// <summary> Every slot of the look free. </summary>
-    public void Clear(int look)
-    {
-        for (var stand = 0; stand < StandIns; stand++)
-            drops[look * StandIns + stand] = splats[look * StandIns + stand] = tubes[look * StandIns + stand] = 0;
-    }
-
     /// <summary> The model's bone for a drop or splat slot, or the first ring of a tube slot. </summary>
     public static int BoneOf(CumKind kind, int index) => kind switch
     {

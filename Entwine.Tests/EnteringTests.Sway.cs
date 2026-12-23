@@ -214,8 +214,9 @@ internal static partial class EnteringTests
         ok = ShareCode.TryDecode(old, out var before, out _);
         t.Check("jiggle, pairs: a setup from before it has it off", ok && !before!.Sway && before.SwayButt == 1f && before.SwayChest == 0f);
 
-        var odd = new CharacterSetup { SwayButt = 40f, SwayThighs = float.NaN, SwayChest = -3f, SwayFeel = (SwayFeel)9 };
+        var odd = new CharacterSetup { SwayButt = 40f, SwayThighs = float.NaN, SwayChest = -3f, SwayFeel = (SwayFeel)9, Bend = (BendPose)7 };
         odd.Sanitize();
-        t.Check("jiggle, pairs: amounts are kept in range and an unknown feel is soft", odd.SwayButt == CharacterSetup.MaxSway && odd.SwayThighs == 1f && odd.SwayChest == 0f && odd.SwayFeel == SwayFeel.Soft);
+        t.Check("jiggle, pairs: amounts are kept in range, an unknown feel is soft and an unknown way of bending neutral",
+            odd.SwayButt == CharacterSetup.MaxSway && odd.SwayThighs == 1f && odd.SwayChest == 0f && odd.SwayFeel == SwayFeel.Soft && odd.Bend == BendPose.Neutral);
     }
 }

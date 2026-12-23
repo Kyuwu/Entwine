@@ -802,10 +802,10 @@ internal static class IntimateModeTests
         var asked = On();
         asked.State.Leave();
         asked.Wait(2f);
-        asked.State.Return();
-        var returned = asked.Until(() => asked.State.Active, 5f);
+        var alone = asked.State.Begin() && asked.State.Solo;
+        var returned = asked.Until(() => asked.State.Partner != null, 5f);
         t.Check($"{at}: leaving ends it at once and it stays off with the plug in; out and in again it begins anew ({F(again)} s); asked back, after {F(returned)} s",
-            offNow && staysOff && MathF.Abs(again - IntimateWatch.StartAfter) < frame && MathF.Abs(returned - IntimateWatch.StartAfter) < frame);
+            offNow && staysOff && alone && MathF.Abs(again - IntimateWatch.StartAfter) < frame && MathF.Abs(returned - IntimateWatch.StartAfter) < frame);
 
         var twice = On();
         twice.Press(Slower).Press(Slower);

@@ -1,7 +1,6 @@
 using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface;
 using Entwine.Deform;
 
 namespace Entwine.Windows;
@@ -31,23 +30,9 @@ internal sealed partial class PartsEditor
         public Vector2 ResetAt;
     }
 
-    /// <summary> How fast this character's looping animations play, on Body: set here for the user and their own companions, shown for a pair who set it. </summary>
-    private void DrawSpeedRow(CharacterSetup setup, SceneMember? member, bool mine, bool live)
+    /// <summary> How fast this character's looping animations play, on Body: set here for the user and their own companions, out or not. </summary>
+    private void DrawSpeedRow(CharacterSetup setup, bool mine, bool live)
     {
-        var mirrored = member != null && member.FromCompanion ? plugin.Companions?.MirrorSpeed(member.Name) : null;
-        var settable = mine || (member is { FromCompanion: true } && mirrored == null);
-        if (!settable)
-        {
-            var theirs = mirrored ?? (member != null ? setup.AnimSpeed : 1f);
-            if (!Entwine.Intimate.HandSpeed.Set(theirs))
-                return;
-
-            Ui.BeginRow("Animation speed", "How fast their looping emotes play, as they set it in their own Entwine.", Ui.RowControl);
-            ImGui.TextColored(Theme.Muted, $"{theirs * 100f:F0} %");
-            Ui.EndRow();
-            return;
-        }
-
         var percent = setup.AnimSpeed * 100f;
         ImGui.BeginDisabled(!live);
         if (Ui.SliderRow("Animation speed", mine

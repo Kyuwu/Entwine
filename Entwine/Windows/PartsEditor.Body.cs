@@ -88,6 +88,9 @@ internal sealed partial class PartsEditor
         return BodyHas.From(has, hidden, member != null ? member.Runtime.NoAdult : lookedSmall);
     }
 
+    /// <summary> What stands in place of anything for adults on a body that takes no part in it. </summary>
+    internal const string TakesNoPart = "This body takes no part in anything for adults.";
+
     /// <summary> The card at the top of Body with adult content on: the first question, or the role with what goes with it, and Fine-tune. </summary>
     private void DrawRoleCard(CharacterSetup setup, SceneMember? member, HashSet<string>? has, BodyHas body, bool mine, string name)
     {
@@ -102,7 +105,7 @@ internal sealed partial class PartsEditor
         if (body.NoAdult)
         {
             Ui.CardTitle(FontAwesomeIcon.PuzzlePiece, title);
-            Ui.Wrapped("This body takes no part in anything for adults.");
+            Ui.Wrapped(TakesNoPart);
             if (seen != null)
                 seen.NoAdultLine = true;
             DrawFineTune(setup, member, has, body, mine, name, adult: false);
@@ -803,9 +806,10 @@ internal sealed partial class PartsEditor
         setup.Hands = from.Hands;
         setup.Spots = from.Spots;
         setup.Give = from.Give;
-        setup.Hugs = from.Hugs;
+        (setup.Hugs, setup.HugBehind, setup.HugSide) = (from.Hugs, from.HugBehind, from.HugSide);
+        (setup.Kiss, setup.KissEyes, setup.LeanOver, setup.FeetToo, setup.Jiggles, setup.Faces) = (from.Kiss, from.KissEyes, from.LeanOver, from.FeetToo, from.Jiggles, from.Faces);
         setup.Holding = from.Holding;
-        setup.PlacedHands = from.PlacedHands;
+        setup.Bend = from.Bend;
         setup.HugArms = from.HugArms;
         setup.Reacts = from.Reacts;
         setup.ReactStrength = from.ReactStrength;
@@ -826,7 +830,7 @@ internal sealed partial class PartsEditor
     }
 
     /// <summary> How fast the character's looping animations play, on a card of its own. </summary>
-    private void DrawSpeedCard(CharacterSetup setup, SceneMember? member, bool mine, string name)
+    private void DrawSpeedCard(CharacterSetup setup, bool mine, string name)
     {
         if (!mine && !Config.IsCompanion(name))
             return;
@@ -839,7 +843,7 @@ internal sealed partial class PartsEditor
 
         Ui.CardTitle(FontAwesomeIcon.Running, "Speed", mine ? "How fast your looping emotes play." : touchWords.Get(101, name, string.Empty, static (a, _) => $"How fast {a}'s looping emotes play."));
         Ui.RowLine();
-        DrawSpeedRow(setup, member, mine, Config.Enabled);
+        DrawSpeedRow(setup, mine, Config.Enabled);
         if (!Config.Enabled)
             Ui.Wrapped("Entwine is off.", Theme.Faint);
         Ui.EndCard();

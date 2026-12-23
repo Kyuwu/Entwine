@@ -234,7 +234,7 @@ public class SocketSetup
     /// <summary> How big that bulge is: 1 is usual, 0 none. </summary>
     public float BulgeSize { get; set; } = 1f;
 
-    /// <summary> A plug that meets the body at its base with speed makes the soft parts of the body jiggle. </summary>
+    /// <summary> Every stroke of a plug that is in makes the soft parts of the body jiggle where the stroke turns: as hard as the stroke is, and the more the nearer the two skins come. </summary>
     public bool Impacts { get; set; } = true;
 }
 
@@ -405,6 +405,15 @@ public class CharacterSetup
     /// <summary> This character kisses, and may be kissed, by somebody who has kisses on too: standing close, face to face, as for a hug. Off in every new setup. </summary>
     public bool Kiss { get; set; }
 
+    /// <summary> This character holds somebody from behind, and may be held so, by somebody who has this on too. Off in every new setup. </summary>
+    public bool HugBehind { get; set; }
+
+    /// <summary> This character puts an arm round somebody who stands beside it, and may be held so, by somebody who has this on too. Off in every new setup. </summary>
+    public bool HugSide { get; set; }
+
+    /// <summary> This character's eyes shut in a kiss, as the lips come near. On unless switched off. </summary>
+    public bool KissEyes { get; set; } = true;
+
     /// <summary> What this character does in play for adults; the parts it leaves out stay off (see <see cref="PartTemplates.ApplyRole"/>). Goes to pairs only with adult content on. </summary>
     public PlayRole Role { get; set; } = PlayRole.Unset;
 
@@ -415,14 +424,14 @@ public class CharacterSetup
     /// <summary> This character's hands take hold of other hands that come close. </summary>
     public bool Holding { get; set; } = true;
 
-    /// <summary> The hands put on places by dragging them there are used. </summary>
-    public bool PlacedHands { get; set; } = true;
-
     /// <summary> Others may pet and hold this character with their feet too, wherever their hands may. </summary>
     public bool FeetToo { get; set; } = true;
 
     /// <summary> This character's upper body leans over when a place is further than its arm reaches. Off: its hands go only as far as the arm does. </summary>
     public bool LeanOver { get; set; } = true;
+
+    /// <summary> How the character bends for its hands and feet on things: as anybody would, or teasing (see <see cref="BendPose"/>). A body kept out of what is for adults never teases. </summary>
+    public BendPose Bend { get; set; } = BendPose.Neutral;
 
     /// <summary> Where this character's arms go in a hug. </summary>
     public HugArms HugArms { get; set; } = HugArms.Automatic;
@@ -433,7 +442,7 @@ public class CharacterSetup
     /// <summary> How much it moves: 1 is usual, 0 not at all. </summary>
     public float ReactStrength { get; set; } = 1f;
 
-    /// <summary> The Jiggle card's own switch. Off: no jiggle from moving or from deep thrusts, whatever is picked under it. </summary>
+    /// <summary> The Jiggle card's own switch. Off: no jiggle from moving or from thrusts, whatever is picked under it. </summary>
     public bool Jiggles { get; set; } = true;
 
     /// <summary> The Face card's own switch. Off: none of the faces under it show, and what is picked there is kept. </summary>
@@ -513,8 +522,6 @@ public class CharacterSetup
     /// <summary> Forces every value into a safe range. </summary>
     public void Sanitize()
     {
-        // Placed hands are always used and shared now; a setup from before may still say otherwise.
-        PlacedHands = true;
         Name = Clean(Name, 64);
         Plugs ??= [];
         Sockets ??= [];
@@ -564,6 +571,8 @@ public class CharacterSetup
         SwayBelly = Range(SwayBelly, 0f, MaxSway, 1f);
         if (!Enum.IsDefined(SwayFeel))
             SwayFeel = SwayFeel.Soft;
+        if (!Enum.IsDefined(Bend))
+            Bend = BendPose.Neutral;
         Expression = Expressions.Known(Expression) ? Expression : string.Empty;
         ExpressionStrength = Range(ExpressionStrength, 0f, MaxFaceStrength, 1f);
         HeldFace = Expressions.Known(HeldFace) ? HeldFace : string.Empty;

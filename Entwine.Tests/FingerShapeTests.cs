@@ -286,7 +286,6 @@ internal static class FingerShapeTests
         using var two = FakeCharacter.Busty(new Vector3(0f, 0f, 0.50f), 180f);
         var (world, a, _) = TouchDepthTests.Facing(one, two, null, Truth.Rue, fps, 1f, true);
         var setup = a.Setup.Hands![Right];
-        a.Setup.PlacedHands = true;
         (setup.PinTo, setup.PinSpot, setup.PinAdult) = ("Two", "Left side of the chest", true);
         var hand = a.Hands[Right];
         for (var k = 0; k < 4f * fps; k++)

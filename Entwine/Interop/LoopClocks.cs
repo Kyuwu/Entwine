@@ -259,7 +259,7 @@ internal sealed unsafe class LoopClocks : ILoopGame
         return Plausible(animated) ? animated : null;
     }
 
-    /// <summary> Every other control of the body's partial skeletons that plays in step with the main one (as long. </summary>
+    /// <summary> Every other control of the body's partial skeletons that plays in step with the main one (as long, from the same start, at the same time to within a frame) is moved by as much. Returns how many. </summary>
     private int MoveLayers(Skeleton* skeleton, hkaDefaultAnimationControl* main, in Read mainRead, float shift)
     {
         var moved = 0;

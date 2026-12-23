@@ -15,11 +15,11 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="stylesheet" href="site/site.css?v=7">
+<link rel="stylesheet" href="site/site.css?v=9">
 </head>
 <body>
 
-<header class="top">
+<header class="top wide">
   <a class="name" href="/">
     <svg viewBox="0 0 80 80" width="30" height="30" aria-hidden="true">
       <circle cx="30" cy="40" r="18" fill="none" stroke="#ff7eb6" stroke-width="8"/>
@@ -28,6 +28,11 @@
     </svg>
     Entwine
   </a>
+  <nav class="tabs" aria-label="Pages">
+    <a href="/#does">what it does</a>
+    <a href="/#get">get it</a>
+    <a href="/help.html">help</a>
+  </nav>
   <nav class="links" aria-label="Elsewhere">
     <a class="pill" href="https://discord.gg/aSdR25rjAg" aria-label="Discord">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
@@ -42,14 +47,50 @@
   </nav>
 </header>
 
-<main>
-<section class="intro">
+<div class="stage">
+  <canvas id="stage" data-live="stage" tabindex="0" aria-label="the entwine plugin running live: its window on the left, and two skeletons, aria and mira, on a floor. the buttons below it say what they do together"></canvas>
+  <p id="stage-note" role="status">waking it up...</p>
+  <div id="together" hidden>
+    <p id="walk-note" role="status" hidden>the walking is just for show. <strong>entwine does not move your character</strong>, not ever. you walk, it only keeps your hands together</p>
+    <div class="row" role="group" aria-label="what the two do">
+      <button type="button" value="hands" data-scene aria-pressed="true">hold hands</button>
+      <button type="button" value="walk" data-scene aria-pressed="false">go for a walk</button>
+      <button type="button" value="hug" data-scene aria-pressed="false">hug</button>
+      <button type="button" value="behind" data-scene aria-pressed="false">hug from behind</button>
+      <button type="button" value="side" data-scene aria-pressed="false">side by side</button>
+      <button type="button" value="kiss" data-scene aria-pressed="false">kiss</button>
+      <button type="button" value="apart" data-scene aria-pressed="false">just stand there</button>
+    </div>
+    <div class="row quiet">
+      <button type="button" value="main">entwine</button>
+      <button type="button" value="settings">settings</button>
+      <button type="button" value="guide">guide</button>
+      <button type="button" value="news">what's new</button>
+      <span class="gap"></span>
+      <button type="button" value="wave">wave</button>
+      <button type="button" value="dance">dance</button>
+      <button type="button" value="kneel">kneel</button>
+      <span class="gap"></span>
+      <button type="button" value="names">bone names</button>
+      <button type="button" value="further" aria-label="further away">−</button>
+      <button type="button" value="closer" aria-label="closer">+</button>
+      <button type="button" value="view">reset view</button>
+      <button type="button" value="over">start over</button>
+    </div>
+  </div>
+  <noscript><p>this bit needs javascript. everything below works without</p></noscript>
+</div>
+
+<main class="wide">
+<section class="hello">
   <div>
     <h1>uhhh hi. i made an ffxiv plugin</h1>
-    <p class="lead">it mostly does two things. characters actually hold hands now, fingers and all. and on the 18+ side, things finally go where they're supposed to instead of clipping through each other, and the other body reacts. i don't know how to say that more normally</p>
-    <p class="facts">1.7 is out. it's a dalamud plugin. free, open source, 18+</p>
-
-    <h2 id="get">how to get it</h2>
+    <p class="lead">that up there is not a video. it's the actual plugin, running in your browser on two skeletons. click one, drag the ring under their feet, mess with the settings, you can't break anything</p>
+    <p>it mostly does two things. characters actually hold hands now, fingers and all. and on the 18+ side, things finally go where they're supposed to instead of clipping through each other, and the other body reacts. i don't know how to say that more normally</p>
+    <p class="facts">1.8 is out. it's a dalamud plugin. free, open source, 18+</p>
+  </div>
+  <div class="get" id="get">
+    <h2>how to get it</h2>
     <ol class="steps">
       <li>type <code>/xlsettings</code> and open the experimental tab</li>
       <li>add this under custom plugin repositories and save:
@@ -59,73 +100,63 @@
     </ol>
     <p class="small">not working? <a href="help.html#stuck">check this first</a>. still stuck, or just want to say hi? there's a <a href="https://discord.gg/aSdR25rjAg">discord</a></p>
   </div>
-  <figure>
-    <img src="site/window.png?v=2" width="470" height="737" alt="the entwine window on its overview tab: you as the giver, a paired friend and someone only on your screen. hands are being held, and you're in one of them">
-  </figure>
 </section>
 
 <section>
-  <h2>holding hands</h2>
+  <h2>poke it</h2>
   <dl>
-    <dt>hand in hand</dt>
-    <dd>walk up to someone and your hands take hold, fingers and all. walk off and they let go. you can walk around together too</dd>
-    <dt>circles</dt>
-    <dd>three or four of you? the hands find each other and close the circle</dd>
-    <dt>hugs</dt>
-    <dd>stand face to face, close enough, and you hug. you both need it on</dd>
-    <dt>kisses</dt>
-    <dd>a bit closer than a hug and you kiss. eyes shut, lips out. ears twitch and tails wag, which i did not expect to be this cute. you both need it on too</dd>
-    <dt>touch</dt>
-    <dd>a hand on a waist, a thigh, a cheek. it lands on the actual skin now, not somewhere vaguely near it. only where they said yes</dd>
-    <dt>pets</dt>
-    <dd>turn it on, then hold alt and click someone to pet them. keep the mouse button down to hold them instead, and drag to move your hand around</dd>
-    <dt>holds that stay</dt>
-    <dd>turn on holds stay and the hand stays where you let go. feet too, we don't judge. on them, or on yourself. you get your mouse back and nobody has to know</dd>
-    <dt>leaning</dt>
-    <dd>arm too short? you lean over to reach. lalafells, this one's for you</dd>
-    <dt>companions</dt>
-    <dd>characters of your own that follow you around, hold your hand and hug you. for when nobody's online. it happens</dd>
-    <dt>in sync</dt>
-    <dd>paired emote out of step, or facing a bit off? sync puts their animation in step with yours, line up draws them right on your spot. <code>/entwine sync</code> and <code>/entwine lineup</code></dd>
+    <div><dt>pet</dt><dd>click on mira. too far for your arm? then it won't, and it says so</dd></div>
+    <div><dt>hold</dt><dd>keep the button down and the hand stays on. drag to move it around</dd></div>
+    <div><dt>move them</dt><dd>drag the ring under someone's feet. the dot on it turns them. pull two huggers apart and push them back together</dd></div>
+    <div><dt>yellow bones</dt><dd>that's entwine moving them. the rest is just the animation</dd></div>
+    <div><dt>the windows</dt><dd>they're all real, the ones further down too. switch hugs off in one and they stop hugging</dd></div>
+    <div><dt>what's missing</dt><dd>the lewd part, that one stays in the game. and a real body: in the game hands land on your actual skin and clothes. nothing you do up there gets sent anywhere</dd></div>
   </dl>
 </section>
 
-<section class="split">
-  <div>
-    <h2>ok, the lewd part</h2>
-    <dl>
-      <dt>plugs and sockets</dt>
-      <dd>a plug finds the nearest socket, bends to line up with it and slides in. and it stays in, no more poking out the other side</dd>
-      <dt>pick a hole</dt>
-      <dd>whoever's giving picks pussy or ass in the menu, and it slides over by itself</dd>
-      <dt>mouths</dt>
-      <dd>a plug in the mouth opens the lips and jaw around it, not just a jaw drop</dd>
-      <dt>physics</dt>
-      <dd>a free plug bends out of the way when it bumps into someone. no more snake wiggle</dd>
-      <dt>intimate mode</dt>
-      <dd>starts on its own once you're in. slower, faster, finish together, go again. it stays in sync on both screens</dd>
-      <dt>reactions</dt>
-      <dd>stuff opens up and bulges and jiggles at the base. hips tilt, ears twitch, the tail goes, and the face does the face</dd>
-      <dt>your sliders</dt>
-      <dd>you pick how much your body reacts. put it at zero and it just doesn't</dd>
-      <dt>hands</dt>
-      <dd>the hand actually closes around it and follows your mouse. stop moving and it keeps going in the rhythm you showed it. yes it learns. one hand or two, only where you're allowed</dd>
-      <dt>stay put</dt>
-      <dd>a little lock in the menu. walking does nothing, keys, mouse or stick, so you don't moonwalk out of the animation halfway. keep trying and you're free again</dd>
-      <dt>toys</dt>
-      <dd>intiface toys follow along. yes, really</dd>
-      <dt>any bone</dt>
-      <dd>tails, tongues, whatever your body has. i'm not asking</dd>
-    </dl>
-  </div>
-  <figure>
-    <img src="site/menu.png?v=3" width="328" height="403" alt="the intimate mode menu in wine red and gold: who gives and who receives, a pace meter, slower and faster, the round climax button, the pick between vagina and anus, sync and line up, and a little lock so you stay put">
-  </figure>
+<section id="does" class="beside">
+  <h2>holding hands</h2>
+  <dl>
+    <div><dt>hand in hand</dt><dd>walk up to someone and your hands take hold, fingers and all. walk off and they let go. you can walk around together too</dd></div>
+    <div><dt>circles</dt><dd>three or four of you? the hands find each other and close the circle</dd></div>
+    <div><dt>hugs</dt><dd>stand face to face, close enough, and you hug. you both need it on</dd></div>
+    <div><dt>from behind</dt><dd>stand close behind someone, facing the same way, and your arms go round them. or stand beside them for an arm round each other. both are off until you both switch them on</dd></div>
+    <div><dt>kisses</dt><dd>a bit closer than a hug and you kiss. eyes shut, lips out. one of you way taller? they bow down and the small one goes up on their toes. ears twitch and tails wag, which i did not expect to be this cute. you both need it on too</dd></div>
+    <div><dt>touch</dt><dd>a hand on a waist, a thigh, a cheek. it lands on the actual skin now, not somewhere vaguely near it. only where they said yes</dd></div>
+    <div><dt>pets</dt><dd>turn it on, then hold alt and click someone to pet them. keep the mouse button down to hold them instead, and drag to move your hand around</dd></div>
+    <div><dt>holds that stay</dt><dd>turn on holds stay and the hand stays where you let go. feet too, we don't judge. on them, or on yourself. you get your mouse back and nobody has to know</dd></div>
+    <div><dt>the world</dt><dd>hold alt and keep the mouse button down on the floor, a wall or a table. your hand or foot goes there and stays, and you bend or crouch to reach it. walk off and it lets go</dd></div>
+    <div><dt>leaning</dt><dd>arm too short? you lean over to reach. lalafells, this one's for you</dd></div>
+    <div><dt>companions</dt><dd>characters of your own that follow you around, hold your hand and hug you. for when nobody's online. it happens</dd></div>
+    <div><dt>in sync</dt><dd>paired emote out of step, or facing a bit off? sync puts their animation in step with yours, line up draws them right on your spot. <code>/entwine sync</code> and <code>/entwine lineup</code></dd></div>
+  </dl>
+  <div class="window touch"><canvas data-live="touch" tabindex="0" aria-label="the real touch tab of entwine. what you switch in here changes the two on the stage at the top"></canvas></div>
 </section>
 
-<section>
+<section class="beside">
+  <h2>ok, the lewd part</h2>
+  <dl>
+      <div><dt>plugs and sockets</dt><dd>a plug finds the nearest socket, bends to line up with it and slides in. and it stays in, no more poking out the other side</dd></div>
+      <div><dt>pick a hole</dt><dd>whoever's giving picks pussy or ass in the menu, and it slides over by itself. or outside, then it stays out and slides along the skin</dd></div>
+      <div><dt>mouths</dt><dd>a plug in the mouth opens the lips and jaw around it, not just a jaw drop</dd></div>
+      <div><dt>physics</dt><dd>a free plug bends out of the way when it bumps into someone. no more snake wiggle</dd></div>
+      <div><dt>intimate mode</dt><dd>starts on its own once you're in. slower, faster, finish together, go again. it stays in sync on both screens</dd></div>
+      <div><dt>finish</dt><dd>inside or pull out. with pull out you pick where it lands: face, chest, belly, back, or just straight ahead</dd></div>
+      <div><dt>solo</dt><dd>nobody around? press start and it's intimate mode for one. with touch myself on, a few seconds of that starts it too. your pairs only see the, uh, result</dd></div>
+      <div><dt>reactions</dt><dd>stuff opens up and bulges and jiggles at the base. every thrust lands now: a jiggle in time with it, and the hips go along and spring back. ears twitch, the tail goes, and the face does the face</dd></div>
+      <div><dt>your sliders</dt><dd>you pick how much your body reacts. put it at zero and it just doesn't</dd></div>
+      <div><dt>hands</dt><dd>the hand actually closes around it and follows your mouse. stop moving and it keeps going in the rhythm you showed it. yes it learns. one hand or two, only where you're allowed</dd></div>
+      <div><dt>stay put</dt><dd>a little lock in the menu. walking does nothing, keys, mouse or stick, so you don't moonwalk out of the animation halfway. keep trying and you're free again</dd></div>
+      <div><dt>toys</dt><dd>intiface toys follow along. yes, really</dd></div>
+      <div><dt>any bone</dt><dd>tails, tongues, whatever your body has. i'm not asking</dd></div>
+    </dl>
+  <div class="window menu"><canvas data-live="menu" tabindex="0" aria-label="the real intimate menu, on its own: slower, faster, the climax button and who gives"></canvas></div>
+</section>
+
+<section class="beside">
   <h2>with a friend</h2>
   <p>they need entwine too. turn on pairing in settings, right-click them and pick "send entwine pair request". what you share goes through a little mailbox server, encrypted so only the two of you can read it. <a href="https://github.com/Kyuwu/Entwine/blob/main/docs/RELAY.md">nerdy details here</a></p>
+  <div class="window pairs"><canvas data-live="pairs" tabindex="0" aria-label="the real pairing settings of entwine"></canvas></div>
 </section>
 
 <section>
@@ -142,12 +173,13 @@
 </section>
 </main>
 
-<footer>
+<footer class="wide">
   <p>need the logo? <a href="site/entwine-icon.png" download>app icon</a> · <a href="site/entwine-logo.png" download>png</a> · <a href="site/entwine-logo.svg" download>svg</a></p>
   <p>made by choco. ok bye</p>
   <p class="legal">Entwine is a fan-made tool for adults and is not affiliated with or endorsed by Square Enix. FINAL FANTASY XIV © SQUARE ENIX CO., LTD.</p>
 </footer>
 
 <script src="site/site.js?v=6" defer></script>
+<script type="module" src="site/live/preview.js?v=1"></script>
 </body>
 </html>

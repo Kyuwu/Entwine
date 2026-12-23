@@ -69,13 +69,13 @@ internal sealed class Hotkeys
         new(Wheel, GroupCompanions, "Emote wheel", "Opens the companion wheel at the mouse. Let go over a slice to pick it."),
         new(Sync, GroupPartner, "Sync", "Puts their animation in step with yours: the one you're with, or the nearest within 3 m."),
         new(LineUp, GroupPartner, "Line up", "Draws them onto your spot, or lets go."),
-        new(Menu, GroupIntimate, "Intimate menu", "Shows or hides the menu while intimate mode is on."),
-        new(Climax, GroupIntimate, "Climax (lead-up, both of you)", "As the button, with the build-up from the Intimate tab. Again while building up: at once."),
+        new(Menu, GroupIntimate, "Intimate menu", "Starts intimate mode on your own; while it goes on, shows or hides its menu."),
+        new(Climax, GroupIntimate, "Climax (with the lead-up)", "As the button, with the build-up from the Intimate tab. Again while building up: at once."),
         new(Faster, GroupIntimate, "Faster", "One pace faster."),
         new(Slower, GroupIntimate, "Slower", "One pace slower; during a build-up it holds back."),
         new(Again, GroupIntimate, "Go again", "Starts again slowly after resting."),
-        new(Leave, GroupIntimate, "End the round", "Ends this round for both of you, as the cross on the menu and /entwine intimate off."),
-        new(CumNow, GroupIntimate, "Cum now (just me)", "Your penis cums now, with or without intimate mode. Needs cum on in the Intimate tab."),
+        new(Leave, GroupIntimate, "End the round", "Ends the round, as the cross on the menu and /entwine intimate off."),
+        new(CumNow, GroupIntimate, "Cum now (just me)", "You cum now, with or without intimate mode. Needs cum on in the Intimate tab."),
         new(PushOut, GroupIntimate, "Push out", "Lets out the cum that fills you."),
     ];
 
@@ -158,6 +158,9 @@ internal sealed class Hotkeys
     }
 
     private static bool HeldInGame(int vk) => GameInFront() && (GetAsyncKeyState(vk) & 0x8000) != 0;
+
+    /// <summary> Whether a mouse button is down, asked of Windows itself: ImGui does not hear of a click that is the game's. </summary>
+    internal static bool ButtonHeld(bool right) => HeldInGame(right ? 0x02 : 0x01);
 
     /// <summary> True while a window of the game's own process is the one in front, so keys pressed elsewhere do nothing. </summary>
     internal static bool GameInFront()
@@ -285,9 +288,16 @@ internal sealed class Hotkeys
         var typing = plugin.Acts.Typing();
         foreach (var (id, chord) in binds)
         {
-            if (typing || chord is not { IsSet: true } || !Down(chord))
+            if (chord is not { IsSet: true } || !Down(chord))
             {
                 held.Remove(id);
+                continue;
+            }
+
+            // Still down as the chat closes, it was typed there: it counts once it has been let go.
+            if (typing)
+            {
+                held.Add(id);
                 continue;
             }
 

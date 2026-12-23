@@ -328,7 +328,7 @@ internal static class TouchDepthTests
         return Act(world, body, [body], [(hand, Ask(me, place, kind, on))], new Posed(body, truth), fps);
     }
 
-    /// <summary> A hand at rest on the middle of a chest (<paramref name="strict"/>. </summary>
+    /// <summary> A hand at rest on the middle of a chest: with <paramref name="strict"/> the palm at most 3 mm into the outer skin, the fingers at most 4 mm, and the hand not standing off it. </summary>
     private static void HandCheck(T t, string what, (Play Was, Play Now) both, bool strict = false, float gapMost = 0.012f, float fingersMost = 0f)
     {
         var (was, now) = both;
@@ -528,7 +528,6 @@ internal static class TouchDepthTests
         using var two = FakeCharacter.Busty(new Vector3(0f, 0f, 0.50f), 180f);
         var (world, a, b) = Facing(one, two, null, truth, fps, 1f, outer);
         var setup = a.Setup.Hands![Right];
-        a.Setup.PlacedHands = true;
         (setup.PinTo, setup.PinSpot, setup.PinAdult) = ("Two", "Left side of the chest", true);
         var posed = new Posed(two, truth);
         var play = new Play();
@@ -560,7 +559,7 @@ internal static class TouchDepthTests
         }
     }
 
-    /// <summary> An arm round a chest: once the hand is there at most <paramref name="settledMost"/> into a breast (or. </summary>
+    /// <summary> An arm round a chest: once the hand is there at most <paramref name="settledMost"/> into a breast, on the way at most <paramref name="allMost"/>, and on one's own body the elbow no higher, further round or faster than it went without. </summary>
     private static void ArmCheck(T t, string what, (Play Was, Play Now) both, float settledMost = 0.005f, float allMost = 0.010f, bool own = true, bool mustClear = false)
     {
         var (was, now) = both;
@@ -715,8 +714,8 @@ internal static class TouchDepthTests
                     ArmCheck(t, $"{who}, {truth.Name}, reaching their {place.ToLowerInvariant()}, 0.55 m apart, {N(fps)} frames a second", both, settledMost: most, allMost: MathF.Max(most, 0.010f), own: false);
                 }
 
-                var close = Both(outer => PartnerArm(truth, mine, place, 0.45f, 60f, outer));
-                Console.WriteLine($"note  touch depth: {(mine ? "with a large chest myself" : "a large chest on them")}, {truth.Name}, reaching their {place.ToLowerInvariant()} 0.45 m apart: arms {Mm(close.Now.Settled.Arm)} mm once there (was {Mm(close.Was.Settled.Arm)}), {Mm(close.Now.All.Arm)} on the way (was {Mm(close.Was.All.Arm)})");
+                ArmCheck(t, $"{(mine ? "with a large chest myself" : "a large chest on them")}, {truth.Name}, reaching their {place.ToLowerInvariant()}, 0.45 m apart, 60 frames a second",
+                    Both(outer => PartnerArm(truth, mine, place, 0.45f, 60f, outer)), settledMost: most, allMost: MathF.Max(most, 0.010f), own: false);
             }
         }
     }
@@ -794,7 +793,6 @@ internal static class TouchDepthTests
         using var two = FakeCharacter.Busty(new Vector3(0f, 0f, 0.50f), 180f);
         var (world, a, b) = Facing(one, two, null, truth, 60f, 1f, outer);
         var setup = a.Setup.Hands![Right];
-        a.Setup.PlacedHands = true;
         (setup.PinTo, setup.PinSpot, setup.PinAdult) = ("Two", "Left side of the chest", true);
         world.Run(150);
         var hand = a.Hands[Right];
@@ -881,7 +879,6 @@ internal static class TouchDepthTests
         using var two = FakeCharacter.Busty(new Vector3(0f, 0f, 0.50f), 180f);
         var (world, a, b) = Facing(one, two, null, truth, 144f, 1f, outer);
         var setup = a.Setup.Hands![Right];
-        a.Setup.PlacedHands = true;
         (setup.PinTo, setup.PinSpot, setup.PinAdult) = ("Two", "Left side of the chest", true);
         world.Run(300, 1f / 144f);
         return Act(world, one, [one, two], [(a.Hands[Right], Ask(b, "Left side of the chest", ActKind.Hold, new Vector2(0.02f, 0.02f)))], new Posed(two, truth), 144f, holdFor: 1.5f);

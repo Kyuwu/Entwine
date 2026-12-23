@@ -16,7 +16,7 @@ internal enum WhyNotIn
 {
     None,
     TheirAdultOff,
-    TheirLalafell,
+    TheirBody,
     BothGive,
     BothReceive,
     TheyJustTouch,
@@ -170,7 +170,7 @@ internal static class Together
         if (!theyAdult)
             return WhyNotIn.TheirAdultOff;
         if (them.NoAdult)
-            return WhyNotIn.TheirLalafell;
+            return WhyNotIn.TheirBody;
 
         var mine = RoleOf(me.Setup, pair: false);
         var theirs = RoleOf(them.Setup, pair);

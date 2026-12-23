@@ -9,20 +9,30 @@ internal enum SocketPick : byte
     None = 0,
     Vagina = 1,
     Anus = 2,
+
+    /// <summary> Into neither: the plug stays out and lies along the body, rubbing over it with each stroke. </summary>
+    Outside = 3,
 }
 
 /// <summary> The two sockets of the body entered, as the plug that is in has them this frame: what intimate mode's menu shows and goes by. </summary>
-internal readonly record struct PickSockets(string Vagina, string Anus, SocketPick In, bool VaginaInReach, bool AnusInReach, bool Elsewhere = false)
+/// <remarks> Side: over which side of that body a plug kept out lies (1 its front, -1 its back). Mouth: the plug is in, or beside, its mouth. Finishes: a penis is with that body. </remarks>
+internal readonly record struct PickSockets(string Vagina, string Anus, SocketPick In, bool VaginaInReach, bool AnusInReach, bool Elsewhere = false,
+    int Side = 0, bool Mouth = false, bool Finishes = false)
 {
-    /// <summary> That body has both on: only then is there anything to pick. </summary>
+    public const string OutsideName = "Outside";
+
+    /// <summary> That body has both on. </summary>
     public bool Both => !string.IsNullOrEmpty(Vagina) && !string.IsNullOrEmpty(Anus);
 
-    /// <summary> The menu's row of sockets shows: that body has both, and the plug is not in another of its sockets. </summary>
-    public bool Shows => Both && !Elsewhere;
+    /// <summary> That body has one of the two on: with Outside there is something to pick. </summary>
+    public bool Any => !string.IsNullOrEmpty(Vagina) || !string.IsNullOrEmpty(Anus);
 
-    public string NameOf(SocketPick pick) => (pick == SocketPick.Vagina ? Vagina : pick == SocketPick.Anus ? Anus : null) ?? string.Empty;
+    /// <summary> The menu's row of sockets shows: that body has one of the two, and the plug is not in another of its sockets. </summary>
+    public bool Shows => Any && !Elsewhere;
 
-    public bool InReach(SocketPick pick) => pick == SocketPick.Vagina ? VaginaInReach : pick == SocketPick.Anus && AnusInReach;
+    public string NameOf(SocketPick pick) => (pick == SocketPick.Vagina ? Vagina : pick == SocketPick.Anus ? Anus : pick == SocketPick.Outside ? OutsideName : null) ?? string.Empty;
+
+    public bool InReach(SocketPick pick) => pick == SocketPick.Vagina ? VaginaInReach : pick == SocketPick.Anus ? AnusInReach : pick == SocketPick.Outside;
 }
 
 internal sealed partial class Member
@@ -218,22 +228,40 @@ internal sealed partial class LinkEngine
                 anus ??= socket;
         }
 
-        if (vagina == null || anus == null)
-            return default;
-
+        // The plug that is with that body: in one of its sockets, or kept out of them and lying along it.
         PlugState? plug = null;
+        var with = -1f;
         foreach (var candidate in giver.Plugs)
         {
-            if (candidate.Target is { } target && ReferenceEquals(target.Owner, taker) && !IsTongue(candidate) && (plug == null || candidate.Weight > plug.Weight))
-                plug = candidate;
+            if (IsTongue(candidate))
+                continue;
+
+            var share = candidate.Target is { } target && ReferenceEquals(target.Owner, taker) ? candidate.Weight
+                : candidate.OutOf is { } lain && ReferenceEquals(lain.Owner, taker) ? candidate.OutWeight : -1f;
+            if (share >= 0f && share > with)
+                (plug, with) = (candidate, share);
         }
 
-        var (vaginaName, anusName) = (NameOf(vagina, "Vagina"), NameOf(anus, "Anus"));
+        var (vaginaName, anusName) = (vagina != null ? NameOf(vagina, "Vagina") : string.Empty, anus != null ? NameOf(anus, "Anus") : string.Empty);
         if (plug == null)
-            return new PickSockets(vaginaName, anusName, SocketPick.None, false, false);
+        {
+            // A plug still waiting to take that body's mouth counts as at the mouth: else it is kept out and let go again every moment.
+            var waits = false;
+            foreach (var candidate in giver.Plugs)
+                waits |= !IsTongue(candidate) && candidate.Candidate is { } wanted && ReferenceEquals(wanted.Owner, taker) && TemplateOf(wanted) == PartTemplates.Mouth;
 
-        var into = PickOf(plug.Target!);
-        return new PickSockets(vaginaName, anusName, into, InReach(plug, vagina), InReach(plug, anus), into == SocketPick.None);
+            return vagina == null && anus == null && !waits ? default : new PickSockets(vaginaName, anusName, SocketPick.None, false, false, waits, 0, waits);
+        }
+
+        var inside = plug.Target is { } inner && ReferenceEquals(inner.Owner, taker) ? inner : null;
+        var beside = plug.OutOf is { } outer && ReferenceEquals(outer.Owner, taker) ? outer : null;
+        var outside = beside != null && (inside == null || plug.OutWeight >= OutCounts);
+        var near = outside ? beside! : inside ?? beside!;
+        var mouth = TemplateOf(near) == PartTemplates.Mouth;
+        var into = outside ? SocketPick.Outside : PickOf(near);
+        var side = mouth ? 0 : plug.OutSide != 0 ? plug.OutSide : taker.Editor is { } body ? SideFacing(giver, body) : 0;
+        return new PickSockets(vaginaName, anusName, into, vagina != null && InReach(plug, vagina), anus != null && InReach(plug, anus),
+            mouth || (!outside && into == SocketPick.None), side, mouth, plug.Setup.Template is PartTemplates.Plug or PartTemplates.SoftPlug);
     }
 
     /// <summary> The socket's name as the windows show it, or the ready-made part's for one without. </summary>

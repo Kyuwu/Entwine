@@ -199,7 +199,7 @@ internal sealed partial class LinkEngine
         var paceChange = plug.FreeRootSeen ? rootPace - plug.FreeRootPace : Vector3.Zero;
         (plug.FreeRootAt, plug.FreeRootTurn, plug.FreeRootPace, plug.FreeRootSeen) = (rootAt, rootTurn, jumped ? Vector3.Zero : rootPace, true);
 
-        if (plug.Solved && plug.Weight >= 0.999f)
+        if (plug.Weight >= 0.999f)
         {
             ForgetFree(plug);
             plug.FreeValid = true;
@@ -709,7 +709,7 @@ internal sealed partial class LinkEngine
             return worst;
         }
 
-        /// <summary> The slope and the curve of what bending costs, across the shaft (up. </summary>
+        /// <summary> The slope and the curve of what bending costs, across the shaft (up, then to the side): a spring of the given strength pulls it straight, and a body pushes every point in it out more firmly still (<see cref="BodyFirm"/>). </summary>
         public void Forces(Vector3 bend, Vector3 toward, float strength, out float slopeUp, out float slopeSide, out float curveUp, out float curveSide, out float curveBoth, out float pushUp, out float pushSide)
         {
             var stiff = Vector3.Dot(bend, Up) < 0f ? DownStiff : 1f;

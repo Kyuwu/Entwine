@@ -121,9 +121,6 @@ internal sealed class LineUpNudges
         ImGui.Dummy(new Vector2(width, rows * rowHeight + 4f * S + rowHeight));
     }
 
-    /// <summary> For the offline preview's checks: where the middle of the two choices of who moves was drawn last (the partner, the user). </summary>
-    public readonly Vector2[] MoverAt = new Vector2[2];
-
     /// <summary> The row that says who is drawn on the other's spot: the partner, or the user. </summary>
     private void DrawMover(LineUpView line, Vector2 row, float rowHeight, float button)
     {
@@ -145,7 +142,6 @@ internal sealed class LineUpNudges
             var on = line.MoveMe == me;
             var min = new Vector2(x, middle - button * 0.5f);
             var size = new Vector2(sizes[i], button);
-            MoverAt[i] = min + size * 0.5f;
             ImGui.SetCursorScreenPos(min);
             ImGui.PushID(200 + i);
             ImGui.BeginDisabled(!can);

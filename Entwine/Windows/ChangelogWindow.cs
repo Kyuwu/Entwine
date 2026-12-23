@@ -31,6 +31,23 @@ internal sealed class ChangelogWindow : Window
     /// <summary> How many versions, from the newest down, were new to the user when the window opened. </summary>
     private int unseen;
 
+    /// <summary> The new versions whose notes have not been read to their end since the window opened. While there are any it does not close: not by its cross, by Escape or by a click on its
+    /// button, which has to be held then (see <see cref="DrawHold"/>). Empty for somebody who looks them up again. </summary>
+    private readonly HashSet<string> toRead = new(StringComparer.Ordinal);
+
+    /// <summary> How far the button that is held to skip the notes has filled, 0 to 1. </summary>
+    private float held;
+
+    /// <summary> How long it is held for that, and how long it takes to empty again once it is let go, in seconds. </summary>
+    internal const float HoldFor = 2.5f, HoldEmpties = 0.4f;
+
+    /// <summary> True while the new notes are neither read to the end nor skipped. </summary>
+    internal bool Locked => toRead.Count > 0;
+
+    /// <summary> For the offline checks: how far the button has filled, and its middle as last drawn. </summary>
+    internal float Held => held;
+    internal Vector2 ButtonAt { get; private set; }
+
     private static readonly string[] TabNames = ["What's new", "Contributors"];
     private static readonly FontAwesomeIcon[] TabIcons = [FontAwesomeIcon.Star, FontAwesomeIcon.Heart];
 
@@ -42,6 +59,13 @@ internal sealed class ChangelogWindow : Window
 
     /// <summary> For the offline checks: every tagline, title and point the versions tab last drew, and the lines saying what was hidden. </summary>
     internal static readonly List<string> TextSeen = [];
+
+    /// <summary> Where the pictures come from: out of the plugin, by Dalamud, which loads one when it is first asked for and lets it go once it is not. Null while it is on its way. </summary>
+    internal static Func<string, ImTextureID?> PictureSource = static name
+        => Plugin.Textures?.GetFromManifestResource(typeof(Changelog).Assembly, Changelog.PictureResource(name)).GetWrapOrDefault()?.Handle;
+
+    /// <summary> For the offline checks: every picture the versions tab last drew, where, and whether it was there yet. </summary>
+    internal static readonly List<(string Name, Vector2 Min, Vector2 Max, bool Loaded)> PicturesSeen = [];
 
     /// <summary> "2 adult changes hidden.", made once per number. </summary>
     private static readonly Dictionary<int, string> HiddenTexts = new();
@@ -112,6 +136,16 @@ internal sealed class ChangelogWindow : Window
                 open.Add(all[i].Number);
         }
 
+        // What is new and open is there to be read; the versions that stay folded are only marked.
+        (held, var fresh) = (0f, Math.Min(unseen, all.Count));
+        toRead.Clear();
+        for (var i = 0; i < fresh; i++)
+        {
+            if (open.Contains(all[i].Number))
+                toRead.Add(all[i].Number);
+        }
+
+        LetClose();
         tab = 0;
         placeNext = true;
         toTop = true;
@@ -129,12 +163,21 @@ internal sealed class ChangelogWindow : Window
         Config.Save();
     }
 
-    public override void OnClose() => MarkSeen();
+    /// <summary> The cross and Escape, only once the notes are read or skipped. </summary>
+    private void LetClose() => ShowCloseButton = RespectCloseHotkey = !Locked;
+
+    /// <summary> Closed some other way with the notes unread, it comes back the next time Entwine starts. </summary>
+    public override void OnClose()
+    {
+        if (!Locked)
+            MarkSeen();
+    }
 
     public override void PreDraw()
     {
         colourBefore = Theme.Wake();
         Theme.Push();
+        LetClose();
         if (!placeNext)
             return;
 
@@ -153,6 +196,7 @@ internal sealed class ChangelogWindow : Window
         var all = Changelog.Versions;
         var adult = Config.AdultContent;
         TextSeen.Clear();
+        PicturesSeen.Clear();
         DrawHeader(lead.Length > 0 ? lead : all.Count > 0 ? all[0].TaglineFor(adult) : string.Empty);
         if (Contributors.Groups.Count > 0)
         {
@@ -309,6 +353,10 @@ internal sealed class ChangelogWindow : Window
             var under = 11f * S - 5f * S;
             heights[version.Number] = ImGui.GetCursorScreenPos().Y + under - min.Y;
             ImGui.Dummy(new Vector2(width, under));
+
+            // Its last line has come into view: read. Folded shut it is not, or a click on its title would do for reading.
+            if (ImGui.GetCursorScreenPos().Y - under <= ImGui.GetWindowPos().Y + ImGui.GetWindowSize().Y + 2f * S)
+                toRead.Remove(version.Number);
         }
 
         ImGui.PopID();
@@ -361,14 +409,10 @@ internal sealed class ChangelogWindow : Window
                     ImGui.Dummy(new Vector2(0f, 2f * S));
 
                 Seen(title);
-                var min = ImGui.GetCursorScreenPos();
-                var strip = line + 8f * S;
-                list.AddRectFilled(min, min + new Vector2(width, strip), Theme.U32(Theme.Raised, 0.6f), 6f * S);
-                list.AddRectFilled(min + new Vector2(0f, 4f * S), min + new Vector2(3f * S, strip - 4f * S), Theme.U32(accent), 2f * S);
-                list.AddText(new Vector2(min.X + 12f * S, MathF.Round(min.Y + (strip - line) * 0.5f)), Theme.U32(accent), title);
-                ImGui.Dummy(new Vector2(width, strip));
+                TitleStrip(list, title, accent, width, line);
             }
 
+            DrawPicture(list, sections[s].Picture, width);
             foreach (var item in sections[s].Items)
             {
                 Seen(item);
@@ -396,6 +440,44 @@ internal sealed class ChangelogWindow : Window
         ImGui.PopTextWrapPos();
         if (ImGui.IsItemHovered())
             Ui.Tooltip("Switch on adult content (Settings, General) to see them.");
+    }
+
+    /// <summary> A section's small picture, as wide as it is made for or as fits. Its room is there from the first frame, so nothing under it moves once it has loaded; out of view it is not asked for. </summary>
+    private static void DrawPicture(ImDrawListPtr list, string? name, float width)
+    {
+        if (Changelog.PictureSize(name) is not { } made)
+            return;
+
+        var size = new Vector2(made.Width, made.Height) * (S / Changelog.PictureDensity);
+        if (size.X > width)
+            size *= width / size.X;
+        size = new Vector2(MathF.Round(size.X), MathF.Round(size.Y));
+
+        var min = ImGui.GetCursorScreenPos() + new Vector2(0f, 2f * S);
+        min = new Vector2(MathF.Round(min.X), MathF.Round(min.Y));
+        var max = min + size;
+        ImGui.Dummy(size + new Vector2(0f, 5f * S));
+        if (!ImGui.IsItemVisible())
+            return;
+
+        ImTextureID? picture = null;
+        try
+        {
+            picture = PictureSource(name!);
+        }
+        catch (Exception)
+        {
+            // The notes are for reading: without its picture a section still says it all.
+        }
+
+        var rounding = 6f * S;
+        if (picture is { } loaded)
+            list.AddImageRounded(loaded, min, max, Vector2.Zero, Vector2.One, 0xFFFFFFFF, rounding);
+        else
+            list.AddRectFilled(min, max, Theme.U32(Theme.Raised, 0.4f), rounding);
+        list.AddRect(min, max, Theme.U32(Theme.Line), rounding);
+        if (PicturesSeen.Count < 256)
+            PicturesSeen.Add((name!, min, max, picture != null));
     }
 
     private static void Seen(string text)
@@ -431,12 +513,7 @@ internal sealed class ChangelogWindow : Window
             if (g > 0)
                 ImGui.Dummy(new Vector2(0f, 6f * S));
 
-            var min = ImGui.GetCursorScreenPos();
-            var strip = line + 8f * S;
-            list.AddRectFilled(min, min + new Vector2(width, strip), Theme.U32(Theme.Raised, 0.6f), 6f * S);
-            list.AddRectFilled(min + new Vector2(0f, 4f * S), min + new Vector2(3f * S, strip - 4f * S), Theme.U32(accent), 2f * S);
-            list.AddText(new Vector2(min.X + 12f * S, MathF.Round(min.Y + (strip - line) * 0.5f)), Theme.U32(accent), groups[g].Title);
-            ImGui.Dummy(new Vector2(width, strip));
+            TitleStrip(list, groups[g].Title, accent, width, line);
 
             ImGui.PushID(groups[g].Title);
             foreach (var person in groups[g].People)
@@ -473,14 +550,75 @@ internal sealed class ChangelogWindow : Window
         }
     }
 
-    /// <summary> The one button: seen, and away. </summary>
+    /// <summary> The bar over a group of lines, with the group's title in its colour. </summary>
+    private static void TitleStrip(ImDrawListPtr list, string title, Vector4 accent, float width, float line)
+    {
+        var min = ImGui.GetCursorScreenPos();
+        var strip = line + 8f * S;
+        list.AddRectFilled(min, min + new Vector2(width, strip), Theme.U32(Theme.Raised, 0.6f), 6f * S);
+        list.AddRectFilled(min + new Vector2(0f, 4f * S), min + new Vector2(3f * S, strip - 4f * S), Theme.U32(accent), 2f * S);
+        list.AddText(new Vector2(min.X + 12f * S, MathF.Round(min.Y + (strip - line) * 0.5f)), Theme.U32(accent), title);
+        ImGui.Dummy(new Vector2(width, strip));
+    }
+
+    /// <summary> The button while the notes are unread: held, it fills from left to right, and full it closes the window; let go, it empties. True once it is full. </summary>
+    private bool DrawHold(Vector2 size)
+    {
+        var min = ImGui.GetCursorScreenPos();
+        var max = min + size;
+        ImGui.InvisibleButton("##hold", size);
+        var hovered = ImGui.IsItemHovered();
+        var holding = hovered && ImGui.IsItemActive();
+
+        // A frame that took long counts for no more than a tenth of a second: a hitch does not skip anything.
+        var step = Math.Clamp(ImGui.GetIO().DeltaTime, 0f, 0.1f);
+        held = Math.Clamp(held + (holding ? step / HoldFor : -step / HoldEmpties), 0f, 1f);
+
+        var list = ImGui.GetWindowDrawList();
+        var rounding = ImGui.GetStyle().FrameRounding;
+        list.AddRectFilled(min, max, Theme.U32(hovered ? Theme.RaisedHover : Theme.Raised), rounding);
+        if (held > 0f)
+        {
+            // The whole button in pink, cut off where it has got to, so its corners stay round.
+            list.PushClipRect(min, new Vector2(min.X + size.X * held, max.Y), true);
+            list.AddRectFilled(min, max, Theme.U32(Theme.Pink), rounding);
+            list.PopClipRect();
+        }
+
+        list.AddRect(min, max, Theme.U32(Theme.Pink, hovered ? 0.7f : 0.35f), rounding);
+        var words = holding ? "Keep holding..." : "Scroll to the end, or hold";
+        var icon = holding ? FontAwesomeIcon.HourglassHalf : FontAwesomeIcon.ArrowDown;
+        var text = ImGui.CalcTextSize(words);
+        var x = min.X + (size.X - text.X - 21f * S) * 0.5f;
+        Ui.IconAt(list, icon, new Vector2(x + 7f * S, min.Y + size.Y * 0.5f), Theme.U32(Theme.Text));
+        list.AddText(new Vector2(MathF.Round(x + 21f * S), MathF.Round(min.Y + (size.Y - text.Y) * 0.5f)), Theme.U32(Theme.Text), words);
+        if (hovered && !holding)
+            Ui.Tooltip("See what's new first: scroll down to the end of it. In a hurry? Keep this pressed until it is full.");
+        return held >= 1f;
+    }
+
+    /// <summary> The one button: seen, and away. While the notes are unread it has to be held instead. </summary>
     private void DrawFooter(float height)
     {
         var edge = ImGui.GetCursorScreenPos() - new Vector2(0f, ImGui.GetStyle().ItemSpacing.Y);
         ImGui.GetWindowDrawList().AddLine(edge, edge + new Vector2(ImGui.GetContentRegionAvail().X, 0f), Theme.U32(Theme.Line, 0.8f));
 
-        var width = 200f * S;
+        var width = (Locked ? 260f : 200f) * S;
         ImGui.SetCursorPos(new Vector2((ImGui.GetWindowSize().X - width) * 0.5f, ImGui.GetCursorPosY() + 4f * S));
+        ButtonAt = ImGui.GetCursorScreenPos() + new Vector2(width, height) * 0.5f;
+        if (Locked)
+        {
+            if (!DrawHold(new Vector2(width, height)))
+                return;
+
+            FileLog.Write("what's new was skipped by holding its button");
+            toRead.Clear();
+            MarkSeen();
+            IsOpen = false;
+            return;
+        }
+
+        held = 0f;
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(9f * S, (height - ImGui.GetTextLineHeight()) * 0.5f));
         var done = Ui.Button("Got it", FontAwesomeIcon.Check, primary: true, width: width, tooltip: "Find this again in Settings, About, or with /entwine changelog.");
         ImGui.PopStyleVar();

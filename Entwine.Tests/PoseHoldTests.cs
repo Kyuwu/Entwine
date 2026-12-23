@@ -5,7 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary> A held pose as the game shows it: a character in Stand pose 4 (emote 107. </summary>
+/// <summary> A held pose as the game shows it: a character in Stand pose 4 for minutes has slots that show its lead-in for a moment, then nothing, over and over. A loop is only over once it has not shown for a while (see LoopHold). </summary>
 internal static class PoseHoldTests
 {
     private const ushort PoseLoop = 3182, PoseStart = 3181, SitLoop = 650, Wave = 201;

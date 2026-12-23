@@ -66,18 +66,6 @@ internal static class Ui
         list.AddText(ImGui.GetFont(), ImGui.GetFontSize() * times, new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y - size.Y * 0.5f)), colour, glyph);
     }
 
-    /// <summary> Draws an icon from its glyph over a dark copy, its left edge and middle height at a point, <paramref name="times"/> its usual size; returns how wide it is. </summary>
-    public static float ShadedIcon(ImDrawListPtr list, string glyph, Vector2 at, uint colour, uint shadow, float times)
-    {
-        using var font = IconFont();
-        var size = ImGui.CalcTextSize(glyph) * times;
-        var fontSize = ImGui.GetFontSize() * times;
-        var corner = new Vector2(MathF.Round(at.X), MathF.Round(at.Y - size.Y * 0.5f));
-        list.AddText(ImGui.GetFont(), fontSize, corner + Vector2.One, shadow, glyph);
-        list.AddText(ImGui.GetFont(), fontSize, corner, colour, glyph);
-        return size.X;
-    }
-
     /// <summary> Draws an icon with its middle on a point; returns how large it is. </summary>
     public static Vector2 IconAt(ImDrawListPtr list, FontAwesomeIcon icon, Vector2 centre, uint colour)
     {
@@ -425,13 +413,6 @@ internal static class Ui
     }
 
     /// <summary> A small sign that explains the thing before it when the mouse rests on it. </summary>
-    /// <summary> A point moved onto the middle of its pixel, so a thin ring or line drawn about it comes out sharp and even on both sides. </summary>
-    public static Vector2 Crisp(Vector2 at) => new(MathF.Floor(at.X) + 0.5f, MathF.Floor(at.Y) + 0.5f);
-
-    /// <summary> A line between two points exactly: the draw list's own line is half a pixel to the right and down. </summary>
-    public static void Line(ImDrawListPtr list, Vector2 from, Vector2 to, uint colour, float thickness)
-        => list.AddLine(from - new Vector2(0.5f), to - new Vector2(0.5f), colour, thickness);
-
     public static void Help(string text)
     {
         var middle = (ImGui.GetItemRectMin().Y + ImGui.GetItemRectMax().Y) * 0.5f;
@@ -962,7 +943,8 @@ internal static class Ui
 
     /// <summary> The plugin's main choice, Just touch, Giver, Receiver or Both: larger than other groups, the picked one glowing in its own colour.
     /// "first" is the role whose colour the first choice has; "locked" is a choice that cannot be picked yet, shown faint. </summary>
-    public static int RoleBar(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons, int first = 0, int locked = -1, string lockedTip = "")
+    public static int RoleBar(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons, int first = 0, int locked = -1, string lockedTip = "",
+        (string Label, string Hint)[][]? behind = null)
     {
         var width = ImGui.GetContentRegionAvail().X;
         var height = MathF.Round(ImGui.GetFrameHeight() + 15f * S);
@@ -997,6 +979,14 @@ internal static class Ui
             if (ImGui.InvisibleButton(labels[i], new Vector2(wide[i], height)) && i != locked)
                 selected = i;
             Search.Named(labels[i]);
+
+            // What only shows once this one is picked is found here until then: the search marks the choice it is behind.
+            if (behind != null && i != selected && i < behind.Length)
+            {
+                foreach (var (label, hint) in behind[i])
+                    Search.Named(label, hint);
+            }
+
             if (ImGui.IsItemHovered())
             {
                 if (i != locked)
@@ -1096,7 +1086,7 @@ internal static class Ui
     }
 
     /// <summary> How wide <see cref="ChoicePill"/> is with these parts. </summary>
-    public static float ChoicePillWidth(ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons)
+    public static float ChoicePillWidth(ReadOnlySpan<string> labels)
     {
         var width = 0f;
         foreach (var label in labels)
@@ -1114,7 +1104,7 @@ internal static class Ui
     {
         var box = ImGui.GetFrameHeight();
         var height = MathF.Min(box, 26f * S);
-        var size = new Vector2(ChoicePillWidth(labels, icons), height);
+        var size = new Vector2(ChoicePillWidth(labels), height);
         var corner = ImGui.GetCursorScreenPos();
         var min = corner + new Vector2(0f, MathF.Round((box - height) * 0.5f));
         var list = ImGui.GetWindowDrawList();
@@ -1192,10 +1182,10 @@ internal static class Ui
     }
 
     /// <summary> One bar across the room there is, for a row of which a single one is picked: unlike tiles its parts are joined, so it reads as one choice. </summary>
-    public static TileRow BeginChoice(int count)
+    public static TileRow BeginChoice(int count, float width = 0f)
     {
         var min = ImGui.GetCursorScreenPos();
-        var size = new Vector2(ImGui.GetContentRegionAvail().X, MathF.Round(ImGui.GetFrameHeight() + 4f * S));
+        var size = new Vector2(width > 0f ? width : ImGui.GetContentRegionAvail().X, MathF.Round(ImGui.GetFrameHeight() + 4f * S));
         var list = ImGui.GetWindowDrawList();
         list.AddRectFilled(min, min + size, Theme.U32(Theme.Window), size.Y * 0.5f);
         list.AddRect(min, min + size, Theme.U32(Theme.Line), size.Y * 0.5f, ImDrawFlags.None, S);

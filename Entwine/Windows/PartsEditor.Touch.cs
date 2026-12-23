@@ -15,7 +15,10 @@ internal sealed partial class PartsEditor
 
     private static readonly string[] HugArmsChoices = ["By height", "Over the shoulders", "Round the waist"];
 
-    private HandUse? touchAdjust;
+    /// <summary> The tiles that have a setting of their own under them, behind their sliders button. </summary>
+    private enum TileSetting { Holding, Hug, Kiss, Reach }
+
+    private TileSetting? touchAdjust;
 
     private readonly List<(string Hand, string What)> nowHolding = new();
     private readonly List<(string Hand, string Owner, string Place)> nowPlaced = new(), nowReach = new();
@@ -23,15 +26,19 @@ internal sealed partial class PartsEditor
 
     private static readonly string[] KeyWords = ["no key", "Alt", "Ctrl", "Shift"];
 
-    private bool hugArms, hugPlaced, kissNow;
+    private bool hugArms, hugPlaced, kissNow, kissNever;
 
-    private readonly List<string> withoutPlaces = new();
+    /// <summary> What keeps this character from kissing somebody near it who may, once that has been so for a moment. </summary>
+    private KissMiss kissMiss;
+
+    /// <summary> How the one drawn holds its hug's other right now. </summary>
+    private HugWay hugWay;
 
     /// <summary> The card's title on the user's own card. </summary>
     internal const string TouchTitle = "How I touch";
 
-    /// <summary> The tile that keeps the mouse on the user's hands, and the button on a companion's card that places its hands. </summary>
-    internal const string KeepOnLabel = "Keep mouse on", PlaceLabel = "Place hands", PlacingLabel = "Done placing";
+    /// <summary> The tile that keeps the mouse on the user's hands, or on a companion's on its card. </summary>
+    internal const string KeepOnLabel = "Keep mouse on";
 
     /// <summary> The button on "How close others may get" that opens the sliders that move a place. </summary>
     internal const string MovePlaceLabel = "Move a place";
@@ -52,13 +59,13 @@ internal sealed partial class PartsEditor
         if (mine && GuideMarks.TakeScroll("mine-touch"))
             ImGui.SetScrollY(MathF.Max(0f, ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y));
 
-        // Placing a companion's hands goes on while this card is scrolled out of view: only a card that is gone ends it.
-        if (!mine && Config.IsCompanion(name) && Config.Enabled && plugin.Placer.Active)
-            plugin.Placer.MarkShown();
+        // The mouse keeps a companion's hands while this card is scrolled out of view: only a card that is gone gives the user's own back.
+        if (!mine && plugin.Acts.PlayAs == name)
+            plugin.Acts.MarkShown();
 
         var handsOff = hands.FindAll(h => !h.Enabled);
         var noHands = hands.Count > 0 && handsOff.Count == hands.Count;
-        if (Ui.BeginCard("touch", (touching || setup.Hugs) && !noHands ? Theme.Blend(0.5f) : null, mine ? "mine-touch" : null))
+        if (Ui.BeginCard("touch", (touching || setup.Hugs || setup.HugBehind || setup.HugSide) && !noHands ? Theme.Blend(0.5f) : null, mine ? "mine-touch" : null))
         {
             Ui.Icon(FontAwesomeIcon.HandHoldingHeart, Theme.Blend(0.5f));
             ImGui.SameLine(0f, 7f * S);
@@ -82,7 +89,7 @@ internal sealed partial class PartsEditor
                 {
                     foreach (var hand in hands)
                         PartTemplates.SetOn(hand, on);
-                    if (!on && mine)
+                    if (!on && (mine ? plugin.Acts.PlayAs.Length == 0 : plugin.Acts.PlayAs == name))
                         plugin.Acts.Stop();
                     Config.Save();
                     FileLog.Write($"{name}: touch switched {(on ? "on" : "off")} by its card");
@@ -90,7 +97,6 @@ internal sealed partial class PartsEditor
             }
 
             Ui.RowLine();
-            var placeable = !mine && Config.IsCompanion(name);
             var live = Config.Enabled;
             if (!live)
             {
@@ -132,20 +138,18 @@ internal sealed partial class PartsEditor
             var hugPartner = Gather(member);
             DrawNow(setup, member, hugPartner, mine, live, name);
             DrawCloseTiles(setup, hands, touching, hugPartner, mine, name);
-            if (mine)
-                DrawMouseTiles(setup, member, live);
-            else if (placeable)
-                DrawCompanionPlacing(setup, member, live);
+            if (mine || Config.IsCompanion(name))
+                DrawMouseTiles(setup, member, live, mine, name);
 
             if (noHands)
                 ImGui.PopStyleVar();
 
-            if (mine)
-            {
-                if (touching)
-                    DrawReachCheck(setup, member);
-                DrawTouchMore();
-            }
+            if (mine && touching)
+                DrawReachCheck(setup, member);
+
+            // Under More the marks and the old touching, as on the user's own card: one setting each, for every hand the mouse has.
+            if (mine || Config.IsCompanion(name))
+                DrawTouchMore(mine);
         }
 
         Ui.EndCard();
@@ -167,7 +171,7 @@ internal sealed partial class PartsEditor
             ? "Where other hands may rest, pet and hold you. Pick a step, then leave places out."
             : $"Where other hands may rest, pet and hold {name}. Pick a step, then leave places out.");
 
-        var adult = Config.AdultContent && !(member?.Runtime.NoAdult ?? false);
+        var adult = IntimateShown(member, lookedSmall);
         var adjustable = AdjustablePlaces(setup, has, adult);
         if (adjustable.Count > 0)
         {
@@ -293,12 +297,14 @@ internal sealed partial class PartsEditor
         nowHolding.Clear();
         nowReach.Clear();
         nowAct.Clear();
-        hugArms = hugPlaced = kissNow = false;
+        (hugArms, hugPlaced, kissNow, kissNever, kissMiss) = (false, false, false, member?.Runtime.NoAdult ?? false, KissMiss.None);
         if (member == null || !member.Present || !Config.Enabled)
             return null;
 
         var runtime = member.Runtime;
         kissNow = Config.HandsEnabled && runtime.KissWeight > 0.05f && runtime.KissPartner != null;
+        kissMiss = Config.HandsEnabled && !kissNow && runtime.KissMissedFor > 0.4f ? runtime.KissMissed : KissMiss.None;
+        hugWay = runtime.HugWay;
         var hugged = Config.HandsEnabled && runtime.HugWeight > 0.01f ? runtime.HugPartner : null;
         foreach (var hand in runtime.Hands)
         {
@@ -310,7 +316,8 @@ internal sealed partial class PartsEditor
             switch (hand.Use)
             {
                 case HandUse.Act when hand.Act is { } act:
-                    nowAct.Add((hand.Setup.Name, ReferenceEquals(act.Target, runtime) ? $"your own {act.Spot.Setup.Name.ToLowerInvariant()}" : $"{act.Target.Label}'s {act.Spot.Setup.Name.ToLowerInvariant()}"));
+                    nowAct.Add((hand.Setup.Name, act.World is { } onThing ? $"the {onThing.Kind}"
+                        : ReferenceEquals(act.Target, runtime) ? $"your own {act.Spot.Setup.Name.ToLowerInvariant()}" : $"{act.Target.Label}'s {act.Spot.Setup.Name.ToLowerInvariant()}"));
                     break;
                 case HandUse.Placed when hand.Spot != null:
                     nowPlaced.Add((hand.Setup.Name, hand.Spot.Owner.Label, hand.Spot.Setup.Name.ToLowerInvariant()));
@@ -327,7 +334,7 @@ internal sealed partial class PartsEditor
         foreach (var foot in runtime.Feet)
         {
             if (foot.Act is { } act)
-                nowAct.Add((foot.Setup.Name, $"{act.Target.Label}'s {act.Spot.Setup.Name.ToLowerInvariant()}"));
+                nowAct.Add((foot.Setup.Name, act.World is { } onThing ? $"the {onThing.Kind}" : $"{act.Target.Label}'s {act.Spot.Setup.Name.ToLowerInvariant()}"));
         }
 
         return hugged;
@@ -346,7 +353,8 @@ internal sealed partial class PartsEditor
             if (!ReferenceEquals(hand.Setup, setup))
                 continue;
 
-            if (hand.Use == HandUse.Placed)
+            // A companion's is held there as by the mouse, and rests there where it may not be held.
+            if (hand.Use == HandUse.Placed || (hand.Use == HandUse.Act && hand.Act is { } act && act.Target.Label == setup.PinTo && act.Spot.Setup.Name == setup.PinSpot))
                 return (string.Empty, string.Empty);
 
             if (hand.PinOwner is { } owner && !hand.PinLetGo && owner.Setup.Name == setup.PinSpot && owner.Owner.Label == setup.PinTo)
@@ -393,61 +401,6 @@ internal sealed partial class PartsEditor
 
         return Ui.Fit($"{shortHand}: {place}", width);
     }
-
-    /// <summary> The characters here a companion's hands may be put on that offer no place at all, so dragging a hand to them finds no ring: none switched on, or none on that body. </summary>
-    private void GatherWithoutPlaces(SceneMember? mine)
-    {
-        withoutPlaces.Clear();
-        if (mine is not { Present: true })
-            return;
-
-        var deformer = plugin.Deformer;
-        foreach (var other in deformer.Scene)
-        {
-            if (ReferenceEquals(other, mine) || !other.Present || !deformer.MayLink(mine, other))
-                continue;
-
-            var offers = false;
-            foreach (var spot in other.Runtime.Spots)
-                offers |= spot.Setup.Enabled && spot.Found && (!spot.Adult || Config.AdultContent);
-
-            if (!offers)
-                withoutPlaces.Add(other.Name);
-        }
-    }
-
-    /// <summary> Who here allows no places yet, in a line that fits <paramref name="width"/>. </summary>
-    private string WithoutPlacesLine(float width, out bool shortened)
-    {
-        var names = string.Join(", ", withoutPlaces);
-        var sentence = withoutPlaces.Count switch
-        {
-            1 => $"{withoutPlaces[0]} allows no places yet",
-            2 => $"{withoutPlaces[0]} and {withoutPlaces[1]} allow no places yet",
-            _ => $"{string.Join(", ", withoutPlaces.GetRange(0, withoutPlaces.Count - 1))} and {withoutPlaces[^1]} allow no places yet",
-        };
-
-        shortened = false;
-        if (ImGui.CalcTextSize(sentence).X <= width)
-            return sentence;
-
-        var first = $"No places yet: {names}";
-        if (ImGui.CalcTextSize(first).X <= width)
-            return first;
-
-        shortened = true;
-        if (withoutPlaces.Count > 1)
-        {
-            var more = $"{withoutPlaces[0]} and {withoutPlaces.Count - 1} more allow no places yet";
-            if (ImGui.CalcTextSize(more).X <= width)
-                return more;
-        }
-
-        return Ui.Fit(first, width);
-    }
-
-    private const string WithoutPlacesHelp =
-        "Hands only go where the other allows. They pick places on their Touch card.";
 
     private string? adjustingPlace;
     private bool adjustingRight;

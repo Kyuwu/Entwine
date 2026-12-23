@@ -61,7 +61,7 @@ internal sealed partial class PartsEditor
             ImGui.SetScrollY(MathF.Max(0f, ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y));
         DrawJiggleCard(setup, member, has, mine, name, mine ? "mine-body" : null);
         DrawFaceCard(setup, member, mine, name);
-        DrawSpeedCard(setup, member, mine, name);
+        DrawSpeedCard(setup, mine, name);
         if (!adult)
             DrawFineTuneCard(setup, member, has, mine, name);
         ImGui.PopID();
@@ -72,6 +72,10 @@ internal sealed partial class PartsEditor
     {
         var (setup, member, has) = Look(name);
         drawingOwn = mine;
+
+        // Entwine off: the own body is not in the scene. Asked for by itself, so a small one has nothing for adults on its card then either.
+        if (mine && member == null)
+            plugin.Deformer.ReadOwnSkeleton(view, out lookedSmall);
         ImGui.PushID(name);
         DrawTouchCard(setup, member, has, mine, name);
         ImGui.PopID();
@@ -111,7 +115,7 @@ internal sealed partial class PartsEditor
         ImGui.PopID();
     }
 
-    /// <summary> The user's own body, read while it is not in the scene, is drawn as a Lalafell (see <see cref="Look"/>). </summary>
+    /// <summary> The user's own body, read while it is not in the scene, takes no part in anything for adults (see <see cref="Look"/>). </summary>
     private bool lookedSmall;
 
     /// <summary> A character's setup, its place in the scene and the bones its body has, so each part can say if it works.
@@ -268,9 +272,6 @@ internal sealed partial class PartsEditor
     /// <summary> In a few words: does this part work on this body, and what is it doing. </summary>
     private (string Text, Vector4 Colour) Status(SceneMember? member, object? part, bool on, bool? onBody)
     {
-        if (onBody == false)
-            return ("not on this body", Theme.Faint);
-
         if (!on)
             return (string.Empty, Theme.Faint);
 

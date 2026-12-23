@@ -74,7 +74,7 @@ internal static partial class Shots
         Check("...a Lalafell not in the scene gets the Lalafell line, not the question", outsideSmall.NoAdultLine && !outsideSmall.Asked && !outsideSmall.RoleCard);
         var outsideRows = Rows(aloneMain);
         Check($"...and nothing for adults on its jiggle and face ({string.Join(", ", outsideRows)})",
-            outsideRows.Contains("Softness") && outsideRows.Contains("Resting face") && !outsideRows.Contains("When moving") && !outsideRows.Contains("On deep thrusts") && !outsideRows.Contains("While it goes on"));
+            outsideRows.Contains("Softness") && outsideRows.Contains("Resting face") && !outsideRows.Contains("When moving") && !outsideRows.Contains("On thrusts") && !outsideRows.Contains("While it goes on"));
         (alone.OwnSmall, alone.OwnBody) = (false, null);
         var noBody = Look(aloneMain);
         Check($"...and with no body drawn yet, a line that waits for it (\"{noBody.Guess}\")", noBody.Asked && noBody.Guess == "Waiting for your body to show.");
@@ -87,8 +87,8 @@ internal static partial class Shots
         var rows = Rows(main);
         string[] gone = ["Everything", "Hands only", "Nothing", "Moves with the body", "Keeps on", "Copy code", "Paste code", "Every setting"];
         Check($"no presets, no Copy or Paste code, no Every setting on Body ({string.Join(", ", rows)})", !Array.Exists(gone, rows.Contains));
-        string[] here = ["When moving", "On deep thrusts", "Softness", "Resting face", "While it goes on", "At the climax", "Animation speed"];
-        Check($"Body has the jiggle (when moving, on deep thrusts, softness), every face and the speed ({string.Join(", ", here.Where(r => !rows.Contains(r)))} missing)",
+        string[] here = ["When moving", "On thrusts", "Softness", "Resting face", "While it goes on", "At the climax", "Animation speed"];
+        Check($"Body has the jiggle (when moving, on thrusts, softness), every face and the speed ({string.Join(", ", here.Where(r => !rows.Contains(r)))} missing)",
             Array.TrueForAll(here, rows.Contains) && rows.IndexOf("Softness") < rows.IndexOf("Resting face") && rows.IndexOf("At the climax") < rows.IndexOf("Animation speed"));
 
         // Just touch: the line says nothing goes in.
@@ -197,6 +197,9 @@ internal static partial class Shots
         PartTemplates.SetRole(brioSetup, PlayRole.Unset);
         fineTune.SetValue(brioParts, false);
 
+        // Who is edited is one name for every window of the plugin: back to the user's own for what follows.
+        game.Plugin.EditingWho = string.Empty;
+
         // Adult content off: only the jiggle, the face and the speed, and Fine-tune for the hands.
         config.AdultContent = false;
         var everyday = Look(main, "body-everyday", new Vector2(470, 900));
@@ -204,7 +207,7 @@ internal static partial class Shots
         Check("adult content off: no role card and no question", !everyday.RoleCard && !everyday.Asked);
         Check($"...Jiggle, Face and Speed ({string.Join(", ", plain)})",
             plain.Contains("When moving") && plain.Contains("Softness") && plain.Contains("Resting face") && plain.Contains("Animation speed")
-            && !plain.Contains("On deep thrusts") && !plain.Contains("While it goes on") && !plain.Contains("At the climax"));
+            && !plain.Contains("On thrusts") && !plain.Contains("While it goes on") && !plain.Contains("At the climax"));
         fineTune.SetValue(parts, true);
         var everydayTune = Look(main, "body-everyday-fine-tune", new Vector2(470, 1100));
         Check($"...and under Fine-tune only the hands ({string.Join(", ", everydayTune.Rows)})",
@@ -219,7 +222,7 @@ internal static partial class Shots
         var smallRows = Rows(main);
         Check("a Lalafell: one line instead of the role", small.NoAdultLine && !small.RoleCard && !small.Asked);
         Check($"...softness and the resting face, nothing for adults ({string.Join(", ", smallRows)})",
-            smallRows.Contains("Softness") && smallRows.Contains("Resting face") && !smallRows.Contains("When moving") && !smallRows.Contains("While it goes on") && !smallRows.Contains("On deep thrusts"));
+            smallRows.Contains("Softness") && smallRows.Contains("Resting face") && !smallRows.Contains("When moving") && !smallRows.Contains("While it goes on") && !smallRows.Contains("On thrusts"));
         member.Runtime.NoAdult = false;
 
         // What moved off Touch and Intimate.

@@ -28,23 +28,11 @@ internal sealed unsafe class SkeletonView
     /// <summary> Every bone name on the body. </summary>
     public HashSet<string> Names { get; } = new(StringComparer.Ordinal);
 
-    /// <summary> True when the last <see cref="Refresh"/> found a different skeleton than the one before. </summary>
+    /// <summary> True when the last <see cref="Refresh(Skeleton*)"/> found a different skeleton than the one before. </summary>
     public bool LayoutChanged { get; private set; }
 
     /// <summary> Reads the character's bones as they are right now. </summary>
-    public bool Refresh(GameObject* actor)
-    {
-        LayoutChanged = false;
-
-        if (actor == null)
-            return false;
-
-        var draw = actor->DrawObject;
-        if (draw == null || draw->GetObjectType() != ObjectType.CharacterBase)
-            return false;
-
-        return Refresh(((CharacterBase*)draw)->Skeleton);
-    }
+    public bool Refresh(GameObject* actor) => Refresh(Deform.PoseEditor.FindSkeleton(actor));
 
     /// <summary> Reads a skeleton's bones as they are right now. </summary>
     public bool Refresh(Skeleton* skeleton)

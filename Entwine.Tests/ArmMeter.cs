@@ -517,7 +517,7 @@ internal static class ArmScan
         return float.IsFinite(turned) ? turned : 0f;
     }
 
-    /// <summary> How far either body turning between frames <paramref name="s"/> and <paramref name="f"/> may move a point of this arm against this body (see <see cref="Turned"/>. </summary>
+    /// <summary> How far either body turning between frames <paramref name="s"/> and <paramref name="f"/> may move a point of this arm against this body (see <see cref="Turned"/>, <see cref="PartnerTurned"/>), in model units. </summary>
     private static float TurnRoom(in ArmMeter.Frame f, in ArmMeter.Frame s, Vector3 now, Vector3 anim)
         => MathF.Max(Turned(f, s, now).Length(), Turned(f, s, anim).Length()) + PartnerTurned(f, s) + PartnerMoved(f, s);
 
@@ -546,7 +546,7 @@ internal static class ArmScan
         return MathF.Max(0f, beyond - TurnRoom(f, s, was, animWas));
     }
 
-    /// <summary> How much the wrist's step beyond the animation changed from the step before (frames <paramref name="q"/>. </summary>
+    /// <summary> How much the wrist's step beyond the animation changed from the step before (frames <paramref name="q"/>, <paramref name="p"/>, <paramref name="f"/>), in model units a frame, less as far as either body turned in either step. </summary>
     private static float Jolt(in ArmMeter.Frame f, in ArmMeter.Frame p, in ArmMeter.Frame q)
     {
         var jolt = (((f.Wrist - f.WristAnim) - (p.Wrist - p.WristAnim)) - ((p.Wrist - p.WristAnim) - (q.Wrist - q.WristAnim))).Length();

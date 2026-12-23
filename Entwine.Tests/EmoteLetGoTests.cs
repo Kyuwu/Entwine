@@ -41,6 +41,8 @@ internal static class EmoteLetGoTests
         new(173, "Box Step", 39, [(6258, "emote/dance09_loop", true), (6257, "emote/dance09_start", false)]),
         new(218, "Change Pose", 0, [(7405, "emote/pose05_loop", true), (7404, "emote/pose05_start", false)]),
         new(69, "Smile", 0, [(605, "facial/pose/smile", false)]),
+        new(73, "Shut Eyes", 0, [(611, "facial/pose/bow", false)]),
+        new(68, "Straight Face", 0, [(604, "facial/pose/base", false)]),
         new(900, string.Empty, 0, [(9001, "emote_sp/made_up", false)]),
 
         new(901, "Shared", 0, [(9002, "emote/made_up", false), (6257, "emote/dance09_start", false)]),
@@ -54,6 +56,8 @@ internal static class EmoteLetGoTests
         t.Check("emote sheet: dancing, dozing, sitting, sitting on the ground, a bought dance with its start, and a changed pose loop",
             new ushort[] { 700, 703, 679, 643, 642, 654, 653, 6258, 6257, 7405, 7404 }.All(id => sorted.Loops.ContainsKey(id) && !sorted.Once.ContainsKey(id)));
         t.Check("emote sheet: a face is no emote at all", !sorted.Once.ContainsKey(605) && !sorted.Loops.ContainsKey(605));
+        t.Check("emote sheet: the faces of /shuteyes and /straightface are found by their keys, and are no emotes",
+            sorted.ShutEyesTimeline == 611 && sorted.StraightFaceTimeline == 604 && !sorted.Once.ContainsKey(611) && !sorted.Loops.ContainsKey(611) && !sorted.Once.ContainsKey(604));
         t.Check("emote sheet: an animation shared with a loop counts as a loop, the rest of that emote does not",
             sorted.Loops.ContainsKey(6257) && !sorted.Once.ContainsKey(6257) && sorted.Once.ContainsKey(9002));
         t.Check("emote sheet: an emote without a name is still one, under its row", sorted.Once.TryGetValue(9001, out var unnamed) && unnamed == "emote #900");

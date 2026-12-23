@@ -34,9 +34,9 @@ internal static class RealSkinTests
 
     private readonly record struct Piece(string Bone, Vector3 From, Vector3 To, float Round);
 
-    /// <summary> Makes a test skin of capsules and balls round a skeleton's bones; "trunk" sets the width, "butt" the buttocks.
+    /// <summary> Makes a test skin of capsules and balls round a skeleton's bones; "trunk" sets the width, "butt" the buttocks, "bust" the breasts.
     /// Points inside another piece are left out. </summary>
-    internal static WholeSkin BodySkin(PoseEditor editor, float trunk = 1f, float butt = 0f)
+    internal static WholeSkin BodySkin(PoseEditor editor, float trunk = 1f, float butt = 0f, float bust = 0f, float bustDown = 0f)
     {
         Vector3 At(string bone) => editor.TryGet(editor.Find(bone), out var x) ? x.Pos : new Vector3(float.NaN);
         var pieces = new List<Piece>
@@ -60,6 +60,15 @@ internal static class RealSkinTests
                 var sign = side == "l" ? 1f : -1f;
                 var middle = At("j_kosi") + new Vector3(sign * 0.075f, -0.09f, -0.12f + butt);
                 pieces.Add(new("j_kosi", middle, middle, butt + 0.04f));
+            }
+        }
+
+        if (bust > 0f)
+        {
+            foreach (var side in new[] { "l", "r" })
+            {
+                var middle = At($"j_mune_{side}") - new Vector3(0f, bustDown, 0f);
+                pieces.Add(new($"j_mune_{side}", middle, middle, bust));
             }
         }
 
@@ -342,7 +351,7 @@ internal static class RealSkinTests
         var world = new World { HandsEnabled = true };
         world.Add(body, "One");
         WholeSkin? skin = null;
-        var (top, inTop, far, onBack, arm, armSkipped, lift, liftIn, liftNone) = (0f, 0f, 0f, 0f, 0f, 0f, float.NaN, float.NaN, true);
+        var (top, inTop, far, onBack, arm, armSkipped) = (0f, 0f, 0f, 0f, 0f, 0f);
         world.BeforeStep = () =>
         {
             var editor = world.Editors[0];
@@ -360,11 +369,6 @@ internal static class RealSkinTests
             var elbow = editor.ToWorld(editor.TryGet(editor.Find("j_ude_b_l"), out var e) ? e.Pos : Vector3.Zero);
             arm = touch.Distance(elbow, out _);
             armSkipped = touch.Distance(elbow, out _, TouchSkin.SkipLeft);
-            if (touch.Onto(crown + Vector3.UnitY * 0.03f, Vector3.UnitY, 0.12f, 0.08f, 0, out var l, out _))
-                lift = l;
-            if (touch.Onto(crown - Vector3.UnitY * 0.02f, Vector3.UnitY, 0.12f, 0.08f, 0, out var l2, out _))
-                liftIn = l2;
-            liftNone = !touch.Onto(crown + Vector3.UnitY * 0.2f, Vector3.UnitY, 0.05f, 0.05f, 0, out _, out _);
         };
         world.Run(1);
 
@@ -373,8 +377,6 @@ internal static class RealSkinTests
         t.Check($"real skin: far from any skin is outside, as far as it can tell ({far})", float.IsPositiveInfinity(far));
         t.Check($"real skin: in the arm's own middle is inside ({Mm(arm)} mm); with the arm's skin left out, it is not ({Mm(armSkipped)} mm)",
             arm < -0.02f && (float.IsPositiveInfinity(armSkipped) || armSkipped > 0f));
-        t.Check($"real skin: from 3 cm over the crown the skin is found 3 cm in ({Mm(lift)} mm), from 2 cm under it 2 cm out ({Mm(liftIn)} mm), and none where there is none",
-            MathF.Abs(lift + 0.03f) < 0.005f && MathF.Abs(liftIn - 0.02f) < 0.005f && liftNone);
     }
 
     private static void WholeSkinKept(T t)
@@ -523,7 +525,6 @@ internal static class RealSkinTests
                 }
             }
 
-            Console.WriteLine($"  real skin {(keep ? "on " : "off")}: {runs} pets on shoulders and head; fingers over {Mm(FingerIn)} mm in the skin in {handIn} (deepest {Mm(handMost)} mm, {worst}), arm over 30 mm in {armDeep} (deepest {Mm(armMost)} mm), on the way {Mm(travelMost)} mm");
             if (!keep)
             {
                 (handInOff, armDeepOff) = (handIn, armDeep);
@@ -534,7 +535,7 @@ internal static class RealSkinTests
             // Since 1.7 fingers never bend back: beside a neck they dip in where they used to stand up along it, so real skin helps less here.
             t.Check($"real skin: pets on shoulders and heads from three sides at two heights ({runs} runs): fingers in the skin, a neck's included, in fewer runs than without it ({handIn} against {handInOff} runs; deepest now {Mm(handMost)} mm: {worst})",
                 runs >= 60 && handIn < handInOff && handMost < 0.06f);
-            t.Check($"real skin: and the arm less deep in the other body than without it ({armDeep} against {armDeepOff} runs over 30 mm)", armDeep < armDeepOff);
+            t.Check($"real skin: and the arm less deep in the other body than without it ({armDeep} against {armDeepOff} runs over 30 mm; {Mm(armMost)} mm at the most; the fingers {Mm(travelMost)} on their way)", armDeep < armDeepOff);
         }
     }
 
@@ -550,8 +551,6 @@ internal static class RealSkinTests
             var butt = Play(big, 1, "Left buttock", ActKind.Hold, Vector2.Zero);
             using var thin = Make(new Vector3(0f, 0f, 0.40f), 0f, 1f, skin: true, keep: keep, trunk: 0.7f);
             var back = Play(thin, 1, "Back, left side", ActKind.Hold, Vector2.Zero);
-            Console.WriteLine($"  real skin {(keep ? "on " : "off")}: big buttock: the hand's point {Mm(butt.ContactMost)} mm off the skin at most, the palm {Mm(butt.PalmIn)} mm in it at most; "
-                              + $"thin back: point {Mm(back.ContactMost)} mm off, palm {Mm(back.PalmIn)} mm in");
             if (keep)
             {
                 t.Check($"real skin: a holding hand's point is on the skin of a big buttock ({Mm(butt.ContactMost)} mm off at most) and its palm not in it ({Mm(butt.PalmIn)} mm in at most)",

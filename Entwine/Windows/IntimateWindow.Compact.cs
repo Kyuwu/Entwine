@@ -9,7 +9,7 @@ namespace Entwine.Windows;
 internal sealed partial class IntimateWindow
 {
     /// <summary> What the button to the strip says, and the one back to the full menu. </summary>
-    internal const string CompactTip = "Compact menu: one slim strip with the pace and Climax.", FullTip = "Full menu: Into, Sync and Line up.";
+    internal const string CompactTip = "Compact menu: one slim strip with the pace and Climax.", FullTip = "Full menu: Into, Sync and Line up.", FullTipSolo = "Full menu.";
 
     /// <summary> What Push out says when hovered. </summary>
     private const string PushOutTip = "Push out: lets out what fills you. Pairs see it too.";
@@ -41,7 +41,7 @@ internal sealed partial class IntimateWindow
     private double movedAt = double.MinValue;
 
     private string paceTip = string.Empty, paceTipFor = string.Empty;
-    private bool paceTipInStep;
+    private (bool InStep, bool Solo, bool Here) paceTipOf;
 
     /// <summary> How long Cum and Push out ignore clicks where another button of the menu was before it moved, in seconds. </summary>
     internal const double Guarded = 1.5;
@@ -51,6 +51,10 @@ internal sealed partial class IntimateWindow
     private bool keptOnce, keptForm, placed, givenKept;
     private (Vector2? At, ImGuiCond When) given;
     private Vector2 keptAt, keptSize;
+
+    // The menu had nobody in it but the user, and how far under its top the middle of the round button was.
+    private bool keptSolo;
+    private float keptMiddle;
     private int edgeFrames;
 
     // Cum and Push out go before Slower while the strip is against the screen's right edge, so the rest stays put as they come and go.
@@ -84,6 +88,11 @@ internal sealed partial class IntimateWindow
                 placeTo = new Vector2(MathF.Round(at.X + pressed.X - FormAt.X), MathF.Round(at.Y + pressed.Y - FormAt.Y));
             (pressedAt, edgeFrames) = (null, 3);
         }
+        else if (keptOnce && !compact && keptSolo != view.Solo)
+        {
+            // Somebody came in or went: the rows above the buttons come or go, and the window moves by as much, so the buttons stay under the mouse.
+            (placeTo, edgeFrames) = (new Vector2(at.X, MathF.Round(at.Y + keptMiddle - (MiddleAt.Y - at.Y))), 3);
+        }
         else if (shiftBy != 0f)
         {
             // Cum and Push out came or went before Slower: the window moves by as much, so the rest stays where it was.
@@ -104,6 +113,7 @@ internal sealed partial class IntimateWindow
         }
 
         (keptOnce, keptForm, keptAt, keptSize) = (true, compact, at, size);
+        (keptSolo, keptMiddle) = (view.Solo, MiddleAt.Y - at.Y);
     }
 
     /// <summary> Where a window at <paramref name="at"/> goes to be all inside the game's screen; one wholly elsewhere, on another monitor, stays. </summary>
@@ -144,7 +154,7 @@ internal sealed partial class IntimateWindow
         SlowerAt = new Vector2(x, min.Y) + round * 0.5f;
         var slower = StripButton("strip-slower", FontAwesomeIcon.Minus, new Vector2(x, min.Y), round, view.MaySlower, false);
         if (view.MaySlower && slower.Hovered)
-            Ui.Tooltip(stage == IntimateStage.BuildUp ? "Holds back: no climax, and a step slower." : "A step slower, for both of you.");
+            Ui.Tooltip(SlowerTip);
         if (slower.Clicked)
             view.Slower?.Invoke();
         x += height + 4f * S;
@@ -165,14 +175,15 @@ internal sealed partial class IntimateWindow
         StripPace = (new Vector2(x, min.Y), new Vector2(x + paceWidth, min.Y + height));
         ImGui.SetCursorScreenPos(new Vector2(x, min.Y));
         ImGui.Dummy(new Vector2(paceWidth, height));
+        var said = Status();
         if (ImGui.IsItemHovered())
-            Ui.Tooltip(PaceTip(Status()));
+            Ui.Tooltip(PaceTip(said));
         x += paceWidth + 4f * S;
 
         FasterAt = new Vector2(x, min.Y) + round * 0.5f;
         var faster = StripButton("strip-faster", FontAwesomeIcon.Plus, new Vector2(x, min.Y), round, view.MayFaster, false);
         if (view.MayFaster && faster.Hovered)
-            Ui.Tooltip("A step faster, for both of you.");
+            Ui.Tooltip(FasterTip);
         if (faster.Clicked)
             view.Faster?.Invoke();
         x += height + 8f * S;
@@ -185,7 +196,7 @@ internal sealed partial class IntimateWindow
         var buttonTop = min.Y + MathF.Round((height - frame) * 0.5f);
         ImGui.SetCursorScreenPos(new Vector2(x, buttonTop));
         FormAt = new Vector2(MathF.Floor(x + frame * 0.5f), MathF.Floor(buttonTop + frame * 0.5f));
-        if (Ui.IconButton("strip-full", FontAwesomeIcon.ExpandAlt, FullTip))
+        if (Ui.IconButton("strip-full", FontAwesomeIcon.ExpandAlt, view.Solo ? FullTipSolo : FullTip))
             SetCompact(false);
         DrawnIcon(ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
         x += frame + 2f * S;
@@ -248,7 +259,7 @@ internal sealed partial class IntimateWindow
             CumAt = new Vector2(cumX, min.Y) + round * 0.5f;
             var press = StripButton("strip-cum", FontAwesomeIcon.Tint, new Vector2(cumX, min.Y), round, cum.MayCum, cum.Coming);
             if (press.Hovered)
-                Ui.Tooltip(cum.Coming ? "Coming now." : CumView.Tip);
+                Ui.Tooltip(cum.Coming ? "Coming now." : cum.WhyNot.Length > 0 ? cum.WhyNot : CumView.Tip);
             if (press.Clicked && Calm(new Vector2(cumX, min.Y), round, now))
                 cum.Cum?.Invoke();
         }
@@ -310,10 +321,11 @@ internal sealed partial class IntimateWindow
     /// <summary> The pace's tooltip: the line of status, then whether the pace is the same on both screens; made again only when either changes. </summary>
     private string PaceTip(string said)
     {
-        if (!ReferenceEquals(said, paceTipFor) || view.InStep != paceTipInStep || paceTip.Length == 0)
+        var of = (view.InStep, view.Solo, view.OnlyHere);
+        if (!ReferenceEquals(said, paceTipFor) || of != paceTipOf || paceTip.Length == 0)
         {
-            (paceTipFor, paceTipInStep) = (said, view.InStep);
-            var shared = view.InStep ? SharedPace : OwnPace;
+            (paceTipFor, paceTipOf) = (said, of);
+            var shared = view.Solo ? view.OnlyHere ? SoloHere : SoloSeen : view.InStep ? SharedPace : OwnPace;
             paceTip = said.Length > 0 ? $"{said}\n{shared}." : $"{shared}.";
         }
 
@@ -357,18 +369,18 @@ internal sealed partial class IntimateWindow
                 StripTogether(list, min, size);
                 break;
             case IntimateStage.After:
-                if (StripPill("strip-again", min, size, FontAwesomeIcon.Redo, "Again", Theme.Blue, "Starts again slowly, for both of you.", view.MayAgain, Ready(view.AgainIn, view.StageLength)))
+                if (StripPill("strip-again", min, size, FontAwesomeIcon.Redo, "Again", Theme.Blue, AgainTip, view.MayAgain, Ready(view.AgainIn, view.StageLength)))
                     view.Again?.Invoke();
                 break;
             default:
-                if (StripPill("strip-climax", min, size, FontAwesomeIcon.Heart, "Climax", Theme.Pink, "A short while faster, then the climax, for both of you at once.", view.MayClimax, Ready(view.ClimaxIn, Deform.Climax.RestAfterAgain)))
+                if (StripPill("strip-climax", min, size, FontAwesomeIcon.Heart, "Climax", Theme.Pink, ClimaxTip, view.MayClimax, Ready(view.ClimaxIn, Deform.Climax.RestAfterAgain), view.Solo ? view.Ring : -1f))
                     view.Climax?.Invoke();
                 break;
         }
     }
 
-    /// <summary> The pill as a button: an outline in a colour with a soft glow, a sign and a word; while it waits, it fills from the left as it gets ready. </summary>
-    private bool StripPill(string id, Vector2 min, Vector2 size, FontAwesomeIcon icon, string label, Vector4 colour, string tooltip, bool enabled, float ready)
+    /// <summary> The pill as a button: an outline in a colour with a soft glow, a sign and a word; while it waits, it fills from the left as it gets ready, and in a round alone with the ring. </summary>
+    private bool StripPill(string id, Vector2 min, Vector2 size, FontAwesomeIcon icon, string label, Vector4 colour, string tooltip, bool enabled, float ready, float ring = -1f)
     {
         var clicked = ImGui.InvisibleButton(id, size) && enabled;
         var hovered = enabled && ImGui.IsItemHovered();
@@ -385,6 +397,8 @@ internal sealed partial class IntimateWindow
         list.AddRectFilled(min, max, Theme.U32(fill, enabled ? 1f : 0.6f), rounding);
         if (!enabled && ready > 0.01f && ready < 1f)
             PartPill(list, min, max, rounding, ready, Theme.U32(colour, 0.3f));
+        else if (enabled && ring > 0.01f)
+            PartPill(list, min, max, rounding, MathF.Min(ring, 1f), Theme.U32(colour, 0.3f + (ring >= 1f ? 0.15f * breath : 0f)));
         list.AddRect(min + new Vector2(S), max - new Vector2(S), Theme.U32(colour, enabled ? 1f : 0.4f), rounding - S, ImDrawFlags.None, 2f * S);
 
         PillLabel(list, min, size, icon, label, Theme.U32(colour, enabled ? 1f : 0.4f), Theme.U32(Theme.Text, enabled ? 1f : 0.45f));
@@ -438,7 +452,7 @@ internal sealed partial class IntimateWindow
         list.AddRectFilled(min + inset, max - inset, Theme.U32(Vector4.Lerp(Theme.Pink, Theme.PinkBright, 0.2f + 0.5f * beat)), rounding - 2f * S);
 
         var ink = Theme.U32(Theme.Window with { W = 1f });
-        PillLabel(list, min, size, FontAwesomeIcon.Heart, Deform.IntimatePace.Together, ink, ink);
+        PillLabel(list, min, size, FontAwesomeIcon.Heart, view.Solo ? Deform.IntimatePace.Coming : Deform.IntimatePace.Together, ink, ink);
     }
 
     /// <summary> The part of a pill from its left end to <paramref name="part"/> of its length, in a colour. </summary>

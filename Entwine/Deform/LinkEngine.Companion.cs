@@ -122,7 +122,7 @@ internal sealed partial class LinkEngine
                 state.Linger = MathF.Max(0f, state.Linger - dt);
             }
 
-            var wanted = enabled && member.LeansIntoPets && state.Linger > 0f && state.Toward != Vector3.Zero && !member.Emoting && member.HugWeight < 0.5f;
+            var wanted = enabled && member.LeansIntoPets && state.Linger > 0f && state.Toward != Vector3.Zero && !member.Emoting && MathF.Max(member.HugWeight, member.KissWeight) < 0.5f;
             state.Weight = Math.Clamp(DeformMath.Ease(state.Weight, wanted ? 1f : 0f, ref state.Velocity, dt, wanted ? PetLean.In : PetLean.Out), 0f, 1f);
             if (!wanted && state.Weight < 1e-3f)
             {

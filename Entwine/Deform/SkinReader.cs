@@ -102,7 +102,9 @@ internal sealed unsafe class SkinReader
         if (!watches.TryGetValue(member, out var watch))
             watches[member] = watch = new Watch();
 
-        if (places + openings == 0)
+        // Somebody who shares few places, and none that is measured, is still hugged and kissed: the whole skin is read for that.
+        var whole = WholeSkinFor.Contains(member);
+        if (places + openings == 0 && !whole)
         {
             if (watch.Measured != 0)
             {
@@ -115,7 +117,6 @@ internal sealed unsafe class SkinReader
         }
 
         var kind = body->GetModelType() == CharacterBase.ModelType.Human ? ((Human*)body)->RaceSexId : (ushort)0;
-        var whole = WholeSkinFor.Contains(member);
         hash.Add(whole);
         hash.Add((nint)body);
         hash.Add((nint)body->Skeleton);

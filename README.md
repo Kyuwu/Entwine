@@ -14,7 +14,7 @@ Website: https://entwine.kyuwu.com · Discord: https://discord.gg/aSdR25rjAg
 ## 18+
 
 Adult content is for players 18 and over, and off until you switch it on in **Settings > General**. While it is
-off, nothing adult is shown, done or sent to pairs. A body drawn as a Lalafell never takes part. The ready-made
+off, nothing adult is shown, done or sent to pairs. A body drawn as a Lalafell or a child never takes part. The ready-made
 parts need the IVCS skeleton. Intimate mode has its own switch on the **Intimate** tab.
 
 ## What it sends

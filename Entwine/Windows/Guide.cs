@@ -137,6 +137,9 @@ internal sealed class GuideWindow : Window
 
     private (int Key, int Both) petFor = (-1, -1);
     private string petText = string.Empty;
+    private (int Key, int Both, int Stay) thingFor = (-1, -1, -1);
+    private string thingText = string.Empty;
+    private readonly Check[] thingChecks = new Check[2];
 
     private static float S => Theme.Scale;
 
@@ -191,7 +194,7 @@ internal sealed class GuideWindow : Window
                 "What you share is locked: only you two can read it."),
 
             new(Chapter.Core, FontAwesomeIcon.HandHoldingHeart, "Hold hands and hug",
-                () => "Once paired, stand close: you both show up on Overview by yourselves. Hands that come close take hold. Face each other for a hug. With Kiss on, on the Touch tab, you kiss when you stand closer still.",
+                () => "Once paired, stand close: you both show up on Overview by yourselves. Hands that come close take hold. Face each other for a hug. With Kiss on, on the Touch tab, you kiss when you stand closer still. From behind and Side by side are there too.",
                 ["overview-hold", "overview-hug"], () => showMain(MainWindow.Tab.Overview), HoldChecks,
                 "Their card says what is going on, and why when something does not."),
 
@@ -203,6 +206,11 @@ internal sealed class GuideWindow : Window
             new(Chapter.More, FontAwesomeIcon.Thumbtack, "A hold that stays",
                 () => "Switch on Holds stay on the Touch tab, then hold someone with the mouse: your hand, or your foot, stays when you let go, until you take it off. Its key, held as you let go, does it for one hold. It works on yourself too.",
                 ["touch-place"], ShowTouch, PlacedChecks),
+
+            new(Chapter.More, FontAwesomeIcon.ShoePrints, "Hands and feet on things",
+                ThingText,
+                ["touch-acts"], ShowTouch, ThingChecks,
+                "Walk away, turn round or leave the zone and it lets go."),
 
             new(Chapter.More, FontAwesomeIcon.Crosshairs, "Sync and Line up",
                 () => "While one of you plays a looping emote, their card on Overview has Sync and Line up. Sync starts your emotes together. Line up moves one of you onto the other.",
@@ -231,8 +239,9 @@ internal sealed class GuideWindow : Window
                 "Fine-tune, under it, changes single parts."),
 
             new(Chapter.Adult, FontAwesomeIcon.Fire, "The intimate menu",
-                () => "It opens by itself once something goes in. Slower and Faster set the pace for you both. Climax brings you there together. "
-                      + "Into picks where, when there is a choice. The lock keeps you in place, so a key does not walk you out of it. "
+                () => "It opens by itself once something goes in, or on your own with Start. Slower and Faster set the pace for you both. Climax brings you there together. "
+                      + "Into picks where, when there is a choice, or Outside to stay out. Finish, for a penis, is Inside or Pull out. "
+                      + "The lock keeps you in place, so a key does not walk you out of it. "
                       + "The arrows make the menu one slim strip. The cross ends the round; it asks once first.",
                 ["intimate-mode", "menu-climax", "menu-into", "menu-stay", "menu-end"], ShowMenu, MenuChecks,
                 "Your pair shares the pace and the climax. Want to see cum? Switch it on in its card on the Intimate tab. It needs Penumbra."),
@@ -606,7 +615,6 @@ internal sealed class GuideWindow : Window
         };
     }
 
-    /// <summary> A glowing outline around what a step is about, with the step's number at its corner. </summary>
     /// <summary> The marker's pulsing line around a place, over every window; the settings' search points with it too. Gives back how far out it lies. </summary>
     internal static float Outline(Vector2 min, Vector2 max, long now)
     {
@@ -627,6 +635,7 @@ internal sealed class GuideWindow : Window
         return pad;
     }
 
+    /// <summary> A glowing outline around what a step is about, with the step's number at its corner. </summary>
     private static void Highlight(Vector2 min, Vector2 max, int number, long now)
     {
         var list = ImGui.GetForegroundDrawList();
@@ -729,6 +738,49 @@ internal sealed class GuideWindow : Window
         return petText;
     }
 
+    /// <summary> How to put a hand or foot on the ground, a wall or furniture, with the keys as they are set. </summary>
+    private string ThingText()
+    {
+        if (!Config.TouchThings)
+            return "Switch on Touch things on the Touch tab. Then your hands and feet go on the ground, walls and furniture too.";
+
+        var now = (Config.ActKey, Config.ActBothKey, Config.StayKey);
+        if (now == thingFor)
+            return thingText;
+
+        var names = ActInput.KeyNames;
+        string Name(int key) => names[Math.Clamp(key, 0, names.Length - 1)];
+        var back = ActInput.StayKeyName(Config) is { } stay ? $" {stay} as you let go takes it back." : string.Empty;
+        var key = Config.ActKey > 0 ? Config.ActKey : Config.ActBothKey;
+        thingText = key > 0
+            ? $"Hold {Name(key)} and press the ground, a wall or furniture: keep the button down, and your hand or foot goes there and stays.{back} "
+              + "Press your own hand or foot to pick it up again. A foot out to the side takes your hips with it."
+            : "Pick a key for touching first, in Settings, Keys: the ground and things work only with it held, so the mouse still turns the camera.";
+        thingFor = now;
+        return thingText;
+    }
+
+    /// <summary> A key set for touching, and a hand or foot kept on a thing, once. </summary>
+    private Check[] ThingChecks()
+    {
+        var key = Config.ActKey > 0 ? Config.ActKey : Config.ActBothKey;
+        thingChecks[0] = new(phrases.Get(10, ActInput.KeyNames[Math.Clamp(key, 0, ActInput.KeyNames.Length - 1)], string.Empty, static (a, _) => $"Touching with {a} held"),
+            "No key set for touching", key > 0);
+        if (!Config.TouchThings)
+            thingChecks[0] = new(string.Empty, "Touch things is off", false);
+        thingChecks[1] = new(string.Empty, "Nothing on a thing yet", false);
+        foreach (var hold in plugin.Acts.Kept)
+        {
+            if (hold.World != null)
+            {
+                thingChecks[1] = new(ActInput.KeptWords(hold), string.Empty, true);
+                break;
+            }
+        }
+
+        return thingChecks;
+    }
+
     private const string AdultOn = "It is on, in Settings, General. Off hides all of it again.";
     private const string AdultOff = "It is off now. Switch it on to go on, or press Done.";
 
@@ -781,7 +833,7 @@ internal sealed class GuideWindow : Window
     {
         var (running, with, _) = plugin.Intimate?.Status ?? (false, string.Empty, false);
         twoChecks[0] = new("Intimate mode is on", "Intimate mode is off", Config.IntimateMode);
-        twoChecks[1] = new(with.Length > 0 ? phrases.Get(7, with, string.Empty, static (a, _) => $"Going on with {a}") : "Going on", "Not going on yet", Config.IntimateMode && running);
+        twoChecks[1] = new(with.Length > 0 ? phrases.Get(7, with, string.Empty, static (a, _) => $"Going on with {a}") : "Going on alone", "Not going on yet", Config.IntimateMode && running);
         return twoChecks;
     }
 

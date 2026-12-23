@@ -75,7 +75,7 @@ internal sealed partial class PlugState
     public readonly float[] Thinned = new float[PlugSolver.MaxBones];
 
     public bool Solved;
-    public float Length, Distance, Depth, DepthFraction, Stretch, Engage;
+    public float Length, Distance, Depth, DepthFraction, Stretch;
     public bool BendLimited;
 
     /// <summary> In a body's tube: how much room it had past the entrance, in metres. </summary>
@@ -181,17 +181,19 @@ internal sealed partial class SocketState
     public BoneRef Bone;
     public Xform Rest;
 
-    /// <summary> The spot plugs aim for: the bone, moved by the setup's offset. </summary>
+    /// <summary> The spot plugs aim for: the opening where the skin has it, the middle of an open mouth, or else the bone; moved by the setup's offset. </summary>
     public Vector3 WorldPos;
 
-    /// <summary> The bone itself, which is where the spot is without an offset. </summary>
+    /// <summary> The bone itself: it lies deeper in the body than the opening. </summary>
     public Vector3 BoneWorld;
     public Vector3 WorldIntoBody;
     public bool HasIntoBody;
     public Quaternion WorldRot = Quaternion.Identity;
 
-    /// <summary> The way on inside the body from this socket, as points in the world. </summary>
+    /// <summary> The most points the way on inside has. </summary>
     public const int MaxChannel = 12;
+
+    /// <summary> The way on inside the body from this socket, as points in the world. </summary>
     public readonly Vector3[] ChannelWorld = new Vector3[MaxChannel];
     public int ChannelCount;
 
@@ -248,6 +250,15 @@ internal enum HandUse
     Reach = 5,
 }
 
+/// <summary> What the real skin last said of a hand that lay so: where it lay, in the space of one of the skin's bones, what came of it, and how long ago. </summary>
+internal struct SkinSaid
+{
+    public TouchSkin? Skin;
+    public int Bone;
+    public Vector3 At, Palm, Fingers;
+    public float Half, Thick, Value, Age;
+}
+
 /// <summary> One arm on one character whose hand can hold another character's hand. </summary>
 internal sealed partial class HandState
 {
@@ -285,6 +296,11 @@ internal sealed partial class HandState
     /// <summary> Where the wrist was to go, from the shoulder, model space, when the steering round breasts last looked, and the step that was (see LinkEngine.SteerRound). </summary>
     public Vector3 SteerTarget;
     public long SteerTargetStep = -10;
+
+    /// <summary> What it last found round real skin, in radians, how long ago, and the way to the wrist and the elbow's own side then: an arm that stays so need not look every frame. </summary>
+    public float SteerSaid, SteerAge;
+    public Vector3 SteerReach, SteerGoing;
+    public TouchSkin? SteerSkin;
 
     /// <summary> How far an act's hand is pushed out round large breasts on its way, model space, and the step that was (see LinkEngine.UpdateAct). </summary>
     public Vector3 WayPush;
@@ -376,6 +392,13 @@ internal sealed partial class HandState
     /// and how far the last frame asked for. </summary>
     public float LieTilt, LieTiltAsked;
 
+    /// <summary> What the real skin last said of this hand as it lies (see LinkEngine.SaidAlready): how far off it the palm is, for each time an arm is worked out in a step;
+    /// and how far it tilts back and what its fingers are short of, for the two of those that ask. </summary>
+    public readonly SkinSaid[] LiftSaid = new SkinSaid[LinkEngine.ArmPasses], TiltSaid = new SkinSaid[2], NeedSaid = new SkinSaid[2];
+
+    /// <summary> The same for its fingers: how far the four close on it, and how far the thumb stands off it. </summary>
+    public SkinSaid RoomSaid, OffSaid;
+
     /// <summary> Where each of the four fingers begins, from the palm's point, and its three parts when straight: X the way the fingers point, Y the way the palm faces, Z across. </summary>
     public readonly Vector3[] FingerRootIn = new Vector3[4], FingerPartIn = new Vector3[4 * HandGrip.Joints];
     public bool FingersLieKnown;
@@ -441,6 +464,13 @@ internal sealed partial class HandState
     public LegAngles LegSolved, LegShown;
     public long LegStep = -10;
 
+    /// <summary> How much of the way this arm hangs aside for one who holds its body from behind round the waist, 0 to 1: with nothing to do, it would hang through that one's forearms. </summary>
+    public float HeldAside, HeldAsideVelocity;
+
+    /// <summary> For a foot: the way its leg is on round the other one, and how long it has been held up by that with no way round, in seconds. </summary>
+    public LegWay LegWay;
+    public float LegHeld;
+
     /// <summary> For a foot: the last point asked whether the sole gets to, and how far it stays from it, in metres. </summary>
     public readonly FootReach[] Reached = new FootReach[64];
     public int ReachedNext, LegReads;
@@ -461,7 +491,10 @@ internal sealed partial class HandState
     /// <summary> Tells the two hands of a pair apart the same way every frame. </summary>
     public readonly int Id = System.Threading.Interlocked.Increment(ref nextId);
 
-    /// <summary> The game names a hand j_te_r or j_te_l, and its fingers and twist bone after it. </summary>
+    /// <summary> The game's words for the five fingers and the five toes, the thumb and the big toe first. </summary>
+    private static readonly string[] Stems = ["oya", "hito", "naka", "kusu", "ko"];
+
+    /// <summary> The game names a hand j_te_r or j_te_l, and its fingers and twist bone after it; a foot j_asi_d_r or j_asi_d_l, and its toes. </summary>
     public void PrepareNames()
     {
         var end = Setup.End ?? string.Empty;
@@ -471,29 +504,29 @@ internal sealed partial class HandState
         namedFor = end;
         Standard = end is "j_te_r" or "j_te_l";
         Foot = end is "j_asi_d_r" or "j_asi_d_l";
-        MidName = Foot ? "j_asi_c" + end[^2..] : string.Empty;
-        if (Foot)
-        {
-            IsRight = end[^2..] == "_r";
-            string[] toes = ["oya", "hito", "naka", "kusu", "ko"];
-            for (var toe = 0; toe < 5; toe++)
-            {
-                ToeNames[toe * 2] = $"iv_asi_{toes[toe]}_a{end[^2..]}";
-                ToeNames[toe * 2 + 1] = $"iv_asi_{toes[toe]}_b{end[^2..]}";
-            }
-        }
-
-        if (!Standard)
+        MidName = string.Empty;
+        if (!Standard && !Foot)
             return;
 
         var side = end[^2..];
         IsRight = side == "_r";
-        string[] stems = ["oya", "hito", "naka", "kusu", "ko"];
-        for (var finger = 0; finger < 5; finger++)
+        if (Foot)
         {
-            FingerNames[finger * 3] = $"j_{stems[finger]}_a{side}";
-            FingerNames[finger * 3 + 1] = $"j_{stems[finger]}_b{side}";
-            FingerNames[finger * 3 + 2] = $"iv_{stems[finger]}_c{side}";
+            MidName = "j_asi_c" + side;
+            for (var toe = 0; toe < Stems.Length; toe++)
+            {
+                ToeNames[toe * 2] = $"iv_asi_{Stems[toe]}_a{side}";
+                ToeNames[toe * 2 + 1] = $"iv_asi_{Stems[toe]}_b{side}";
+            }
+
+            return;
+        }
+
+        for (var finger = 0; finger < Stems.Length; finger++)
+        {
+            FingerNames[finger * 3] = $"j_{Stems[finger]}_a{side}";
+            FingerNames[finger * 3 + 1] = $"j_{Stems[finger]}_b{side}";
+            FingerNames[finger * 3 + 2] = $"iv_{Stems[finger]}_c{side}";
         }
 
         TwistName = "n_hte" + side;
@@ -599,19 +632,18 @@ internal sealed partial class HandState
     /// <summary> How far the hold took the hand from where the animation has it last frame, in metres. </summary>
     public float Pull;
 
-    /// <summary> What this hand held, or reached out and rested on, when an emote made it let go: its own character's emote, or for a held hand also the other's. </summary>
+    /// <summary> What this hand held, or reached out and rested on, when an emote, a pet or a hold took it away: its own, or for a held hand also the other's. </summary>
     public HandState? ResumeHand;
-
-    /// <inheritdoc/>
     public SpotState? ResumeSpot;
 
-    /// <summary> How long, in seconds, the hand still waits to take hold again once the emote is over. </summary>
+    /// <summary> How long, in seconds, the hand still waits to take hold again once that is over. </summary>
     public float ResumeLeft;
 
-    /// <summary> The emote was this hand's own character's, so the log speaks of this hand when it cannot take hold again. </summary>
+    /// <summary> It was this hand itself that was taken away, so the log speaks of it when it cannot take hold again. </summary>
     public bool ResumeOwn;
 
-    /// <summary> While an emote makes a held hand let go, its own or the other's. </summary>
+    /// <summary> Where the hold had this hand as one of the two was taken away, or as the two turned apart walking: its palm and fingers there (model space), and how far that counts, 0 to 1.
+    /// It lets go from there, not after the other hand. </summary>
     public Vector3 LetGoModel, LetGoPalm, LetGoFingers;
     public float LetGoShare, LetGoShareVelocity;
 
@@ -646,12 +678,21 @@ internal sealed partial class HandState
     public string? Refused;
     public float RefusedFor;
 
+    /// <summary> The serial number of the ask last turned down, for whatever shows that on screen. </summary>
+    public int RefusedSerial = int.MinValue;
+
     /// <summary> Where the hand ended up last frame, in its own body's model space: the point that meets things, and which way the palm and the fingers went. </summary>
     public Vector3 ShownGripModel, ShownPalmModel, ShownFingersModel, ShownForearmModel;
     public long ShownStep = -10;
 
+    /// <summary> The way the fingers, or a foot's toes, pointed as the hand ended up last frame, in the world. </summary>
+    public Vector3 ShownFingersWorld;
+
     /// <summary> Where the arm starts this frame before the body leaned over for anything, in the world: what "within reach" for an act goes by. </summary>
     public Vector3 ShoulderPlain;
+
+    /// <summary> How far a hug or a kiss carried the shoulder from there in the last step; none without one. </summary>
+    public Vector3 Carried;
 
     public HandState(Member owner, HandSetup setup)
     {
@@ -671,6 +712,12 @@ internal sealed partial class Member
 
     /// <summary> The character the user plays. </summary>
     public bool IsLocal;
+
+    /// <summary> Set by the host every frame: one of the user's own companions, whose hands the user may touch with as with their own. </summary>
+    public bool Companion;
+
+    /// <summary> The user's mouse may move this body's hands and feet: their own character, or a companion of theirs. </summary>
+    public bool Played => IsLocal || Companion;
 
     /// <summary> What this character is to the user. </summary>
     public Kin Kin;
@@ -696,8 +743,20 @@ internal sealed partial class Member
     /// <summary> How far the hug has gone, 0 to 1, and how fast that changes. </summary>
     public float HugWeight, HugVelocity;
 
+    /// <summary> How far the hug is on the way to its end, 0 to 1. </summary>
+    public float HugEnding;
+
     /// <summary> This character's arms go over the other's shoulders; otherwise round the waist. </summary>
     public bool HugHigh;
+
+    /// <summary> How this character holds the one it hugs (see <see cref="Deform.HugWay"/>), and how it is to hold the one it is about to. </summary>
+    public HugWay HugWay, HugWayWanted;
+
+    /// <summary> Beside each other: the other stands at this character's right, so its right arm goes round; and the same for the one it is about to hold. </summary>
+    public bool HugNearRight, HugRightWanted;
+
+    /// <summary> How far apart the chests of the two are along the ground, in metres: near what it is, but not with every breath, or the lean would rock with it. 0 before it was measured. </summary>
+    public float HugApart;
 
     /// <summary> The head goes to this character's own left in the hug instead of its right, because the two stood a little off to that side of each other. </summary>
     public bool HugLeft;
@@ -717,11 +776,21 @@ internal sealed partial class Member
     /// <summary> Scratch for this frame: a hug with somebody is on its way, so this character's hands take nothing new. </summary>
     public bool HugPending;
 
+    /// <summary> A hand a hug would use holds or rests on something: the hug does not show, and leaves the body free for what else it does. </summary>
+    public bool HugTaken;
+
     /// <summary> How long the hug has looked as if it should end, in seconds, without the two having moved apart. </summary>
     public float HugDoubt;
 
+    /// <summary> How long one of the two of a hug has not been drawn, in seconds. </summary>
+    public float HugAway;
+
     /// <summary> Why the hug is ending, in words for the log, from the first frame it was no longer wanted; null while it is. </summary>
     public string? HugWhy;
+
+    /// <summary> The hug was let go of and is on its way out. It comes back only when the two stand for it as two who begin one,
+    /// not by swaying back over the line it ended at. </summary>
+    public bool HugLetGo;
 
     /// <summary> Set by the host: this body takes no part in anything for adults, whatever the setups say: no plug, no socket, no adult place, neither its own nor anybody else's with it. </summary>
     public bool NoAdult;
@@ -752,12 +821,19 @@ internal sealed partial class Member
     public Vector3 LeanPivot;
     public bool HasLeanPivot;
 
+    /// <summary> How the body was turned at the end of the last step, for questions asked after it when its editor is gone; set only for a body the step had. </summary>
+    public Quaternion ShownRoot = Quaternion.Identity;
+    public bool ShownRootSet;
+
     /// <summary> The spine it leans over with this frame, before anything leaned; and how far the neck has turned back to keep the head up, the same way as <see cref="Lean"/>. </summary>
     public LeanSpine LeanSpine;
     public Vector3 LeanNeck;
 
     /// <summary> How low the bend of its lean is: as its reach asks for now, and as shown, which follows softly (see <see cref="Deform.LeanSpine.Low"/>). </summary>
     public float LeanLowWanted, LeanLow;
+
+    /// <summary> How much its arms hang down out of that lean, 0 to 1: they do in one for a thing. </summary>
+    public float LeanHang, LeanHangVelocity;
 
     /// <summary> A hold is among what it leans over for this frame: then it leans as quickly as it always did. </summary>
     public bool LeanHolds;
@@ -795,7 +871,7 @@ internal sealed partial class Member
         Match(Setup.Hands, Hands, this, static state => state.Setup, static (state, setup) => state.Setup = setup,
             static (a, b) => SameText(a.Upper, b.Upper) && SameText(a.Lower, b.Lower) && SameText(a.End, b.End),
             static (owner, setup) => new HandState(owner, setup));
-        Match(Setup.Spots, Spots, this, static state => state.Setup, static (state, setup) => state.Setup = setup,
+        Match(SpotsNow(), Spots, this, static state => state.Setup, static (state, setup) => state.Setup = setup,
             static (a, b) => SameText(a.Bone, b.Bone) && SameText(a.Toward, b.Toward) && SameText(a.Name, b.Name),
             static (owner, setup) => new SpotState(owner, setup));
 
@@ -1058,13 +1134,14 @@ internal sealed partial class LinkEngine
     private readonly Dictionary<Member, HugLean> lastLeans = new();
 
     /// <summary> What the lean of a hug works from, in the world: the lower spine it turns about, the chest, the head and neck. </summary>
-    private readonly record struct HugBody(Vector3 Pivot, Vector3 Chest, Vector3 Up, float Depth, bool CanLean, bool HasHead, Vector3 Head, Vector3 Neck, float Size, float Aside);
+    private readonly record struct HugBody(Vector3 Pivot, Vector3 Chest, Vector3 Up, float Depth, bool CanLean, bool HasHead, Vector3 Head, Vector3 Neck, float Size, float Aside, HugWay Way = HugWay.Front, float Scale = 1f,
+        float Apart = 0f);
 
     /// <summary> How far a body leans in toward the other and over to its head's side, in radians. </summary>
     private readonly record struct HugLean(float In, float Over, Vector3 Toward, float Aside);
 
     private readonly Dictionary<(int, int), (float Seconds, long Step)> hugsNear = new();
-    private readonly List<(float Score, Member A, Member B)> hugPairs = new();
+    private readonly List<(float Score, Member A, Member B, HugWay Way, bool RightA, bool RightB)> hugPairs = new();
 
     private readonly Dictionary<(int, int), (float Seconds, long Step, float Apart)> handsNear = new();
 
@@ -1111,7 +1188,10 @@ internal sealed partial class LinkEngine
         stepCount++;
         stepOn = enabled;
         foreach (var member in members)
+        {
+            (member.BowWritten, member.BowNeck) = (Quaternion.Identity, 0f);
             member.Sync();
+        }
 
         EaseSurfaces(members, dt);
         ReadTouchSkins(members);
@@ -1145,6 +1225,25 @@ internal sealed partial class LinkEngine
                 testMover = null;
         }
 
+        // What each body does for a hand far off on a thing, for the two that move it next.
+        if (Begins(EnginePart.Reaching))
+            HelpReach(members, enabled, dt);
+
+        // Two who kiss and differ in height meet with their legs first; all that follows sees the bodies where that leaves them.
+        if (Begins(EnginePart.Kisses))
+            LiftForKisses(members, dt);
+
+        // Feet on things draw the hips after them; all that follows sees the bodies where that leaves them too.
+        if (Begins(EnginePart.Reaching))
+            FollowFeet(members, enabled, dt);
+
+        // The bodies are where the animation and all of the above have them, and nothing has answered to a stroke yet: each stroke is told here, lands, and takes the hips along.
+        if (Begins(EnginePart.Thrusts))
+            GoWithStrokes(members, enabled, dt);
+        else
+            ForgetStrokes(members);
+
+        Begins(EnginePart.None);
         Emotes(members, enabled && handsEnabled, dt);
 
         SettleActs(members, enabled, dt);
@@ -1152,13 +1251,20 @@ internal sealed partial class LinkEngine
         ClaimPins(members, enabled && handsEnabled, dt);
 
         PairHugs(members, enabled && handsEnabled, blendTime, dt);
-        PairKisses(members, enabled && handsEnabled, dt);
+        if (Begins(EnginePart.Kisses))
+            PairKisses(members, enabled && handsEnabled, dt);
+        Begins(EnginePart.None);
         var leaned = LeanForHugs(members, blendTime, dt);
         ReadSway(members, dt);
         var gave = WriteGive(members, dt);
         gave |= WriteSway(members);
         gave |= WriteReactions(members, blendTime, dt);
-        gave |= WriteKisses(members);
+
+        // A back that a hit has leaned or shoved, or that shivers, takes the arms with it: hands the pose has on the ground stay there all the same.
+        if (gave && Begins(EnginePart.Thrusts))
+            KeepPlanted(members);
+        gave |= Begins(EnginePart.Kisses) && WriteKisses(members, dt);
+        Begins(EnginePart.None);
         if (leaned || gave)
         {
             foreach (var member in members)
@@ -1190,8 +1296,13 @@ internal sealed partial class LinkEngine
 
         KeepClear(members, enabled && handsEnabled, dt);
 
-        // The bodies have moved as they will this frame: the real skin is taken anew for the hands.
+        // The bodies have moved as they will this frame: the real skin is taken anew for the hands. And how far a hug or a kiss has carried each shoulder is kept for who asks what it gets to.
         touchStamp++;
+        foreach (var member in members)
+        {
+            foreach (var hand in member.Hands)
+                hand.Carried = BackTaken(member) ? hand.ShoulderWorld - hand.ShoulderPlain : Vector3.Zero;
+        }
 
         var any = testWeight > 0f || gazing;
         foreach (var member in members)
@@ -1205,12 +1316,14 @@ internal sealed partial class LinkEngine
             }
 
             foreach (var plug in member.Plugs)
-                any |= plug.Weight > 0f;
+                any |= plug.Weight > 0f || plug.OutWeight > 0f;
 
             foreach (var hand in member.Hands)
             {
                 hand.ClearShown = Vector3.Zero;
-                if (hand.Act != null)
+                if (hand.Act is { World: not null, Phase: not ActPhase.Return } && Begins(EnginePart.Things))
+                    UpdateWorldAct(hand, dt);
+                else if (hand.Act != null)
                     UpdateAct(hand, blendTime, dt);
                 else if (InHug(hand))
                     UpdateHugHand(hand, blendTime, dt);
@@ -1219,6 +1332,7 @@ internal sealed partial class LinkEngine
                 else
                     UpdateHand(hand, blendTime, dt);
 
+                Begins(EnginePart.None);
                 if (hand.Act == null && hand.ArmStep != stepCount && hand.Clear != Vector3.Zero)
                     ShowClear(hand, dt);
                 hand.Use = Moving(hand);
@@ -1228,17 +1342,24 @@ internal sealed partial class LinkEngine
 
             foreach (var foot in member.Feet)
             {
-                if (foot.Act != null)
+                if (foot.Act is { World: not null, Phase: not ActPhase.Return } && Begins(EnginePart.Things))
+                    UpdateWorldAct(foot, dt);
+                else if (foot.Act != null)
                     UpdateAct(foot, blendTime, dt);
+                Begins(EnginePart.None);
+                NoteThing(foot);
                 foot.Use = Moving(foot);
                 RememberShown(foot);
                 any |= foot.Weight > 0f;
             }
 
-            any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active || member.Climax.Shows || member.React.Peak > 0f || member.Sway.Count > 0;
+            any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active || member.Climax.Shows || member.React.Peak > 0f || member.Sway.Count > 0 || member.KissLift != 0f
+                   || member.KissWeight > 0f || member.KissEyes > 0f || member.KissFace > 0f || member.Stands || member.Glad > 0f || member.React.Pleased > 0f || CumEyesShow(member)
+                   || member.Along != Vector3.Zero || member.AlongVelocity != Vector3.Zero || member.LateKicks.Count > 0;
         }
 
         any |= FinishFingers(members, dt);
+        BeginMarkSkin(members);
 
         CheckHeld(members);
         ReadRims(members);
@@ -1296,6 +1417,13 @@ internal sealed partial class LinkEngine
                     ? FormattableString.Invariant($"{member.Label}: \"{foot.Setup.Name}\" found, leg {foot.ReachWorld * 100f:F1} cm from hip to sole, foot {foot.PalmLength * 100f:F1} cm from ankle to toes; sole check (positive agrees): faces down {-foot.PalmModel.Y:+0.00;-0.00}, toes to the front {foot.FingersModel.Z:+0.00;-0.00}")
                     : $"{member.Label}: \"{foot.Setup.Name}\" found, but its sole could not be made out: it takes no part");
             }
+        }
+
+        // Each leg knows where the other one is, so what a foot gets to can be asked between steps too.
+        foreach (var foot in member.Feet)
+        {
+            if (editor != null && foot is { Found: true, HasLeg: true })
+                SeeOtherLeg(foot, editor, -1);
         }
 
         foreach (var spot in member.Spots)
@@ -1545,13 +1673,16 @@ internal sealed partial class LinkEngine
         socket.BoneWorld = editor.ToWorld(socket.Rest.Pos);
         socket.WorldRot = Quaternion.Normalize(editor.RootRotation * socket.Rest.Rot);
 
-        var offset = socket.Setup.Offset;
-        socket.WorldPos = offset == Vector3.Zero ? socket.BoneWorld : editor.ToWorld(socket.Rest.Pos + Vector3.Transform(offset, socket.Rest.Rot));
-
+        var aim = rest.Pos;
         if (socket.Enter.MouthAim != Vector3.Zero)
-            socket.WorldPos = editor.ToWorld(socket.Rest.Pos + (offset == Vector3.Zero ? Vector3.Zero : Vector3.Transform(offset, socket.Rest.Rot)) + socket.Enter.MouthAim);
+            aim += socket.Enter.MouthAim;
         else if (OpeningOnSkin(socket, editor, out var opening))
-            socket.WorldPos = editor.ToWorld(opening + (offset == Vector3.Zero ? Vector3.Zero : Vector3.Transform(offset, socket.Rest.Rot)));
+            aim = opening;
+
+        var offset = socket.Setup.Offset;
+        if (offset != Vector3.Zero)
+            aim += Vector3.Transform(offset, rest.Rot);
+        socket.WorldPos = editor.ToWorld(aim);
 
         var parent = editor.ParentOf(bone);
         if (parent.Valid && editor.TryGet(parent, out var parentBone))
@@ -1838,13 +1969,13 @@ internal sealed partial class LinkEngine
                 if (owner != null && (!Contains(members, owner.Owner) || !owner.Owner.Spots.Contains(owner)))
                     hand.PinOwner = null;
 
-                if (hand.Act is { } act && (!Contains(members, act.Target) || !act.Target.Spots.Contains(act.Spot)))
+                if (hand.Act is { } act && act.World == null && (!Contains(members, act.Target) || !act.Target.Spots.Contains(act.Spot)))
                 {
                     hand.Act = null;
                     hand.Weight = hand.WeightVelocity = 0f;
                 }
 
-                if (hand.Asked is { } ask && (!Contains(members, ask.Target) || !ask.Target.Spots.Contains(ask.Spot)))
+                if (hand.Asked is { } ask && ask.World == null && (!Contains(members, ask.Target) || !ask.Target.Spots.Contains(ask.Spot)))
                     hand.Asked = null;
 
                 if (hand.ResumeHand is { } resume && (!Contains(members, resume.Owner) || !resume.Owner.Hands.Contains(resume)))
@@ -1996,7 +2127,7 @@ internal sealed partial class LinkEngine
                 : $"{owner.Label} \"{plug.Setup.Name}\": an erect penis is shown on the body again");
         }
 
-        var want = enabled && AllowAdult && !owner.NoAdult && plug.Setup.Enabled && plug.Found && owner.Ready && !undrawn;
+        var want = enabled && AllowAdult && owner.TakesPart && plug.Setup.Enabled && plug.Found && owner.Ready && !undrawn;
         var settings = SettingsFor(plug);
         var rest = plug.Rest.AsSpan(0, plug.Count);
 
@@ -2011,13 +2142,16 @@ internal sealed partial class LinkEngine
         plug.NearestDistance = float.MaxValue;
 
         SocketState? picked = null;
+        SocketState? beside = null;
+        var besideDistance = float.MaxValue;
+        var besideEngage = 0f;
         BeginReach(plug, dt);
         if (want && scratch.MeasureChain(rest, settings))
         {
             var metresPerUnit = owner.Editor!.WorldPerModel;
             foreach (var other in members)
             {
-                if (ReferenceEquals(other, owner) || !other.Ready || other.NoAdult)
+                if (ReferenceEquals(other, owner) || !other.Ready || !other.TakesPart)
                     continue;
 
                 if (!MayLink(owner, other))
@@ -2060,6 +2194,27 @@ internal sealed partial class LinkEngine
                         plug.ReachWorld = settings.RangeFactor * scratch.Length * metresPerUnit;
                     }
 
+                    if (KeptOutOf(plug, socket))
+                    {
+                        // Kept out of this body: it takes none of its sockets, and lies beside the one it was in or would take.
+                        var keeps = (ReferenceEquals(socket, plug.Target) || ReferenceEquals(socket, plug.OutOf) || (ReferenceEquals(socket, plug.OutLast) && plug.OutWeight > 0f))
+                                    && scratch.Distance <= settings.RangeFactor * scratch.Length * StayFactor;
+                        if (scratch.Engage > 0f || keeps)
+                        {
+                            if (scratch.Engage >= PickTake || keeps)
+                                Saw(plug, socket);
+                            if (!freeSkips.Contains(other))
+                                freeSkips.Add(other);
+
+                            // The one it lies beside stays the one, however the strokes move the two: only without it the nearest counts.
+                            var weighed = ReferenceEquals(socket, plug.OutLast) ? -1f : keeps ? scratch.Distance * 0.5f : scratch.Distance;
+                            if (weighed < besideDistance)
+                                (beside, besideDistance, besideEngage) = (socket, weighed, keeps ? 1f : scratch.Engage);
+                        }
+
+                        continue;
+                    }
+
                     if (ReferenceEquals(socket, plug.Target)
                         && scratch.Distance <= settings.RangeFactor * scratch.Length * StayFactor
                         && (scratch.AngleDegrees <= settings.MaxAngleDegrees * 1.15f || held > 0.5f))
@@ -2096,6 +2251,7 @@ internal sealed partial class LinkEngine
             best = PickNow(plug, picked, best);
         }
 
+        (plug.OutOf, plug.OutEngage) = (beside, besideEngage);
         if (plug.Target == null && want)
         {
             var waited = Wait(plug, best, dt);
@@ -2132,6 +2288,7 @@ internal sealed partial class LinkEngine
 
         plug.Leaving = plug.Target != null && !waiting && !ReferenceEquals(best?.Owner, plug.Target.Owner);
         UpdateFree(plug, members, freeSkips, want, dt);
+        StepOutside(plug, rest, settings, blendTime, dt);
 
         var active = plug.Target;
         var solved = false;
@@ -2154,14 +2311,13 @@ internal sealed partial class LinkEngine
         else
             plug.Weight = plug.WeightVelocity = 0f;
         plug.Solved = solved;
-        plug.Engage = engage;
 
         if (!solved)
         {
             plug.DepthFraction = plug.Depth = 0f;
             plug.ThinNoted = 1f;
             plug.InsideMemory = MathF.Max(0f, plug.InsideMemory - dt / 0.6f);
-            if (plug.FreeShown)
+            if (plug.FreeShown || (plug.OutWeight > 0f && plug.OutSolved))
                 WriteChain(plug, 0f);
             return;
         }
@@ -2171,7 +2327,7 @@ internal sealed partial class LinkEngine
 
         plug.InsideMemory = solver.Depth > 0f ? 1f : MathF.Max(0f, plug.InsideMemory - dt / 0.6f);
 
-        if (plug.Weight > 0f || plug.FreeShown)
+        if (plug.Weight > 0f || plug.FreeShown || plug.OutWeight > 0f)
             WriteChain(plug, plug.Weight);
         NoteThin(plug, active);
 
@@ -2294,15 +2450,16 @@ internal sealed partial class LinkEngine
         plug.UnseenFor = 0f;
     }
 
-    /// <summary> It or its socket not drawn for a moment, as while the game makes a body anew (a redraw. </summary>
+    /// <summary> It or its socket is not drawn for a moment, as while the game makes a body anew: it keeps its socket, as far in as it was, for <see cref="PlugAwayGrace"/> seconds,
+    /// so it never pokes out meanwhile. True while it does, and nothing else is to be done for it this frame. </summary>
     private bool KeepUnseen(PlugState plug, bool enabled, float blendTime, float dt)
     {
         var owner = plug.Owner;
         var target = plug.Target;
         var ownAway = !owner.Ready || (!plug.Found && plug.Missing);
         var away = target != null && (ownAway || !target.Owner.Ready || !target.Found);
-        var allowed = target != null && enabled && AllowAdult && !owner.NoAdult && plug.Setup.Enabled
-                      && target.Setup.Enabled && !target.Owner.NoAdult && MayLink(owner, target.Owner);
+        var allowed = target != null && enabled && AllowAdult && owner.TakesPart && plug.Setup.Enabled
+                      && target.Setup.Enabled && target.Owner.TakesPart && MayLink(owner, target.Owner);
         if (!away || !allowed)
         {
             if (plug.Unseen && target != null && allowed)
@@ -2350,7 +2507,6 @@ internal sealed partial class LinkEngine
         var solved = plug.Solver.Solve(plug.Rest.AsSpan(0, plug.Count), TargetFor(plug, target, aim, inside: true), settings);
         plug.Solver.EaseThin(solved, dt);
         plug.Solved = solved;
-        plug.Engage = solved ? plug.Solver.Engage : 0f;
         if (!solved)
             return true;
 
@@ -2396,7 +2552,7 @@ internal sealed partial class LinkEngine
         return Vector3.Lerp(exact, plug.SpringPos, free);
     }
 
-    /// <summary> Bends the chain: from where it is when nothing holds it (the animation. </summary>
+    /// <summary> Bends the chain: from where it is when nothing holds it (the animation, or the free chain where that shows) toward where its socket has it, by <paramref name="weight"/>. </summary>
     private static void WriteChain(PlugState plug, float weight)
     {
         var editor = plug.Owner.Editor!;
@@ -2423,6 +2579,10 @@ internal sealed partial class LinkEngine
                     after.Rot = Quaternion.Normalize(DeformMath.FromTo(Vector3.Normalize(was), Vector3.Normalize(now)) * after.Rot);
                 after.Pos = here;
             }
+
+            // Kept out of a body, it lies along it: on top of whatever else it shows.
+            if (plug.OutWeight > 0f && plug.OutSolved)
+                after = Xform.Blend(after, plug.OutBones[i], MathF.Min(plug.OutWeight, 1f));
 
             var turn = Quaternion.Normalize(after.Rot * Quaternion.Conjugate(animated.Rot));
             var next = i + 1 < plug.Count ? plug.Chain[i + 1] : BoneRef.None;
@@ -2688,7 +2848,6 @@ internal sealed partial class LinkEngine
     {
         Array.Clear(hand.FingerJoints);
         hand.Twist = BoneRef.None;
-        hand.PrepareNames();
         if (!hand.Standard)
             return;
 
@@ -2843,7 +3002,8 @@ internal sealed partial class LinkEngine
     /// <summary> How far, in metres, a hand held at <paramref name="point"/> is from where it holds a hand comfortably walking along (see <see cref="Comfortable"/>). </summary>
     private static float Strain(HandState hand, Vector3 point) => Vector3.Distance(point, Comfortable(point, hand, true));
 
-    /// <summary> Walking hand in hand, how far behind the line of its shoulders an arm holds the other's hand at most, in degrees seen from its shoulder. </summary>
+    /// <summary> Walking hand in hand, how far behind the line of its shoulders an arm holds the other's hand at most, in degrees seen from its shoulder; how near its
+    /// shoulder at the least, as a share of its reach; and how far out from under it at the least, in half shoulder widths (see <see cref="Comfortable"/>). </summary>
     public const float WalkHeldBack = 25f, WalkHeldNear = 0.7f, WalkHeldOut = 0.1f;
 
     /// <summary> Over how much of its reach, short of how far behind it an arm holds a hand walking along, it comes up to that limit, as a share (see <see cref="Comfortable"/>). </summary>
@@ -2852,10 +3012,11 @@ internal sealed partial class LinkEngine
     /// <summary> Walking hand in hand, how far from where both arms hold comfortably the hands may meet, in metres, before the hold loosens, and from how far on there is none. </summary>
     public const float StrainFrom = 0.04f, StrainTo = 0.12f;
 
-    /// <summary> Walking hand in hand, how far past sideways a held elbow may be bent round its hinge. </summary>
+    /// <summary> Walking hand in hand, how far past sideways a held elbow may be bent round its hinge, in degrees, before the hold loosens, and from how far on there is none. </summary>
     public const float WrungFrom = 0f, WrungTo = 10f;
 
-    /// <summary> How that strain is taken in: it rises over about this many seconds. </summary>
+    /// <summary> How that strain is taken in: it rises over about this many seconds, stays at its most for this many, as long as a step of walking takes, and then falls
+    /// back by this many metres a second. </summary>
     private const float StrainRise = 0.2f, StrainHold = 1.0f, StrainFall = 0.3f;
 
     /// <summary> The point itself when the hand can get there, otherwise the nearest point it can get to. </summary>
@@ -2967,12 +3128,12 @@ internal sealed partial class LinkEngine
     private const float BehindActKeep = 0.57f;
 
     /// <summary> True when a point lies behind the hand's own back as an arm does not go: more than a little behind the line of the shoulders, seen from its own shoulder. </summary>
-    public static bool BehindBack(HandState hand, Vector3 point, bool keep)
+    public static bool BehindBack(HandState hand, Vector3 point, bool keep, bool thing = false)
     {
-        if (!OwnFrame(hand, out _, out var front, out _))
+        if (!OwnFrame(hand, out _, out var front, out _, thing))
             return false;
 
-        var from = point - hand.ShoulderWorld;
+        var from = point - (thing ? ShoulderFor(hand) : hand.ShoulderWorld);
         var distance = from.Length();
         if (distance < 1e-4f)
             return false;
@@ -2989,51 +3150,83 @@ internal sealed partial class LinkEngine
     private const float AcrossBothKeep = 0.97f;
 
     /// <summary> True when a point lies round on the other side of the hand's own body: seen from the middle of the chest, more than a little toward the other arm's side. </summary>
-    public static bool AcrossBody(HandState hand, Vector3 point, bool keep, bool both = false)
-    {
-        if (!OwnFrame(hand, out var side, out var front, out var half))
-            return false;
+    public static bool AcrossBody(HandState hand, Vector3 point, bool keep, bool both = false, bool thing = false)
+        => AcrossBy(hand, point, thing) is { } by && by.Sine > (both ? keep ? AcrossBothKeep : AcrossBothTake : keep ? AcrossActKeep : AcrossActTake);
 
-        var from = point - (hand.ShoulderWorld - side * half);
+    /// <summary> How far round to the other side of the hand's own body a point lies, seen from the middle of the chest: the sine of that turn (0 straight ahead, 1 straight
+    /// toward the other arm's side), and how far the point is toward the hand's own side and ahead of the chest, in metres. Null where it cannot be told. </summary>
+    internal static (float Sine, float Lateral, float Forward)? AcrossBy(HandState hand, Vector3 point, bool thing = false)
+    {
+        if (!OwnFrame(hand, out var side, out var front, out var half, thing))
+            return null;
+
+        var from = point - ((thing ? ShoulderFor(hand) : hand.ShoulderWorld) - side * half);
         var lateral = Vector3.Dot(from, side);
         var forward = Vector3.Dot(from, front);
         var flat = MathF.Sqrt(lateral * lateral + forward * forward);
         if (flat < 1e-4f)
-            return false;
+            return null;
 
-        return -lateral / flat > (both ? keep ? AcrossBothKeep : AcrossBothTake : keep ? AcrossActKeep : AcrossActTake);
+        // Straight below the chest, or above it, there is no "round the body": a hand between its own legs is a few centimetres to one side of a line down the body
+        // that is forty centimetres long, and to which side goes by how the hips happen to be held. On saved real bodies the right hand was let go of there as "across
+        // its own body" with its fingers in, for lying four centimetres past the middle, and on one it never took hold. So the further down the body a point lies, the
+        // further past the middle it has to be: there a forearm swings across before the belly, where at the chest the whole arm would have to go through it.
+        var deep = (from - side * lateral - front * forward).Length();
+        return (-lateral / MathF.Max(flat, AcrossDeep * deep), lateral, forward);
     }
 
+    /// <summary> How far from the line down the middle of the body a point counts as at the least for which way round it lies, as a share of how far down the body from
+    /// the chest (or up from it) the point is: at the chest's own height nothing, between the legs about twelve centimetres. </summary>
+    private const float AcrossDeep = 0.3f;
+
     /// <summary> Why this hand's arm does not go to a point for an act, whatever the distance: behind its own back or across its own body. </summary>
-    public static string? ArmWay(HandState hand, Vector3 point, bool keep, bool both = false)
-        => BehindBack(hand, point, keep) ? "behind its own back"
-            : AcrossBody(hand, point, keep, both) ? "across its own body"
+    public static string? ArmWay(HandState hand, Vector3 point, bool keep, bool both = false, bool thing = false)
+        => BehindBack(hand, point, keep, thing) ? BehindItself
+            : AcrossBody(hand, point, keep, both, thing) ? AcrossItself
             : null;
 
+    /// <summary> The words for a point an arm does not go to, for one past a hand's and a foot's reach, and for one a foot would get to but for the other leg. </summary>
+    private const string BehindItself = "behind its own back", AcrossItself = "across its own body", OutOfReach = "out of reach", FootTooFar = "too far for your foot";
+    public const string LegInWay = "your other leg is in the way";
+
+    /// <summary> Which of those a reason is: past a limb's reach, or where its arm or leg does not go. </summary>
+    public static bool IsTooFar(string? why) => why is OutOfReach or FootTooFar;
+    public static bool IsArmWay(string? why) => why is BehindItself or AcrossItself or LegInWay;
+
+    /// <summary> Where an arm's rules are asked from for a <paramref name="thing"/>: the body as it stands with nothing done for its hands, or one that sits before its back leans. Bowed
+    /// deep for one, what is before it would lie behind its chest, and the hand would come off for doing what it was asked. </summary>
+    private static Vector3 ShoulderFor(HandState hand) => hand.Owner.ReachStands.Spine.Count > 0 ? hand.ShoulderStands : hand.ShoulderPlain;
+
     /// <summary> The body's own directions at one of the game's two arms: toward the hand's own side, out in front of the upper body, and half the width of the shoulders. </summary>
-    private static bool OwnFrame(HandState hand, out Vector3 side, out Vector3 front, out float half)
+    private static bool OwnFrame(HandState hand, out Vector3 side, out Vector3 front, out float half, bool thing = false)
     {
         side = front = Vector3.Zero;
         half = 0f;
-        if (!hand.Standard || hand.Owner.Editor is not { } editor)
+
+        // After the step, as for the marks, the turn the step left stands in for the editor.
+        var owner = hand.Owner;
+        if (!hand.Standard || (owner.Editor == null && !owner.ShownRootSet))
             return false;
 
-        var top = hand.ShoulderWorld;
-        if (OtherArm(hand) is { } other && Vector3.Distance(hand.ShoulderWorld, other.ShoulderWorld) is > 1e-4f and var width)
+        var root = owner.Editor?.RootRotation ?? owner.ShownRoot;
+
+        var top = thing ? ShoulderFor(hand) : hand.ShoulderWorld;
+        var pivot = thing && owner.ReachStands.Spine.Count > 0 ? owner.ReachStands.Spine.A : owner.LeanPivot;
+        if (OtherArm(hand) is { } other && (thing ? ShoulderFor(other) : other.ShoulderWorld) is var across && Vector3.Distance(top, across) is > 1e-4f and var width)
         {
-            side = (hand.ShoulderWorld - other.ShoulderWorld) / width;
+            side = (top - across) / width;
             half = width * 0.5f;
-            top = (hand.ShoulderWorld + other.ShoulderWorld) * 0.5f;
+            top = (top + across) * 0.5f;
         }
         else
         {
-            side = Vector3.Normalize(editor.DirectionToWorld(hand.IsRight ? -Vector3.UnitX : Vector3.UnitX));
+            side = Vector3.Normalize(Vector3.Transform(hand.IsRight ? -Vector3.UnitX : Vector3.UnitX, root));
             half = hand.ReachWorld * 0.3f;
         }
 
-        var up = editor.DirectionToWorld(Vector3.UnitY);
-        if (hand.Owner.HasLeanPivot && Vector3.DistanceSquared(top, hand.Owner.LeanPivot) > half * half * 0.25f)
-            up = top - hand.Owner.LeanPivot;
+        var up = Vector3.Transform(Vector3.UnitY, root);
+        if (owner.HasLeanPivot && Vector3.DistanceSquared(top, pivot) > half * half * 0.25f)
+            up = top - pivot;
         up -= side * Vector3.Dot(up, side);
         if (up.LengthSquared() < 1e-8f)
             return false;
@@ -3091,7 +3284,8 @@ internal sealed partial class LinkEngine
     /// <summary> How far over on their far sides both hands of a pair may have the other body, in half shoulder widths, for a hold to begin and to keep on (see <see cref="Paired"/>). </summary>
     public const float BothFarTake = 0.5f, BothFarKeep = 0.8f;
 
-    /// <summary> Face to face (fronts further round from each other than these, as minus the cosine. </summary>
+    /// <summary> Two right or two left hands of two who face each other (fronts further round than the first two, as minus the cosine: 90 degrees to begin, 100 to keep on)
+    /// hold only where each has the other's middle this far over on that hand's own side, in half shoulder widths (see <see cref="Paired"/>). </summary>
     public const float SameFaceTake = 0f, SameFaceKeep = 0.17f, SameSideTake = 1.1f, SameSideKeep = 0.95f;
 
     /// <summary> Turned toward each other further than these (60 and 70 degrees), how far a same-side pair's hands may have the other body on their far sides (see <see cref="Paired"/>). </summary>
@@ -3517,7 +3711,8 @@ internal sealed partial class LinkEngine
         first.ContactStep = stepCount;
     }
 
-    /// <summary> How far round its forearm a hand's palm, facing <paramref name="facing"/>. </summary>
+    /// <summary> How far round its forearm a hand's palm is turned from its own way to face <paramref name="facing"/>, in radians, counted on through half a turn as its
+    /// wrist has gone (<see cref="HandState.WristRoll"/>); not a number where that is not known. </summary>
     private float HeldRoll(HandState hand, Vector3 forearm, Vector3 palm, Vector3 facing)
     {
         if (hand.WristStep < stepCount - 1)
@@ -3543,7 +3738,8 @@ internal sealed partial class LinkEngine
         return new HandShape.RollHelp(hand.ArmStep >= stepCount - 1 && hand.WristStep >= stepCount - 1 && float.IsFinite(hand.ShoulderRoll) ? hand.ShoulderRoll : 0f, most);
     }
 
-    /// <summary> Whether two hands that do not hold yet could: where they would meet. </summary>
+    /// <summary> Whether two hands that do not hold yet could: where they would meet, the way they would lie palm to palm rolls neither wrist further than a wrist goes, with
+    /// <paramref name="spare"/> degrees to spare. Hands without a palm, or not set to face palms, always can. </summary>
     private bool WristsFit(HandState a, HandState b, Vector3 meet, float spare = 0f)
     {
         if (!a.HasPalm || !b.HasPalm || !a.Setup.FacePalms || !b.Setup.FacePalms || a.Owner.Editor == null || b.Owner.Editor == null)
@@ -3712,7 +3908,8 @@ internal sealed partial class LinkEngine
         }
     }
 
-    /// <summary> See <see cref="TakeStaysDown"/>: the step it plays the take at, in seconds. </summary>
+    /// <summary> See <see cref="TakeStaysDown"/>: the step it plays the take at, and how long the hold takes to come on, in seconds; how much less of a hold, and how many
+    /// degrees less raised, count already; how far ahead of the shoulder, in metres, an arm is still looked at; and for how long, in seconds, it may be up. </summary>
     private const float TakeStep = 1f / 30f, TakeSeconds = 0.25f, TakeSpare = 0.1f, TakeSpareDegrees = 8f, TakeLookFront = 0.1f, TakeRaisedFor = 0.1f;
     private const int TakeSteps = 18;
 
@@ -3720,7 +3917,8 @@ internal sealed partial class LinkEngine
     private bool UpBehind(HandState hand)
         => hand.UpBehindStep >= stepCount - 1 && hand.UpBehindFor >= UpBehindAfter && !(hand.Partner is { } with && WalkHolds(hand, with));
 
-    /// <summary> Whether an arm's upper arm, <paramref name="upper"/> (model space. </summary>
+    /// <summary> Whether an arm's upper arm (<paramref name="upper"/>, model space, shoulder to elbow) is raised up behind the shoulder where the animation's own
+    /// (<paramref name="animated"/>) is not; <paramref name="spare"/>, in degrees, has it count that much sooner. </summary>
     private static bool RaisedBehind(HandState hand, Vector3 upper, Vector3 animated, float spare = 0f)
     {
         if (!hand.Standard || hand.Owner.Editor is not { } editor || !OwnFrame(hand, out var sideWorld, out var frontWorld, out _))
@@ -3903,7 +4101,7 @@ internal sealed partial class LinkEngine
                     if (Vector3.DistanceSquared(BodyMiddle(hand), BodyMiddle(other)) < ClearBodies * ClearBodies)
                         continue;
 
-                    var key = hand.Id < other.Id ? (hand.Id, other.Id) : (other.Id, hand.Id);
+                    var key = PairKey(hand, other);
                     if (otherFree && handsNear.TryGetValue(key, out var near) && near.Step == stepCount && near.Seconds < TakeAfter + ClearWaits)
                         continue;
 
@@ -4073,7 +4271,8 @@ internal sealed partial class LinkEngine
     /// <summary> The points <see cref="ClearPointsOf"/> gave last. </summary>
     private ReadOnlySpan<Vector3> clearPointsSpan => clearPoints.AsSpan(0, clearPointsCount);
 
-    /// <summary> How much deeper into any body's trunk a point of a hand, moved by <paramref name="at"/> and <paramref name="move"/>. </summary>
+    /// <summary> How much deeper into any body's trunk a point of a hand goes, moved by <paramref name="move"/> on from <paramref name="at"/>, than it is there and than the
+    /// animation has it, in metres, at the most; zero or less where none does. </summary>
     private float Deeper(ReadOnlySpan<Vector3> points, Vector3 at, Vector3 move)
     {
         var now = MovePoints(points, at, clearAt);
@@ -4449,7 +4648,7 @@ internal sealed partial class LinkEngine
         (c1, c2) = (p1 + d1 * s, p2 + d2 * t);
     }
 
-    /// <summary> Who has a hand right now, by <see cref="HandUse"/>: the place the user put it on, a hug, a hold, or a place it reached out to; None when it is free. </summary>
+    /// <summary> Who has a hand right now, by <see cref="HandUse"/>: an act, the place the user put it on, a hug, a hold, or a place it reached out to; None when it is free. </summary>
     public static HandUse Owner(HandState hand)
     {
         if (ActHas(hand))
@@ -4583,13 +4782,13 @@ internal sealed partial class LinkEngine
 
     /// <summary> One of the game's own hands of a character that is in a hug, about to be, or still coming out of one: not free for holding or touching. </summary>
     private static bool HugOwns(HandState hand)
-        => hand.Standard && hand.PinOwner == null
+        => hand.Standard && hand.PinOwner == null && (hand.Hugging || HugUses(hand))
            && (hand.Owner.HugWanted != null || (hand.Owner.HugPartner != null && hand.Owner.HugWeight > 0f));
 
     /// <summary> A hand that holds and touches nothing yet, of a character a hug is on its way for: it waits for the hug. </summary>
-    private static bool HugOnItsWay(HandState hand) => hand.Standard && hand.Owner.HugPending && hand.Partner == null && hand.Spot == null;
+    private static bool HugOnItsWay(HandState hand) => hand.Standard && hand.Owner.HugPending && hand.Partner == null && hand.Spot == null && HugUses(hand);
 
-    /// <summary> Settles, before anything else is handed out, which hands belong to the places they were put on: the first of the four things a hand can do. </summary>
+    /// <summary> Settles which hands belong to the places they were put on: after the acts, and before hugs, holds and reaching out get any (see <see cref="HandUse"/>). </summary>
     private void ClaimPins(List<Member> members, bool allowed, float dt)
     {
         pinClaims.Clear();
@@ -4618,7 +4817,7 @@ internal sealed partial class LinkEngine
                     if (holds != (pass == 0))
                         continue;
 
-                    var used = hand.Setup.Enabled && member.Setup.PlacedHands;
+                    var used = hand.Setup.Enabled;
 
                     var why = PinMiss.None;
                     var place = allowed && used ? PinPlace(hand, members, out why) : null;
@@ -4702,7 +4901,7 @@ internal sealed partial class LinkEngine
                 if (!spot.Setup.Enabled || !spot.Found)
                     continue;
 
-                if (spot.Adult && (!AllowAdult || !hand.Owner.Setup.Adult || !setup.PinAdult || hand.Owner.NoAdult || other.NoAdult))
+                if (spot.Adult && (!setup.PinAdult || !AdultBetween(hand.Owner, other)))
                 {
                     why = PinMiss.Adult;
                     return null;
@@ -4746,7 +4945,8 @@ internal sealed partial class LinkEngine
 
     private static readonly Func<SpotState, bool> RestsAnywhere = static spot => spot.Setup.Enabled, RestsEveryday = static spot => spot.Setup.Enabled && !spot.Adult;
 
-    /// <summary> The skin of a body as far as this character's hand may be put on it to rest: its places that are switched on, worked out once a frame. </summary>
+    /// <summary> The skin of a body as far as this character's hand may be put on it to rest: its places that are switched on, worked out once for each look at
+    /// the bodies (touchStamp), not once a step: the pins ask before the bodies lean for a hug or a kiss, the hands after it. </summary>
     private SkinMap RestSkin(Member actor, Member target)
     {
         var key = (target, AdultBetween(actor, target));
@@ -4757,10 +4957,10 @@ internal sealed partial class LinkEngine
             restSkins[key] = map = new SkinMap();
         }
 
-        if (map.Step != stepCount)
+        if (map.Step != touchStamp)
         {
             BuildRest(actor, target, map);
-            map.Step = stepCount;
+            map.Step = touchStamp;
         }
 
         return map;
@@ -4782,11 +4982,12 @@ internal sealed partial class LinkEngine
             (at, facing) = (here.At, here.Out);
     }
 
-    /// <summary> What a hand's body leans over for: an act on another body, less and less of it on its way back, as the hand lets go first and the body comes up after it. </summary>
+    /// <summary> What a hand's body leans over for: an act on another body, less and less of it on its way back, as the hand lets go first and the body comes up after it.
+    /// A hold on a thing from the step after it began: what the body does for it is worked out at the start of a step. </summary>
     private static bool LeansFor(HandState hand, Member member, out Vector3 point, out float share, out ActRun? act)
     {
         (point, share, act) = (default, 0f, null);
-        if (!hand.Found || hand.Act is not { } doing || ReferenceEquals(doing.Target, member))
+        if (!hand.Found || hand.Act is not { } doing || ReferenceEquals(doing.Target, member) || (doing.World != null && !(doing.Time > 0f)))
             return false;
 
         share = doing.Phase == ActPhase.Return ? DeformMath.SmoothStep(0.35f, 0.85f, hand.Weight) : 1f;
@@ -4820,13 +5021,27 @@ internal sealed partial class LinkEngine
 
     /// <summary> This hand goes round somebody this frame: its character hugs, and it holds and touches nothing. </summary>
     private static bool InHug(HandState hand)
-        => hand.Standard && hand.Setup.Enabled && hand.Found && hand.Owner.HugPartner != null && hand.Owner.HugWeight > 0f && hand.Partner == null && hand.Spot == null
+        => hand.Standard && hand.Found && hand.Owner.HugPartner != null && hand.Owner.HugWeight > 0f && hand.Partner == null && hand.Spot == null
            && (hand.Hugging
-               ? (hand.PinOwner == null && !TakenAway(hand)) || hand.Weight > LetGoBelow(hand)
-               : hand.PinOwner == null && !TakenAway(hand) && ReferenceEquals(hand.Owner.HugWanted, hand.Owner.HugPartner));
+               ? (hand.Setup.Enabled && hand.PinOwner == null && !TakenAway(hand)) || hand.Weight > LetGoBelow(hand)
+               : hand.Setup.Enabled && hand.PinOwner == null && !TakenAway(hand) && ReferenceEquals(hand.Owner.HugWanted, hand.Owner.HugPartner) && HugUses(hand));
 
     /// <summary> How long a hug takes to come in or go, in seconds. </summary>
     private static float HugFade(float blendTime) => MathF.Max(blendTime, 0.1f) * 2f;
+
+    /// <summary> How much longer one hand takes that leaves a hug or comes back to it by itself: round the other's side it is a long way. </summary>
+    private const float HugHandAlone = 1.25f;
+
+    /// <summary> How little is left of a hug or a kiss when it is let go of for good; and how quickly one that is ending turns to going all the
+    /// way to nothing, in seconds. </summary>
+    private const float GoneAt = 0.02f, EndingTime = 0.1f;
+
+    /// <summary> How far something is on the way to its end, 0 to 1, a frame on. </summary>
+    private static float Ending(float ending, bool ends, float dt) => Math.Clamp(ending + ((ends ? 1f : 0f) - ending) * (1f - MathF.Exp(-MathF.Max(dt, 0f) / EndingTime)), 0f, 1f);
+
+    /// <summary> What shows of a hug or a kiss. One that is ending has gone all the way to nothing by the time it is let go of, so that
+    /// letting go of it drops nothing: its other may be well on the way off by then. </summary>
+    private static float Shown(float weight, float ending) => MathF.Max(weight - GoneAt * ending, 0f);
 
     /// <summary> Whether two characters stand placed for a hug: chests close, the two turned toward each other, and each chest in front of the other rather than beside or behind it. </summary>
     private static bool PlacedForHug(Vector3 chestA, Vector3 frontA, Vector3 chestB, Vector3 frontB, bool hugging, out float distance, out bool apart)
@@ -4837,15 +5052,8 @@ internal sealed partial class LinkEngine
         if (apart)
             return false;
 
-        var flatA = new Vector3(frontA.X, 0f, frontA.Z);
-        var flatB = new Vector3(frontB.X, 0f, frontB.Z);
-        if (flatA.LengthSquared() < 1e-6f || flatB.LengthSquared() < 1e-6f)
-            return false;
-
-        flatA = Vector3.Normalize(flatA);
-        flatB = Vector3.Normalize(flatB);
-
-        if (Vector3.Dot(flatA, flatB) > (hugging ? -0.17f : -0.5f))
+        var (flatA, flatB) = (LevelWay(frontA), LevelWay(frontB));
+        if (flatA == Vector3.Zero || flatB == Vector3.Zero || Vector3.Dot(flatA, flatB) > (hugging ? -0.17f : -0.5f))
             return false;
 
         var flat = new Vector3(between.X, 0f, between.Z);
@@ -4860,13 +5068,10 @@ internal sealed partial class LinkEngine
     /// <summary> How well two in a hug still stand for it, 0 to 1 (see <see cref="Member.HugHold"/>). </summary>
     private static float HugHoldOf(Vector3 chestA, Vector3 frontA, Vector3 chestB, Vector3 frontB)
     {
-        var flatA = new Vector3(frontA.X, 0f, frontA.Z);
-        var flatB = new Vector3(frontB.X, 0f, frontB.Z);
-        if (flatA.LengthSquared() < 1e-6f || flatB.LengthSquared() < 1e-6f)
+        var (flatA, flatB) = (LevelWay(frontA), LevelWay(frontB));
+        if (flatA == Vector3.Zero || flatB == Vector3.Zero)
             return 0f;
 
-        flatA = Vector3.Normalize(flatA);
-        flatB = Vector3.Normalize(flatB);
         var facing = 1f - DeformMath.SmoothStep(-0.5f, 0.26f, Vector3.Dot(flatA, flatB));
 
         var flat = chestB - chestA;
@@ -4892,14 +5097,8 @@ internal sealed partial class LinkEngine
         if (between.Length() >= HugDistance * 1.5f)
             return false;
 
-        var flatA = new Vector3(frontA.X, 0f, frontA.Z);
-        var flatB = new Vector3(frontB.X, 0f, frontB.Z);
-        if (flatA.LengthSquared() < 1e-6f || flatB.LengthSquared() < 1e-6f)
-            return false;
-
-        flatA = Vector3.Normalize(flatA);
-        flatB = Vector3.Normalize(flatB);
-        if (Vector3.Dot(flatA, flatB) > -0.5f)
+        var (flatA, flatB) = (LevelWay(frontA), LevelWay(frontB));
+        if (flatA == Vector3.Zero || flatB == Vector3.Zero || Vector3.Dot(flatA, flatB) > -0.5f)
             return false;
 
         var flat = new Vector3(between.X, 0f, between.Z);
@@ -4917,7 +5116,8 @@ internal sealed partial class LinkEngine
         return a.HugDoubt;
     }
 
-    /// <summary> A body's chest, its front and its up, in the world; false when the body has no spine to tell. </summary>
+    /// <summary> A body's chest, its front and its up, in the world, where the body stands as the animation has it: what its hips and toes do for a
+    /// kiss or a limb on a thing is left out, so pairing for a hug or a kiss does not change with it. False when the body has no spine to tell. </summary>
     private static bool Chest(Member member, out Vector3 chest, out Vector3 front, out Vector3 up, out float height)
     {
         chest = front = up = default;
@@ -4932,14 +5132,15 @@ internal sealed partial class LinkEngine
         if (!bone.Valid || !editor.TryGet(bone, out var at))
             return false;
 
-        chest = editor.ToWorld(at.Pos);
+        chest = member.Unmoved(editor.ToWorld(at.Pos));
         front = Vector3.Normalize(editor.DirectionToWorld(Vector3.UnitZ));
         up = Vector3.Normalize(editor.DirectionToWorld(Vector3.UnitY));
         height = chest.Y;
         return true;
     }
 
-    /// <summary> Decides who hugs whom: two characters who both have hugs on, facing each other with their chests close, for a moment. </summary>
+    /// <summary> Decides who holds whom, and in which way (see <see cref="HugWay"/>): face to face, one behind the other or side by side. Both have that way switched on and
+    /// have stood close in it for a moment. Each holds one other at the most, the closest first. </summary>
     private void PairHugs(List<Member> members, bool allowed, float blendTime, float dt)
     {
         foreach (var member in members)
@@ -4954,34 +5155,75 @@ internal sealed partial class LinkEngine
             for (var i = 0; i < members.Count; i++)
             {
                 var a = members[i];
-                if (!HugsOn(a))
+                if (!HoldsOn(a))
                     continue;
 
                 var hasA = Chest(a, out var chestA, out var frontA, out _, out _);
                 for (var j = i + 1; j < members.Count; j++)
                 {
                     var b = members[j];
-                    if (!HugsOn(b) || !MayLink(a, b))
+                    if (!HoldsOn(b) || !MayLink(a, b))
                         continue;
 
                     var hugging = ReferenceEquals(a.HugPartner, b) && ReferenceEquals(b.HugPartner, a);
+
+                    // Let go of by either: one of the two may have been taken for a hug with somebody else meanwhile.
+                    var letGo = a.HugLetGo || b.HugLetGo;
                     if (!hasA || !Chest(b, out var chestB, out var frontB, out _, out _))
                     {
-                        if (hugging && Doubt(a, b, dt) < HugAwayGrace)
-                            hugPairs.Add((0f, a, b));
+                        if (hugging && !letGo && WayOn(a, b, a.HugWay) && (a.HugAway = b.HugAway = a.HugAway + dt) < HugAwayGrace)
+                        {
+                            hugPairs.Add((0f, a, b, a.HugWay, a.HugNearRight, b.HugNearRight));
+                        }
                         else if (hugging)
+                        {
                             a.HugWhy = b.HugWhy ??= "one of the two was gone";
+                            a.HugLetGo = b.HugLetGo = true;
+                        }
+
                         continue;
                     }
 
-                    var placed = PlacedForHug(chestA, frontA, chestB, frontB, hugging, out var distance, out var apart);
+                    if (hugging)
+                        a.HugAway = b.HugAway = 0f;
+
+                    // Two who hold each other go on as they do; two who do not yet take the first way they stand for.
+                    var way = a.HugWay;
+                    float distance;
+                    bool placed, apart;
                     if (hugging)
                     {
-                        a.HugStance = b.HugStance = HugHoldOf(chestA, frontA, chestB, frontB);
+                        // A way one of the two has switched off is over at once.
+                        if (!WayOn(a, b, way))
+                            continue;
+
+                        // One that was let go of is held to what begins a hold; one that goes on, to the looser lines that keep it.
+                        placed = PlacedFor(way, chestA, frontA, chestB, frontB, !letGo, out distance, out apart)
+                                 && StandsFor(a, b, way, a.HugNearRight, b.HugNearRight, distance, staying: !letGo);
+
+                        // Side by side, gone through each other to the other side: the arms are at the wrong sides now, so it lets go and begins anew.
+                        if (placed && way == HugWay.Side && AtRight(chestA, frontA, chestB) != a.HugNearRight)
+                            placed = false;
+                    }
+                    else
+                    {
+                        placed = WayFor(a, b, chestA, frontA, chestB, frontB, out way, out distance);
+                        apart = !placed;
+                    }
+
+                    if (hugging)
+                    {
+                        a.HugStance = b.HugStance = HoldOf(way, chestA, frontA, chestB, frontB);
                         a.HugHold = DeformMath.Ease(a.HugHold, a.HugStance, ref a.HugHoldVelocity, dt, HugHoldTime);
                         (b.HugHold, b.HugHoldVelocity) = (a.HugHold, a.HugHoldVelocity);
 
-                        if (placed)
+                        if (letGo)
+                        {
+                            // Let go of, and not gone yet: the two have to stand for it anew, or it goes on going. Taken again only where chosen below.
+                            if (!placed)
+                                continue;
+                        }
+                        else if (placed)
                         {
                             a.HugDoubt = b.HugDoubt = 0f;
                         }
@@ -4989,19 +5231,24 @@ internal sealed partial class LinkEngine
                         {
                             a.HugWhy = b.HugWhy ??= apart
                                 ? $"moved apart, chests {distance * 100f:F0} cm apart"
-                                : $"no longer face to face for {HugLetGoAfter:0.0} s, chests {distance * 100f:F0} cm apart";
+                                : $"no longer {StandsAs(way)} for {HugLetGoAfter:0.0} s, chests {distance * 100f:F0} cm apart";
+                            a.HugLetGo = b.HugLetGo = true;
                             continue;
                         }
 
-                        hugPairs.Add((distance * 0.5f, a, b));
+                        hugPairs.Add((distance * 0.5f, a, b, way, a.HugNearRight, b.HugNearRight));
                         continue;
                     }
 
                     if (!placed)
                         continue;
 
+                    var (rightA, rightB) = (AtRight(chestA, frontA, chestB), AtRight(chestB, frontB, chestA));
                     if ((a.HugPartner is null || ReferenceEquals(a.HugPartner, b)) && (b.HugPartner is null || ReferenceEquals(b.HugPartner, a)))
+                    {
                         a.HugPending = b.HugPending = true;
+                        (a.HugWayWanted, a.HugRightWanted, b.HugWayWanted, b.HugRightWanted) = (way, rightA, Mirror(way), rightB);
+                    }
 
                     var key = a.Id < b.Id ? (a.Id, b.Id) : (b.Id, a.Id);
                     var seconds = hugsNear.TryGetValue(key, out var near) && near.Step == stepCount - 1 ? near.Seconds + dt : 0f;
@@ -5009,18 +5256,32 @@ internal sealed partial class LinkEngine
                     if (seconds < TakeAfter)
                         continue;
 
-                    hugPairs.Add((distance, a, b));
+                    // One of the two still fades from the other in another way: that pose goes first, or it would change half shown.
+                    if ((ReferenceEquals(a.HugPartner, b) && a.HugWay != way) || (ReferenceEquals(b.HugPartner, a) && b.HugWay != Mirror(way)))
+                        continue;
+
+                    hugPairs.Add((distance, a, b, way, rightA, rightB));
                 }
             }
 
             hugPairs.Sort(static (x, y) => x.Score.CompareTo(y.Score));
-            foreach (var (_, a, b) in hugPairs)
+            foreach (var (score, a, b, way, rightA, rightB) in hugPairs)
             {
                 if (a.HugWanted != null || b.HugWanted != null)
                     continue;
 
                 a.HugWanted = b;
                 b.HugWanted = a;
+
+                // A pair that had let go is taken again here and nowhere else: only now is it sure the two have each other.
+                if (a.HugLetGo || b.HugLetGo)
+                {
+                    if (ReferenceEquals(a.HugPartner, b) && ReferenceEquals(b.HugPartner, a))
+                        Note?.Invoke($"{a.Label} and {b.Label} hold on after all, chests {score * 200f:F0} cm apart (had let go: {a.HugWhy})");
+                    a.HugLetGo = b.HugLetGo = false;
+                    a.HugDoubt = b.HugDoubt = 0f;
+                }
+                (a.HugWayWanted, a.HugRightWanted, b.HugWayWanted, b.HugRightWanted) = (way, rightA, Mirror(way), rightB);
             }
 
             if (hugsNear.Count > 32)
@@ -5035,25 +5296,34 @@ internal sealed partial class LinkEngine
 
         foreach (var member in members)
         {
-            if (!ReferenceEquals(member.HugPartner, member.HugWanted) && (member.HugWeight <= 0.02f || member.HugPartner == null))
+            if (!ReferenceEquals(member.HugPartner, member.HugWanted) && (member.HugWeight <= GoneAt || member.HugPartner == null))
             {
+                member.HugEnding = 0f;
                 if (member.HugWanted != null)
-                    Note?.Invoke($"{member.Label} hugs {member.HugWanted.Label}");
+                    Note?.Invoke($"{member.Label} {HoldsAs(member.HugWayWanted)} {member.HugWanted.Label}");
                 else if (member.HugPartner != null)
                     Note?.Invoke($"{member.Label} lets go of the hug with {member.HugPartner.Label} ({member.HugWhy ?? WhyHugEnds(member, member.HugPartner, allowed)})");
 
                 member.HugPartner = member.HugWanted;
                 member.HugWeight = member.HugVelocity = 0f;
                 member.HugIn = member.HugInVelocity = member.HugOver = member.HugOverVelocity = 0f;
-                member.HugDoubt = 0f;
+                member.HugDoubt = member.HugAway = 0f;
+                member.HugLetGo = false;
                 member.HugHold = member.HugStance = 1f;
                 member.HugHoldVelocity = 0f;
                 member.HugToward = Vector3.Zero;
-                hugLeans.Remove(member);
                 lastLeans.Remove(member);
                 if (member.HugPartner is { } partner)
                 {
-                    member.HugHigh = HugsHigh(member, partner);
+                    (member.HugWay, member.HugNearRight, member.HugDepth, member.HugDepthSeen, member.HugApart) = (member.HugWayWanted, member.HugRightWanted, 0f, 0f, 0f);
+                    member.HugHigh = HugsHigh(member, partner, member.HugWay);
+
+                    // From one who has just gone straight on to the next, in another way: an arm that has no part in this one is let go of, or it would go round as well.
+                    foreach (var hand in member.Hands)
+                    {
+                        if (hand.Standard && hand.Hugging && !UsesFor(hand, member.HugWay, member.HugNearRight))
+                            (hand.Hugging, hand.FollowsHug, hand.HugTargetValid, hand.Weight, hand.WeightVelocity) = (false, false, false, 0f, 0f);
+                    }
 
                     member.HugLeft = ReferenceEquals(partner.HugPartner, member) ? partner.HugLeft : HugsLeft(member, partner);
                 }
@@ -5066,12 +5336,15 @@ internal sealed partial class LinkEngine
         foreach (var member in members)
         {
             var other = member.HugPartner;
+            member.HugEnding = other == null ? 0f : Ending(member.HugEnding, !ReferenceEquals(member.HugWanted, other), dt);
             var free = true;
             foreach (var hand in member.Hands)
             {
-                if (hand.Standard && hand.PinOwner == null && (hand.Partner != null || hand.Spot != null))
+                if (hand.Standard && hand.PinOwner == null && (hand.Partner != null || hand.Spot != null) && HugUses(hand))
                     free = false;
             }
+
+            member.HugTaken = !free;
 
             if (other == null || !member.Ready)
             {
@@ -5099,8 +5372,8 @@ internal sealed partial class LinkEngine
     {
         if (!allowed)
             return "hands or Entwine switched off";
-        if (!HugsOn(member) || !HugsOn(partner))
-            return $"hugs switched off for {(!HugsOn(member) ? member.Label : partner.Label)}";
+        if (!WayOn(member, partner, member.HugWay))
+            return $"{(member.HugWay == HugWay.Front ? "hugs" : member.HugWay == HugWay.Side ? "side by side" : "from behind")} switched off for {(WayOn(member, member, member.HugWay) ? partner.Label : member.Label)}";
         if (!MayLink(member, partner))
             return "not one to link with";
         return member.HugWanted != null ? $"hugs {member.HugWanted.Label} instead" : "another hug came first";
@@ -5114,12 +5387,17 @@ internal sealed partial class LinkEngine
 
         var left = Vector3.Cross(up, front);
         var theirLeft = Vector3.Cross(theirUp, theirFront);
+
+        // One behind the other: the head of the one behind goes past on the side the one in front does not stand to.
+        if (member.HugWay is HugWay.Behind or HugWay.Held)
+            return (member.HugWay == HugWay.Behind ? Vector3.Dot(theirs - mine, left) : Vector3.Dot(mine - theirs, theirLeft)) < -HugAsideOffset;
+
         var aside = 0.5f * (Vector3.Dot(theirs - mine, left) + Vector3.Dot(mine - theirs, theirLeft));
         return aside < -HugAsideOffset;
     }
 
-    /// <summary> Whether a character's arms go over the other's shoulders: as chosen, or the taller one does. </summary>
-    private static bool HugsHigh(Member member, Member partner)
+    /// <summary> Whether a character's arms go over the other's shoulders: as chosen, or the taller one does; from behind only one who is clearly taller. </summary>
+    private static bool HugsHigh(Member member, Member partner, HugWay way)
     {
         switch (member.Setup.HugArms)
         {
@@ -5129,9 +5407,15 @@ internal sealed partial class LinkEngine
                 return false;
         }
 
+        // Who is taller goes by the bodies as the animation has them: not by what their legs do for a kiss.
         Chest(member, out _, out _, out _, out var mine);
         Chest(partner, out _, out _, out _, out var theirs);
-        return MathF.Abs(mine - theirs) > 0.01f ? mine > theirs : member.Id < partner.Id;
+        if (way == HugWay.Behind)
+            return mine - theirs > HugTaller * (member.Editor?.WorldPerModel ?? 1f);
+
+        // As good as the same height: by name, so both their screens show the same one.
+        var names = string.CompareOrdinal(member.Label, partner.Label);
+        return MathF.Abs(mine - theirs) > 0.01f ? mine > theirs : names != 0 ? names < 0 : member.Id < partner.Id;
     }
 
     /// <summary> Leans the upper bodies of characters in a hug toward each other until the chests meet. </summary>
@@ -5141,7 +5425,7 @@ internal sealed partial class LinkEngine
         hugLeans.Clear();
         foreach (var member in members)
         {
-            if (member.HugPartner != null && member.HugWeight > 0f && HugBodyOf(member, out var body))
+            if (member.HugPartner != null && member.HugWeight > 0f && HugBodyOf(member, dt, out var body))
                 hugBodies[member] = body;
             else if (member.HugPartner == null)
                 lastLeans.Remove(member);
@@ -5168,9 +5452,16 @@ internal sealed partial class LinkEngine
 
             if (!hugLeans.TryGetValue(member, out var lean))
             {
-                if (hugBodies.TryGetValue(partner, out var theirs) || HugBodyOf(partner, out theirs))
+                if (hugBodies.TryGetValue(partner, out var theirs) || HugBodyOf(partner, dt, out theirs))
                 {
-                    var (forMe, forThem) = SolveHugLean(mine, theirs);
+                    // How far apart they are is taken up softly as they go apart and at once as they come nearer: out of step breathing would rock both backs else.
+                    var level = theirs.Chest - mine.Chest;
+                    var apart = (level - mine.Up * Vector3.Dot(level, mine.Up)).Length();
+                    member.HugApart = member.HugApart <= 0f || apart <= member.HugApart ? apart
+                        : MathF.Max(member.HugApart + (apart - member.HugApart) * (1f - MathF.Exp(-MathF.Max(dt, 0f) / HugApartTime)), apart - HugApartMost * mine.Scale);
+                    if (ReferenceEquals(partner.HugPartner, member))
+                        partner.HugApart = member.HugApart;
+                    var (forMe, forThem) = SolveHugLean(mine with { Apart = member.HugApart }, theirs with { Apart = member.HugApart });
                     lean = forMe;
                     hugLeans[member] = forMe;
                     if (ReferenceEquals(partner.HugPartner, member) && hugBodies.ContainsKey(partner))
@@ -5200,8 +5491,9 @@ internal sealed partial class LinkEngine
 
             var leaned = Quaternion.Identity;
             var spine = editor.Find("j_sebo_a");
-            var angleIn = member.HugIn * member.HugWeight;
-            var angleOver = member.HugOver * member.HugWeight;
+            var shown = Shown(member.HugWeight, member.HugEnding);
+            var angleIn = member.HugIn * shown;
+            var angleOver = member.HugOver * shown;
             if (spine.Valid && editor.TryGet(spine, out var lower) && member.HugToward != Vector3.Zero && (angleIn > 1e-4f || angleOver > 1e-4f))
             {
                 var toward = member.HugToward;
@@ -5214,13 +5506,54 @@ internal sealed partial class LinkEngine
                 }
             }
 
+            moved |= HangAside(member, partner, editor, shown, dt);
+
             var head = editor.Find("j_kao");
             if (head.Valid && editor.TryGet(head, out var face))
             {
-                var turn = Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitY, leaned), -HugHeadTurn * MathF.PI / 180f * member.HugWeight * lean.Aside * (1f - Math.Clamp(member.KissWeight, 0f, 1f)));
+                // Face to face the cheek goes to the other; the one behind looks a little toward the one it holds, who looks back; beside each other the heads tilt together.
+                var share = member.HugWay switch { HugWay.Behind => HugBehindTurn, HugWay.Held => HugHeldTurn, HugWay.Side => 0f, _ => 1f };
+                var turn = member.HugWay == HugWay.Side
+                    ? Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitZ, leaned), (member.HugNearRight ? 1f : -1f) * HugSideTilt * DeformMath.RadiansPerDegree * shown)
+                    : Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitY, leaned), -HugHeadTurn * MathF.PI / 180f * shown * lean.Aside * (1f - Math.Clamp(member.KissWeight, 0f, 1f)) * share);
                 editor.MoveSubtree(head, face.Pos, face.Pos, turn, includeSelf: true, exclude: BoneRef.None);
                 moved = true;
             }
+        }
+
+        return moved;
+    }
+
+    /// <summary> How slowly two who go apart a little count as further apart, in seconds, and how much further than that they may be by then, in metres on a body of usual size. </summary>
+    private const float HugApartTime = 0.6f, HugApartMost = 0.03f;
+
+    /// <summary> How far an arm hangs aside for one who holds its body round the waist from behind, in degrees; and how soon it is there, in seconds. </summary>
+    private const float HeldArms = 27f, HeldArmsTime = 0.3f;
+
+    /// <summary> The idle arms of one held round the waist from behind hang a little aside: the other's forearms go through there. </summary>
+    private static bool HangAside(Member member, Member partner, PoseEditor editor, float shown, float dt)
+    {
+        var moved = false;
+        foreach (var hand in member.Hands)
+        {
+            if (!hand.Standard || !hand.Found)
+                continue;
+
+            var idle = member.HugWay == HugWay.Held && !partner.HugHigh && !hand.Hugging && hand is { Act: null, Partner: null, Spot: null, PinOwner: null };
+            hand.HeldAside = DeformMath.Ease(hand.HeldAside, idle ? 1f : 0f, ref hand.HeldAsideVelocity, dt, HeldArmsTime);
+            if (hand.HeldAside * shown < 1e-3f || !editor.TryGet(hand.Upper, out var shoulder) || !editor.TryGet(hand.Lower, out var elbow) || !editor.TryGet(hand.End, out var wrist))
+                continue;
+
+            // One that hangs down all but straight; an arm the animation has up or bent stays as it is.
+            var (upper, lower) = (Vector3.Distance(shoulder.Pos, elbow.Pos), Vector3.Distance(elbow.Pos, wrist.Pos));
+            var way = wrist.Pos - shoulder.Pos;
+            var hangs = DeformMath.SmoothStep(0.72f, 0.88f, way.Length() / MathF.Max(upper + lower, 1e-4f)) * DeformMath.SmoothStep(0.7f, 0.9f, -Vector3.Normalize(way).Y);
+            if (!(hangs > 0f))
+                continue;
+
+            var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, (hand.IsRight ? -1f : 1f) * HeldArms * DeformMath.RadiansPerDegree * hand.HeldAside * shown * hangs);
+            editor.MoveSubtree(hand.Upper, shoulder.Pos, shoulder.Pos, turn, includeSelf: true, exclude: BoneRef.None);
+            moved = true;
         }
 
         return moved;
@@ -5255,11 +5588,14 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> A body in a hug as it is now, in the world; false when it has no spine to tell. </summary>
-    private bool HugBodyOf(Member member, out HugBody body)
+    private bool HugBodyOf(Member member, float dt, out HugBody body)
     {
         body = default;
         if (!Chest(member, out var chest, out var front, out var up, out _))
             return false;
+
+        // The hug leans from where the chest is now, hips' stance and all.
+        chest = member.Moved(chest);
 
         var editor = member.Editor!;
         var pivot = chest;
@@ -5284,45 +5620,61 @@ internal sealed partial class LinkEngine
             hasHead = size > 0.05f;
         }
 
+        // The side of the body the other is at: its front, its back when it is held from behind, its flank when the two stand beside each other.
+        var way = member.HugWay;
+        var facing = way switch { HugWay.Held => -front, HugWay.Side => Vector3.Cross(up, front) * (member.HugNearRight ? -1f : 1f), _ => front };
+
         // How far the chest's front is before its bone: by the real skin where it was read, so that chests meet skin to skin whatever their shape or
         // what is worn; else by the guess from the chest's bones. Taken up softly, as skin read point by point steps a little.
-        var depth = ChestDepth(editor, editor.ToModel(chest));
-        // Looked for from just outside where it was found a frame ago, which is most of the way in; from all the way out where that fails.
-        var reach = HugDepthMost * editor.WorldPerModel;
-        var near = member.HugDepth > 0f ? MathF.Min(reach, member.HugDepth + HugDepthNear * editor.WorldPerModel) : reach;
-        bool Ahead(Vector3 from, out float found)
-            => (near < reach && RealSkinAhead(member, from, front, near, out found) && found < near - 1e-4f) || RealSkinAhead(member, from, front, reach, out found);
-
-        if (Ahead(chest, out var ahead))
+        var depth = way switch { HugWay.Held => HugBackDepth * editor.WorldPerModel, HugWay.Side => FlankDepth(editor, chest, facing, member.HugNearRight), _ => ChestDepth(editor, editor.ToModel(chest)) };
+        // Beside each other it is the shoulders that meet, and a skin read without its arms says nothing of those.
+        if (way != HugWay.Side && TouchOf(member) != null)
         {
-            // The breasts stand out further than the breastbone between them: the furthest of the three counts.
-            foreach (var name in ChestBones)
+            // From the chest's bone as high and as wide as the breasts are: they stand out further than the breastbone between them.
+            var (low, high, wide) = (chest.Y, chest.Y, KissAside);
+            if (way != HugWay.Held)
             {
-                if (editor.Find(name) is { Valid: true } breast && editor.TryGet(breast, out var breastAt) && editor.ToWorld(breastAt.Pos) is var at
-                    && Ahead(at - front * Vector3.Dot(at - chest, front), out var further))
-                    ahead = MathF.Max(ahead, further);
+                foreach (var name in ChestBones)
+                {
+                    if (BodyFrame.At(editor, name, out var at) && editor.ToWorld(at).Y is var level)
+                        (low, high) = (MathF.Min(low, level), MathF.Max(high, level));
+                }
+
+                wide = BreastsWide(editor, chest, front);
             }
 
-            member.HugDepth = member.HugDepth > 0f ? member.HugDepth + (ahead - member.HugDepth) * HugDepthShare : ahead;
-            depth = member.HugDepth;
+            // Looked for some times a second, not every frame: that alone would pose the whole chest's skin twice.
+            member.HugDepthAge += MathF.Max(dt, 0f);
+            if ((member.HugDepth <= 0f || member.HugDepthAge >= HugDepthAgain)
+                && RealSkinAhead(member, chest with { Y = 0.5f * (low + high) }, facing, wide, 0.5f * (high - low) / editor.WorldPerModel + KissBand, out var ahead))
+                (member.HugDepthSeen, member.HugDepthAge) = (ahead, 0f);
+            // Taken whole at first, and while hips that went after a hand on something still come home: what it saw then is no measure to ease from.
+            if (member.HugDepthSeen > 0f)
+                member.HugDepth = member.HugDepth > 0f && !member.Stands ? member.HugDepth + (member.HugDepthSeen - member.HugDepth) * (1f - MathF.Exp(-MathF.Max(dt, 0f) / HugDepthTime)) : member.HugDepthSeen;
+            if (member.HugDepth > 0f)
+                depth = member.HugDepth;
         }
         else
         {
-            member.HugDepth = 0f;
+            // The guess it goes by meanwhile: a skin read later is taken up from there, not in one step.
+            (member.HugDepth, member.HugDepthSeen) = (way == HugWay.Side ? 0f : depth, 0f);
         }
 
-        body = new HugBody(pivot, chest, up, depth, canLean, hasHead, head, neck, size, member.HugLeft ? -1f : 1f);
+        // A cloak or a bag on the back is no reason to stand off.
+        if (way == HugWay.Held)
+            depth = MathF.Min(depth, HugHeldDeep * editor.WorldPerModel);
+
+        body = new HugBody(pivot, chest, up, depth, canLean, hasHead, head, neck, size, member.HugLeft ? -1f : 1f, way, editor.WorldPerModel);
         return true;
     }
 
-    /// <summary> How far before the chest's bone its real skin is looked for, and how far outside where it was last found, in metres on a body of usual
-    /// size; and how much of a newly measured depth is taken a frame. </summary>
-    private const float HugDepthMost = 0.3f, HugDepthNear = 0.05f, HugDepthShare = 0.2f;
+    /// <summary> How far before the chest's bone its real skin is looked for, in metres on a body of usual size; and how slowly a new measure is taken up, and how soon it is looked for again, in seconds. </summary>
+    private const float HugDepthMost = 0.3f, HugDepthTime = 0.3f, HugDepthAgain = 0.06f;
 
     /// <summary> How far the chest skin is in front of the chest bone, in metres. </summary>
     private static float ChestDepth(PoseEditor editor, Vector3 chestModel)
     {
-        var depth = HugTouching * 0.5f;
+        var depth = HugTouching * 0.5f * editor.WorldPerModel;
         foreach (var name in ChestBones)
         {
             var bone = editor.Find(name);
@@ -5343,9 +5695,16 @@ internal sealed partial class LinkEngine
     private static (HugLean A, HugLean B) SolveHugLean(HugBody a, HugBody b)
     {
         b = b with { Aside = a.Aside };
-        var inA = ChestLean(a, b, out var towardA);
-        var inB = ChestLean(b, a, out var towardB);
-        if (!a.HasHead || !b.HasHead || towardA == Vector3.Zero || towardB == Vector3.Zero)
+
+        // The one behind leans in for most of the way, the one held leans back into it; beside each other both lean together only a little.
+        var shareA = a.Way switch { HugWay.Behind => HugBehindShare, HugWay.Held => 1f - HugBehindShare, _ => 0.5f };
+        var inA = ChestLean(a, b, shareA, LeanMostFor(a.Way), out var towardA);
+        var inB = ChestLean(b, a, 1f - shareA, LeanMostFor(b.Way), out var towardB);
+        if (a.Way is HugWay.Behind)
+            inB *= HeldLeans(a, b);
+        else if (a.Way is HugWay.Held)
+            inA *= HeldLeans(b, a);
+        if (a.Way == HugWay.Side || !a.HasHead || !b.HasHead || towardA == Vector3.Zero || towardB == Vector3.Zero)
             return (new HugLean(inA, 0f, towardA, a.Aside), new HugLean(inB, 0f, towardB, a.Aside));
 
         var most = HugSideMost * MathF.PI / 180f;
@@ -5388,11 +5747,37 @@ internal sealed partial class LinkEngine
             share = low;
         }
 
+        // One behind a taller one, or no taller: its face stays off the back before it, both less far in for that.
+        if (a.Way is HugWay.Behind or HugWay.Held)
+        {
+            bool Clear(float much) => a.Way == HugWay.Behind ? FaceRoom(a, b, towardA, towardB, inA * much, inB * much, over) >= 0f : FaceRoom(b, a, towardB, towardA, inB * much, inA * much, over) >= 0f;
+            if (!Clear(share))
+            {
+                var (low, high) = (0f, share);
+                for (var k = 0; k < 12; k++)
+                {
+                    var mid = (low + high) * 0.5f;
+                    if (Clear(mid))
+                        low = mid;
+                    else
+                        high = mid;
+                }
+
+                share = low;
+            }
+        }
+
         return (new HugLean(inA * share, over, towardA, a.Aside), new HugLean(inB * share, over, towardB, a.Aside));
     }
 
-    /// <summary> How far a body leans in so its chest meets the other's halfway, in radians, and the flat way toward the other. </summary>
-    private static float ChestLean(in HugBody mine, in HugBody theirs, out Vector3 toward)
+    private static float LeanMostFor(HugWay way) => (way switch { HugWay.Side => HugSideLean, HugWay.Held => HugHeldLean, _ => HugLeanMost }) * DeformMath.RadiansPerDegree;
+
+    /// <summary> How much of its lean back into the other one held from behind keeps: none with its neck under that one's chest, where its head would go into it. </summary>
+    private static float HeldLeans(in HugBody behind, in HugBody held)
+        => 1f - DeformMath.SmoothStep(0f, HugHeldUnder * held.Scale, Vector3.Dot(behind.Chest - held.Neck, held.Up));
+
+    /// <summary> How far a body leans in so its chest meets the other's, in radians, taking its share of the way, and the flat way toward the other. </summary>
+    private static float ChestLean(in HugBody mine, in HugBody theirs, float share, float most, out Vector3 toward)
     {
         toward = Vector3.Zero;
         var between = theirs.Chest - mine.Chest;
@@ -5402,8 +5787,8 @@ internal sealed partial class LinkEngine
             return 0f;
 
         toward = Vector3.Normalize(flat);
-        var gap = MathF.Max(0f, flat.Length() - mine.Depth - theirs.Depth) * 0.5f;
-        return MathF.Min(MathF.Atan2(gap, height), HugLeanMost * MathF.PI / 180f);
+        var gap = MathF.Max(0f, (mine.Apart > 0f ? mine.Apart : flat.Length()) - mine.Depth - theirs.Depth) * share;
+        return MathF.Min(MathF.Atan2(gap, height), most);
     }
 
     /// <summary> How much room the two heads have once both bodies lean as given: 0 or more when neither head is in the other, nor in the other's neck. </summary>
@@ -5483,7 +5868,8 @@ internal sealed partial class LinkEngine
         return shoulder + from * (kept / distance);
     }
 
-    /// <summary> One of the game's hands of a character in a hug: round the other's back, high or low, on the side of the other that is on this hand's side, palm flat against the back. </summary>
+    /// <summary> One of the game's hands of a character in a hug: it goes where the way of holding has it on the other (see <see cref="HugSpot"/>), the palm flat on the
+    /// real skin there if that was read, and comes out of the hug softly when something else takes the hand. </summary>
     private void UpdateHugHand(HandState hand, float blendTime, float dt)
     {
         var member = hand.Owner;
@@ -5503,10 +5889,10 @@ internal sealed partial class LinkEngine
 
         hand.Holding = false;
         var emote = TakenAway(hand);
-        if (hand.PinOwner != null || emote)
+        if (hand.PinOwner != null || emote || !hand.Setup.Enabled)
         {
             hand.FollowsHug = false;
-            hand.Weight = MathF.Min(member.HugWeight, DeformMath.Ease(hand.Weight, 0f, ref hand.WeightVelocity, dt, emote ? LetGoForEmote(hand, blendTime) : HugFade(blendTime)));
+            hand.Weight = MathF.Min(member.HugWeight, DeformMath.Ease(hand.Weight, 0f, ref hand.WeightVelocity, dt, emote ? LetGoForEmote(hand, blendTime) : HugFade(blendTime) * HugHandAlone));
             if (hand.Weight <= LetGoBelow(hand))
             {
                 hand.Weight = hand.WeightVelocity = 0f;
@@ -5521,34 +5907,34 @@ internal sealed partial class LinkEngine
         }
         else
         {
-            hand.Weight = MathF.Min(member.HugWeight, DeformMath.Ease(hand.Weight, member.HugWeight, ref hand.WeightVelocity, dt, HugFade(blendTime)));
+            hand.Weight = MathF.Min(member.HugWeight, DeformMath.Ease(hand.Weight, member.HugWeight, ref hand.WeightVelocity, dt, HugFade(blendTime) * HugHandAlone));
             hand.FollowsHug = hand.Weight >= member.HugWeight - 1e-4f;
         }
 
-        if (hand.Weight <= 0f)
+        var shown = Shown(hand.Weight, member.HugEnding);
+        if (shown <= 0f)
             return;
 
         Vector3 target, palmWorld, fingersWorld = Vector3.Zero;
         var onBack = false;
+        var sideHint = new Vector3(hand.IsRight ? -1f : 1f, -0.35f, -0.1f);
         if (theirs != null)
         {
-            var bone = member.HugHigh ? theirs.Find("j_sebo_c") : theirs.Find("j_sebo_a");
-            if (member.HugHigh && !bone.Valid)
-                bone = theirs.Find("j_sebo_b");
-            if (!bone.Valid || !theirs.TryGet(bone, out var at))
+            var plain = sideHint;
+            if (!HugSpot(hand, theirs, out var spot, out var outward, out sideHint))
                 return;
 
-            var theirLeft = theirs.DirectionToWorld(Vector3.UnitX);
-            var side = hand.IsRight ? theirLeft : -theirLeft;
-            var back = theirs.DirectionToWorld(-Vector3.UnitZ);
-            var scale = theirs.WorldPerModel;
-            var spot = theirs.ToWorld(at.Pos) + side * (0.11f * scale) + back * (0.07f * scale);
-            var outward = Vector3.Normalize(back * 0.85f + side * 0.5f);
+            // An elbow that goes up over a shoulder or back behind somebody gets there as the arm does, not all at once as it sets off.
+            sideHint = Vector3.Lerp(plain, sideHint, DeformMath.SmoothStep(0f, 1f, hand.Weight));
 
             // That is a guess at where the back is: with the real skin read, the palm goes onto the back itself, and lies as it faces.
             onBack = OnRealSkin(partner, null, hand, spot, ref outward, out var onSkin);
             if (onBack)
                 spot = onSkin;
+
+            // Over the shoulders from behind the two hands meet before the chest: the left one lies on the right, not in it.
+            if (member is { HugWay: HugWay.Behind, HugHigh: true } && !hand.IsRight && OtherArm(hand) is { Hugging: true } && 1f - HugOffShoulders(member.HugApart, theirs.WorldPerModel) is > 0f and var over)
+                (onBack, spot) = (onBack && over < 0.3f, spot + outward * (2f * over * HandShape.HalfThickness * hand.PalmLength));
 
             target = spot + outward * (HandShape.HalfThickness * hand.PalmLength);
             palmWorld = -outward;
@@ -5612,17 +5998,18 @@ internal sealed partial class LinkEngine
             room = RoomFor(hand, partner, null, target);
         }
 
-        var sideHint = new Vector3(hand.IsRight ? -1f : 1f, -0.35f, -0.1f);
         hand.Pull = Vector3.Distance(hand.GripWorld, target) * hand.Weight;
-        var shortfall = WriteArm(hand, editor.ToModel(Vector3.Lerp(ClearFrom(hand), target, hand.Weight)), palmTarget, fingersTarget, facing, hand.Weight, stepCount, dt, sideHint, softReach: true, lie: lie, room: room);
+
+        var goes = theirs != null ? HugRound(hand, theirs, ClearFrom(hand), target, shown) : Vector3.Lerp(ClearFrom(hand), target, shown);
+        var shortfall = WriteArm(hand, editor.ToModel(goes), palmTarget, fingersTarget, facing, shown, stepCount, dt, sideHint, softReach: true, lie: lie, room: room);
         hand.ClearShown = hand.Clear * (1f - hand.Weight);
         if (hand.HasPalm && hand.Setup.FingerCurl > 0f)
         {
             var grip = MathF.Min(Math.Clamp(hand.Setup.FingerCurl, 0f, 1f), TouchCurl);
             if (lie.On)
-                FingersOn(hand, lie.Surface, grip, HandShape.FullGrip, hand.Weight, dt, measured: lie.Surface.Measured);
+                FingersOn(hand, lie.Surface, grip, HandShape.FullGrip, shown, dt, measured: lie.Surface.Measured);
             else
-                PoseFingers(hand, grip, HandShape.FullGrip, hand.Weight, dt);
+                PoseFingers(hand, grip, HandShape.FullGrip, shown, dt);
         }
 
         hand.Holding = true;
@@ -5670,15 +6057,20 @@ internal sealed partial class LinkEngine
                 var reach = MathF.Max(hand.Setup.TouchDistance, 0.05f);
                 foreach (var other in members)
                 {
-                    if (ReferenceEquals(other, member) || !other.Ready || !MayLink(member, other))
+                    // Who is held from behind does not reach back for the one who holds: those hands stay as the animation has them.
+                    if (ReferenceEquals(other, member) || !other.Ready || !MayLink(member, other) || HeldBy(member, other))
                         continue;
 
+                    var soonHeld = SoonHeldBy(member, other);
                     foreach (var spot in other.Spots)
                     {
-                        if (!spot.Setup.Enabled || !spot.Found || spot.Wanted != null || pinClaims.Contains(spot) || (spot.Adult && (!AllowAdult || !member.Setup.Adult || member.NoAdult || other.NoAdult)))
+                        if (!spot.Setup.Enabled || !spot.Found || spot.Wanted != null || pinClaims.Contains(spot) || (spot.Adult && (!AllowAdult || !member.Setup.Adult || !member.TakesPart || !other.TakesPart)))
                             continue;
 
                         var touching = ReferenceEquals(hand.Spot, spot);
+                        if (!touching && soonHeld)
+                            continue;
+
                         var resume = !touching && ReferenceEquals(hand.ResumeSpot, spot);
                         var gap = touching && hand.HeldGap >= 0f ? hand.HeldGap : Vector3.Distance(hand.GripWorld, spot.WorldPos);
                         if (gap >= reach * (touching || resume ? StayFactor : 1f))
@@ -5716,7 +6108,9 @@ internal sealed partial class LinkEngine
 
         if (spotsNear.Count > 64)
         {
-            foreach (var key in new List<(int, int)>(spotsNear.Keys))
+            restKeys.Clear();
+            restKeys.AddRange(spotsNear.Keys);
+            foreach (var key in restKeys)
             {
                 if (spotsNear[key].Step < stepCount)
                     spotsNear.Remove(key);
@@ -5744,6 +6138,10 @@ internal sealed partial class LinkEngine
             hand.Weight = hand.WeightVelocity = 0f;
             hand.WristStep = hand.ArmStep = -10;
             hand.HeldGap = -1f;
+
+            // Forget the place before: a hand that waited or folded there would set off for the next one from that old spot.
+            hand.TouchTargetValid = hand.FoldHeld = false;
+            hand.TouchCatchUp = hand.TouchCatchUpTime = 0f;
         }
         else if (hand.Spot != null && ReferenceEquals(hand.Spot, hand.WantedSpot))
         {
@@ -5755,6 +6153,7 @@ internal sealed partial class LinkEngine
         {
             hand.Weight = hand.WeightVelocity = 0f;
             hand.TouchTargetValid = false;
+            hand.TouchCatchUp = hand.TouchCatchUpTime = 0f;
             return;
         }
 
@@ -5977,7 +6376,7 @@ internal sealed partial class LinkEngine
     /// <summary> How fast a hand goes onto a place and off it again, in metres a second on average along the way it goes, at the most: an arm's own pace. </summary>
     private const float TouchPace = 1.5f;
 
-    /// <summary> How long a hand takes to rest on a place or come off it: <paramref name="fade"/>. </summary>
+    /// <summary> How long a hand takes to rest on a place or come off it, in seconds: <paramref name="fade"/>, or longer where the way is too long for that at <see cref="TouchPace"/>. </summary>
     private static float TouchFade(HandState hand, float fade, Vector3 target, Vector3 side) => TouchFade(hand, fade, target, side, out _);
 
     /// <summary> The same, with how long the way is, in metres (not a number where it cannot be told). </summary>
@@ -6303,7 +6702,7 @@ internal sealed partial class LinkEngine
         /// <summary> How much of the hand's turn against its forearm is still the animation's, where the act took the hand from it, 0 to 1. </summary>
         public float FromShare;
 
-        /// <summary> Lift the grip point off the skin by as much as a palm that does not lie flat on it (tilted. </summary>
+        /// <summary> Lift the grip point off the skin where the palm lies tilted on it, so that no edge of it goes in (see <see cref="PalmLift"/>); what is under the hand; and how far off it the point is otherwise. </summary>
         public bool Lift;
         public GripSurface Surface;
         public float Out;
@@ -6397,7 +6796,7 @@ internal sealed partial class LinkEngine
         var steers = room.Any && armContinued && weight > 0.3f && !forHold;
         var steer = 0f;
 
-        for (var pass = 0; pass < 5; pass++)
+        for (var pass = 0; pass < ArmPasses; pass++)
         {
             var wristTarget = gripTarget + tiltMoves + lie.Normal * lift - Vector3.Transform(gripInHand, Quaternion.Normalize(solve.HandTurn * hand.RestEnd.Rot));
             if (softReach)
@@ -6440,12 +6839,25 @@ internal sealed partial class LinkEngine
                             ahead = wristTarget + (move.Length() > SteerAheadMost ? move * (SteerAheadMost / move.Length()) : move);
                     }
 
-                    steer = SteerRound(hand, room, shoulder, elbow, wrist, wristTarget, line, going, ahead, out solve.SteerWait);
-                    (solve.SteerTarget, solve.SteerTargetSet) = (wristTarget - shoulder, true);
+                    // Round real skin the elbow goes softly anyway: while the arm stays as it is, what it found a moment ago still holds.
+                    var reach = wristTarget - shoulder;
+                    hand.SteerAge += dt;
+                    if (room.Body.On && hand.SteerAge < SteerAgain && hand.SteerTargetStep == step - 1 && ReferenceEquals(hand.SteerSkin, room.Body.Skin)
+                        && Vector3.DistanceSquared(reach, hand.SteerReach) < SteerStays * SteerStays && Vector3.Dot(going, hand.SteerGoing) > SteerTurns)
+                    {
+                        (steer, solve.SteerWait) = (hand.SteerSaid, hand.SteerWait);
+                    }
+                    else
+                    {
+                        steer = SteerRound(hand, room, shoulder, elbow, wrist, wristTarget, line, going, ahead, out solve.SteerWait);
+                        (hand.SteerSaid, hand.SteerAge, hand.SteerReach, hand.SteerGoing, hand.SteerSkin) = (steer, 0f, reach, going, room.Body.Skin);
+                    }
+
+                    (solve.SteerTarget, solve.SteerTargetSet) = (reach, true);
 
                     // Round another body's real skin the elbow goes softly: that skin is touched all the time, and steering at once swings the elbow at
-                    // every stroke.
-                    if (room.Body.On)
+                    // every stroke. Round a thing too.
+                    if (room.Soft)
                     {
                         var was = armContinued && float.IsFinite(hand.SteerEased) ? hand.SteerEased : 0f;
                         var change = (steer - was) * (1f - MathF.Exp(-dt / SteerSettle));
@@ -6655,7 +7067,12 @@ internal sealed partial class LinkEngine
                 // A hand that leaves the skin takes the tilt back softly.
                 var (palmFlat, fingersFlat) = HandFrame(Vector3.Transform(hand.PalmModel, turned), Vector3.Transform(hand.FingersModel, turned));
                 if (fingersLie && pass is 0 or 3)
-                    tiltWanted = BackTilt(hand, lie.Surface, lie.Normal, lie.Out, onSkin, palmFlat, fingersFlat, halfPalm) * Math.Clamp(lie.LiftShare * weight, 0f, 1f);
+                {
+                    ref var said = ref hand.TiltSaid[pass / 3];
+                    var back = SaidAlready(ref said, lie.Surface.Real, lie.Out, onSkin, palmFlat, fingersFlat, halfPalm, dt) ? said.Value
+                        : Said(ref said, lie.Surface.Real, lie.Out, onSkin, palmFlat, fingersFlat, halfPalm, BackTilt(hand, lie.Surface, lie.Normal, lie.Out, onSkin, palmFlat, fingersFlat, halfPalm));
+                    tiltWanted = back * Math.Clamp(lie.LiftShare * weight, 0f, 1f);
+                }
 
                 // One frame that asks for less is not followed yet: where a hand stands steep, what it needs comes and goes.
                 var tilt = wristContinued && dt > 0f ? TiltToward(tiltLast, MathF.Max(tiltWanted, hand.LieTiltAsked), dt) : tiltWanted;
@@ -6682,11 +7099,21 @@ internal sealed partial class LinkEngine
                 var palmShown = Vector3.Transform(hand.PalmModel, turned);
                 var fingersShown = Vector3.Transform(hand.FingersModel, turned);
                 var acrossShown = Vector3.Cross(palmShown, fingersShown);
-                lift = PalmLift(lie.Surface, lie.Out, onSkin + tiltMoves, fingersShown, acrossShown, halfPalm);
+                var lies = onSkin + tiltMoves;
+                ref var liftSaid = ref hand.LiftSaid[pass];
+                lift = SaidAlready(ref liftSaid, lie.Surface.Real, lie.Out, lies, palmShown, fingersShown, halfPalm, dt) ? liftSaid.Value
+                    : Said(ref liftSaid, lie.Surface.Real, lie.Out, lies, palmShown, fingersShown, halfPalm, PalmLift(lie.Surface, lie.Out, lies, fingersShown, acrossShown, halfPalm));
 
                 // What the wrist could not give, the hand lifts for, a little: a hand that lies, not one still turning onto the skin.
                 if (fingersLie && pass is 0 or 3)
-                    fingersNeed = FingersNeed(hand, lie.Surface, onSkin + tiltMoves + lie.Normal * MathF.Min(lift, halfPalm * 2f), palmShown, fingersShown, halfPalm) * Lying(lie.Normal, palmShown);
+                {
+                    lies += lie.Normal * MathF.Min(lift, halfPalm * 2f);
+                    ref var needSaid = ref hand.NeedSaid[pass / 3];
+                    var need = SaidAlready(ref needSaid, lie.Surface.Real, lie.Out, lies, palmShown, fingersShown, halfPalm, dt) ? needSaid.Value
+                        : Said(ref needSaid, lie.Surface.Real, lie.Out, lies, palmShown, fingersShown, halfPalm, FingersNeed(hand, lie.Surface, lies, palmShown, fingersShown, halfPalm));
+                    fingersNeed = need * Lying(lie.Normal, palmShown);
+                }
+
                 lift += Math.Clamp(fingersNeed, 0f, FingersLiftMost * 2f * halfPalm);
                 lift = MathF.Min(lift, halfPalm * 2f) * Math.Clamp(lie.LiftShare * weight, 0f, 1f);
                 if (lieContinued && dt > 0f)
@@ -6734,20 +7161,20 @@ internal sealed partial class LinkEngine
         var wantedAhead = ahead != Vector3.Zero ? Vector3.Distance(shoulder, ahead) : 0f;
         var lineAhead = wantedAhead > 1e-4f ? (ahead - shoulder) / wantedAhead : Vector3.Zero;
         var r = room;
-        float Into(Vector3 side, out Vector3 at)
+        float Into(Vector3 side, float enough = float.MaxValue)
         {
-            ReachSolver.ElbowAt(shoulder, upper, lower, line, wanted, side, out at, out var w);
-            var into = r.Into(shoulder, at, w);
-            if (lineAhead != Vector3.Zero)
+            ReachSolver.ElbowAt(shoulder, upper, lower, line, wanted, side, out var at, out var w);
+            var into = r.Into(shoulder, at, w, enough);
+            if (lineAhead != Vector3.Zero && into <= enough)
             {
                 ReachSolver.ElbowAt(shoulder, upper, lower, lineAhead, wantedAhead, side, out var there, out var wristThere);
-                into = MathF.Max(into, r.Into(shoulder, there, wristThere));
+                into = MathF.Max(into, r.Into(shoulder, there, wristThere, enough));
             }
 
             return into;
         }
 
-        var intoGoing = Into(going, out _);
+        var intoGoing = Into(going);
         if (intoGoing < (hand.ArmSteered ? ArmClear : ArmClear + ArmStarts))
             return 0f;
 
@@ -6770,7 +7197,7 @@ internal sealed partial class LinkEngine
             for (var i = 0; i < 5; i++)
             {
                 var middle = 0.5f * (low + high);
-                if (Into(Turned(from, whole * middle), out _) < ArmClear)
+                if (Into(Turned(from, whole * middle), ArmClear) < ArmClear)
                     low = middle;
                 else
                     high = middle;
@@ -6779,7 +7206,7 @@ internal sealed partial class LinkEngine
             return HandShape.Signed(going, Turned(from, whole * low), line);
         }
 
-        if (hasLast && Into(last, out _) < ArmClear)
+        if (hasLast && Into(last, ArmClear) < ArmClear)
             return Edge(last);
 
         // A body still leaning over swings its own chest into the arm's way: the side found a moment ago soon no longer fits, so it looks
@@ -6797,18 +7224,23 @@ internal sealed partial class LinkEngine
         for (var k = -SteerSteps; k <= SteerSteps; k++)
         {
             var candidate = Turned(last, k * SteerStep * degree);
-            var into = Into(candidate, out var at);
-            var cost = MathF.Max(into, 0f) / 0.01f + 0.5f * MathF.Abs(HandShape.Signed(going, candidate, line)) / (90f * degree) + 0.25f * MathF.Abs(k * SteerStep) / 90f;
+            ReachSolver.ElbowAt(shoulder, upper, lower, line, wanted, candidate, out var at, out _);
+            var cost = 0.5f * MathF.Abs(HandShape.Signed(going, candidate, line)) / (90f * degree) + 0.25f * MathF.Abs(k * SteerStep) / 90f;
             var up = (at.Y - shoulder.Y - 0.05f) * 100f;
             var behind = (shoulder.Z - at.Z - 0.08f) * 100f;
             cost += 0.5f * MathF.Max(up, 0f) + 0.5f * MathF.Max(behind, 0f);
             if (room.Own && at.X * side < 0f)
                 cost += 10f;
+            if (cost >= bestCost)
+                continue;
+
+            // The skin is asked last, and only until this side is known to be worse than the best so far.
+            cost += MathF.Max(Into(candidate, (bestCost - cost) * 0.01f), 0f) / 0.01f;
             if (cost < bestCost)
                 (best, bestCost) = (candidate, cost);
         }
 
-        var intoBest = Into(best, out _);
+        var intoBest = Into(best);
         if (intoBest < ArmClear)
             return Edge(best);
 
@@ -6831,6 +7263,9 @@ internal sealed partial class LinkEngine
     /// <summary> How soon an elbow steered round another body's real skin gets there, in seconds, and how fast it turns at the most, in degrees a second. </summary>
     private const float SteerSettle = 0.1f, SteerFastest = 200f;
 
+    /// <summary> How soon an arm that stays as it is looks round real skin again, in seconds; and how little it moves for that: its wrist, in model lengths, and its elbow's side, as a cosine. </summary>
+    private const float SteerAgain = 0.05f, SteerStays = 0.003f, SteerTurns = 0.9998f;
+
     /// <summary> Where no side is clear of the other body's real skin, how much less deep a side has to go to be steered to, as a share of how deep the arm goes as it is. </summary>
     private const float SteerWorthIt = 0.5f, SteerKeepsIt = 0.8f;
 
@@ -6841,7 +7276,7 @@ internal sealed partial class LinkEngine
     /// <summary> Every how many frames an arm that no side keeps out of a breast looks all round again (see SteerRound). </summary>
     private const int SteerLooksEvery = 6;
 
-    /// <summary> How fast a body leans over, in radians a second, for its arm to look for a way round every frame. </summary>
+    /// <summary> How fast a body leans over, in radians a second, for its arm to look for a way round every second frame (see SteerRound). </summary>
     private const float SteerLeanSwing = 0.35f;
 
     /// <summary> Which pass of SolveArm the steering round breasts is worked out on: the second, once the hand's turn says where the wrist goes. </summary>
@@ -6953,6 +7388,42 @@ internal sealed partial class LinkEngine
     /// <summary> How far the heel of a palm is under its middle, on skin facing <paramref name="normal"/>: nothing while the fingers point at the skin or along it. </summary>
     private static float HeelUnder(Vector3 normal, Vector3 fingers, float halfPalm) => halfPalm * MathF.Max(0f, Vector3.Dot(normal, fingers));
 
+    /// <summary> How often an arm is worked out in a step, each time from where the last left it. </summary>
+    internal const int ArmPasses = 5;
+
+    /// <summary> How little a hand moves on the real skin, in the skin's own bone (in metres, and as a cosine), and for how long, in seconds, for what the skin said of it to hold. </summary>
+    private const float SaidStays = 0.001f, SaidTurns = 0.9999f, SaidHolds = 0.2f;
+
+    /// <summary> How far a hand's measured size may be off what it was, as a share of it: it is measured anew every frame, and never comes out quite the same. </summary>
+    private const float SaidSame = 0.01f;
+
+    /// <summary> True while a hand lies on the real skin as it did when that was last asked about it: a hand that rests on a body that breathes would ask the same hundreds of times a frame. </summary>
+    private static bool SaidAlready(ref SkinSaid said, in RealSkinView real, float halfThick, Vector3 at, Vector3 palm, Vector3 fingers, float halfPalm, float dt)
+    {
+        said.Age += MathF.Max(dt, 0f);
+        if (said.Skin == null || !ReferenceEquals(said.Skin, real.Skin) || real.From is not { } from || said.Age >= SaidHolds
+            || MathF.Abs(said.Half - halfPalm) > SaidSame * halfPalm || MathF.Abs(said.Thick - halfThick) > SaidSame * halfThick)
+            return false;
+
+        (at, palm, fingers) = (from.ToWorld(at), from.DirectionToWorld(palm), from.DirectionToWorld(fingers));
+        return said.Skin.OnBone(said.Bone, ref at, ref palm, ref fingers)
+               && Vector3.DistanceSquared(at, said.At) < SaidStays * SaidStays && Vector3.Dot(palm, said.Palm) > SaidTurns && Vector3.Dot(fingers, said.Fingers) > SaidTurns;
+    }
+
+    /// <summary> Keeps what the real skin said of a hand that lies so, for <see cref="SaidAlready"/>; the same comes back. </summary>
+    private static float Said(ref SkinSaid said, in RealSkinView real, float halfThick, Vector3 at, Vector3 palm, Vector3 fingers, float halfPalm, float value)
+    {
+        said = default;
+        if (real is not { Skin: { } skin, From: { } from })
+            return value;
+
+        (at, palm, fingers) = (from.ToWorld(at), from.DirectionToWorld(palm), from.DirectionToWorld(fingers));
+        var bone = skin.BoneBy(at, real.Skip);
+        if (skin.OnBone(bone, ref at, ref palm, ref fingers))
+            said = new SkinSaid { Skin = skin, Bone = bone, At = at, Palm = palm, Fingers = fingers, Half = halfPalm, Thick = halfThick, Value = value };
+        return value;
+    }
+
     /// <summary> How far a hand lying so tilts back at the wrist for its four straight fingers to be clear of what is under them, in radians. </summary>
     private static float BackTilt(HandState hand, in GripSurface surface, Vector3 normal, float halfThick, Vector3 onSkin, Vector3 palm, Vector3 fingers, float halfPalm)
     {
@@ -7027,16 +7498,16 @@ internal sealed partial class LinkEngine
         hand.FingersLieKnown = true;
     }
 
-    /// <summary> The same over a measured outer skin: how fast it rises at the most, in metres a second, and how it comes down, in seconds and metres a second at the most. </summary>
+    /// <summary> How a hand on skin's lift (see <see cref="LiftSettle"/>) follows over a measured skin: how fast it rises at the most, in metres a second, and how it comes down, in seconds and metres a second at the most. </summary>
     private const float SkinLiftRises = 1.2f, SkinLiftSettle = 0.02f, SkinLiftFalls = 0.6f;
 
-    /// <summary> The most a held wrist is rolled round its forearm from where the animation has it, and the most a forearm round its own length, in degrees. </summary>
+    /// <summary> The most a wrist is rolled round its forearm from where the animation has it (holding a hand: <see cref="HeldRollMost"/>), and the most a forearm round its own length, in degrees. </summary>
     public const float WristRollMost = 195f, ForearmRollMost = 120f;
 
-    /// <summary> From how far round its forearm a held hand is rolled, in degrees. </summary>
+    /// <summary> How far round its forearm a held hand is rolled before its upper arm takes the rest, how much of that at the most, and between which bends of the elbow that fades out, in degrees. </summary>
     private const float ShoulderFrom = 95f, ShoulderMost = 55f, ShoulderBentFrom = 40f, ShoulderBentTo = 75f;
 
-    /// <summary> How that share follows what it should be: in seconds, and degrees a second at the most, unhurried, as an elbow drifts round. </summary>
+    /// <summary> How the upper arm's share follows what it should be: in seconds, and degrees a second at the most, unhurried, as an elbow drifts round; a change smaller than the last of these, in degrees, is not followed. </summary>
     private const float ShoulderSettle = 0.15f, ShoulderFastest = 120f, ShoulderStays = 0.5f;
 
     /// <summary> How far the upper arm of a held hand can take the hand's roll at the most (see <see cref="ShoulderFrom"/>). </summary>
@@ -7049,7 +7520,7 @@ internal sealed partial class LinkEngine
         return float.IsFinite(straight) ? ShoulderMost * DeformMath.RadiansPerDegree * straight : 0f;
     }
 
-    /// <summary> The same for a hand holding a hand: under half a turn, so which way round it went is never in doubt. </summary>
+    /// <summary> The most a held hand is rolled round its forearm from where the animation has it, in degrees: under half a turn, so which way round it went is never in doubt. </summary>
     public const float HeldRollMost = 125f;
 
     /// <summary> How fast a held hand rolls round its forearm at most, in degrees per second, when held fully. </summary>
@@ -7087,18 +7558,10 @@ internal sealed partial class LinkEngine
     {
         var side = ReachSolver.Side(shoulder, elbow, line, out clear);
         var trust = DeformMath.SmoothStep(OwnSideLeast, OwnSideEnough, clear);
-        var own = wrist - shoulder;
-        if (trust >= 1f || own.LengthSquared() < 1e-10f)
+        if (trust >= 1f || !CarriedSide(shoulder, elbow, wrist, line, out var carried, out var ownClear))
             return side;
 
-        own = Vector3.Normalize(own);
-        var ownSide = ReachSolver.Side(shoulder, elbow, own, out var ownClear);
-        var carried = Vector3.Transform(ownSide, DeformMath.FromTo(own, line));
-        carried -= line * Vector3.Dot(carried, line);
-        if (carried.LengthSquared() < 1e-8f)
-            return side;
-
-        var mixed = side * MathF.Max(clear, 1e-3f) + Vector3.Normalize(carried) * (ownClear * (1f - trust));
+        var mixed = side * MathF.Max(clear, 1e-3f) + carried * (ownClear * (1f - trust));
         if (mixed.LengthSquared() < 1e-10f)
             return side;
 
@@ -7119,7 +7582,7 @@ internal sealed partial class LinkEngine
         return float.IsFinite(share) ? share : 0f;
     }
 
-    /// <summary> See <see cref="BehindBack"/>: metres for a body of the usual size, and half shoulder widths. </summary>
+    /// <summary> See <see cref="BehindBack(HandState, Vector3, bool)"/>: metres for a body of the usual size, and half shoulder widths. </summary>
     private const float BehindFrom = 0.06f, BehindTo = 0.12f, BehindOutward = 0.25f;
 
     /// <summary> How far off the line to the target an elbow has to be, as a share of the upper arm. </summary>
@@ -7241,7 +7704,7 @@ internal sealed partial class LinkEngine
             var (best, least) = (side, Breaks(side));
             for (var step = 1; step <= 24; step++)
             {
-                foreach (var way in new[] { 1f, -1f })
+                for (var way = 1f; way >= -1f; way -= 2f)
                 {
                     var broken = Breaks(Round(step * stepDegrees * way));
                     if (broken < least)
@@ -7298,10 +7761,10 @@ internal sealed partial class LinkEngine
     /// <summary> How far ahead, in seconds, a held arm's elbow swinging round looks for which edge of where a shoulder lets it be it goes back to (see SolveArm). </summary>
     private const float CrossAhead = 1f / 30f;
 
-    /// <summary> Walking hand in hand, how far past the edge of what a shoulder does an upper arm is. </summary>
+    /// <summary> Walking hand in hand, how far past the edge of what a shoulder does an upper arm is, as a sine, for its elbow to be swung back all the way (see <see cref="ElbowRoom"/>). </summary>
     private const float RoomSoft = 0.2f;
 
-    /// <summary> Walking hand in hand, how much of the hold is left, letting go. </summary>
+    /// <summary> Walking hand in hand, how much of the hold is left, letting go, when that swing back starts to fade with it. </summary>
     private const float RoomFadeFrom = 0.4f;
 
     /// <summary> Walking hand in hand, how much of a held arm's weight is left, letting go, when the elbow starts having to come back to the animation's side. </summary>
@@ -7727,10 +8190,10 @@ internal sealed partial class LinkEngine
             for (var k = 0; k < rests[i].Joints; k++)
             {
                 var slot = (i * HandGrip.Joints + k) * 2;
-                var (middle, end) = (surface.Distance(Vector3.Lerp(points[k], points[k + 1], 0.5f)), surface.Distance(points[k + 1]));
+                var middle = Vector3.Lerp(points[k], points[k + 1], 0.5f);
                 if (measure)
-                    (least[slot], least[slot + 1]) = (middle, end);
-                else if (middle < least[slot] || end < least[slot + 1])
+                    (least[slot], least[slot + 1]) = (surface.Distance(middle), surface.Distance(points[k + 1]));
+                else if (surface.Distance(points[k + 1]) < least[slot + 1] || surface.Distance(middle) < least[slot])
                     return false;
             }
         }
@@ -7749,16 +8212,20 @@ internal sealed partial class LinkEngine
             return 0f;
 
         var nearest = PadOf(hand, editor);
-        Span<float> least = stackalloc float[rests.Length * HandGrip.Joints * 2];
-        GripFits(rests, surface, shape, 0f, 0f, least, measure: true);
-        for (var i = 0; i < least.Length; i++)
-            least[i] = MathF.Min(nearest, least[i]) - 1e-4f;
-
+        Span<float> slots = stackalloc float[HandGrip.Joints * 2];
         var room = most;
         for (var i = 0; i < rests.Length && room > 0f; i++)
         {
+            // Clear by its whole pad it fits however it lies when open: only where not is that looked at, and what is nearer then may stay as near.
             var one = rests.Slice(i, 1);
-            var slots = least.Slice(i * HandGrip.Joints * 2, HandGrip.Joints * 2);
+            slots.Fill(nearest - 1e-4f);
+            if (GripFits(one, surface, shape, room, 0f, slots))
+                continue;
+
+            slots.Fill(float.MaxValue);
+            GripFits(one, surface, shape, 0f, 0f, slots, measure: true);
+            for (var k = 0; k < slots.Length; k++)
+                slots[k] = MathF.Min(nearest, slots[k]) - 1e-4f;
             if (GripFits(one, surface, shape, room, 0f, slots))
                 continue;
 
@@ -7832,7 +8299,6 @@ internal sealed partial class LinkEngine
             (hand.FingerOff, was) = (off, off);
             (hand.ThumbGrip, hand.ThumbStand, hand.ThumbLean) = (ReferenceEquals(shape, HandShape.ShaftGrip) && hand.ShaftGripStep == stepCount ? hand.ThumbWanted : 0f, HandShape.ThumbStandMost * DeformMath.RadiansPerDegree, 0f);
             Array.Clear(hand.FingerMore);
-            hand.TwoIn = TwoInNext(hand, dt);
         }
         else if (hand.FingerStep < stepCount)
         {
@@ -7863,8 +8329,8 @@ internal sealed partial class LinkEngine
 
         if (hand.FingerStep < stepCount)
         {
-            if (hand.FingerStep >= stepCount - 1)
-                hand.TwoIn = TwoInNext(hand, dt);
+            TwoFrontNext(hand);
+            (hand.TwoIn, hand.Tucked) = (TwoInNext(hand, dt), TuckedNext(hand, dt));
             var pace = FingerShareRate * MathF.Max(dt, 0f);
             hand.FingerShare = Math.Clamp(hand.FingerShare + Math.Clamp(Math.Clamp(share, 0f, 1f) - hand.FingerShare, -pace, pace), 0f, 1f);
             if (atOnce)
@@ -7886,9 +8352,11 @@ internal sealed partial class LinkEngine
             ref readonly var one = ref rest[finger];
             var isThumb = finger == HandState.Thumb;
             var by = isThumb ? 0f : (hand.FingerGrip + hand.FingerMore[finger]) * one.Takes;
-            var two = finger is HandState.Middle or HandState.Ring ? hand.TwoIn : 0f;
-            var twoShape = one.Joints >= 3 ? HandShape.TwoIn : HandShape.TwoInShort;
-            var (angle, away) = (0f, Quaternion.CreateFromAxisAngle(one.Away, isThumb ? hand.FingerOff.X : hand.FingerOff.Y));
+            var front = hand.TwoFront;
+            var two = (front ? finger is HandState.Index or HandState.Middle : finger is HandState.Middle or HandState.Ring) ? hand.TwoIn : 0f;
+            var twoShape = HandShape.TwoShape(front, one.Joints);
+            var tuck = front && finger is HandState.Ring or HandState.Little ? hand.Tucked : 0f;
+            var angle = 0f;
             var (posedBefore, shownBefore, at) = (one.Parent, one.Parent, one.Base);
             for (var k = 0; k < one.Joints; k++)
             {
@@ -7896,8 +8364,9 @@ internal sealed partial class LinkEngine
                 if (!editor.TryGet(bone, out var now))
                     break;
 
-                angle += (shape[Math.Min(k, shape.Length - 1)] * HandShape.BendOf(shape, finger, k) * by + twoShape[Math.Min(k, twoShape.Length - 1)] * two) * DeformMath.RadiansPerDegree;
-                var turned = isThumb ? ThumbTurn(one, k, hand.FingerOff.X, hand.ThumbGrip, hand.ThumbStand, hand.ThumbLean) : away * Quaternion.CreateFromAxisAngle(one.Hinge, angle);
+                angle += (shape[Math.Min(k, shape.Length - 1)] * HandShape.BendOf(shape, finger, k) * by + twoShape[Math.Min(k, twoShape.Length - 1)] * two
+                          + HandShape.Tucked[Math.Min(k, HandShape.Tucked.Length - 1)] * tuck) * DeformMath.RadiansPerDegree;
+                var turned = isThumb ? ThumbTurn(one, k, hand.FingerOff.X, hand.ThumbGrip, hand.ThumbStand, hand.ThumbLean) : Quaternion.CreateFromAxisAngle(one.Hinge, angle);
                 var posed = Quaternion.Normalize(turned * one.Straight[k]);
                 var shown = Quaternion.Normalize(shownBefore * Quaternion.Slerp(one.Animated[k], Quaternion.Normalize(Quaternion.Conjugate(posedBefore) * posed), hand.FingerShare));
                 if (k > 0)
@@ -7939,12 +8408,20 @@ internal sealed partial class LinkEngine
             for (var i = 0; i < four.Length; i++)
                 room = MathF.Min(room, single[i] = GripRoom(hand, editor, four.Slice(i, 1), surface, shape, Math.Clamp(grip, 0f, 1f)));
         }
-        else
+
+        var off = new Vector2(ThumbOffShaft, 0f);
+        if (!shaft)
         {
-            room = GripRoom(hand, editor, four, surface, shape, Math.Clamp(grip, 0f, 1f));
+            // While the hand lies on real skin as it did, what that said of its fingers a moment ago still holds.
+            var real = surface is GripSurface { Real: { On: true } body } && ReferenceEquals(hand.FingerProfile, shape) ? body : default;
+            var (most, pad, at) = (Math.Clamp(grip, 0f, 1f), PadOf(hand, editor), all[HandState.Index].Base);
+            var (palm, fingers) = (Vector3.Transform(hand.PalmModel, hand.AppliedTurn), Vector3.Transform(hand.FingersModel, hand.AppliedTurn));
+            room = SaidAlready(ref hand.RoomSaid, real, most, at, palm, fingers, pad, dt) ? hand.RoomSaid.Value
+                : Said(ref hand.RoomSaid, real, most, at, palm, fingers, pad, GripRoom(hand, editor, four, surface, shape, most));
+            off.X = SaidAlready(ref hand.OffSaid, real, 0f, at, palm, fingers, pad, dt) ? hand.OffSaid.Value
+                : Said(ref hand.OffSaid, real, 0f, at, palm, fingers, pad, OffRoom(hand, editor, all[..1], surface, ThumbOffMost));
         }
 
-        var off = new Vector2(shaft ? ThumbOffShaft : OffRoom(hand, editor, all[..1], surface, ThumbOffMost), 0f);
         if (shaft && hand.FingerStep >= stepCount - 1 && ReferenceEquals(hand.FingerProfile, shape) && hand.FingerGrip > room)
             (hand.FingerGrip, hand.FingerGripSpeed) = (room, 0f);
 
@@ -7986,7 +8463,7 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> The fingers of hands that hold each other palm to palm, once every arm has been written this frame: one clean clasp (see <see cref="ClaspFingers"/>). </summary>
-    private bool FinishFingers(IReadOnlyList<Member> members, float dt)
+    private bool FinishFingers(List<Member> members, float dt)
     {
         foreach (var member in members)
         {

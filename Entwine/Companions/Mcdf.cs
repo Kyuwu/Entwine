@@ -186,6 +186,9 @@ internal static class Mcdf
                 var length = Property(file, "Length") is { ValueKind: JsonValueKind.Number } number && number.TryGetInt64(out var bytes) ? bytes : -1;
                 if (length < 0)
                     throw new McdfException(McdfProblems.Damaged);
+                // Each by itself too: a few made-up lengths added up run over, and pass for a small file.
+                if (length > MostBytes)
+                    throw new McdfException(McdfProblems.TooBig);
                 files.Add(new McdfEntry(paths, length, Text(file, "Hash")));
                 if (files.Count > MostFiles)
                     throw new McdfException(McdfProblems.TooBig);

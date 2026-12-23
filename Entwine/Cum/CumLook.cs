@@ -96,7 +96,5 @@ internal readonly struct CumLook
         => at < usualAt ? least + (usual - least) * at / usualAt : usual + (most - usual) * (at - usualAt) / (1f - usualAt);
 
     /// <summary> The colour rounded to 5 bits a channel, and the see-through step: two looks with the same key are drawn with the same files. </summary>
-    public int Key => (SeeThroughStep << 15) | (Channel(Colour.X) << 10) | (Channel(Colour.Y) << 5) | Channel(Colour.Z);
-
-    private static int Channel(float value) => Math.Clamp((int)MathF.Round(value * 31f), 0, 31);
+    public int Key => CumFiles.Packed(Colour, SeeThroughStep);
 }

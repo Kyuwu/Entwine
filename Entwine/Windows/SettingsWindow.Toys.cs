@@ -1,5 +1,4 @@
 using System;
-using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Entwine.Toys;
@@ -66,11 +65,9 @@ internal sealed partial class SettingsWindow
 
         if (Ui.BeginCard("toystop"))
         {
-            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Text);
             if (Ui.Button("Stop all toys", FontAwesomeIcon.StopCircle, primary: true, width: ImGui.GetContentRegionAvail().X,
                     tooltip: "Stops every toy and switches the link off. In chat: /entwine toys stop."))
                 toys.StopEverything();
-            ImGui.PopStyleColor();
 
             Ui.RowLine();
             var most = Config.ToyMost * 100f;
