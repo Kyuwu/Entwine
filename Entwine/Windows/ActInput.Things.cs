@@ -86,7 +86,7 @@ internal sealed partial class ActInput
         // No quick click any more: let go at once on the mark of a limb that stays, the limb is not taken off.
         press!.At -= 1.0;
         FileLog.Write($"bends for things: {(teases ? "teasing" : "neutral")}, by the middle mouse button");
-        plugin.Toasts.Say(teases ? PartsEditor.TeaseTile : "Neutral", teases ? "Ass up, back arched." : "You bend as anyone would.", ToastKind.Info, TimeSpan.FromSeconds(3));
+        plugin.Toasts.Say(teases ? PartsEditor.TeaseTile : "Neutral", teases ? "Ass up, back arched." : AsSelf ? "You bend as anyone would." : "Bends as anyone would.", ToastKind.Info, TimeSpan.FromSeconds(3));
     }
 
     /// <summary> A press on skin that went on until now has ended: things wait <see cref="SkinGuard"/> before they take a press. </summary>
@@ -251,7 +251,7 @@ internal sealed partial class ActInput
     /// One that waits goes on with a new number once the mouse finds it a place it gets to. </summary>
     private void PickThing(KeptHold hold, WorldPlace place, Vector2 gap, Vector2 mouse, ImGuiMouseButton button)
     {
-        if (mine == null || !kept.Remove(hold))
+        if (mine == null || !Staying.Remove(hold))
             return;
 
         var number = hold.Running ? hold.Serial : ++serial;
@@ -401,11 +401,12 @@ internal sealed partial class ActInput
     private void KeepThing(Press done)
     {
         var deformer = plugin.Deformer;
-        mine ??= deformer.LocalName.Length > 0 ? deformer.Find(deformer.LocalName) : null;
+        mine ??= Holder(playAs);
         if (mine == null)
             return;
 
-        keptBy = deformer.LocalName;
+        if (AsSelf)
+            keptBy = deformer.LocalName;
         foreach (var doing in done.Hands)
         {
             if (doing.Mirrored ? !done.HasTwin : !done.HasThing)
@@ -428,10 +429,10 @@ internal sealed partial class ActInput
                 place = stood;
             }
 
-            kept.RemoveAll(old => old.Right == doing.Right && old.Feet == done.Feet);
-            kept.Add(new KeptHold
+            Staying.RemoveAll(old => old.Right == doing.Right && old.Feet == done.Feet);
+            Staying.Add(new KeptHold
             {
-                Owner = keptBy, Place = place.Kind, Right = doing.Right, Feet = done.Feet, Own = true, On = Vector2.Zero,
+                Of = playAs, Owner = mine.Name, Place = place.Kind, Right = doing.Right, Feet = done.Feet, Own = true, On = Vector2.Zero,
                 Serial = doing.Serial, Running = done.Holding, World = place,
             });
         }

@@ -1138,6 +1138,7 @@ internal sealed unsafe class Deformer
             member.Runtime.Lift = editor != null && actor != null && float.IsFinite(actor->DrawOffset.Y) ? Math.Clamp(actor->DrawOffset.Y, 0f, LinkEngine.LiftMost) : 0f;
             member.Runtime.Label = member.Name;
             member.Runtime.IsLocal = LocalName.Length > 0 && member.Name == LocalName;
+            member.Runtime.Companion = member.FromCompanion && !member.Runtime.IsLocal;
             var posed = inGPose && member.Slot.ObjectIndex >= ActorSlot.GPoseFirst;
             member.Runtime.Kin = member.FromCompanion || posed || member.Received != null || member.Source == SetupSource.Pair ? Kin.Pair : member.InParty ? Kin.Party : Kin.Other;
             member.Present = editor != null;
@@ -1471,6 +1472,9 @@ internal sealed unsafe class Deformer
 
     /// <summary> The user's hands may be on their own body: as the Touch card has it, or in a round of intimate mode they started themself. </summary>
     public bool MaySelf => plugin.Configuration.ActsOnSelf || (plugin.Intimate is { State: { Active: true, Watch.ByStart: true } } && plugin.Configuration.AdultContent);
+
+    /// <summary> The same for whoever's hands the mouse moves: a companion's as the Touch card has it, never by the user's own round. </summary>
+    public bool MaySelfOf(SceneMember member) => member.Runtime.IsLocal ? MaySelf : member.Runtime.Companion && plugin.Configuration.ActsOnSelf;
 
     /// <summary> What a hand does at the user's own places: theirs, or somebody else's where that does more. </summary>
     private SoloTouch TouchOn(Member own)
@@ -1873,9 +1877,6 @@ internal sealed unsafe class Deformer
     public void MarkEdge(Member target, SpotState? spot, HandState hand, Span<System.Numerics.Vector3> points, float most)
         => engine.MarkEdge(target, spot, hand, points, most);
 
-    /// <summary> The same as far as another one's hand may be put on it to rest: its places that are switched on. </summary>
-    public void BuildRestSkin(SceneMember actor, SceneMember target, SkinMap into) => engine.BuildRest(actor.Runtime, target.Runtime, into);
-
     /// <summary> Ends whatever other players' plugins asked of their characters' hands, as when pairing or grabbing is switched off: with nobody left to say so, nothing goes on. </summary>
     public void ForgetRemoteActs()
     {
@@ -1883,7 +1884,7 @@ internal sealed unsafe class Deformer
         {
             foreach (var member in scene)
             {
-                if (!member.Runtime.IsLocal)
+                if (!member.Runtime.Played)
                     LetGoAll(member);
             }
         }
@@ -1907,7 +1908,7 @@ internal sealed unsafe class Deformer
     {
         lock (Gate)
         {
-            if (!scene.Contains(actor) || !scene.Contains(target) || (ReferenceEquals(actor, target) && !(actor.Runtime.IsLocal && MaySelf)))
+            if (!scene.Contains(actor) || !scene.Contains(target) || (ReferenceEquals(actor, target) && !MaySelfOf(actor)))
                 return false;
 
             var hand = HandOf(actor, rightHand, foot);
@@ -1954,12 +1955,12 @@ internal sealed unsafe class Deformer
         }
     }
 
-    /// <summary> Asks one of the user's own hands or feet to be put on a thing in the world, or to stay there: the place as the mouse found it, or as a hold that stays kept it. </summary>
+    /// <summary> Asks a hand or foot of the user's own, or of a companion of theirs, to be put on a thing in the world, or to stay there: the place as the mouse found it, or as a hold that stays kept it. </summary>
     public bool AskThing(SceneMember actor, bool rightHand, bool foot, int serial, WorldPlace place)
     {
         lock (Gate)
         {
-            if (!scene.Contains(actor) || !actor.Runtime.IsLocal || !place.IsFinite || HandOf(actor, rightHand, foot) is not { } hand)
+            if (!scene.Contains(actor) || !actor.Runtime.Played || !place.IsFinite || HandOf(actor, rightHand, foot) is not { } hand)
                 return false;
 
             // One that stays is asked for every frame: the same ask goes on.

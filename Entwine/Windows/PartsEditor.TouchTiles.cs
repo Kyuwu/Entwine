@@ -11,7 +11,7 @@ namespace Entwine.Windows;
 internal sealed partial class PartsEditor
 {
     /// <summary> The names on the tiles. </summary>
-    internal const string HoldTile = "Hold hands", HugTile = "Hug", RestTile = "Rest a hand", SelfTile = "Touch myself", LeanTile = "Lean over", KeepsTile = "Keeps going", StayTile = "Holds stay", KissTile = "Kiss", BehindTile = "From behind", SideTile = "Side by side";
+    internal const string HoldTile = "Hold hands", HugTile = "Hug", RestTile = "Rest a hand", SelfTile = "Touch myself", ItselfTile = "Touch itself", LeanTile = "Lean over", KeepsTile = "Keeps going", StayTile = "Holds stay", KissTile = "Kiss", BehindTile = "From behind", SideTile = "Side by side";
 
     /// <summary> The chip at the end of Hands, Feet and Auto: lit, the body teases for its hands and feet on things; unlit, it bends as anybody would (see <see cref="BendPose"/>). </summary>
     internal const string TeaseTile = "Teasing",
@@ -59,9 +59,6 @@ internal sealed partial class PartsEditor
     internal static string? TouchNoticeSeen { get; private set; }
     internal static string TouchNowSeen { get; private set; } = string.Empty;
     internal static string MouseLineSeen { get; private set; } = string.Empty;
-
-    /// <summary> For the checks: where the middle of Place hands was drawn last. </summary>
-    internal static Vector2 PlaceButtonAt { get; set; }
 
     /// <summary> One tile as drawn: its name and words, whether it is lit, where it is, and its small sliders button. </summary>
     internal sealed record TouchTileSeen(string Name, string Words, bool On, Vector2 Min, Vector2 Max, bool Adjusts, bool Adjusting);
@@ -262,36 +259,51 @@ internal sealed partial class PartsEditor
     private string StayBack()
         => ActInput.StayKeyName(Config) != null ? $" ({KeyWords[Math.Clamp(Config.StayKey, 0, KeyWords.Length - 1)]} as you let go takes it back)" : string.Empty;
 
-    /// <summary> What the user does with the mouse: keep it on others, place hands, touch themselves, and with what. </summary>
-    private void DrawMouseTiles(CharacterSetup setup, SceneMember? member, bool live)
+    /// <summary> What the user does with the mouse: keep it on others, let holds stay, touch themselves, and with what. On a companion's card the same with the companion's
+    /// hands, which the mouse has for as long as the first tile is on. </summary>
+    private void DrawMouseTiles(CharacterSetup setup, SceneMember? member, bool live, bool mine, string name)
     {
         var acts = plugin.Acts;
+        var first = mine ? string.Empty : ToolsView.FirstName(name);
+        live &= mine || member is { Present: true };
+        var on = mine ? acts.KeepOn : acts.PlayAs == name;
         var top = ImGui.GetCursorScreenPos();
         var one = KeyWords[Math.Clamp(Config.ActKey, 0, KeyWords.Length - 1)];
         var both = KeyWords[Math.Clamp(Config.ActBothKey, 0, KeyWords.Length - 1)];
         var feet = Config.TouchWith == Configuration.TouchFeet;
         var click = feet ? "click with a foot" : "click someone";
-        MouseLineSeen = acts.KeepOn ? (acts.Status.Length > 0 ? acts.Status : feet ? "click with a foot" : "click on someone")
+        MouseLineSeen = on && (mine || live) ? (acts.Status.Length > 0 ? acts.Status : feet ? "click with a foot" : "click on someone")
+            : !mine ? member is { Present: true } ? $"press {KeepOnLabel}" : $"{first} is not here"
             : Config.ActKey > 0 ? $"hold {one}, {click}" : Config.ActBothKey > 0 ? $"hold {both}, {click}" : $"press {KeepOnLabel}";
-        TileTitle("With the mouse", MouseLineSeen, acts.KeepOn ? Theme.Blue : Theme.Muted,
-            $"Hold {one} and click someone to pet. Keep the button down to hold, drag to move.\n"
+        TileTitle("With the mouse", MouseLineSeen, on ? Theme.Blue : Theme.Muted,
+            (mine ? $"Hold {one} and click someone to pet." : $"With {KeepOnLabel} on, the mouse has {first}'s hands: click someone to pet, you too.") + " Keep the button down to hold, drag to move.\n"
             + $"Left button: left {(feet ? "foot" : "hand")}. Right button: right {(feet ? "foot" : "hand")}. {both}: both."
-            + (Config.ActKey > 0 ? $"\nWith {one} held, the ground, a wall or furniture works the same: what you put there stays{StayBack()}. Press your own hand or foot to pick it up." : string.Empty));
+            + (Config.ActKey > 0 ? $"\nWith {one} held, the ground, a wall or furniture works the same: what you put there stays{StayBack()}. Press {(mine ? "your own" : $"{first}'s")} hand or foot to pick it up." : string.Empty)
+            + (mine ? string.Empty : $"\nYour pairs see {first}'s hands that stay on somebody. The rest shows on your screen only."));
 
         var row = Ui.BeginTiles(2, side: true);
         ImGui.BeginDisabled(!live);
-        if (SwitchTile(row, 0, FontAwesomeIcon.HandRock, KeepOnLabel, "no key needed", acts.KeepOn && live, false,
-                acts.KeepOn
-                    ? "Clicks pet and hold, no key needed. Press again to stop."
-                    : "Click others to pet and hold without holding a key. Also /entwine touch.", mark: "touch-keepon", colour: Theme.Pink))
-            acts.KeepOn = !acts.KeepOn;
-        var placed = (setup.Hands ?? []).FindAll(Pinned).Count + plugin.Acts.Kept.Count;
+        if (SwitchTile(row, 0, FontAwesomeIcon.HandRock, KeepOnLabel, mine ? "no key needed" : touchWords.Get(2, first, string.Empty, static (a, _) => $"with {a}'s hands"), on && live, false,
+                !mine
+                    ? on ? "Press again, or close this card, to have your own hands back." : $"Clicks pet and hold with {first}'s hands while this card is open. You can be touched too."
+                    : on
+                        ? "Clicks pet and hold, no key needed. Press again to stop."
+                        : "Click others to pet and hold without holding a key. Also /entwine touch.", mark: mine ? "touch-keepon" : null, colour: Theme.Pink))
+        {
+            if (mine)
+                acts.KeepOn = !acts.KeepOn;
+            else
+                acts.PlayWith(on ? string.Empty : name);
+        }
+
+        var staying = acts.KeptBy(mine ? string.Empty : name).Count;
+        var placed = staying + (mine ? (setup.Hands ?? []).FindAll(Pinned).Count : 0);
         var stayKey = ActInput.StayKeyName(Config);
         if (SwitchTile(row, 1, FontAwesomeIcon.Thumbtack, StayTile,
-                placed > 0 ? plugin.Acts.Kept.Count == placed ? Words.Count(placed, "hold") + " staying" : Words.Count(placed, "hand") + " placed" : Config.HandsStay || stayKey == null ? "where you let go" : $"or {stayKey} as you let go",
+                placed > 0 ? staying == placed ? Words.Count(placed, "hold") + " staying" : Words.Count(placed, "hand") + " placed" : Config.HandsStay || stayKey == null ? "where you let go" : $"or {stayKey} as you let go",
                 Config.HandsStay && live, placed > 0,
                 "A hold stays where you let go, hand or foot. Hold again to move it."
-                + (stayKey != null ? $"\n{stayKey} as you let go: the other way, for that hold." : string.Empty), mark: "touch-place", colour: Theme.Pink))
+                + (stayKey != null ? $"\n{stayKey} as you let go: the other way, for that hold." : string.Empty), mark: mine ? "touch-place" : null, colour: Theme.Pink))
         {
             Config.HandsStay = !Config.HandsStay;
             Config.Save();
@@ -304,7 +316,8 @@ internal sealed partial class PartsEditor
         var adult = IntimateShown(member, lookedSmall);
         var more = Ui.BeginTiles(adult ? 3 : 2, side: true);
         if (SwitchTile(more, 0, FontAwesomeIcon.Pray, LeanTile, setup.LeanOver ? "to reach further" : "arm's length only", setup.LeanOver, false,
-                "You lean over to reach a place further than your arm goes. For the floor, walls and furniture you always do."))
+                mine ? "You lean over to reach a place further than your arm goes. For the floor, walls and furniture you always do."
+                    : $"{first} leans over to reach a place further than an arm goes. For the floor, walls and furniture always."))
         {
             setup.LeanOver = !setup.LeanOver;
             Config.Save();
@@ -312,9 +325,9 @@ internal sealed partial class PartsEditor
 
         var places = (setup.Spots ?? []).Exists(spot => spot.Template is not (PartTemplates.Shoulders or PartTemplates.UpperArms));
         var bare = Config.ActsOnSelf && !places;
-        if (SwitchTile(more, 1, FontAwesomeIcon.User, SelfTile, bare ? "no places yet" : "where I reach", Config.ActsOnSelf, false,
-                bare ? "Your places are the ones under \"How close others may get\"."
-                    : "Pet and hold your own body with the mouse, where your hands reach.", wordsColour: bare ? Theme.Warn : null))
+        if (SwitchTile(more, 1, FontAwesomeIcon.User, mine ? SelfTile : ItselfTile, bare ? "no places yet" : mine ? "where I reach" : "where it reaches", Config.ActsOnSelf, false,
+                bare ? $"{(mine ? "Your" : $"{first}'s")} places are the ones under \"How close others may get\"."
+                    : mine ? "Pet and hold your own body with the mouse, where your hands reach." : $"{first}'s hands may be on {first}'s own body. One switch with yours.", wordsColour: bare ? Theme.Warn : null))
         {
             Config.ActsOnSelf = !Config.ActsOnSelf;
             Config.Save();
@@ -328,18 +341,20 @@ internal sealed partial class PartsEditor
         }
 
         Ui.EndTiles(more);
-        GuideMarks.Row("touch-acts", top);
-        DrawKept();
-        DrawPlaced(setup, member);
-        DrawLimbTiles(setup, adult);
+        if (mine)
+            GuideMarks.Row("touch-acts", top);
+        DrawKept(mine ? string.Empty : name);
+        if (mine)
+            DrawPlaced(setup, member);
+        DrawLimbTiles(setup, adult, mine, first);
         DrawFeelTiles();
 
-        if (Config.PairingEnabled && plugin.Pairing.State == Pairing.MailboxState.Reachable && !plugin.Pairing.LiveCarried)
+        if (mine && Config.PairingEnabled && plugin.Pairing.State == Pairing.MailboxState.Reachable && !plugin.Pairing.LiveCarried)
             Ui.Wrapped(OldMailboxNote, Theme.Faint);
     }
 
     /// <summary> What a click pets and holds with: hands, feet, or whichever gets there; for adults, how the body bends for things at the end of the line. </summary>
-    private void DrawLimbTiles(CharacterSetup setup, bool adult)
+    private void DrawLimbTiles(CharacterSetup setup, bool adult, bool mine, string first)
     {
         var with = Math.Clamp(Config.TouchWith, 0, LimbNames.Length - 1);
         var picked = with;
@@ -356,14 +371,14 @@ internal sealed partial class PartsEditor
 
             Ui.Tooltip(i switch
             {
-                0 => "Clicks use your hands.",
-                1 => "Clicks use your feet. A foot only goes as far as its leg: sit or lie close.",
-                _ => "Your hands. Your feet for the ground and low steps, or where no hand gets there.",
+                0 => mine ? "Clicks use your hands." : $"Clicks use {first}'s hands.",
+                1 => (mine ? "Clicks use your feet." : $"Clicks use {first}'s feet.") + " A foot only goes as far as its leg: sit or lie close.",
+                _ => mine ? "Your hands. Your feet for the ground and low steps, or where no hand gets there." : $"{first}'s hands. Feet for the ground and low steps, or where no hand gets there.",
             } + "\nMiddle click while petting, or /entwine feet, picks the next.");
         }
 
         if (adult)
-            DrawTease(setup, new Vector2(MathF.Round(row.Min.X + room - chip), MathF.Round(row.Min.Y + (row.Size.Y - ImGui.GetFrameHeight()) * 0.5f)), chip);
+            DrawTease(setup, mine, first, new Vector2(MathF.Round(row.Min.X + room - chip), MathF.Round(row.Min.Y + (row.Size.Y - ImGui.GetFrameHeight()) * 0.5f)), chip);
 
         Ui.EndTiles(row);
         if (picked == with)
@@ -376,11 +391,11 @@ internal sealed partial class PartsEditor
     }
 
     /// <summary> The chip at the end of the limbs' line: whether the body teases for its hands and feet on things. </summary>
-    private void DrawTease(CharacterSetup setup, Vector2 at, float width)
+    private void DrawTease(CharacterSetup setup, bool mine, string first, Vector2 at, float width)
     {
         var on = setup.Bend == BendPose.Teasing;
         ImGui.SetCursorScreenPos(at);
-        if (Ui.Chip(TeaseTile, TeaseIcon, on, Theme.Pink, TeaseTip))
+        if (Ui.Chip(TeaseTile, TeaseIcon, on, Theme.Pink, mine ? TeaseTip : $"Ass up, back arched: while {first} stands with a hand or foot on the floor, a wall or furniture.\nOff: bends as anyone would."))
         {
             setup.Bend = on ? BendPose.Neutral : BendPose.Teasing;
             Config.Save();
@@ -414,68 +429,16 @@ internal sealed partial class PartsEditor
         Ui.EndTiles(row);
     }
 
-    /// <summary> Place hands on a companion's card: on a row of its own, with the list of its placed hands while placing. </summary>
-    private void DrawCompanionPlacing(CharacterSetup setup, SceneMember? member, bool live)
-    {
-        TileTitle("With the mouse");
-        var row = Ui.BeginTiles(1);
-        ImGui.BeginDisabled(!live || member is not { Present: true });
-        DrawPlaceTile(setup, row, 0, live);
-        ImGui.EndDisabled();
-        Ui.EndTiles(row);
-        DrawPins(setup, member, live);
-    }
-
-    /// <summary> Place hands on a companion's card, or Done placing while it is on, with how many of its hands are placed. </summary>
-    private void DrawPlaceTile(CharacterSetup setup, in Ui.TileRow row, int place, bool live)
-    {
-        var placer = plugin.Placer;
-        if (placer.Active && !live)
-            placer.Toggle();
-
-        var placing = placer.Active;
-        var pins = (setup.Hands ?? []).FindAll(Pinned).Count;
-        if (SwitchTile(row, place, FontAwesomeIcon.HandPointer, placing ? PlacingLabel : PlaceLabel, pins > 0 ? Words.Count(pins, "hand") + " placed" : "onto someone", placing, false,
-                placing ? "Stops placing. Placed hands stay."
-                    : "Drag a purple handle onto someone, you too. The hand stays where you let go.", colour: Theme.Pink))
-            placer.Toggle();
-        PlaceButtonAt = row.At(place) + row.Size * 0.5f;
-    }
-
-    /// <summary> While a companion's hands are placed: what to do, who allows no places, and every placed hand with a cross that lifts it. </summary>
-    private void DrawPins(CharacterSetup setup, SceneMember? member, bool live)
-    {
-        var placer = plugin.Placer;
-        if (!live || !placer.Active)
-            return;
-
-        ImGui.Spacing();
-        Ui.Wrapped(placer.Message.Length > 0 ? placer.Message : "Drag a purple handle onto someone in the game, near a blue ring.", Theme.Blue);
-
-        GatherWithoutPlaces(member);
-        if (withoutPlaces.Count > 0)
-        {
-            var room = ImGui.GetContentRegionAvail().X - ImGui.GetTextLineHeight() - 8f * S;
-            var shown = WithoutPlacesLine(room, out var shortened);
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, shown);
-            if (shortened && ImGui.IsItemHovered())
-                Ui.Tooltip($"No places yet: {string.Join(", ", withoutPlaces)}.\n\n{WithoutPlacesHelp}");
-            Ui.Help(WithoutPlacesHelp);
-        }
-
-        DrawPlaced(setup, member);
-    }
-
     /// <summary> Every hold that stays, with "waiting" while its hand cannot be there and a cross that takes it off. </summary>
-    private void DrawKept()
+    private void DrawKept(string of)
     {
         var acts = plugin.Acts;
+        var holds = acts.KeptBy(of);
         var right = ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X;
-        for (var i = 0; i < acts.Kept.Count; i++)
+        for (var i = 0; i < holds.Count; i++)
         {
             // Each hold that stays is a chip on the line, as many to a line as fit; one that waits shows faint.
-            var hold = acts.Kept[i];
+            var hold = holds[i];
             var label = ActInput.KeptChip(hold);
             if (i > 0)
                 NextOnLine(right, Ui.ChipWidth(label, FontAwesomeIcon.Times));

@@ -135,7 +135,7 @@ internal sealed partial class ActInput
         if (mode != 0 && withFeet && press == null && !over.Found && !overThing.Found && limbUnder == null)
             Sign(list, FootIcon, mouse + new Vector2(20f, 14f) * S, mineTone, 0.55f, 0.75f);
 
-        var me = deformer.LocalName.Length > 0 ? deformer.Find(deformer.LocalName) : null;
+        var me = Holder(playAs);
         if (me is not { Present: true })
             return;
 
@@ -280,7 +280,7 @@ internal sealed partial class ActInput
     /// <summary> The hold that stays of this limb, if it has one. </summary>
     private KeptHold? PinOf(HandState hand)
     {
-        foreach (var hold in kept)
+        foreach (var hold in Staying)
         {
             if (hold.Right == hand.IsRight && hold.Feet == hand.Foot)
                 return hold;

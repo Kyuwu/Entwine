@@ -44,9 +44,6 @@ public sealed class Plugin : IDalamudPlugin
     internal Overlay Overlay { get; }
     internal BonePicker Picker { get; }
 
-    /// <summary> Putting a companion's hands on places by dragging them there. </summary>
-    internal HandPlacer Placer { get; }
-
     /// <summary> Holding and petting with the mouse, while its key is held. </summary>
     internal ActInput Acts { get; }
     internal IpcProvider Ipc { get; }
@@ -157,7 +154,6 @@ public sealed class Plugin : IDalamudPlugin
         Pairing.LooksOut = Companions.SharedLooks;
         Overlay = new Overlay(this);
         Picker = new BonePicker(this);
-        Placer = new HandPlacer(this);
         Acts = new ActInput(this) { Typing = IsTyping };
         Deformer.SurfaceRay = Acts.Surface;
         Theme.PushIconFont = () => PluginInterface.UiBuilder.IconFontHandle.Push();

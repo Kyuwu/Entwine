@@ -60,9 +60,6 @@ internal static partial class Shots
         }
 
         Mine("none", TouchScene());
-        var placing = TouchScene();
-        placing.Plugin.Placer.Toggle();
-        Mine("placing", placing, 640f);
         Mine("resting", TouchScene(LeftShoulder));
 
         Mine("waiting", TouchScene(m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Juno, "Left side of the waist"), juno: t => PartTemplates.Set(t, PartTemplates.Waist, false)));
@@ -241,7 +238,7 @@ internal static partial class Shots
         Check("Keep mouse on is lit while it is on, and not while it is off", Tile("keepon 100", PartsEditor.KeepOnLabel).On && !Tile("none 100", PartsEditor.KeepOnLabel).On);
         Check($"Holds stay is off as it comes and says its key (\"{Tile("none 100", PartsEditor.StayTile).Words}\"); the user's own card has no placing of its own any more",
             !Tile("none 100", PartsEditor.StayTile).On && !new Configuration().HandsStay && Tile("none 100", PartsEditor.StayTile).Words == "or Shift as you let go"
-            && seen.Where(pair => !pair.Key.StartsWith("others")).All(pair => !pair.Value.Tiles.Exists(tile => tile.Name is PartsEditor.PlaceLabel or PartsEditor.PlacingLabel)));
+            && seen.Where(pair => !pair.Key.StartsWith("others")).All(pair => !pair.Value.Tiles.Exists(tile => tile.Name is "Place hands" or "Done placing")));
         Check($"Holds stay says how many are placed (\"{Tile("resting 100", PartsEditor.StayTile).Words}\"), and the first line where (\"{seen["resting 100"].Now}\")",
             Tile("resting 100", PartsEditor.StayTile).Words == "1 hand placed" && seen["resting 100"].Now.Contains("left shoulder", StringComparison.Ordinal));
         Check($"what is beside a holding hand says what letting go does: \"{ActInput.StayWords(false, "Shift", false)}\", \"{ActInput.StayWords(true, "Shift", true)}\", \"{ActInput.StayWords(true, "Shift", false)}\", \"{ActInput.StayWords(false, "Shift", true)}\", and nothing with neither",

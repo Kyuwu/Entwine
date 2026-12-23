@@ -75,6 +75,8 @@ internal sealed partial class ActInput
     private readonly List<Body> bodies = new();
     private int bodyCount;
     private readonly List<Ring> rings = new();
+
+    /// <summary> The body whose hands the mouse has this frame: the user's own character, or the companion of <see cref="PlayAs"/>. </summary>
     private SceneMember? mine;
     private HandState? rightHand, leftHand;
 
@@ -174,6 +176,8 @@ internal sealed partial class ActInput
             return "Entwine is off. Switch it on first.";
 
         KeepOn = !KeepOn;
+        if (KeepOn)
+            PlayWith(string.Empty);
         return null;
     }
 
@@ -218,9 +222,6 @@ internal sealed partial class ActInput
     /// <summary> Once a game frame while nothing is drawn, as with the game's interface hidden: the hands that stay go on staying. </summary>
     public void TickHidden()
     {
-        if (kept.Count == 0)
-            return;
-
         lock (plugin.Deformer.Gate)
             KeepUp();
     }
@@ -233,7 +234,7 @@ internal sealed partial class ActInput
     private bool Stays() => (plugin.Configuration.HandsStay || StaysAlone()) != StayKeyHeld();
 
     /// <summary> In a round alone a hold on the user's own body stays by itself: the mouse is needed for the menu. </summary>
-    private bool StaysAlone() => press is { Thing: false } && ReferenceEquals(press.Owner, mine) && plugin.Intimate is { State.Solo: true };
+    private bool StaysAlone() => press is { Thing: false } && AsSelf && ReferenceEquals(press.Owner, mine) && plugin.Intimate is { State.Solo: true };
 
     private bool StayKeyHeld()
     {
@@ -251,7 +252,16 @@ internal sealed partial class ActInput
     /// <summary> A hold that stays after the button is let go: asked for anew every frame, as while the button was down. </summary>
     internal sealed class KeptHold
     {
-        /// <summary> Whose body it is on, by name: the user's own for a hold on themselves, or on a thing. </summary>
+        /// <summary> Whose hand or foot it is: a companion of the user's by name, or empty for the user's own. </summary>
+        public string Of = string.Empty;
+
+        /// <summary> A companion's hold on the user's own character. </summary>
+        public bool OnUser;
+
+        /// <summary> A companion's hand on somebody: it is saved in the companion's setup as well, for the next time and for the user's pairs. </summary>
+        public bool Pinned;
+
+        /// <summary> Whose body it is on, by name: the holder's own for a hold on themselves, or on a thing. </summary>
         public required string Owner;
 
         /// <summary> The place on the body by name; on a thing, what it is in a word: floor, slope, wall. </summary>
@@ -285,7 +295,8 @@ internal sealed partial class ActInput
 
     /// <summary> A hold that stays in words: "Right hand on Mira's left shoulder", "Left foot on the floor". </summary>
     internal static string KeptWords(KeptHold hold)
-        => $"{(hold.Right ? "Right" : "Left")} {(hold.Feet ? "foot" : "hand")} on {(hold.World != null ? $"the {hold.Place}" : Whose(hold.Own ? null : hold.Owner, hold.Place))}";
+        => $"{(hold.Of.Length > 0 ? $"{ToolsView.FirstName(hold.Of)}'s {(hold.Right ? "right" : "left")}" : hold.Right ? "Right" : "Left")} {(hold.Feet ? "foot" : "hand")} on "
+           + (hold.World != null ? $"the {hold.Place}" : hold.OnUser ? $"your {hold.Place.ToLowerInvariant()}" : hold is { Own: true, Of.Length: > 0 } ? $"their own {hold.Place.ToLowerInvariant()}" : Whose(hold.Own ? null : hold.Owner, hold.Place));
 
     /// <summary> A hold that stays in a few words for its chip: "R hand · Mira's left shoulder", "L foot · own belly", "L foot · floor". </summary>
     internal static string KeptChip(KeptHold hold)
@@ -294,25 +305,30 @@ internal sealed partial class ActInput
         if (hold.World != null)
             return $"{limb} · {hold.Place}";
 
-        var who = hold.Own ? "own" : $"{(hold.Owner.IndexOf(' ') is > 0 and var space ? hold.Owner[..space] : hold.Owner)}'s";
+        var who = hold.OnUser ? "your" : hold.Own ? "own" : $"{(hold.Owner.IndexOf(' ') is > 0 and var space ? hold.Owner[..space] : hold.Owner)}'s";
         return $"{limb} · {who} {hold.Place.ToLowerInvariant()}";
     }
 
     /// <summary> Takes a hand or foot that stays off: it lets go and comes back. </summary>
     internal void Lift(KeptHold hold)
     {
-        if (!kept.Remove(hold))
+        if (!HoldsOf(hold.Of).Remove(hold))
             return;
 
         var deformer = plugin.Deformer;
         lock (deformer.Gate)
         {
-            if (deformer.LocalName.Length > 0 && deformer.Find(deformer.LocalName) is { } me)
+            if (Holder(hold.Of) is { } me)
                 deformer.LetGo(me, hold.Right, hold.Serial, hold.Feet);
+            if (hold.Pinned && HandSetupOf(hold.Of, hold.Right) is { PinTo.Length: > 0 } hand)
+            {
+                Unpin(hand);
+                plugin.Configuration.Save();
+            }
         }
     }
 
-    /// <summary> Takes every hand and foot that stays off. </summary>
+    /// <summary> Takes every hand and foot of the user's own that stays off. </summary>
     internal int LiftAll()
     {
         var count = kept.Count;
@@ -327,20 +343,24 @@ internal sealed partial class ActInput
         if (press == null || mine == null)
             return;
 
-        keptBy = mine.Name;
+        if (AsSelf)
+            keptBy = mine.Name;
+        ClearPins();
         foreach (var doing in press.Hands)
         {
             var (place, on) = doing.Mirrored ? (press.TwinSpot!, press.TwinOn) : (press.HoldSpot, press.HoldOn + new Vector2(doing.Aside, 0f));
             var forRound = press is { Picked: true, Back: { } was } ? was.ForRound : StaysAlone() && plugin.Configuration.HandsStay == StayKeyHeld();
-            kept.RemoveAll(old => old.Right == doing.Right && old.Feet == press.Feet);
-            kept.Add(new KeptHold
+            Staying.RemoveAll(old => old.Right == doing.Right && old.Feet == press.Feet);
+            var hold = new KeptHold
             {
+                Of = playAs, OnUser = !AsSelf && press.Owner.Runtime.IsLocal,
                 Owner = press.Owner.Name, Place = place.Setup.Name, Right = doing.Right, Feet = press.Feet, Own = ReferenceEquals(press.Owner, mine),
                 On = on, Serial = doing.Serial, Running = true, ForRound = forRound,
-            });
+            };
+            Staying.Add(hold);
+            SavePin(hold, place.Adult);
         }
 
-        ClearPins();
         press = null;
     }
 
@@ -352,7 +372,7 @@ internal sealed partial class ActInput
 
         lock (plugin.Deformer.Gate)
         {
-            mine ??= plugin.Deformer.LocalName.Length > 0 ? plugin.Deformer.Find(plugin.Deformer.LocalName) : null;
+            mine ??= Holder(playAs);
             if (mine == null || !Stays())
                 return false;
 
@@ -367,11 +387,11 @@ internal sealed partial class ActInput
         if (press == null)
             return;
 
-        kept.RemoveAll(old => old.Feet == press.Feet && press.Hands.Exists(doing => doing.Right == old.Right));
+        Staying.RemoveAll(old => old.Feet == press.Feet && press.Hands.Exists(doing => doing.Right == old.Right));
         ClearPins();
     }
 
-    /// <summary> A hand of the press that was placed the older way, by dragging it, is no longer: the hold has it now. </summary>
+    /// <summary> A hand of the press that was saved as placed somewhere is no longer: the hold has it now. </summary>
     private void ClearPins()
     {
         if (press == null || mine == null || press.Feet)
@@ -383,7 +403,7 @@ internal sealed partial class ActInput
             if (mine.Runtime.Hands.Find(h => h.Standard && h.IsRight == doing.Right)?.Setup is not { PinTo.Length: > 0 } hand)
                 continue;
 
-            (hand.PinTo, hand.PinSpot, hand.PinAdult, hand.PinAcross, hand.PinAlong) = (string.Empty, string.Empty, false, 0f, 0f);
+            Unpin(hand);
             freed = true;
         }
 
@@ -395,19 +415,36 @@ internal sealed partial class ActInput
     /// one on a thing the character walked away from comes off for good. </summary>
     private void KeepUp()
     {
+        var deformer = plugin.Deformer;
+        if (kept.Count > 0 && deformer.LocalName.Length > 0 && deformer.LocalName != keptBy)
+            kept.Clear();
+        KeepUp(string.Empty, kept);
+
+        // A companion's saved hands are holds like any other here: its setup says which, so they are there again after a restart.
+        foreach (var companion in plugin.Configuration.Companions ?? [])
+        {
+            if (string.IsNullOrEmpty(companion.Name) || string.Equals(companion.Name, deformer.LocalName, StringComparison.Ordinal))
+                continue;
+
+            var holds = HoldsOf(companion.Name);
+            FromSetup(companion.Name, holds);
+            KeepUp(companion.Name, holds);
+        }
+    }
+
+    private void KeepUp(string of, List<KeptHold> kept)
+    {
         if (kept.Count == 0)
             return;
 
         var deformer = plugin.Deformer;
-        if (deformer.LocalName.Length > 0 && deformer.LocalName != keptBy)
-        {
-            kept.Clear();
-            return;
-        }
+        var me = Holder(of);
 
-        var me = deformer.LocalName.Length > 0 ? deformer.Find(deformer.LocalName) : null;
-        RoundsOver(me);
-        if (HandsOff())
+        // Sent away or left behind: where it had its hands on things or on itself is over with it. What its setup says waits for it.
+        if (of.Length > 0 && me == null)
+            kept.RemoveAll(static hold => !hold.Pinned);
+        RoundsOver(me, kept);
+        if (HandsOff(of))
         {
             foreach (var hold in kept)
                 hold.Running = false;
@@ -420,7 +457,7 @@ internal sealed partial class ActInput
         {
             var hold = kept[i];
             hold.Running = false;
-            if (me == null || (press != null && press.Feet == hold.Feet && press.Hands.Exists(doing => doing.Right == hold.Right)))
+            if (me == null || Pressing(of, hold.Right, hold.Feet))
                 continue;
 
             var hand = (hold.Feet ? me.Runtime.Feet : me.Runtime.Hands).Find(h => (hold.Feet ? h.Foot : h.Standard) && h.IsRight == hold.Right);
@@ -475,13 +512,13 @@ internal sealed partial class ActInput
     }
 
     /// <summary> A hold that was there for a round alone goes with it, as does one on the user's own body that only the round let be: neither waits for the next. </summary>
-    private void RoundsOver(SceneMember? me)
+    private void RoundsOver(SceneMember? me, List<KeptHold> kept)
     {
         var (deformer, on) = (plugin.Deformer, plugin.Intimate is { State.Active: true });
         for (var i = kept.Count - 1; i >= 0; i--)
         {
             var hold = kept[i];
-            if ((!hold.ForRound || on) && !(hold is { Own: true, World: null } && !deformer.MaySelf))
+            if ((!hold.ForRound || on) && !(hold is { Own: true, World: null } && !(me != null ? deformer.MaySelfOf(me) : deformer.MaySelf)))
                 continue;
 
             if (me != null)
@@ -504,21 +541,21 @@ internal sealed partial class ActInput
     /// <summary> How far out from a place on a thing the ray starts that looks whether the thing is still there, in metres. </summary>
     private const float LookFrom = 0.08f;
 
-    /// <summary> Every hand of the user's own character is switched off, as by the switch in the Touch card's title: the mouse pets and holds nobody. </summary>
-    private bool HandsOff()
+    /// <summary> Every hand of the user's own character (or of the companion named) is switched off, as by the switch in the Touch card's title: the mouse pets and holds nobody with them. </summary>
+    private bool HandsOff(string of)
     {
-        var name = plugin.Deformer.LocalName;
+        var name = of.Length > 0 ? of : plugin.Deformer.LocalName;
         return name.Length > 0 && plugin.Configuration.SetupFor(name).Hands is { Count: > 0 } hands && hands.TrueForAll(static hand => !hand.Enabled);
     }
 
     /// <summary> 0 while off, 1 for one hand, 2 for both hands. </summary>
     private int Mode()
     {
-        if (HandsOff())
+        if (HandsOff(playAs))
             return 0;
 
         var config = plugin.Configuration;
-        if (!config.Enabled || plugin.Placer.Active || Plugin.Condition[ConditionFlag.InCombat] || Typing())
+        if (!config.Enabled || Plugin.Condition[ConditionFlag.InCombat] || Typing())
             return 0;
 
         if (KeyDown(config.ActBothKey))
@@ -526,12 +563,13 @@ internal sealed partial class ActInput
         if (KeyDown(config.ActKey))
             return 1;
 
-        return KeepOn ? 1 : 0;
+        return KeepOn || !AsSelf ? 1 : 0;
     }
 
     /// <summary> Every frame, from the overlay, before the windows. </summary>
     public void DrawOverlay()
     {
+        CheckPlayed();
         var mode = Mode();
         var mouse = ImGui.GetMousePos();
         if (mode != 0 && ImGui.IsMouseClicked(ImGuiMouseButton.Middle))
@@ -607,7 +645,7 @@ internal sealed partial class ActInput
         DrawCatcher(mouse, overPat.Found ? overPat : overHold, mode);
         WatchPress();
         Status = press is { Holding: true }
-            ? press.Thing ? $"{(press.Feet ? "foot" : "hand")} on the {(press.ThingAt is { } at ? (LinkEngine.PlacedNow(mine.Runtime, at, 0) ?? at).Kind : press.Place)}" : $"holding {Whose(ReferenceEquals(press.Owner, mine) ? null : press.Owner.Name, press.Place)}"
+            ? press.Thing ? $"{(press.Feet ? "foot" : "hand")} on the {(press.ThingAt is { } at ? (LinkEngine.PlacedNow(mine.Runtime, at, 0) ?? at).Kind : press.Place)}" : $"holding {(ReferenceEquals(press.Owner, mine) ? AsSelf ? Whose(null, press.Place) : $"their own {press.Place.ToLowerInvariant()}" : !AsSelf && press.Owner.Runtime.IsLocal ? $"your {press.Place.ToLowerInvariant()}" : Whose(press.Owner.Name, press.Place))}"
             : overThing.Found || limbUnder != null || (bodyCount > 0 && rings.Count > 0) ? string.Empty : "nobody near allows it";
     }
 
@@ -1209,7 +1247,7 @@ internal sealed partial class ActInput
         }
 
         // One that waits to come back, or whose place the mouse cannot follow now, only comes off.
-        if (!hold.Running || owner == null || spot == null || !kept.Remove(hold))
+        if (!hold.Running || owner == null || spot == null || !Staying.Remove(hold))
         {
             Lift(hold);
             return;
@@ -1248,7 +1286,7 @@ internal sealed partial class ActInput
             var deformer = plugin.Deformer;
             lock (deformer.Gate)
             {
-                if (deformer.LocalName.Length > 0 && deformer.Find(deformer.LocalName) is { } me)
+                if (Holder(playAs) is { } me)
                 {
                     foreach (var hand in press.Hands)
                         deformer.LetGo(me, hand.Right, hand.Serial, press.Feet);
@@ -1266,8 +1304,9 @@ internal sealed partial class ActInput
             return false;
 
         (back.Place, back.On, back.Running) = (press.HoldSpot.Setup.Name, press.HoldOn, true);
-        if (!kept.Contains(back))
-            kept.Add(back);
+        if (!Staying.Contains(back))
+            Staying.Add(back);
+        SavePin(back, press.HoldSpot.Adult);
         press = null;
         return true;
     }
@@ -1289,7 +1328,7 @@ internal sealed partial class ActInput
         if (!on || !config.Enabled || deformer.LastStepAt == 0 || now - deformer.LastStepAt > StaleAfterMs)
             return;
 
-        var me = deformer.LocalName.Length > 0 ? deformer.Find(deformer.LocalName) : null;
+        var me = Holder(playAs);
         if (me == null || !me.Present)
             return;
 
@@ -1322,7 +1361,7 @@ internal sealed partial class ActInput
         foreach (var other in deformer.Scene)
         {
             var own = ReferenceEquals(other, me);
-            if (own ? !deformer.MaySelf || me.Hidden || withFeet : !other.Present || !deformer.MayLink(me, other) || (withFeet && !other.Runtime.Setup.FeetToo))
+            if (own ? !deformer.MaySelfOf(me) || me.Hidden || withFeet : !other.Present || !deformer.MayLink(me, other) || (withFeet && !other.Runtime.Setup.FeetToo))
                 continue;
 
             if (bodies.Count <= bodyCount)

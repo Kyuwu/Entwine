@@ -713,6 +713,12 @@ internal sealed partial class Member
     /// <summary> The character the user plays. </summary>
     public bool IsLocal;
 
+    /// <summary> Set by the host every frame: one of the user's own companions, whose hands the user may touch with as with their own. </summary>
+    public bool Companion;
+
+    /// <summary> The user's mouse may move this body's hands and feet: their own character, or a companion of theirs. </summary>
+    public bool Played => IsLocal || Companion;
+
     /// <summary> What this character is to the user. </summary>
     public Kin Kin;
 

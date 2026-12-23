@@ -725,6 +725,7 @@ internal static partial class PairingChecks
         SelfMouse(output, fonts);
         StayMouse(output, fonts);
         ThingMouse(output, fonts);
+        CompanionMouse(output, fonts);
 
         Console.WriteLine($"acts with the mouse, whole plugin: {passed - passedBefore} passed, {failed - failedBefore} failed");
         return failed - failedBefore;
