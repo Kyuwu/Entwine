@@ -96,7 +96,7 @@ internal sealed partial class LinkEngine
         var own = ReferenceEquals(target, owner);
         if (hand.Foot && (own || !target.Setup.FeetToo))
             return own ? "no such place" : "no feet there";
-        if ((own && !(owner.IsLocal && AllowSelfActs)) || !Contains(members, target) || !target.Spots.Contains(spot) || (own && !owner.OwnPlaces && owner.IsClosed(spot.Setup)))
+        if ((own && !(owner.Played && AllowSelfActs)) || !Contains(members, target) || !target.Spots.Contains(spot) || (own && !owner.OwnPlaces && owner.IsClosed(spot.Setup)))
             return "no such place";
         if (!target.Ready || !spot.Found)
             return going ? null : "not here";
@@ -714,7 +714,7 @@ internal sealed partial class LinkEngine
         var kind = ActKinds.Played(ask.Kind);
         var strength = float.IsFinite(ask.Strength) ? Math.Clamp(ask.Strength, 0f, 1f) : 0f;
         // Only a pet tells its rhythm and feel there: a hold's three numbers are its pull, or how it goes on by itself.
-        var (rhythm, feel) = RhythmOf(kind == ActKind.Tap ? ask.Pull : Vector3.Zero, ask.Serial, hand.Owner.IsLocal ? Feel : TouchFeel.Natural);
+        var (rhythm, feel) = RhythmOf(kind == ActKind.Tap ? ask.Pull : Vector3.Zero, ask.Serial, hand.Owner.Played ? Feel : TouchFeel.Natural);
         var act = new ActRun
         {
             Serial = ask.Serial,
@@ -1033,7 +1033,7 @@ internal sealed partial class LinkEngine
                     else
                     {
                         var away = Vector3.Distance(act.SkinModel, wanted) * theirs.WorldPerModel / HoldLongWay;
-                        var pace = (hand.Owner.IsLocal ? HoldFollow : HoldFollowFar) / (1f + away * away);
+                        var pace = (hand.Owner.Played ? HoldFollow : HoldFollowFar) / (1f + away * away);
                         DeformMath.Spring(ref act.SkinModel, ref act.SkinVelocity, wanted, pace, 1f, dt);
                         var turned = Vector3.Lerp(act.SkinOut, facing, 1f - MathF.Exp(-pace * dt));
                         act.SkinOut = turned.LengthSquared() > 1e-8f ? Vector3.Normalize(turned) : facing;

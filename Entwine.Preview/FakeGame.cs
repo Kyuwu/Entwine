@@ -156,7 +156,6 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Deformer), Deformer);
         Part(nameof(Plugin.Overlay), new Overlay(Plugin));
         Part(nameof(Plugin.Picker), new BonePicker(Plugin));
-        Part(nameof(Plugin.Placer), new HandPlacer(Plugin));
         // No game camera here: the ray for things meets nothing unless a scene says what is there.
         Part(nameof(Plugin.Acts), new ActInput(Plugin) { PointerSource = static _ => null });
         Part(nameof(Plugin.Hotkeys), new Entwine.Windows.Hotkeys(Plugin));
@@ -387,6 +386,7 @@ internal sealed unsafe class FakeGame
                 var runtime = body.Member.Runtime;
                 runtime.Label = body.Name;
                 runtime.IsLocal = LocalName.Length > 0 && body.Name == LocalName;
+                runtime.Companion = body.Member.FromCompanion && !runtime.IsLocal;
                 runtime.Kin = body.Member.Received != null || body.Member.Source == SetupSource.Pair ? Kin.Pair : Kin.Other;
                 if (!body.Member.Present)
                 {

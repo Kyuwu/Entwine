@@ -270,7 +270,7 @@ internal sealed partial class LinkEngine
         var owner = hand.Owner;
         if (!(hand.Standard || hand.Foot) || !hand.Setup.Enabled || !hand.Found || !owner.Ready || (hand.Foot && !hand.HasPalm))
             return "no hand for it";
-        if (kind != ActKind.Hold || !place.IsFinite || owner.IsLocal == place.Told || (place.Told && owner.Kin != Kin.Pair))
+        if (kind != ActKind.Hold || !place.IsFinite || owner.Played == place.Told || (place.Told && owner.Kin != Kin.Pair))
             return "not allowed there";
 
         // A pair's limb goes by what their own screen says: walking off, turning, the zone and reach are for it to judge, and it lets go there.

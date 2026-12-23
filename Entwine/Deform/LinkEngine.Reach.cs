@@ -109,13 +109,13 @@ internal sealed partial class LinkEngine
         }
     }
 
-    /// <summary> What one body's limbs on things ask of it now. The user's own body is always asked how far it may go, for the mouse; another only with a limb on a thing.
+    /// <summary> What one body's limbs on things ask of it now. A body the user's mouse moves is always asked how far it may go; another only with a limb on a thing.
     /// <paramref name="teases"/>: how much of the teasing pose it did a step ago, and how much more it may now. </summary>
     private void WantReach(Member member, PoseEditor editor, float teases, float more)
     {
         var (right, left) = (OutOnThing(member, right: true, out var rightShare), OutOnThing(member, right: false, out var leftShare));
         var pose = AllowAdult && member.Setup.Adult && member.TakesPart ? member.Setup.Bend : BendPose.Neutral;
-        if (!member.IsLocal && right == null && left == null && pose == BendPose.Neutral)
+        if (!member.Played && right == null && left == null && pose == BendPose.Neutral)
             return;
 
         var spine = default(LeanSpine);

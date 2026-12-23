@@ -14,7 +14,7 @@
             "A far, low or high spot takes the rest of you along: you bow from the hips, bend your knees or go up on your toes. A bench, the floor and a far table are in reach.",
             "A foot out to the side takes your hips with it, and the other foot stays where it stands.",
             "Walk away, turn round or change zone and it lets go.",
-            "Auto uses your hands, and your feet for the ground and low steps, or where no hand gets there.",
+            "Auto uses your hands, and your feet for the ground and low steps, or where no hand gets there. With a palm on the floor, the floor by your feet is for a foot, and your palms stay down.",
             "Your pairs see it too, once they have this version. The guide has a new step for it: Hands and feet on things."
           ]
         },
@@ -54,6 +54,7 @@
         {
           "title": "Also new",
           "items": [
+            "Companions touch the way you do. On a companion's Touch card, Keep mouse on gives the mouse its hands: pet, hold and drag, feet and things too. It takes the place of Place hands and its purple handles. Hands you had placed stay where they were.",
             "Lips is a new place under How close others may get: fingertips on the lips. It is on already where your cheeks and nose were open.",
             "For the floor, walls and furniture you always lean over, also with Lean over off.",
             "If kissing, leaning in for things or hands and feet on things hits an error, only that part switches off. A card at the top of the main window, Off after an error, says which, and everything else goes on.",

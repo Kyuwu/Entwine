@@ -88,7 +88,7 @@ internal sealed partial class ActInput
     {
         var name = ButtonName(button);
         var config = plugin.Configuration;
-        var off = HandsOff() ? "every hand is switched off" : !config.Enabled ? "Entwine is off" : plugin.Placer.Active ? "a hand is being put on a place"
+        var off = HandsOff(playAs) ? "every hand is switched off" : !config.Enabled ? "Entwine is off"
             : Plugin.Condition[ConditionFlag.InCombat] ? "you are in combat" : Typing() ? "you are typing" : mine == null ? "your body is not read" : null;
         if (off != null)
             return $"{name}, not taken: {off}";

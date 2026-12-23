@@ -34,13 +34,11 @@ internal sealed partial class PartsEditor
     /// <summary> How the one drawn holds its hug's other right now. </summary>
     private HugWay hugWay;
 
-    private readonly List<string> withoutPlaces = new();
-
     /// <summary> The card's title on the user's own card. </summary>
     internal const string TouchTitle = "How I touch";
 
-    /// <summary> The tile that keeps the mouse on the user's hands, and the button on a companion's card that places its hands. </summary>
-    internal const string KeepOnLabel = "Keep mouse on", PlaceLabel = "Place hands", PlacingLabel = "Done placing";
+    /// <summary> The tile that keeps the mouse on the user's hands, or on a companion's on its card. </summary>
+    internal const string KeepOnLabel = "Keep mouse on";
 
     /// <summary> The button on "How close others may get" that opens the sliders that move a place. </summary>
     internal const string MovePlaceLabel = "Move a place";
@@ -61,9 +59,9 @@ internal sealed partial class PartsEditor
         if (mine && GuideMarks.TakeScroll("mine-touch"))
             ImGui.SetScrollY(MathF.Max(0f, ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y));
 
-        // Placing a companion's hands goes on while this card is scrolled out of view: only a card that is gone ends it.
-        if (!mine && Config.IsCompanion(name) && Config.Enabled && plugin.Placer.Active)
-            plugin.Placer.MarkShown();
+        // The mouse keeps a companion's hands while this card is scrolled out of view: only a card that is gone gives the user's own back.
+        if (!mine && plugin.Acts.PlayAs == name)
+            plugin.Acts.MarkShown();
 
         var handsOff = hands.FindAll(h => !h.Enabled);
         var noHands = hands.Count > 0 && handsOff.Count == hands.Count;
@@ -91,7 +89,7 @@ internal sealed partial class PartsEditor
                 {
                     foreach (var hand in hands)
                         PartTemplates.SetOn(hand, on);
-                    if (!on && mine)
+                    if (!on && (mine ? plugin.Acts.PlayAs.Length == 0 : plugin.Acts.PlayAs == name))
                         plugin.Acts.Stop();
                     Config.Save();
                     FileLog.Write($"{name}: touch switched {(on ? "on" : "off")} by its card");
@@ -99,7 +97,6 @@ internal sealed partial class PartsEditor
             }
 
             Ui.RowLine();
-            var placeable = !mine && Config.IsCompanion(name);
             var live = Config.Enabled;
             if (!live)
             {
@@ -141,10 +138,8 @@ internal sealed partial class PartsEditor
             var hugPartner = Gather(member);
             DrawNow(setup, member, hugPartner, mine, live, name);
             DrawCloseTiles(setup, hands, touching, hugPartner, mine, name);
-            if (mine)
-                DrawMouseTiles(setup, member, live);
-            else if (placeable)
-                DrawCompanionPlacing(setup, member, live);
+            if (mine || Config.IsCompanion(name))
+                DrawMouseTiles(setup, member, live, mine, name);
 
             if (noHands)
                 ImGui.PopStyleVar();
@@ -358,7 +353,8 @@ internal sealed partial class PartsEditor
             if (!ReferenceEquals(hand.Setup, setup))
                 continue;
 
-            if (hand.Use == HandUse.Placed)
+            // A companion's is held there as by the mouse, and rests there where it may not be held.
+            if (hand.Use == HandUse.Placed || (hand.Use == HandUse.Act && hand.Act is { } act && act.Target.Label == setup.PinTo && act.Spot.Setup.Name == setup.PinSpot))
                 return (string.Empty, string.Empty);
 
             if (hand.PinOwner is { } owner && !hand.PinLetGo && owner.Setup.Name == setup.PinSpot && owner.Owner.Label == setup.PinTo)
@@ -405,61 +401,6 @@ internal sealed partial class PartsEditor
 
         return Ui.Fit($"{shortHand}: {place}", width);
     }
-
-    /// <summary> The characters here a companion's hands may be put on that offer no place at all, so dragging a hand to them finds no ring: none switched on, or none on that body. </summary>
-    private void GatherWithoutPlaces(SceneMember? mine)
-    {
-        withoutPlaces.Clear();
-        if (mine is not { Present: true })
-            return;
-
-        var deformer = plugin.Deformer;
-        foreach (var other in deformer.Scene)
-        {
-            if (ReferenceEquals(other, mine) || !other.Present || !deformer.MayLink(mine, other))
-                continue;
-
-            var offers = false;
-            foreach (var spot in other.Runtime.Spots)
-                offers |= spot.Setup.Enabled && spot.Found && (!spot.Adult || Config.AdultContent);
-
-            if (!offers)
-                withoutPlaces.Add(other.Name);
-        }
-    }
-
-    /// <summary> Who here allows no places yet, in a line that fits <paramref name="width"/>. </summary>
-    private string WithoutPlacesLine(float width, out bool shortened)
-    {
-        var names = string.Join(", ", withoutPlaces);
-        var sentence = withoutPlaces.Count switch
-        {
-            1 => $"{withoutPlaces[0]} allows no places yet",
-            2 => $"{withoutPlaces[0]} and {withoutPlaces[1]} allow no places yet",
-            _ => $"{string.Join(", ", withoutPlaces.GetRange(0, withoutPlaces.Count - 1))} and {withoutPlaces[^1]} allow no places yet",
-        };
-
-        shortened = false;
-        if (ImGui.CalcTextSize(sentence).X <= width)
-            return sentence;
-
-        var first = $"No places yet: {names}";
-        if (ImGui.CalcTextSize(first).X <= width)
-            return first;
-
-        shortened = true;
-        if (withoutPlaces.Count > 1)
-        {
-            var more = $"{withoutPlaces[0]} and {withoutPlaces.Count - 1} more allow no places yet";
-            if (ImGui.CalcTextSize(more).X <= width)
-                return more;
-        }
-
-        return Ui.Fit(first, width);
-    }
-
-    private const string WithoutPlacesHelp =
-        "Hands only go where the other allows. They pick places on their Touch card.";
 
     private string? adjustingPlace;
     private bool adjustingRight;

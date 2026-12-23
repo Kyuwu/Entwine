@@ -507,8 +507,6 @@ internal static partial class Shots
                 }
 
                 game.Plugin.Overlay.ShowSpotOf(part);
-                if (game.Plugin.Placer.Active)
-                    game.Plugin.Placer.MarkShown();
                 game.Plugin.Overlay.Draw();
                 list.AddText(new Vector2(14, 12), 0xFFFFFFFF, caption);
             });
@@ -942,16 +940,6 @@ internal static partial class Shots
 
         var main = new MainWindow(game.Plugin);
         main.Show(MainWindow.Tab.Touch);
-        game.Plugin.Placer.Toggle();
-        BodyShot("body-hug-place", game, new object(), new Vector3(0f, 1.1f, 0.2f), new Vector3(-1f, -0.2f, 0.35f), 520f,
-            "Placing hands while the two hug: everything drawn over the game");
-
-        var leftState = game.Bodies[0].Member.Runtime.Hands.First(h => h.Setup.Name == "Left hand");
-        var head = game.Bodies[1].Member.Runtime.Spots.First(s => s.Setup.Name == "Head");
-        BodyShot("body-hug-place-drag", game, new object(), new Vector3(0f, 1.1f, 0.2f), new Vector3(-1f, -0.2f, 0.35f), 520f,
-            "Dragging the left hand toward her head", (leftState.ShownGripWorld, head.WorldPos + new Vector3(0f, 0.04f, 0f)));
-        Shoot("main-hug-place", main, new Vector2(470, 1020));
-        game.Plugin.Placer.Toggle();
         Shoot("main-hug-place-done", main, new Vector2(470, 1020));
 
         var parts = typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;
@@ -1029,20 +1017,8 @@ internal static partial class Shots
         Shoot("touch-470-both-placed-hug", main, wide);
         hoverNext = new Vector2(265, 295);
         Shoot("touch-430-both-placed-hover", main, narrow);
-        both.Plugin.Placer.Toggle();
-        Shoot("touch-430-both-placed-placing", main, narrow);
-        both.Plugin.Placer.Toggle();
         main.Show(MainWindow.Tab.Overview);
         Shoot("scene-430-both-placed-hug", main, new Vector2(430, 520));
-
-        var placing = PlacedScene(hugs: false, lina: true);
-        main = new MainWindow(placing.Plugin);
-        main.Show(MainWindow.Tab.Touch);
-        placing.Plugin.Placer.Toggle();
-        Shoot("touch-430-placing-nobody", main, narrow);
-        BodyShot("body-placing-no-places", placing, new object(), new Vector3(0.3f, 1.0f, 0.3f), new Vector3(0.1f, -0.25f, 1f), 360f,
-            "Placing hands: Lina Faye allows no places, so there are no rings on them");
-        placing.Plugin.Placer.Toggle();
 
         var waiting = PlacedScene(hugs: false, mine: m =>
         {
@@ -1053,9 +1029,6 @@ internal static partial class Shots
         main = new MainWindow(waiting.Plugin);
         main.Show(MainWindow.Tab.Touch);
         Shoot("touch-430-waiting-done", main, narrow);
-        waiting.Plugin.Placer.Toggle();
-        Shoot("touch-430-waiting-placing", main, narrow);
-        waiting.Plugin.Placer.Toggle();
 
         var linking = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Juno, "Left shoulder"));
         linking.Bodies[0].Member.Runtime.IsLocal = true;
@@ -1066,9 +1039,7 @@ internal static partial class Shots
         linking.Play(120);
         main = new MainWindow(linking.Plugin);
         main.Show(MainWindow.Tab.Touch);
-        linking.Plugin.Placer.Toggle();
         Shoot("touch-430-waiting-not-linking", main, narrow);
-        linking.Plugin.Placer.Toggle();
         engine.LinkWith = LinkWith.Everyone;
 
         var taken = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Juno, "Left shoulder"), lina: true, frames: 1);
@@ -1079,9 +1050,7 @@ internal static partial class Shots
         taken.Play(240);
         main = new MainWindow(taken.Plugin);
         main.Show(MainWindow.Tab.Touch);
-        taken.Plugin.Placer.Toggle();
         Shoot("touch-430-waiting-taken", main, narrow);
-        taken.Plugin.Placer.Toggle();
 
         var away = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Juno, "Left shoulder"), junoHere: false);
         main = new MainWindow(away.Plugin);
@@ -1172,9 +1141,6 @@ internal static partial class Shots
         Narrow("long-mixed", main);
         hoverNext = new Vector2(260, 283);
         Shoot("long-mixed-hover-430", main, new Vector2(430, 1000));
-        mixed.Plugin.Placer.Toggle();
-        Narrow("long-mixed-placing", main);
-        mixed.Plugin.Placer.Toggle();
 
         var both = LongScene(m =>
         {
@@ -1186,29 +1152,6 @@ internal static partial class Shots
         Narrow("long-both", main);
         hoverNext = new Vector2(300, 325);
         Shoot("long-both-hover-430", main, new Vector2(430, 1000));
-
-        var nobody = LongScene(null, hugs: false, bare: [("Kyokushin Abernathy", new Vector3(0.75f, 0f, 0.55f), 235f), ("Seraphinette Valoria", new Vector3(-0.75f, 0f, 0.55f), 135f)]);
-        main = new MainWindow(nobody.Plugin);
-        main.Show(MainWindow.Tab.Touch);
-        nobody.Plugin.Placer.Toggle();
-        Narrow("long-nobody2", main);
-        nobody.Plugin.Placer.Toggle();
-
-        var three = LongScene(null, hugs: false, bare: [("Lina Faye", new Vector3(0.75f, 0f, 0.55f), 235f), ("Mira Sol", new Vector3(-0.75f, 0f, 0.55f), 135f), ("Kyokushin Abernathy", new Vector3(1.2f, 0f, 0.1f), 270f)]);
-        main = new MainWindow(three.Plugin);
-        main.Show(MainWindow.Tab.Touch);
-        three.Plugin.Placer.Toggle();
-        Narrow("long-nobody3", main);
-        three.Plugin.Placer.Toggle();
-
-        var longer = LongScene(null, hugs: false, bare: [("Kyokushin Abernathy", new Vector3(0.75f, 0f, 0.55f), 235f), ("Seraphinette Valoria", new Vector3(-0.75f, 0f, 0.55f), 135f), ("Bartholomew Quillfeather", new Vector3(1.2f, 0f, 0.1f), 270f)]);
-        main = new MainWindow(longer.Plugin);
-        main.Show(MainWindow.Tab.Touch);
-        longer.Plugin.Placer.Toggle();
-        Narrow("long-nobody3long", main);
-        hoverNext = new Vector2(180, 328);
-        Shoot("long-nobody3long-hover-430", main, new Vector2(430, 1000));
-        longer.Plugin.Placer.Toggle();
 
         var accept = LongScene(null, hugs: true);
         accept.Config.DebugSetups = true;
