@@ -203,6 +203,7 @@
     <!-- "What's new" as the plugin carries it, and the plugin's project file, to check that the newest entry is the version being built. -->
     <EmbeddedResource Include="..\Entwine\changelog.json" LogicalName="Entwine.changelog.json" Link="Plugin\changelog.json" />
     <EmbeddedResource Include="..\Entwine\contributors.json" LogicalName="Entwine.contributors.json" Link="Plugin\contributors.json" />
+    <EmbeddedResource Include="..\Entwine\Pictures\*.png" LogicalName="Entwine.Pictures.%(Filename)%(Extension)" Link="Plugin\Pictures\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\Entwine\SoundPack\*" LogicalName="Entwine.SoundPack.%(Filename)%(Extension)" Link="Plugin\SoundPack\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\Entwine\Entwine.csproj" LogicalName="Entwine.csproj" Link="Plugin\Entwine.csproj" />
     <EmbeddedResource Include="..\Entwine\**\*.cs" Exclude="..\Entwine\obj\**;..\Entwine\bin\**" LogicalName="source/%(RecursiveDir)%(Filename)%(Extension)" Link="Source\%(RecursiveDir)%(Filename)%(Extension)" />

@@ -202,6 +202,23 @@ internal static partial class PairingChecks
         scene.Run(150);
         Check($"things: a quick click on the foot's mark takes it off (staying {kept.Count}, act {Foot(false).Act?.Phase.ToString() ?? "none"})", kept.Count == 0 && Foot(false).Act == null);
 
+        // Switched off: the foot that is there lets go, and the ground takes no press until it is on again.
+        Put(near);
+        var wasOn = OnThing(Foot(false)) && kept.Count == 1;
+        acts.SetThings(false);
+        scene.Run(150);
+        var letGo = kept.Count == 0 && Foot(false).Act == null;
+        screen.MoveMouse(scene.At(near));
+        scene.Run(3);
+        var offOver = ThingOver(acts).Found;
+        Put(near, 40);
+        var offPut = OnThing(Foot(false)) || kept.Count > 0;
+        acts.SetThings(true);
+        screen.MoveMouse(scene.At(near));
+        scene.Run(3);
+        Check($"things: with Touch things switched off the foot on the ground lets go ({wasOn}, then {letGo}), and the ground takes no press (found {offOver}, put there {offPut}); on again it is found ({ThingOver(acts).Found})",
+            wasOn && letGo && !offOver && !offPut && ThingOver(acts).Found);
+
         screen.MoveMouse(scene.At(near));
         scene.Run(2);
         screen.Press(scene.At(near));

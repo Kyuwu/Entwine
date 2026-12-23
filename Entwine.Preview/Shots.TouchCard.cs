@@ -119,6 +119,13 @@ internal static partial class Shots
         others.Play(30);
         states.Add(("others", others, Editing(others.Plugin, Juno, MainWindow.Tab.Touch), new Vector2(470, 1150)));
 
+        // A companion's card, with adult content on so every tile shows: the user's own tiles, and with Keep mouse on the mouse has its hands.
+        var companion = CompanionTouchScene();
+        states.Add(("companion", companion, Editing(companion.Plugin, Nova, MainWindow.Tab.Touch), CompanionCardSize));
+        var playing = CompanionTouchScene();
+        playing.Plugin.Acts.PlayWith(Nova);
+        states.Add(("companion-playing", playing, Editing(playing.Plugin, Nova, MainWindow.Tab.Touch), CompanionCardSize));
+
         foreach (var (lookName, look) in TouchLooks)
         {
             Theme.Snap(look);
@@ -152,10 +159,12 @@ internal static partial class Shots
         {
             var names = card.Tiles.Select(tile => tile.Name).ToArray();
             // Keeps going and Teasing are for adults: there only with adult content on, and never on a body kept out of it.
+            // A companion's card has the user's own tiles, its body touching itself where the user's touches themself.
             var game = states.First(state => where.StartsWith(state.Name + " ", StringComparison.Ordinal)).Game;
-            var adult = game.Config.AdultContent && !game.Bodies.First(b => b.Name == "Aria Vale").Member.Runtime.NoAdult;
+            var ofCompanion = where.StartsWith("companion", StringComparison.Ordinal);
+            var adult = game.Config.AdultContent && !game.Bodies.First(b => b.Name == (ofCompanion ? Nova : "Aria Vale")).Member.Runtime.NoAdult;
             string[] wanted = where.StartsWith("others") ? CloseTiles
-                : [.. CloseTiles, PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.LeanTile, PartsEditor.SelfTile, .. (adult ? new[] { PartsEditor.KeepsTile } : []), .. LimbTiles, .. (adult ? new[] { PartsEditor.TeaseTile } : []), .. FeelTiles];
+                : [.. CloseTiles, PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.LeanTile, PartsEditor.ThingsTile, ofCompanion ? PartsEditor.ItselfTile : PartsEditor.SelfTile, .. (adult ? new[] { PartsEditor.KeepsTile } : []), .. LimbTiles, .. (adult ? new[] { PartsEditor.TeaseTile } : []), .. FeelTiles];
             Check($"{where} %: its tiles, in order ({string.Join(", ", names)})", names.SequenceEqual(wanted));
 
             // Teasing is a chip at the end of the limbs' line and no part of their bar: that line ends where the chip does.
@@ -253,6 +262,7 @@ internal static partial class Shots
         Check($"it is one slider, Takes hold within, not one per hand ({string.Join(", ", adjustRows.Where(l => l.Contains("hand", StringComparison.OrdinalIgnoreCase) || l == PartsEditor.TakesHoldLabel))})",
             adjustRows.Count(l => l == PartsEditor.TakesHoldLabel) == 1 && !adjustRows.Contains("Right hand") && !adjustRows.Contains("Left hand"));
 
+        Check("Touch things is on as it comes, and says where", Tile("none 100", PartsEditor.ThingsTile) is { On: true, Words: "floor and walls" } && new Configuration().TouchThings);
         Check("Touch myself is off as it comes", !Tile("none 100", PartsEditor.SelfTile).On && !new Configuration().ActsOnSelf);
         Check($"switched on it is lit and says where it works (\"{Tile("self-on 100", PartsEditor.SelfTile).Words}\"), or that there is no place of one's own (\"{Tile("self-no-places 100", PartsEditor.SelfTile).Words}\")",
             Tile("self-on 100", PartsEditor.SelfTile) is { On: true, Words: "where I reach" } && Tile("self-no-places 100", PartsEditor.SelfTile) is { On: true, Words: "no places yet" });
@@ -264,6 +274,22 @@ internal static partial class Shots
             moreRows.Contains(PartsEditor.MarksRowLabel) && moreRows.Contains(PartsEditor.LegacyRowLabel) && !RowsOf(plain, plainSize).Any(r => r.Label is PartsEditor.MarksRowLabel or PartsEditor.LegacyRowLabel)
             && new Configuration() is { LegacyTouch: false, ActRings: 1 });
         TouchClicks(Check);
+
+        // A companion's card: Keep mouse on names whose hands, is lit while the mouse has them, and the line beside With the mouse says what a click does then.
+        Check($"a companion's Keep mouse on says whose hands (\"{Tile("companion 100", PartsEditor.KeepOnLabel).Words}\") and is lit while the mouse has them; the line says what a click does (\"{seen["companion 100"].Mouse}\", then \"{seen["companion-playing 100"].Mouse}\")",
+            Tile("companion 100", PartsEditor.KeepOnLabel) is { On: false, Words: "with Nova's hands" } && Tile("companion-playing 100", PartsEditor.KeepOnLabel).On
+            && seen["companion 100"].Mouse == $"press {PartsEditor.KeepOnLabel}" && seen["companion-playing 100"].Mouse == "click on someone");
+
+        // More on a companion's card: the marks and the old touching, as on the user's own, folded away until it is opened.
+        var (_, _, companionWindow, companionSize) = states.First(s => s.Name == "companion");
+        Ui.AllMoreOpen = true;
+        var companionMore = RowsOf(companionWindow, companionSize with { Y = 1400f }).Select(r => r.Label).ToList();
+        Shoot("touchcard-everyday-100-companion-more", companionWindow, companionSize with { Y = 1150f });
+        Ui.AllMoreOpen = false;
+        Check($"a companion's card has {PartsEditor.MarksRowLabel} and {PartsEditor.LegacyRowLabel} under More, as one's own has, and not while More is shut",
+            companionMore.Contains(PartsEditor.MarksRowLabel) && companionMore.Contains(PartsEditor.LegacyRowLabel)
+            && !RowsOf(companionWindow, companionSize with { Y = 1400f }).Any(r => r.Label is PartsEditor.MarksRowLabel or PartsEditor.LegacyRowLabel));
+        CompanionClicks(Check);
 
         var ariaOn = states.First(s => s.Name == "resting").Game.Bodies.First(b => b.Name == "Aria Vale").Member.Runtime;
         Check($"the placed hand rests on her shoulder ({ariaOn.Hands[0].Use} {ariaOn.Hands[0].Spot?.Setup.Name ?? "nothing"})",
@@ -343,10 +369,10 @@ internal static partial class Shots
         var mine = game.Config.SetupFor("Aria Vale");
         int[] State()
             => [mine.Holding ? 1 : 0, mine.Hugs ? 1 : 0, mine.Hands!.TrueForAll(hand => hand.Touch) ? 1 : 0, game.Plugin.Acts.KeepOn ? 1 : 0, game.Config.HandsStay ? 1 : 0, game.Config.ActsOnSelf ? 1 : 0, game.Config.TouchWith,
-                mine.LeanOver ? 1 : 0, mine.Kiss ? 1 : 0, game.Config.KeepsGoing ? 1 : 0, mine.HugBehind ? 1 : 0, mine.HugSide ? 1 : 0, mine.Bend == BendPose.Teasing ? 1 : 0];
+                mine.LeanOver ? 1 : 0, mine.Kiss ? 1 : 0, game.Config.KeepsGoing ? 1 : 0, mine.HugBehind ? 1 : 0, mine.HugSide ? 1 : 0, mine.Bend == BendPose.Teasing ? 1 : 0, game.Config.TouchThings ? 1 : 0];
 
         var card = SeeCard(main, size, 1f);
-        foreach (var name in new[] { PartsEditor.HoldTile, PartsEditor.HugTile, PartsEditor.KissTile, PartsEditor.RestTile, PartsEditor.BehindTile, PartsEditor.SideTile, PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.SelfTile, PartsEditor.LeanTile, PartsEditor.KeepsTile, PartsEditor.TeaseTile })
+        foreach (var name in new[] { PartsEditor.HoldTile, PartsEditor.HugTile, PartsEditor.KissTile, PartsEditor.RestTile, PartsEditor.BehindTile, PartsEditor.SideTile, PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.SelfTile, PartsEditor.LeanTile, PartsEditor.ThingsTile, PartsEditor.KeepsTile, PartsEditor.TeaseTile })
         {
             var before = State();
             var at = card.Middle(name);
@@ -393,5 +419,50 @@ internal static partial class Shots
         var game = PlacedScene(hugs: false, mine, juno);
         game.Play(10);
         return game;
+    }
+
+    /// <summary> The companion of the Touch card pictures. </summary>
+    private const string Nova = "Nova Starling";
+
+    /// <summary> How large the main window is for a companion's Touch card: the Editing bar, the card with every tile, and How close others may get. </summary>
+    private static readonly Vector2 CompanionCardSize = new(470, 1000);
+
+    /// <summary> <see cref="TouchScene"/> with a companion of the user's out beside them, and adult content on. </summary>
+    private static FakeGame CompanionTouchScene()
+    {
+        var game = TouchScene();
+        game.Config.AdultContent = true;
+        var nova = game.Add(Nova, Entwine.Tests.FakeCharacter.WithSockets(new Vector3(0.75f, 0f, 0.55f), 235f), Entwine.Pairs.SetupSource.Debug);
+        nova.Member.FromCompanion = true;
+        game.Config.Companions = [new Entwine.Companions.CompanionConfig { Name = Nova }];
+        game.Play(10);
+        return game;
+    }
+
+    /// <summary> Every tile of a companion's card clicked: each changes its own setting, the companion's where it is one of its body's, and nothing of the user's own;
+    /// Keep mouse on gives the mouse its hands and takes them back. </summary>
+    private static void CompanionClicks(Action<string, bool> check)
+    {
+        var game = CompanionTouchScene();
+        var main = Editing(game.Plugin, Nova, MainWindow.Tab.Touch);
+        var (its, mine, acts) = (game.Config.SetupFor(Nova), game.Config.SetupFor("Aria Vale"), game.Plugin.Acts);
+        static int[] Of(CharacterSetup setup)
+            => [setup.Holding ? 1 : 0, setup.Hugs ? 1 : 0, (setup.Hands ?? []).TrueForAll(hand => hand.Touch) ? 1 : 0, setup.LeanOver ? 1 : 0, setup.Kiss ? 1 : 0, setup.HugBehind ? 1 : 0,
+                setup.HugSide ? 1 : 0, setup.Bend == BendPose.Teasing ? 1 : 0];
+        int[] State()
+            => [.. Of(its), .. Of(mine), acts.PlayAs == Nova ? 1 : 0, acts.KeepOn ? 1 : 0, game.Config.HandsStay ? 1 : 0, game.Config.ActsOnSelf ? 1 : 0, game.Config.KeepsGoing ? 1 : 0, game.Config.TouchWith, game.Config.TouchThings ? 1 : 0];
+
+        var card = SeeCard(main, CompanionCardSize, 1f);
+        foreach (var name in new[] { PartsEditor.HoldTile, PartsEditor.HugTile, PartsEditor.KissTile, PartsEditor.RestTile, PartsEditor.BehindTile, PartsEditor.SideTile, PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.ItselfTile, PartsEditor.LeanTile, PartsEditor.ThingsTile, PartsEditor.KeepsTile, PartsEditor.TeaseTile })
+        {
+            var before = State();
+            var at = card.Middle(name);
+            SeeCard(main, CompanionCardSize, 1f, at);
+            var after = State();
+            SeeCard(main, CompanionCardSize, 1f, at);
+            var changed = before.Zip(after, static (was, now) => was != now).ToArray();
+            check($"on a companion's card a click on {name} switches that and nothing else, the user's own card untouched, and a second one switches it back",
+                at != default && changed.Count(c => c) == 1 && State().SequenceEqual(before));
+        }
     }
 }

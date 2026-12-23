@@ -85,7 +85,8 @@ internal sealed unsafe class Raster
                 if (clipMaxX <= clipMinX || clipMaxY <= clipMinY)
                     continue;
 
-                textures.TryGetValue(*(nint*)&command->TextureId, out var texture);
+                if (!textures.TryGetValue(*(nint*)&command->TextureId, out var texture))
+                    Screen.Pictures.TryGetValue(*(nint*)&command->TextureId, out texture);
 
                 for (var i = 0u; i + 2 < command->ElemCount; i += 3)
                 {

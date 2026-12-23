@@ -1191,7 +1191,7 @@ internal sealed unsafe class Deformer
 
         foreach (var landed in engine.Landed)
         {
-            marks.Add(new Mark(landed.World, landed.Normal, landed.Strength, landed.Actor.IsLocal, LastStepAt));
+            marks.Add(new Mark(landed.World, landed.Normal, landed.Strength, landed.Actor.Played, LastStepAt));
             if (landed.Kind == ActKind.Tap && Petted.Count < 32)
                 Petted.Enqueue(landed.Target.Label);
         }
@@ -1691,7 +1691,7 @@ internal sealed unsafe class Deformer
         return actor != null && actor->GetGameObjectId().Id == editor.GameObjectId ? actor : null;
     }
 
-    /// <summary> A pet that landed a moment ago: where, which way the skin faces there, how firm, whether the user's own, and when (Environment.TickCount64). </summary>
+    /// <summary> A pet that landed a moment ago: where, which way the skin faces there, how firm, whether the user's mouse did it (their own hand or a companion's), and when (Environment.TickCount64). </summary>
     internal readonly record struct Mark(System.Numerics.Vector3 World, System.Numerics.Vector3 Normal, float Strength, bool Mine, long At);
 
     private readonly List<Mark> marks = new();

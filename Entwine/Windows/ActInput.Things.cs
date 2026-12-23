@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Entwine.Deform;
@@ -64,7 +66,24 @@ internal sealed partial class ActInput
     private bool ThingKey()
     {
         var config = plugin.Configuration;
-        return KeyDown(config.ActKey) || KeyDown(config.ActBothKey);
+        return config.TouchThings && (KeyDown(config.ActKey) || KeyDown(config.ActBothKey));
+    }
+
+    /// <summary> Switches touching the ground, walls and furniture on or off. Off, every hand and foot that is on a thing lets go of it, a companion's too: nothing is left there that could
+    /// not be put there. </summary>
+    internal void SetThings(bool on)
+    {
+        var config = plugin.Configuration;
+        config.TouchThings = on;
+        config.Save();
+        FileLog.Write($"touching things switched {(on ? "on" : "off")}");
+        if (on)
+            return;
+
+        if (press is { Thing: true })
+            Stop();
+        foreach (var hold in new List<KeptHold>(kept).Concat(keptOf.Values.SelectMany(static holds => holds)).Where(static hold => hold.World != null).ToList())
+            Lift(hold);
     }
 
     /// <summary> True while the press under way has a limb on a thing, which stays there however the press ends. </summary>

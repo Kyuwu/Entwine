@@ -28,6 +28,8 @@
     <!-- What is new in each version, shown in the plugin. Every release adds its entry at the top of this file. -->
     <EmbeddedResource Include="changelog.json" LogicalName="Entwine.changelog.json" />
     <EmbeddedResource Include="contributors.json" LogicalName="Entwine.contributors.json" />
+    <!-- The small pictures in What's new: a section of changelog.json names its own. -->
+    <EmbeddedResource Include="Pictures\*.png" LogicalName="Entwine.Pictures.%(Filename)%(Extension)" />
     <!-- The sounds Entwine brings along, and the list that sorts them; made by tools/soundpack. -->
     <EmbeddedResource Include="SoundPack\*" LogicalName="Entwine.SoundPack.%(Filename)%(Extension)" />
   </ItemGroup>

@@ -43,6 +43,13 @@ internal sealed class ChangelogWindow : Window
     /// <summary> For the offline checks: every tagline, title and point the versions tab last drew, and the lines saying what was hidden. </summary>
     internal static readonly List<string> TextSeen = [];
 
+    /// <summary> Where the pictures come from: out of the plugin, by Dalamud, which loads one when it is first asked for and lets it go once it is not. Null while it is on its way. </summary>
+    internal static Func<string, ImTextureID?> PictureSource = static name
+        => Plugin.Textures?.GetFromManifestResource(typeof(Changelog).Assembly, Changelog.PictureResource(name)).GetWrapOrDefault()?.Handle;
+
+    /// <summary> For the offline checks: every picture the versions tab last drew, where, and whether it was there yet. </summary>
+    internal static readonly List<(string Name, Vector2 Min, Vector2 Max, bool Loaded)> PicturesSeen = [];
+
     /// <summary> "2 adult changes hidden.", made once per number. </summary>
     private static readonly Dictionary<int, string> HiddenTexts = new();
 
@@ -153,6 +160,7 @@ internal sealed class ChangelogWindow : Window
         var all = Changelog.Versions;
         var adult = Config.AdultContent;
         TextSeen.Clear();
+        PicturesSeen.Clear();
         DrawHeader(lead.Length > 0 ? lead : all.Count > 0 ? all[0].TaglineFor(adult) : string.Empty);
         if (Contributors.Groups.Count > 0)
         {
@@ -364,6 +372,7 @@ internal sealed class ChangelogWindow : Window
                 TitleStrip(list, title, accent, width, line);
             }
 
+            DrawPicture(list, sections[s].Picture, width);
             foreach (var item in sections[s].Items)
             {
                 Seen(item);
@@ -391,6 +400,44 @@ internal sealed class ChangelogWindow : Window
         ImGui.PopTextWrapPos();
         if (ImGui.IsItemHovered())
             Ui.Tooltip("Switch on adult content (Settings, General) to see them.");
+    }
+
+    /// <summary> A section's small picture, as wide as it is made for or as fits. Its room is there from the first frame, so nothing under it moves once it has loaded; out of view it is not asked for. </summary>
+    private static void DrawPicture(ImDrawListPtr list, string? name, float width)
+    {
+        if (Changelog.PictureSize(name) is not { } made)
+            return;
+
+        var size = new Vector2(made.Width, made.Height) * (S / Changelog.PictureDensity);
+        if (size.X > width)
+            size *= width / size.X;
+        size = new Vector2(MathF.Round(size.X), MathF.Round(size.Y));
+
+        var min = ImGui.GetCursorScreenPos() + new Vector2(0f, 2f * S);
+        min = new Vector2(MathF.Round(min.X), MathF.Round(min.Y));
+        var max = min + size;
+        ImGui.Dummy(size + new Vector2(0f, 5f * S));
+        if (!ImGui.IsItemVisible())
+            return;
+
+        ImTextureID? picture = null;
+        try
+        {
+            picture = PictureSource(name!);
+        }
+        catch (Exception)
+        {
+            // The notes are for reading: without its picture a section still says it all.
+        }
+
+        var rounding = 6f * S;
+        if (picture is { } loaded)
+            list.AddImageRounded(loaded, min, max, Vector2.Zero, Vector2.One, 0xFFFFFFFF, rounding);
+        else
+            list.AddRectFilled(min, max, Theme.U32(Theme.Raised, 0.4f), rounding);
+        list.AddRect(min, max, Theme.U32(Theme.Line), rounding);
+        if (PicturesSeen.Count < 256)
+            PicturesSeen.Add((name!, min, max, picture != null));
     }
 
     private static void Seen(string text)

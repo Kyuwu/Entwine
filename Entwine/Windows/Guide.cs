@@ -741,6 +741,9 @@ internal sealed class GuideWindow : Window
     /// <summary> How to put a hand or foot on the ground, a wall or furniture, with the keys as they are set. </summary>
     private string ThingText()
     {
+        if (!Config.TouchThings)
+            return "Switch on Touch things on the Touch tab. Then your hands and feet go on the ground, walls and furniture too.";
+
         var now = (Config.ActKey, Config.ActBothKey, Config.StayKey);
         if (now == thingFor)
             return thingText;
@@ -763,6 +766,8 @@ internal sealed class GuideWindow : Window
         var key = Config.ActKey > 0 ? Config.ActKey : Config.ActBothKey;
         thingChecks[0] = new(phrases.Get(10, ActInput.KeyNames[Math.Clamp(key, 0, ActInput.KeyNames.Length - 1)], string.Empty, static (a, _) => $"Touching with {a} held"),
             "No key set for touching", key > 0);
+        if (!Config.TouchThings)
+            thingChecks[0] = new(string.Empty, "Touch things is off", false);
         thingChecks[1] = new(string.Empty, "Nothing on a thing yet", false);
         foreach (var hold in plugin.Acts.Kept)
         {

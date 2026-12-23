@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -13,6 +14,9 @@ internal sealed class ChangelogSection
 
     /// <summary> Only for adult content: hidden while it is off. </summary>
     public bool Adult { get; set; }
+
+    /// <summary> A small picture of what is new, shown under the title: the name of a file in Entwine/Pictures, without its ending; empty for none. </summary>
+    public string? Picture { get; set; }
 
     public List<string> Items { get; set; } = [];
 }
@@ -77,6 +81,43 @@ internal static class Changelog
 {
     /// <summary> The name the file has inside the plugin. </summary>
     public const string Resource = "Entwine.changelog.json";
+
+    /// <summary> How many pixels of a picture go into one of the window's own at its usual size: they are made this much larger, to stay sharp on a scaled up screen. </summary>
+    public const float PictureDensity = 1.5f;
+
+    private static readonly Dictionary<string, (int Width, int Height)?> pictureSizes = new(StringComparer.Ordinal);
+
+    /// <summary> The name a picture has inside the plugin. </summary>
+    public static string PictureResource(string name) => $"Entwine.Pictures.{name}.png";
+
+    /// <summary> How large a picture is, read from the start of its file alone, so the window knows its room before it is loaded; null where there is no such picture. </summary>
+    public static (int Width, int Height)? PictureSize(string? name)
+    {
+        if (string.IsNullOrEmpty(name))
+            return null;
+        if (pictureSizes.TryGetValue(name, out var known))
+            return known;
+
+        (int, int)? size = null;
+        try
+        {
+            using var stream = typeof(Changelog).Assembly.GetManifestResourceStream(PictureResource(name));
+            // A PNG: eight bytes of its own, then the header with the width and the height, the highest byte first.
+            Span<byte> start = stackalloc byte[24];
+            if (stream != null && stream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false) == start.Length && start[1] == 'P' && start[2] == 'N' && start[3] == 'G')
+            {
+                var (width, height) = (BinaryPrimitives.ReadInt32BigEndian(start[16..]), BinaryPrimitives.ReadInt32BigEndian(start[20..]));
+                if (width is > 0 and <= 4096 && height is > 0 and <= 4096)
+                    size = (width, height);
+            }
+        }
+        catch (Exception)
+        {
+            // Then the notes go without it.
+        }
+
+        return pictureSizes[name] = size;
+    }
 
     private sealed class ChangelogFile
     {

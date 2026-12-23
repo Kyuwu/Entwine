@@ -172,7 +172,18 @@ internal static class ChangelogTests
 
             var words = string.Concat(sections.SelectMany(section => section.Items.Append(section.Title))) + message + tagline + version.Date;
             t.Check($"{name}: only plain letters and signs", words.All(letter => letter is >= ' ' and <= '~'));
+
+            var lost = sections.Where(section => section.Picture != null && Changelog.PictureSize(section.Picture) == null).Select(section => section.Picture).ToList();
+            t.Check($"{name}: every picture it names is in Entwine/Pictures ({(lost.Count == 0 ? "all there" : "not there: " + string.Join(", ", lost))})", lost.Count == 0);
         }
+
+        // Everybody downloads them with the plugin: small, and none that nothing shows.
+        const string before = "Entwine.Pictures.";
+        var assembly = typeof(Changelog).Assembly;
+        var files = assembly.GetManifestResourceNames().Where(file => file.StartsWith(before, StringComparison.Ordinal)).ToList();
+        var named = all.SelectMany(version => version.Sections ?? []).Where(section => section.Picture != null).Select(section => Changelog.PictureResource(section.Picture!)).ToHashSet(StringComparer.Ordinal);
+        var size = files.Sum(file => { using var stream = assembly.GetManifestResourceStream(file)!; return stream.Length; });
+        t.Check($"changelog: the pictures are all shown somewhere ({files.Count}) and light together ({size / 1024} KB, at most 600)", files.All(named.Contains) && size <= 600 * 1024);
     }
 
     private static void WhenItShows(T t)
