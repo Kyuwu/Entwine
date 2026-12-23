@@ -97,6 +97,7 @@ auto-pair only asks them who they sync you with. The calls are in [docs/IPC.md](
 
 Building needs the .NET 10 SDK and a Dalamud dev install (XIVLauncher). The tests run offline, on made-up
 skeletons and a mailbox in memory. `Entwine.Preview` draws the real windows without the game and saves pictures.
+`Entwine.WebPreview` runs them live in a browser, for the website.
 `Entwine.Relay/` is the mailbox ([docs/RELAY.md](docs/RELAY.md)), `web/` the website ([web/README.md](web/README.md)).
 
 ```
