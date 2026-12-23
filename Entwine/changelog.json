@@ -67,7 +67,8 @@
             "For the floor, walls and furniture you always lean over, also with Lean over off.",
             "If kissing, leaning in for things or hands and feet on things hits an error, only that part switches off. A card at the top of the main window, Off after an error, says which, and everything else goes on.",
             "Settings that cannot be read are kept as a copy ending in .unreadable, before Entwine starts with fresh ones.",
-            "The search also finds what sits behind a tile's sliders button, like Takes hold within and My arms go."
+            "The search also finds what sits behind a tile's sliders button, like Takes hold within and My arms go.",
+            "This window has pictures now. After an update it stays until you have scrolled to the end of what is new, or kept its button pressed until it is full."
           ]
         },
         {
