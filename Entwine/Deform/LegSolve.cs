@@ -58,6 +58,9 @@ internal struct LegFrame
     public LegAngles Was;
     public float RollLow, RollHigh;
 
+    /// <summary> How much further than usual the toes may come up, in radians: of a foot that carries a body down on its hands. </summary>
+    public float DorsiMore;
+
     /// <summary> The other leg as it is now (hip, knee, the knee piece's end, ankle, the middle of its sole), and how near each of this leg's points may come to it (see LegSolve.SetOther). </summary>
     public LegPoints Other;
     public LegRoom Room;
@@ -109,6 +112,9 @@ internal static class LegSolve
 
     /// <summary> How far the ankle turns: toes up, toes down, the foot turned in or out, and tilted onto its edge. </summary>
     public const float DorsiMost = 25f * Degree, PlantarMost = 50f * Degree, TurnMost = 15f * Degree, TiltMost = 25f * Degree;
+
+    /// <summary> How much further the toes come up at the most (see LegFrame.DorsiMore) under a body that goes low for a hand, as in a deep squat with the sole down. </summary>
+    public const float DorsiLow = 25f * Degree;
 
     /// <summary> How fast any piece of a leg turns at the most, in radians a second. </summary>
     public const float TopSpeed = 300f * Degree;
@@ -288,7 +294,7 @@ internal static class LegSolve
         a.Flex = Math.Clamp(a.Flex, -BackMost, FlexLimit(a.Bend));
         a.Out = Math.Clamp(a.Out, -InMost, OutLimit(a.Flex));
         a.Roll = Math.Clamp(a.Roll, f.RollLow, f.RollHigh);
-        a.Pitch = Math.Clamp(a.Pitch, -DorsiMost, PlantarMost);
+        a.Pitch = Math.Clamp(a.Pitch, -DorsiMost - f.DorsiMore, PlantarMost);
         a.Turn = Math.Clamp(a.Turn, -TurnMost, TurnMost);
         a.Tilt = Math.Clamp(a.Tilt, -TiltMost, TiltMost);
     }
@@ -327,7 +333,7 @@ internal static class LegSolve
             UnitOr(OffLine(Vector3.Transform(f.ToesRest, shin), goal.Sole), UnitOr(OffLine(f.Front, goal.Sole), Vector3.UnitX)));
         var joint = Quaternion.Conjugate(shin) * FrameTurn(f.ToesRest, f.SoleRest, toes, goal.Sole);
         var (pitch, turn, tilt) = AnkleAngles(Quaternion.Normalize(joint));
-        pitch = f.Was.Pitch + (Math.Clamp(pitch, -DorsiMost, PlantarMost) - f.Was.Pitch) * goal.Facing;
+        pitch = f.Was.Pitch + (Math.Clamp(pitch, -DorsiMost - f.DorsiMore, PlantarMost) - f.Was.Pitch) * goal.Facing;
         turn = f.Was.Turn + (Math.Clamp(turn, -TurnMost, TurnMost) - f.Was.Turn) * goal.Facing;
         tilt = f.Was.Tilt + (Math.Clamp(tilt, -TiltMost, TiltMost) - f.Was.Tilt) * goal.Facing;
         var foot = shin * AnkleTurn(pitch, turn, tilt);

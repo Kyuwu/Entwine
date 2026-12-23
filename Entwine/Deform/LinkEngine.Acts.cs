@@ -470,7 +470,7 @@ internal sealed partial class LinkEngine
     public static bool MayLean(Member member, bool thing = false) => member.HasLeanPivot && (thing || (member.Setup.LeanOver && !ActsOnItself(member)));
 
     /// <summary> True with a hand of the body out on a thing, or on its way back from one. </summary>
-    private static bool HandOnThing(Member member)
+    internal static bool HandOnThing(Member member)
     {
         foreach (var hand in member.Hands)
         {
