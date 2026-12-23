@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Reflection;
+using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using Entwine.Windows;
@@ -173,6 +174,11 @@ internal static partial class Shots
         Check($"at a quiet moment it opens, with the {expected} version(s) since the last look marked", window.IsOpen && !window.Waiting && window.Unseen == expected);
         Check("looking alone does not count as seen", game.Config.LastSeenVersion == older);
 
+        Check("it has no cross and Escape does not close it while the notes are unread", window.Locked && !window.ShowCloseButton && !window.RespectCloseHotkey);
+        window.IsOpen = false;
+        window.OnClose();
+        Check("closed some other way with the notes unread, they do not count as seen", game.Config.LastSeenVersion == older);
+        Reading(window, game, Check);
         window.IsOpen = false;
         window.OnClose();
         Check("closing it remembers the running version as seen", game.Config.LastSeenVersion == Changelog.Running);
@@ -181,6 +187,7 @@ internal static partial class Shots
         Check("it does not open by itself a second time", !again.Waiting && !again.IsOpen);
         again.Show();
         Check("opened from the settings afterwards, nothing is marked as new", again.IsOpen && again.Unseen == 0);
+        Check("...and it closes as any window does", !again.Locked && again.ShowCloseButton && again.RespectCloseHotkey);
 
         var early = new FakeGame();
         early.Config.LastSeenVersion = older;
@@ -207,6 +214,109 @@ internal static partial class Shots
         _ = new FakeGame();
         Console.WriteLine($"what's new, whole plugin: {passed} passed, {failed} failed");
         return failed;
+    }
+
+    /// <summary> The new notes have to be read to their end, or the button held until it is full: a click, a short hold or folding them shut does not do. Leaves the window read. </summary>
+    private static void Reading(ChangelogWindow window, FakeGame game, Action<string, bool> check)
+    {
+        var size = WhatsNewSize;
+        var screen = new Screen((int)size.X + 40, (int)size.Y + 40, fonts, 1f);
+        Theme.PushIconFont = () =>
+        {
+            ImGui.PushFont(screen.IconFont);
+            return FontPop.Instance;
+        };
+
+        void Frames(int count)
+        {
+            for (var frame = 0; frame < count; frame++)
+            {
+                screen.Frame(() =>
+                {
+                    if (!window.IsOpen)
+                        return;
+                    window.PreDraw();
+                    ImGui.SetNextWindowPos(new Vector2(20, 20));
+                    ImGui.SetNextWindowSize(size);
+                    ImGui.Begin(window.WindowName, window.Flags | ImGuiWindowFlags.NoCollapse);
+                    window.Draw();
+                    ImGui.End();
+                    window.PostDraw();
+                });
+            }
+        }
+
+        void Take(string name)
+        {
+            var file = System.IO.Path.Combine(output, name + ".png");
+            screen.Save(file);
+            Console.WriteLine(file);
+        }
+
+        var before = game.Config.LastSeenVersion;
+        window.Show();
+        Frames(6);
+        Take("changelog-locked");
+        screen.MoveMouse(window.ButtonAt);
+        Frames(2);
+        screen.Press(window.ButtonAt);
+        Frames(3);
+        screen.Release();
+        Frames(3);
+        check("a click on its button does not close it", window.IsOpen && window.Locked && game.Config.LastSeenVersion == before);
+
+        // Held for most of the time: it fills with it, and empties once let go.
+        screen.Press(window.ButtonAt);
+        var most = (int)(ChangelogWindow.HoldFor * 60f * 0.6f);
+        Frames(most);
+        var filled = window.Held;
+        Take("changelog-held");
+        screen.Release();
+        Frames(40);
+        check($"held for part of the time it fills accordingly ({filled:F2}) and stays; let go it empties ({window.Held:F2})", filled is > 0.55f and < 0.65f && window.Held == 0f && window.IsOpen && window.Locked);
+
+        screen.Press(window.ButtonAt);
+        Frames(most);
+        screen.MoveMouse(new Vector2(30f, 300f));
+        Frames(40);
+        check("dragged off it, it empties too", window.Held == 0f && window.IsOpen);
+        screen.Release();
+        Frames(2);
+
+        screen.Press(window.ButtonAt);
+        Frames((int)(ChangelogWindow.HoldFor * 60f) + 4);
+        check("held until it is full it closes, and the running version counts as seen", !window.IsOpen && game.Config.LastSeenVersion == Changelog.Running);
+        screen.Release();
+        Frames(2);
+
+        // Folded shut they are not read. Scrolled to the end they are, and the button is the usual one.
+        game.Config.LastSeenVersion = before;
+        window.Show();
+        Frames(4);
+        screen.Press(new Vector2(200f, 197f));
+        Frames(2);
+        screen.Release();
+        Frames(6);
+        check("the newest folded shut is not read", window.Locked);
+        window.Show();
+        Frames(4);
+        screen.Wheel(new Vector2(340f, 400f), -4f);
+        Frames(10);
+        check("scrolled a little it is not read either", window.Locked && !window.ShowCloseButton);
+        for (var turn = 0; turn < 80 && window.Locked; turn++)
+        {
+            screen.Wheel(new Vector2(340f, 400f), -4f);
+            Frames(3);
+        }
+
+        Frames(3);
+        Take("changelog-read");
+        check("scrolled to the end of what is new it may be closed: the cross, Escape and the button's own click", !window.Locked && window.ShowCloseButton && window.RespectCloseHotkey && window.IsOpen);
+        screen.Press(window.ButtonAt);
+        Frames(2);
+        screen.Release();
+        Frames(2);
+        check("then one click does", !window.IsOpen && game.Config.LastSeenVersion == Changelog.Running);
     }
 
     /// <summary> The window as it opens for somebody who last looked at this version; empty for "not known". </summary>

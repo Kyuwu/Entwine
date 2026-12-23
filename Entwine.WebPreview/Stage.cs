@@ -122,6 +122,9 @@ internal sealed class Stage
 
         if (Entwine.Changelog.Versions.Count > 0)
             Entwine.Changelog.Running = Entwine.Changelog.Versions[0].Number;
+
+        // Nobody here comes from an older version: What's new opens as one looked up again, that closes with a click.
+        config.LastSeenVersion = Entwine.Changelog.Running;
         main = new MainWindow(plugin) { IsOpen = !narrow };
         settings = new SettingsWindow(plugin);
         news = new ChangelogWindow(plugin);

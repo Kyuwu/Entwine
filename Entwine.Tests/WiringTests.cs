@@ -19,9 +19,9 @@ internal static class WiringTests
         "Tools.Tick", "Toys.Tick", "Pairing.Tick", "Prompts.Tick", "serverBar.Tick", "Configuration.SaveWhenDue",
     ];
 
-    /// <summary> The files that may read the draw pass's own clock: what they time is only seen. </summary>
+    /// <summary> The files that may read the draw pass's own clock: what they time is only seen, or pressed while it is seen (the button of What's new that is held). </summary>
     private static readonly string[] DrawClockMay =
-        ["Plugin.cs", "Windows/ActInput.cs", "Windows/IntimateWindow.cs", "Windows/LineUpNudges.cs", "Windows/Toasts.cs", "Windows/Ui.cs"];
+        ["Plugin.cs", "Windows/ActInput.cs", "Windows/ChangelogWindow.cs", "Windows/IntimateWindow.cs", "Windows/LineUpNudges.cs", "Windows/Toasts.cs", "Windows/Ui.cs"];
 
     public static void Run(T t)
     {
