@@ -140,9 +140,57 @@ internal sealed partial class LinkEngine
         if (!member.StanceRead || !(member.StanceMay > 0f) || (!legs[0].Placed && !legs[1].Placed && pull == Vector3.Zero && down == 0f))
             return (pull, down);
 
-        var aim = StanceSolve.Solve(legs, up, Vector3.UnitZ, pull, down);
+        var aim = FeetAim(member, legs, up, pull, down, metres);
         var goes = member.StanceMay * (1f - DeformMath.SmoothStep(StanceSolve.WaitFrom, StanceSolve.WaitTo, aim.Short * metres));
         return (Vector3.Lerp(pull, aim.Aside, goes), down + (aim.Sink - down) * goes);
+    }
+
+    /// <summary> Where the hips go for the feet on things. With a hand out on one as well they do not go away from it after a foot, or the palm would come off: they stay over where they
+    /// stand as far as each foot still gets to its place from there. </summary>
+    private static StanceAim FeetAim(Member member, ReadOnlySpan<StanceLeg> legs, Vector3 up, Vector3 pull, float down, float metres)
+    {
+        const int Halves = 6;
+        var aim = StanceSolve.Solve(legs, up, Vector3.UnitZ, pull, down);
+        var (hands, count, share) = (Vector3.Zero, 0, 0f);
+        foreach (var right in (ReadOnlySpan<bool>)[true, false])
+        {
+            if (OutOnThing(member, right, out var counts) is { } hand)
+                (hands, count, share) = (hands + hand.Act!.Point, count + 1, MathF.Max(share, counts));
+        }
+
+        if (count == 0)
+            return aim;
+
+        var space = member.Editor?.Space ?? member.Feet[0].LegSpace;
+        var away = 0.5f * (legs[0].Hip + legs[1].Hip) - space.ToModel(hands / count);
+        away -= up * Vector3.Dot(away, up);
+        if (!(away.LengthSquared() > 1e-8f))
+            return aim;
+
+        away = Vector3.Normalize(away);
+        var back = away * MathF.Max(Vector3.Dot(aim.Aside - pull, away), 0f);
+        if (back == Vector3.Zero)
+            return aim;
+
+        // As much of it as leaves no foot further off its place than it would be.
+        var most = MathF.Max(aim.Short, 0f) + 0.001f / MathF.Max(metres, 1e-4f);
+        var (low, high) = (0f, share);
+        for (var i = 0; i <= Halves; i++)
+        {
+            var part = i == 0 ? share : 0.5f * (low + high);
+            var stays = StanceSolve.Solve(legs, up, Vector3.UnitZ, pull - back * part, down);
+            if (stays.Short > most)
+            {
+                high = part;
+                continue;
+            }
+
+            (low, aim) = (part, stays);
+            if (i == 0)
+                break;
+        }
+
+        return aim;
     }
 
     /// <summary> Both legs as they stand now, before the hips move, into Member.StanceLegs: a foot on a thing wanted there as far as it has got.

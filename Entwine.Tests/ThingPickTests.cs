@@ -26,6 +26,7 @@ internal static class ThingPickTests
         TheBodyWalks(t);
         TheOtherFoot(t);
         TooHigh(t);
+        PalmsDown(t);
     }
 
     /// <summary> A body on a floor with things round it, and the mouse from over its left shoulder or wherever an eye is put. All places in the body's own terms: left, up, ahead, in metres. </summary>
@@ -37,7 +38,7 @@ internal static class ThingPickTests
         public readonly Member Me;
         public readonly ThingPick Pick;
         public readonly List<ActAsk> Asks = [];
-        private readonly string with;
+        private string with;
 
         public Stage(string with = "Auto")
         {
@@ -57,6 +58,9 @@ internal static class ThingPickTests
             Room.Add(At(left, up, ahead), new Vector3(wide, high, deep), Yaw + yaw);
             return this;
         }
+
+        /// <summary> The user sets which limbs the mouse is for. </summary>
+        public void For(string limbs) => with = limbs;
 
         /// <summary> What the mouse says with a point under it; the limbs as the user's setting has them. </summary>
         public ThingHit Point(Vector3 at, bool both = false, Vector3? eye = null, bool past = false)
@@ -360,5 +364,45 @@ internal static class ThingPickTests
         var (limb, off) = high.InReach ? wall.Press(high, rightButton: true, frames: 150) : (null!, 9f);
         t.Check($"pick: the top of a cupboard 2.2 m high is out of reach ({Says(top)}); high up a wall the hand goes as high as it gets ({(limb != null ? $"{high.Spot.Point.Y:F2} m, {off * 100f:F1} cm off" : Says(high))})",
             top is { Found: true, InReach: false } && top.RightWhy == "out of reach" && high.Spot.Point.Y is > 1.6f and < 2.1f && off < 0.03f);
+    }
+
+    /// <summary> With one palm or both on the floor already: by the feet, beside and behind them the floor is for a foot, by the palms for a hand; and the palms stay down as that foot goes. </summary>
+    private static void PalmsDown(T t)
+    {
+        var (wrong, off, worst, soles, down) = (new List<string>(), 0f, 0f, float.MaxValue, true);
+        foreach (var both in new[] { false, true })
+        foreach (var (x, z, foot) in new[] { (-0.1f, 0f, true), (-0.4f, 0.1f, true), (-0.15f, -0.2f, true), (-0.15f, -0.45f, true), (-0.4f, -0.3f, true), (-0.2f, 0.7f, false) })
+        {
+            // The palms one after the other, as a user puts them there.
+            using var stage = new Stage("Hands");
+            var hands = new List<HandState>();
+            foreach (var left in both ? new[] { -0.2f, 0.2f } : [-0.2f])
+            {
+                var floor = Stage.At(left, 0f, 0.55f);
+                hands.Add(stage.Press(stage.Point(floor, eye: floor + new Vector3(0f, 2f, 0f), past: true), rightButton: left < 0f).Limb);
+            }
+
+            down &= hands.All(LinkEngine.AtThing) && hands.Distinct().Count() == (both ? 2 : 1);
+            stage.For("Auto");
+            var at = Stage.At(x, 0f, z);
+            var hit = stage.Point(at, eye: at + new Vector3(0f, 2f, 0f), past: true);
+            if (!hit.InReach || hit.Feet != foot)
+            {
+                wrong.Add($"{x * 100f:F0} {z * 100f:F0} with {hands.Count}: {Says(hit)}");
+                continue;
+            }
+
+            if (!foot)
+                continue;
+
+            var (limb, gap) = stage.Press(hit, rightButton: true, frames: 150);
+            off = MathF.Max(off, limb.Foot ? gap : 9f);
+            soles = MathF.Min(soles, stage.Body.WorldNow($"j_asi_e_{(limb.IsRight ? "r" : "l")}").Y);
+            foreach (var hand in hands)
+                worst = MathF.Max(worst, hand.Act is { World: { } on, Phase: ActPhase.Held } ? Vector3.Distance(hand.ShownGripWorld, on.Point + on.Normal * (HandShape.HalfThickness * hand.PalmLength + hand.LieLift)) : 9f);
+        }
+
+        t.Check($"pick: with palms on the floor what is by the feet and behind them is for a foot, what is by the palms for a hand ({(wrong.Count > 0 ? string.Join("; ", wrong) : "all")}; the palms down before: {down})", down && wrong.Count == 0);
+        t.Check($"pick: that foot lies there soon after ({off * 100f:F1} cm off at the most, its toes no lower than {soles * 100f:F1} cm) and no palm comes off for it ({worst * 100f:F1} cm at the most)", off < 0.02f && soles > 0f && worst < 0.03f);
     }
 }

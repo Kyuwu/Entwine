@@ -141,7 +141,7 @@ internal sealed partial class LinkEngine
         var placed = member.StanceLegs[0].Placed || member.StanceLegs[1].Placed;
         if (placed)
         {
-            feet = StanceSolve.Solve(member.StanceLegs, up, Vector3.UnitZ);
+            feet = FeetAim(member, member.StanceLegs, up, Vector3.Zero, 0f, editor.WorldPerModel);
             var goes = 1f - DeformMath.SmoothStep(StanceSolve.WaitFrom, StanceSolve.WaitTo, feet.Short * editor.WorldPerModel);
             feet = new StanceAim(feet.Aside * goes, feet.Sink * goes, feet.Short);
         }

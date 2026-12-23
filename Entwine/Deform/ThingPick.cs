@@ -267,7 +267,7 @@ internal sealed class ThingPick(WorldProbe.Ray ray)
         var foot = WorldProbe.FootOrHand(spot.Point.Y - soles, leg) switch
         {
             // Low down with neither it is the foot that says why.
-            > 0 => (Stands(spot.Point.Y, leg) && OneOn(RightFoot, LeftFoot, spot)) || !OneOn(Right, Left, spot),
+            > 0 => (Stands(spot.Point.Y, leg) && ByTheFeet(spot) && OneOn(RightFoot, LeftFoot, spot)) || !OneOn(Right, Left, spot),
             < 0 => false,
             _ => !LinkEngine.BodyTaken(Own!) && (Why(RightFoot, spot) == null || Why(LeftFoot, spot) == null) && OnlyFar(spot) && !OneOn(Right, Left, spot),
         };
@@ -276,14 +276,36 @@ internal sealed class ThingPick(WorldProbe.Ray ray)
             (Right, Left, Feet) = (RightFoot, LeftFoot, true);
     }
 
-    /// <summary> True with the user's hips well over a spot: standing, a foot is what goes there. </summary>
+    /// <summary> True for a spot nearer to a foot than to every hand that is down on something low already: with a palm on the floor what is beside that is for a hand, what is by the feet or
+    /// behind them for a foot. Always true with no hand down. </summary>
+    private bool ByTheFeet(in WorldSpot spot)
+    {
+        var (foot, hand) = (float.PositiveInfinity, float.PositiveInfinity);
+        foreach (var limb in Own!.Limbs)
+        {
+            if (!limb.Found)
+                continue;
+
+            if (limb.Foot)
+                foot = MathF.Min(foot, Vector3.DistanceSquared(limb.ShownGripWorld, spot.Point));
+            else if (limb.Standard && LinkEngine.OnThing(limb) is { } on && MathF.Abs(on.Point.Y - spot.Point.Y) < LowBeside)
+                hand = MathF.Min(hand, Vector3.DistanceSquared(on.Point, spot.Point));
+        }
+
+        return foot <= hand;
+    }
+
+    /// <summary> A hand on something this near in height to a spot, in metres, is down there with it. </summary>
+    private const float LowBeside = 0.3f;
+
+    /// <summary> True with the user's hips well over a spot as it stands, however low it went for its hands since: standing, a foot is what goes there. </summary>
     private bool Stands(float height, float leg)
     {
         var (hips, count) = (0f, 0);
         foreach (var foot in Own!.Feet)
         {
             if (foot.Found)
-                (hips, count) = (hips + foot.ShoulderPlain.Y, count + 1);
+                (hips, count) = (hips + Own.Unmoved(foot.ShoulderPlain).Y, count + 1);
         }
 
         return count > 0 && hips / count - height >= 0.6f * leg;
@@ -410,8 +432,9 @@ internal sealed class ThingPick(WorldProbe.Ray ray)
     /// <see cref="NearerMost"/>, and only where the thing goes on that way. True when there is such a spot. </summary>
     private bool Nearer(HandState limb, ref WorldSpot spot, bool alone)
     {
-        // On the way to the point of its surface nearest the shoulder or hip. From the mouse on, as what a limb gets to has holes: behind the other leg, or under the shoulder.
-        var root = LinkEngine.RootStands(limb);
+        // On the way to the point of its surface nearest the shoulder or hip; a foot of a body down on its hands goes back toward where it stands, as the hips are behind that then.
+        // From the mouse on, as what a limb gets to has holes: behind the other leg, or under the shoulder.
+        var root = limb.Foot && LinkEngine.HandOnThing(Own!) ? limb.ShownGripWorld : LinkEngine.RootStands(limb);
         var toward = root - spot.Normal * Vector3.Dot(root - spot.Point, spot.Normal) - spot.Point;
         var far = toward.Length();
         if (!(far > 1e-3f) || !float.IsFinite(far))

@@ -213,7 +213,7 @@ internal sealed partial class LinkEngine
         foreach (var right in (ReadOnlySpan<bool>)[true, false])
         {
             if (OutOnThing(owner, right, out _) is { Act: { Phase: not ActPhase.Return } act } hand)
-                hands[count++] = HandFor(hand, act.Point, act.Normal, ThingTakeBack * (strict ? 0.97f : 1f), act.World?.Wall ?? default) with { Shoulder = hand.ShoulderStands + gone };
+                hands[count++] = HandFor(hand, act.Point, act.Normal, ThingTakeBack * (strict ? 0.94f : 1f), act.World?.Wall ?? default) with { Shoulder = hand.ShoulderStands + gone };
         }
 
         if (count == 0)
@@ -233,14 +233,29 @@ internal sealed partial class LinkEngine
             Room = RoomFor(legs, aside.Length(), sink, 0f, owner.StanceMay, space.WorldPerModel),
         };
         var aim = ReachSolve.Solve(body, hands[..count]);
-        foreach (ref readonly var hand in hands[..count])
+        Span<float> misses = stackalloc float[2];
+        var worst = 0f;
+        for (var i = 0; i < count; i++)
+            worst = MathF.Max(worst, misses[i] = ReachSolve.Short(body, hands[i], aim));
+        if (!(worst > 0f))
+            return true;
+
+        // A hand at the edge of its reach may miss a little already, with the feet where they are: no more than that is no fault of this foot.
+        var now = stands with { Pose = BendPose.Neutral };
+        for (var i = 0; i < count; i++)
+            hands[i] = hands[i] with { Shoulder = hands[i].Shoulder - gone };
+        aim = ReachSolve.Solve(now, hands[..count]);
+        for (var i = 0; i < count; i++)
         {
-            if (ReachSolve.Short(body, hand, aim) > 0f)
+            if (misses[i] > 0f && misses[i] > ReachSolve.Short(now, hands[i], aim) + MissesMore)
                 return false;
         }
 
         return true;
     }
+
+    /// <summary> How much further than it does already a hand may miss its place for a foot put down, in metres. </summary>
+    private const float MissesMore = 0.005f;
 
     /// <summary> A hand is put on a thing only within this share of its reach: with the arm all but straight the palm would hang a little before the surface, which on a flat thing shows. </summary>
     private const float ThingLies = 0.96f;
@@ -450,6 +465,11 @@ internal sealed partial class LinkEngine
         float shortfall;
         if (hand.Foot)
         {
+            // Down on its hands a body has its shins far over its soles: the ankles give as much more as the hands are out there, as those of a foot put nowhere do.
+            OutOnThing(hand.Owner, true, out var one);
+            OutOnThing(hand.Owner, false, out var two);
+            hand.Leg.DorsiMore = LegSolve.DorsiLow * Math.Clamp(MathF.Max(one, two), 0f, 1f);
+
             // The toes go the way they are asked, never round the other way: a foot put down keeps facing as it did.
             shortfall = WriteLeg(hand, editor.ToModel(grip), palm, fingers, true, hand.Weight, stepCount, dt, toesAsAsked: true);
             if (hand.ArmStep == stepCount)

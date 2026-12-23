@@ -22,7 +22,7 @@ internal readonly record struct ReachFoot(Vector3 Hip, Vector3 Ankle, float Leg,
 {
     /// <summary> How short a leg folds and how long it gets at the most, as shares of its length; how far forward its shin leans over a flat sole, and how far a bowed body and
     /// its thigh close on each other, in degrees. </summary>
-    private const float FoldMost = 0.36f, LongMost = 0.985f, ShinMost = 28f, ThighMost = 130f;
+    private const float FoldMost = 0.36f, LongMost = 0.985f, ShinMost = 53f, ThighMost = 160f;
 
     /// <summary> True when the leg still gets its foot there with the hip joint gone to a point and the body bowed so far over it: long and short enough, the ankle able to bend for it,
     /// and the belly off the thigh. Where the foot asks more than that already as the body stands, no more than it does then. </summary>
