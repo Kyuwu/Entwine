@@ -14,8 +14,34 @@ internal static partial class EnteringTests
     public static void RunIntimateStart(T t)
     {
         WhatCountsAsIn(t);
+        WithOneKeptOut(t);
         foreach (var fps in new[] { 30f, 60f, 144f })
             BegunAndEndedByTheEngine(t, fps);
+    }
+
+    /// <summary> One that takes no part in anything for adults beside two that are joined changes nothing; in the arms of one of them, nothing stays in until it is gone. </summary>
+    private static void WithOneKeptOut(T t)
+    {
+        foreach (var gives in new[] { true, false })
+        {
+            using var plugBody = PlugBody(Vector3.Zero, 0f);
+            using var body = Body(At(0.30f), 180f);
+            var (world, a, b) = Scene(plugBody, body);
+            Glide(world, body, At, 0.30f, 0.04f, 1.5f);
+            world.Run(30);
+            bool In() => LinkEngine.IntimateLinkOf(a).In && LinkEngine.IntimateLinkOf(b).In;
+            var joined = In();
+            var held = gives ? a : b;
+            held.KeptOut = KeptOut.Near;
+            world.Run(60);
+            var near = In();
+            held.KeptOut = KeptOut.With;
+            world.Run(90);
+            var with = LinkEngine.IntimateLinkOf(a).In || LinkEngine.IntimateLinkOf(b).In;
+            held.KeptOut = KeptOut.No;
+            world.Run(120);
+            t.Check($"mode, one that takes no part: beside {(gives ? "the one who gives" : "the one who takes")} it goes on ({joined}, {near}), in their arms nothing stays in ({!with}), and gone it goes on again ({In()})", joined && near && !with && In());
+        }
     }
 
     private static void WhatCountsAsIn(T t)

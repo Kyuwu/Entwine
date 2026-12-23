@@ -1,6 +1,163 @@
 {
   "versions": [
     {
+      "number": "1.8.0.0",
+      "date": "December 23rd 2026",
+      "tagline": "Touch the world, solo, thrusts that land",
+      "safeTagline": "Touch the world, hugs from behind",
+      "sections": [
+        {
+          "title": "Touch the world",
+          "items": [
+            "Hands and feet go on things now. Hold your touch key (Alt) and keep the mouse button down on the ground, a wall or furniture: your hand or foot goes there and stays by itself. Shift as you let go takes it back.",
+            "Ctrl puts both hands or both feet there. Press your own hand or foot to pick it up and put it down somewhere else.",
+            "A far, low or high spot takes the rest of you along: you bow from the hips, bend your knees or go up on your toes. A bench, the floor and a far table are in reach.",
+            "A foot out to the side takes your hips with it, and the other foot stays where it stands.",
+            "Walk away, turn round or change zone and it lets go.",
+            "Auto uses your hands, and your feet for the ground and low steps, or where no hand gets there.",
+            "Your pairs see it too, once they have this version. The guide has a new step for it: Hands and feet on things."
+          ]
+        },
+        {
+          "title": "Marks while touching",
+          "items": [
+            "Marks take the place of the outline, the rings and the words beside the mouse. A pad on the skin shows where your hand goes, and a dashed line shows which hand.",
+            "The pad fills as you hold, and pulls into a drop as you drag.",
+            "A pin in the pad means the hold will stay. Where a hand cannot go, one word says why: too far, behind, busy, in the way.",
+            "Press the pad of a hand or foot that stays to pick it up: a quick click takes it off, a drag moves it.",
+            "Holds that stay are chips on the Touch tab now. Click one to take that hand or foot off.",
+            "Marks while petting, under More on the Touch tab, picks Off, Marks or All places. What you had picked is kept."
+          ]
+        },
+        {
+          "title": "Hugs",
+          "items": [
+            "From behind and Side by side are new, under When someone is close. Stand close behind someone, or beside them, facing the same way.",
+            "From behind, your arms go round to the front and they lean back into you a little. Side by side, each puts an arm round the other and the heads tilt together.",
+            "Both of you need the tile on. They are off to begin with, and each works without Hug.",
+            "Arms go round a body, not through it, and a hold begins only when both of you stand upright and the arms really get there. My arms go counts for these too.",
+            "Overview and the Touch tab say how you hold someone: from behind, held by them, or an arm round them.",
+            "Your pairs see the new holds too, once they have this version."
+          ]
+        },
+        {
+          "title": "Kiss",
+          "items": [
+            "A kiss reaches when one of you is much taller: the taller one bows and bends the knees, the smaller one comes up on the toes. In a hug too.",
+            "Lips press together instead of sinking into each other.",
+            "The eyes close with the game's own shut-eyes face, on both of you, on your screen. My eyes close, behind the sliders button on the Kiss tile, keeps yours open when off.",
+            "The Kiss tile says what is missing while someone is close: step closer, face each other, stand or sit up, or lips don't reach.",
+            "A kiss no longer starts lying down, with a head turned away, or where the lips cannot meet.",
+            "A Lalafell or a child body no longer kisses. It still holds hands and hugs, and its Kiss tile says not for this body."
+          ]
+        },
+        {
+          "title": "Also new",
+          "items": [
+            "Lips is a new place under How close others may get: fingertips on the lips. It is on already where your cheeks and nose were open.",
+            "For the floor, walls and furniture you always lean over, also with Lean over off.",
+            "If kissing, leaning in for things or hands and feet on things hits an error, only that part switches off. A card at the top of the main window, Off after an error, says which, and everything else goes on.",
+            "Settings that cannot be read are kept as a copy ending in .unreadable, before Entwine starts with fresh ones.",
+            "The search also finds what sits behind a tile's sliders button, like Takes hold within and My arms go."
+          ]
+        },
+        {
+          "title": "Solo",
+          "adult": true,
+          "items": [
+            "Solo is new: intimate mode on your own. Start, on the Intimate tab, begins it. So do the Intimate menu key and /entwine intimate while no round goes on.",
+            "With Touch myself on, stroking or fingering yourself for about three seconds starts it too. That round ends a few seconds after your hand is off; one begun with Start goes on until you end it.",
+            "The pace moves your emote, or your hand if it is there, and the ring round Climax fills as you go. With Climax by itself set, the climax comes once the ring is full.",
+            "Your own hand strokes on by itself at the pace. Between your legs it rubs, and held low two fingers go in.",
+            "A hold on yourself stays when you let go, so the mouse is free for the menu. In a round you began with Start, your hands reach your own places also with Touch myself off.",
+            "Somebody joins: it is the menu for two, and yours again when they go. Your pairs see only the cum.",
+            "A fight, another zone or a body kept out of adult content close by ends it, and a Round over note says why."
+          ]
+        },
+        {
+          "title": "Outside and Finish",
+          "adult": true,
+          "items": [
+            "Outside is new on the menu's Into row: a penis or toy stays out, lies on the other's skin and slides along it with each stroke. It sounds as a soft slide, never a plap, and both of you feel it.",
+            "The Into row shows for a body with only a vagina or only an anus too now, so Outside can be picked there.",
+            "Finish is new on the menu, for a penis: Inside or Pull out. Pull out comes out just before the climax, the cum lands outside, and it stays out until Again.",
+            "With Pull out, a chip says where it lands: Ahead, Face, Chest, Belly or Back. A click goes on to the next place in reach. In a mouth it comes to lie over a cheek.",
+            "Either of you can pick Pull out, and only the one who picked it takes it back. When you give, your last choice is set again as the next round begins.",
+            "Your pair sees Outside and Pull out once they have this version. Until then the menu says they show only on your screen."
+          ]
+        },
+        {
+          "title": "Every thrust lands",
+          "adult": true,
+          "items": [
+            "The body answers every thrust now. A jiggle with each one, in time with the plap and as hard as it lands: butt first, then thighs, and a small wave up the back. On deep thrusts, on the Jiggle card, is On thrusts now.",
+            "The hips of the one who takes it go along with each thrust and spring back as it draws out. Feet stay where they stand and hands you put on something stay there, so knees, elbows and back give.",
+            "Bent over or standing it shows most, lying down hardly at all. Slow rocks you, fast goes less far.",
+            "Where the two skins only come near, it is a small bounce off each hit instead.",
+            "The one who gives gets a small push back.",
+            "Body reacts sets how much, and 0 is off. It rests in a kiss. Your pairs see it too, once they have this version."
+          ]
+        },
+        {
+          "title": "Hands",
+          "adult": true,
+          "items": [
+            "Two fingers at the lips: where both of you have adult content on and the mouth takes things in, a hand held on the lips puts two fingers in, and the lips close round them. Held lower, on the chin, they rest on the lower lip.",
+            "Fingering locks in. A hold that begins low between the legs begins with two fingers in and keeps them in; drawn up past the clitoris they come out and rub. They stroke by themselves and go with the hips.",
+            "With Lean over on, your back bends a little for your own hand.",
+            "Teasing is new, at the end of Hands, Feet and Auto on the Touch tab: ass up and back arched while you stand with a hand or foot on the floor, a wall or furniture. Middle click while you hold it there switches it too.",
+            "In a kiss the eyes close also with something in."
+          ]
+        },
+        {
+          "title": "Sounds and cum",
+          "adult": true,
+          "items": [
+            "A squirt has a sound of its own with Entwine's own Climax sounds: a soft, thin gush with each pulse, and a drip with each small spurt on the way there.",
+            "The first pulse of a climax has its own, fuller sound. Before, every pulse sounded like the later ones.",
+            "Sounds no longer distort when many play at once, as at a climax.",
+            "Lying Outside or pulled out, a climax never fills: every pulse lands outside."
+          ]
+        },
+        {
+          "title": "Who takes part",
+          "adult": true,
+          "items": [
+            "A body drawn as one of the game's children is kept out of adult content, as a Lalafell already was.",
+            "With such a body in your arms or hands, or your partner's, nothing adult goes on between you: no round, and nothing goes in.",
+            "With one with you or within 1.3 m, Solo does not start, a round on your own ends, and Cum and Push out do nothing. Your toys stay still while one is in your own arms or hands.",
+            "A partner who switches adult content off is out of the round on your screen at once. Cum no longer lands on them, and what lay on them goes."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            "A hold that stays also stays when the key comes up a moment before the mouse button. Before, that dropped every hand that stays.",
+            "With three or four hands and feet holding at once, a pair saw only the last two.",
+            "A hug or a kiss no longer flickers at the edge of its reach. Let go, it needs the two of you properly close again.",
+            "Walking or running out of a hug or a kiss made a hand or the head twitch a moment later.",
+            "A hug by the real skin could shake.",
+            "A kiss with someone much smaller no longer puts the small face in the tall one's chest.",
+            "An eyelid could go wrong in a kiss. Lips and eyes go back softly however a kiss ends.",
+            "Reset everything and Paste code left Kiss as it was. They take it along now.",
+            "In GPose a character's copy could be missed, your own too, so Entwine did nothing with it there.",
+            "/entwine show with nothing hidden hid everything. It says Nothing is hidden now.",
+            "A key still down as the chat closes no longer does its thing."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "adult": true,
+          "items": [
+            "Stay in place says why when something else moved you, like /follow.",
+            "In GPose, Overview says why nothing goes in, such as turned away or too far, also when nobody plays an emote.",
+            "A round ends at once when you change zone or log out.",
+            "With Entwine off, /entwine cum and the Cum key say Entwine is off."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.7.0.0",
       "date": "December 20th 2026",
       "tagline": "Kisses, squirt, touch that feels alive",

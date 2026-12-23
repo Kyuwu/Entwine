@@ -76,10 +76,10 @@ internal static class CumWire
         _ => -1,
     };
 
-    /// <summary> The record to send with a clean. Older plugins cannot read a spit, so they would miss the clean too;
-    /// a spit is sent as the climax's seed instead, with the same number. </summary>
+    /// <summary> The record to send with a clean. Older plugins cannot read a spit or a squirt, so they would miss the clean too;
+    /// either is sent as the climax's seed instead, with the same number. </summary>
     public static CumNews Cleaned(CumNews news, byte climaxSeed)
-        => news.What == CumWhat.PushMouth ? news with { What = CumWhat.ClimaxSeed, Seed = climaxSeed } : news;
+        => news.What is CumWhat.PushMouth or CumWhat.Squirt ? news with { What = CumWhat.ClimaxSeed, Seed = climaxSeed } : news;
 
     /// <summary> The number after this one: 1 to 255 and round to 1 again. </summary>
     public static byte Next(byte number) => number >= 255 ? (byte)1 : (byte)(number + 1);

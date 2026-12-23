@@ -99,7 +99,7 @@ internal static class TogetherTests
         t.Check("why not: their adult content off comes first", Why(Body("A B", PlayRole.Give), Body("C D", PlayRole.Give), theyAdult: false) == WhyNotIn.TheirAdultOff);
         var small = Body("C D", PlayRole.Give);
         small.NoAdult = true;
-        t.Check("why not: then a Lalafell", Why(Body("A B", PlayRole.Give), small) == WhyNotIn.TheirLalafell);
+        t.Check("why not: then a body that takes no part", Why(Body("A B", PlayRole.Give), small) == WhyNotIn.TheirBody);
         t.Check("why not: both only give", Why(Body("A B", PlayRole.Give), Body("C D", PlayRole.Give)) == WhyNotIn.BothGive);
         t.Check("why not: both only receive", Why(Body("A B", PlayRole.Receive), Body("C D", PlayRole.Receive)) == WhyNotIn.BothReceive);
         t.Check("why not: they want only hands", Why(Body("A B", PlayRole.Give), Body("C D", PlayRole.Touch)) == WhyNotIn.TheyJustTouch);

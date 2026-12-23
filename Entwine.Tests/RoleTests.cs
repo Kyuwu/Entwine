@@ -343,7 +343,6 @@ internal static class RoleTests
         t.Check("role pick: a hole switched off by hand stays off while another one is on", !PartTemplates.IsWanted(vaginaOff, PartTemplates.Vagina) && PartTemplates.IsOn(vaginaOff, PartTemplates.Anus));
     }
 
-    /// <summary> A setup as an Entwine from before roles saved it: no role, every switch written straight onto its parts. </summary>
     /// <summary> With the mouth and the tongue taken out again, as setups were before both started on. </summary>
     private static CharacterSetup WithoutOral(CharacterSetup setup)
     {
@@ -352,6 +351,7 @@ internal static class RoleTests
         return setup;
     }
 
+    /// <summary> A setup as an Entwine from before roles saved it: no role, every switch written straight onto its parts. </summary>
     private static CharacterSetup Old(Action<CharacterSetup> make)
     {
         var setup = WithoutOral(CharacterSetup.CreateOpen("Someone"));

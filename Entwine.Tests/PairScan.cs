@@ -503,7 +503,7 @@ internal static class PairScan
         return (-Vector3.Dot(from, s) / half, -Vector3.Dot(from, front));
     }
 
-    /// <summary> The elbow as a hinge: how far it is bent from the arm as made (positive closes it, as an elbow does. </summary>
+    /// <summary> The elbow as a hinge: how far it is bent from the arm as made (positive closes it, as an elbow does; below -10 degrees it bends the wrong way), and how far the forearm leaves the plane the hinge allows, in degrees. </summary>
     internal static (float Flex, float Side) Elbow(Quaternion upperRot, Quaternion upperMade, Vector3 elbow, Vector3 wrist, Vector3 foreMade)
     {
         var turn = Quaternion.Normalize(upperRot * Quaternion.Conjugate(upperMade));
@@ -760,7 +760,7 @@ internal static class PairScan
         return result;
     }
 
-    /// <summary> B stood on a grid round A (A at the middle facing up the page. </summary>
+    /// <summary> B stood on a grid round A (A at the middle facing up the page), for a few seconds each: which pairs held in that time, whether a held hand was across or behind its own body, and a star where holds came and went (10 let-gos a minute, or 2 holds under a second). </summary>
     public static void Map(string facing, bool walk, float grab, bool handInHand, float scaleB = 1f, float fps = 60f)
     {
         const float step = 0.1f;

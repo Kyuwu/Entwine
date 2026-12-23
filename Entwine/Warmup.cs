@@ -9,7 +9,7 @@ using Entwine.Deform;
 
 namespace Entwine;
 
-/// <summary> Work the plugin would otherwise do in its first frames on the game's own thread, where the game stands still for it (seen in the game. </summary>
+/// <summary> Work the plugin would otherwise do in its first frames on the game's own thread, where the game stands still for it (180 to 260 ms were seen): done beside the game instead, as the plugin loads. </summary>
 internal static class Warmup
 {
     /// <summary> What was done and how long it took, for the log and the offline checks. </summary>
@@ -60,6 +60,7 @@ internal static class Warmup
             setup.Sanitize();
             var code = ShareCode.EncodeForPairs(setup, adult: true);
             ShareCode.TryDecode(code, out _, out _);
+            TouchSkin.WarmUp();
             codesMs = Stopwatch.GetElapsedTime(at).TotalMilliseconds;
         }
         catch (Exception)

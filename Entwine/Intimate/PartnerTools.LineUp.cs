@@ -30,7 +30,7 @@ internal sealed partial class PartnerTools
     private readonly List<(string Name, int Index, ulong Id, bool Companion)> seated = new();
 
     /// <summary> The user turned the line-up with this partner on or off, with the gate held. </summary>
-    private ToolSaid LineUpToggled(in ToolPartner partner, long now)
+    private ToolSaid LineUpToggled(in ToolPartner partner)
     {
         var first = ToolsView.FirstName(partner.Name);
         if (IsOwn(partner.Name))
@@ -74,7 +74,7 @@ internal sealed partial class PartnerTools
     }
 
     /// <summary> The line-up part of the partner's view, with the gate held. </summary>
-    private void FillLineUp(LineUpView view, in ToolPartner partner, long now)
+    private void FillLineUp(LineUpView view, in ToolPartner partner)
     {
         lineUps.TryGetValue(partner.Name, out var line);
         var state = line?.State;
@@ -236,6 +236,9 @@ internal sealed partial class PartnerTools
             Told(name, IntimateDid.LetGo, IntimateWho.Nobody, why);
         }
     }
+
+    /// <summary> This one is drawn on the user's own spot: lined up with them, or standing in them for an emote. With the gate held. </summary>
+    public bool OnOneSpot(string name) => standingIn.Contains(name) || (lineUps.TryGetValue(name, out var line) && line.State.Showing);
 
     /// <summary> True while any line-up still shows: on, easing out, or waiting to (see <see cref="FrameLineUp"/>). </summary>
     public bool LineUpShowing

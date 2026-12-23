@@ -79,7 +79,7 @@ internal static partial class EnteringTests
     private static readonly string[] InsideChain = ["iv_ochinko_a", "iv_ochinko_b", "iv_ochinko_c", "iv_ochinko_d", "iv_ochinko_e", "iv_ochinko_f"];
 
     /// <summary> Turns bones about a point, in the body's own space: where they are and which way they face. </summary>
-    private static void TurnBones(FakeCharacter body, Func<int, FakeBone, bool> which, Vector3 pivot, Quaternion turn)
+    internal static void TurnBones(FakeCharacter body, Func<int, FakeBone, bool> which, Vector3 pivot, Quaternion turn)
     {
         for (var p = 0; p < body.Partials.Length; p++)
         {
@@ -786,6 +786,9 @@ internal static partial class EnteringTests
             if (kind == 1)
                 setup.Sockets![0].WayIn = WayIn.Straight;
         });
+
+        // This is about where the solver puts the plug, measured before a body's hips went along with the strokes: that part is off here, so the socket is where it was then.
+        world.SwitchOff(EnginePart.Thrusts);
         var move = new ThrustMove(0.03f, 0.04f, 0.01f, 5f, 5f, 1.5f);
         move.At(plugBody, 0f);
         world.Run(60);

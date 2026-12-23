@@ -270,8 +270,10 @@ internal static partial class EnteringTests
             }
         }
 
+        // How near the middle it passes goes by how far in it has stopped: from 2.4 to 6.5 mm between 10.5 and 13.6 cm in, with nothing moving the body at all.
+        // The hips going along with the plug stop it a little elsewhere on that stretch, so the bound is the whole of it and not one point on it.
         t.Check($"aim: a plug headed for that opening goes in through it, in {socket.Enter.Depth * 100f:F1} cm ({through * 1000f:F1} mm from its middle)",
-            socket.Enter.Depth > 0.02f && through < 0.006f);
+            socket.Enter.Depth > 0.02f && through < 0.008f);
         Glide(world, body, Onto, 0.03f, 0.60f, 1.5f);
         world.Run(240);
 

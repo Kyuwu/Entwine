@@ -55,7 +55,7 @@ internal static class Words
     public static string HandLabel(HandState hand) => $"{hand.Owner.Label}'s {hand.Setup.Name.ToLowerInvariant()}";
 
     /// <summary> The plug bends toward a socket, strongly enough to show. </summary>
-    public static bool IsLinked(PlugState plug) => plug.Found && plug.Target != null && plug.Solved && plug.Weight > 0.01f;
+    public static bool IsLinked(PlugState plug) => Together.IsLinked(plug);
 
     /// <summary> The plug's tip is past the socket's entrance. </summary>
     public static bool IsInside(PlugState plug) => plug.Depth > 0.0005f;

@@ -15,7 +15,7 @@ using FFXIVClientStructs.Interop;
 
 namespace Entwine.Preview;
 
-/// <summary> Interop.LoopClocks without the game: the real class on made-up characters laid out in memory as FFXIVClientStructs lays the game's out (a body's partial skeletons. </summary>
+/// <summary> Interop.LoopClocks without the game: the real class on made-up characters laid out in memory as FFXIVClientStructs lays the game's out: which control it takes as the loop, what it writes, what it moves with it, and what it refuses. Run with "sync", and as part of the whole run. </summary>
 internal static unsafe class LoopClocksChecks
 {
     private static int passed, failed;

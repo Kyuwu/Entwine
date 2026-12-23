@@ -47,6 +47,22 @@ internal static class SoundPackTests
         SoundRecipes.Pulse(1, 1f, SoundRecipes.Inside, layers);
         t.Check($"climax: a stronger pulse is louder ({weak:F2} then {layers[0].Gain:F2})", weak < layers[0].Gain && layers[0].Gain <= 1f);
 
+        // Rubbing along the outside for ten seconds, then lying still there for ten.
+        var outside = new SoundDirector();
+        var (rubs, slides, ways) = (new List<SoundLayer>(), 0, 0);
+        for (var k = 0; k < 1200; k++)
+        {
+            if (k == 600)
+                slides = rubs.Count;
+            outside.Step(false, false, 0f, 0f, false, 1f / 60f, rubs);
+            if (outside.Rub(0.09f + (k < 600 ? 0.03f * MathF.Sin(2f * MathF.PI * k / 60f) : 0f), 1f / 60f, rubs) > 0f)
+                ways++;
+        }
+
+        var inside = SoundRecipes.Slide(1, 1f, 0.5f).Gain;
+        t.Check($"outside: rubbing there is a soft slide for each way, no hit and nothing else ({slides} in ten seconds of one stroke a second), and lying still there is silent",
+            slides is >= 17 and <= 21 && rubs.Count == slides && ways == slides && rubs.All(layer => layer.Pool is SoundRecipes.SlideSlow or SoundRecipes.SlideFast && layer.Gain < 0.75f * inside));
+
         t.Check("groups: each category goes by its own switch and volume, the gags by their own switch",
             SoundRecipes.GroupOf(SoundRecipes.Sticky) == SoundGroup.Thrust && SoundRecipes.GroupOf(SoundRecipes.Enter) == SoundGroup.Slide && SoundRecipes.GroupOf(SoundRecipes.SlideFast) == SoundGroup.Slide
             && SoundRecipes.GroupOf(SoundRecipes.MouthOut) == SoundGroup.Mouth && SoundRecipes.GroupOf(SoundRecipes.MouthGag) == SoundGroup.Gag && SoundRecipes.GroupOf(SoundRecipes.CumDrip) == SoundGroup.Climax);
@@ -249,7 +265,8 @@ internal static class SoundPackTests
         t.Check("sound deck: never the same one twice in a row, also where the deck is shuffled anew", !twice);
         var orders = Enumerable.Range(0, 40).Select(r => string.Join("", drawn.Skip(r * 5).Take(5))).Distinct().Count();
         t.Check($"sound deck: the order changes from round to round ({orders} orders in 40 rounds)", orders >= 15);
-        t.Check("sound deck: one sound alone just plays; none at all says so", new SoundDeck(1, 1).Draw() == 0 && new SoundDeck(1, 1).Draw() == 0 && new SoundDeck(0, 1).Draw() == -1);
+        var alone = new SoundDeck(1, 1);
+        t.Check("sound deck: one sound alone just plays, again and again; none at all says so", alone.Draw() == 0 && alone.Draw() == 0 && new SoundDeck(0, 1).Draw() == -1);
     }
 
     private static string PoolOf(float hard, float wet, float chance = 0.5f)

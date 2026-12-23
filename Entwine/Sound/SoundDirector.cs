@@ -10,16 +10,13 @@ internal sealed class SoundDirector
     public const float GagsApart = 1.6f, GagShare = 0.6f;
 
     private readonly StrokeBeat strokes = new();
-    private readonly SlideBeat slides = new();
+    private readonly SlideBeat slides = new(), rubs = new();
     private readonly EntryBeat entries = new();
     private readonly Wetness wetness = new();
     private readonly SoundLayer[] layers = new SoundLayer[3];
     private bool isIn, isMouth, wasMouth, filled;
     private float sinceGag = GagsApart;
     private uint random = 0x2545F491u;
-
-    /// <summary> How wet the scene has become by itself, from 0 to 1. </summary>
-    public float Wet => wetness.Level;
 
     /// <summary> The user's choice of how wet it sounds (see <see cref="SoundRecipes.Wetness"/>) and how heavy (see <see cref="SoundRecipes.Weighted"/>). </summary>
     public int WetChoice, Weight = 1;
@@ -37,9 +34,10 @@ internal sealed class SoundDirector
     {
         strokes.Reset();
         slides.Reset();
+        rubs.Reset();
         entries.Step(false, dt);
         wetness.Step(false, 0f, false, dt);
-        (isIn, sinceGag) = (false, GagsApart);
+        (isIn, filled, sinceGag) = (false, false, GagsApart);
     }
 
     /// <summary> One pulse of a climax, where the plug is now. Adds its sounds when the climax plays from the pack; says whether it did. </summary>
@@ -56,8 +54,10 @@ internal sealed class SoundDirector
         return true;
     }
 
-    /// <summary> Once a frame. Says how hard a stroke hit this frame (0 for none), and adds the sounds for the frame to the list. Share is how deep the plug is, as a share of its length. </summary>
-    public float Step(bool inside, bool mouth, float depth, float share, bool pulse, float dt, List<SoundLayer> into)
+    /// <summary> Once a frame. Says how hard a stroke hit this frame (0 for none), and adds the sounds for the frame to the list. Share is how deep the plug is, as a share of its length.
+    /// <paramref name="told"/>: how hard a stroke landed on the body this frame, 0 for none, where the bodies' own answer to strokes tells them: then that is the stroke heard, the
+    /// same one, as hard, at the same moment. Null where nothing tells them: the strokes are told here, from the depth. </summary>
+    public float Step(bool inside, bool mouth, float depth, float share, bool pulse, float dt, List<SoundLayer> into, float? told = null)
     {
         var entry = entries.Step(inside, dt);
         if (inside)
@@ -83,7 +83,16 @@ internal sealed class SoundDirector
         sinceGag += MathF.Max(dt, 0f);
         if (inside)
         {
-            hard = strokes.Step(depth, dt);
+            if (told is { } landed)
+            {
+                hard = float.IsFinite(landed) ? Math.Clamp(landed, 0f, 1f) : 0f;
+                strokes.Reset();
+            }
+            else
+            {
+                hard = strokes.Step(depth, dt);
+            }
+
             var way = slides.Step(depth, dt, out var fast);
             if (!mouth && PlapPack)
             {
@@ -109,6 +118,32 @@ internal sealed class SoundDirector
 
         wetness.Step(inside, hard, pulse, dt);
         return hard;
+    }
+
+    /// <summary> How loud a slide along the outside is beside one inside; and as how hard a stroke it counts for the voice. </summary>
+    private const float RubLoud = 0.6f, RubHard = 0.15f;
+
+    /// <summary> Once a frame with how much of the plug lies along the outside of the body, in metres; null while it lies there no more. Adds a soft slide for each way it rubs, never a hit.
+    /// Says how hard it counts for the voice, 0 for no new way. </summary>
+    public float Rub(float? along, float dt, List<SoundLayer> into)
+    {
+        if (along is not { } lies)
+        {
+            rubs.Reset();
+            return 0f;
+        }
+
+        var way = rubs.Step(lies, dt, out var fast);
+        if (way == 0)
+            return 0f;
+
+        if (PlapPack)
+        {
+            var slide = SoundRecipes.Slide(way, fast, Felt);
+            into.Add(slide with { Gain = slide.Gain * RubLoud });
+        }
+
+        return RubHard * (0.5f + 0.5f * fast);
     }
 
     private void Add(int count, List<SoundLayer> into)

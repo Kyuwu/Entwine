@@ -40,6 +40,16 @@ internal static class HandShape
     public static readonly float[] TwoIn = [48f, 44f, 12f];
     public static readonly float[] TwoInShort = [55f, 50f];
 
+    /// <summary> How far the index and middle finger bend to lie in a mouth, joint by joint from the knuckle, in degrees: all but straight. For three joints, and for two. </summary>
+    public static readonly float[] TwoInMouth = [12f, 17f, 10f];
+    public static readonly float[] TwoInMouthShort = [14f, 20f];
+
+    /// <summary> How far the ring and little finger fold into the palm while the other two are at a mouth, joint by joint from the knuckle, in degrees. </summary>
+    public static readonly float[] Tucked = [62f, 80f, 45f];
+
+    /// <summary> The bend of the two fingers that go in: the index and middle finger's for a mouth (<paramref name="front"/>), else the middle and ring finger's. </summary>
+    public static float[] TwoShape(bool front, int joints) => front ? (joints >= 3 ? TwoInMouth : TwoInMouthShort) : joints >= 3 ? TwoIn : TwoInShort;
+
     /// <summary> How much of the sideways spread its fingers have in the skeleton's own pose at rest a posed hand keeps, 0 to 1. </summary>
     public const float SpreadKept = 0.35f;
 
@@ -687,9 +697,10 @@ internal static class HandShape
         return twist * (1f - DeformMath.SmoothStep(90f * Degree, 180f * Degree, MathF.Abs(twist)));
     }
 
-    /// <summary> An angle on its way from what it was last frame to what it should be now, in radians, as gently as an arm bone rolls. </summary>
+    /// <summary> Further off than this, in degrees, either way round is about as good: an arm bone or an elbow then stays as far behind as it may be. </summary>
     private const float Undecided = 160f;
 
+    /// <summary> An angle on its way from what it was last frame to what it should be now, in radians, as gently as an arm bone rolls. </summary>
     public static float FollowAngle(float from, float to, float deltaSeconds, float most)
         => FollowAngle(from, to, deltaSeconds, most, ArmSettle, ArmFastest);
 

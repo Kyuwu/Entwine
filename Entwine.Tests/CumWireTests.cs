@@ -127,7 +127,9 @@ internal static class CumWireTests
         t.Check("cum lands: on the user's own companions", CumConsent.Takes(Who(4, at + new Vector3(10f, 0f, 0f), companion: true), shooter));
         t.Check("cum lands: on the user within 4 m, not further", CumConsent.Takes(me, shooter) && !CumConsent.Takes(me with { At = new Vector3(5f, 0f, 1f) }, shooter));
         t.Check("cum lands: on a pair within 4 m whose setup is adult", CumConsent.Takes(Who(5, at, pair: true), shooter));
-        t.Check("cum lands: never on a pair whose setup is not adult", !CumConsent.Takes(Who(5, at, pair: true, adult: false), shooter));
+        t.Check("cum lands: never on a pair whose setup is not adult, also while they still count as the partner, nor from one",
+            !CumConsent.Takes(Who(5, at, pair: true, adult: false), shooter) && !CumConsent.Takes(Who(5, at, pair: true, adult: false, partner: 2), shooter with { Partner = 5 })
+            && !CumConsent.Takes(Who(5, at, pair: true, adult: false), Who(5, at, pair: true, adult: false)));
         t.Check("cum lands: never on a stranger, however near", !CumConsent.Takes(Who(6, at), shooter));
         t.Check("cum lands: never on a Lalafell, not even their own or a partner's",
             !CumConsent.Takes(Who(7, at, local: true, small: true), Who(7, at, local: true, small: true)) && !CumConsent.Takes(Who(8, at, small: true, partner: 2), shooter)

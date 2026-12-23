@@ -29,6 +29,9 @@ internal interface IPaceWriter
     /// <summary> Once a frame while intimate mode is on or fading out, before the engine's step. </summary>
     void Write(in PaceTarget own, in PaceTarget partner, float speed, float dt);
 
+    /// <summary> The same, each of the two at a speed of its own: a partner who has just come or left eases while the user goes on. </summary>
+    void Write(in PaceTarget own, in PaceTarget partner, float speed, float partnerSpeed, float dt) => Write(own, partner, speed, dt);
+
     /// <summary> Once a frame while intimate mode does not write: every character with a speed of its own. </summary>
     void WriteAll(ReadOnlySpan<PaceAsk> asks, float dt)
     {

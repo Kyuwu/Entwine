@@ -361,12 +361,7 @@ internal sealed class ChangelogWindow : Window
                     ImGui.Dummy(new Vector2(0f, 2f * S));
 
                 Seen(title);
-                var min = ImGui.GetCursorScreenPos();
-                var strip = line + 8f * S;
-                list.AddRectFilled(min, min + new Vector2(width, strip), Theme.U32(Theme.Raised, 0.6f), 6f * S);
-                list.AddRectFilled(min + new Vector2(0f, 4f * S), min + new Vector2(3f * S, strip - 4f * S), Theme.U32(accent), 2f * S);
-                list.AddText(new Vector2(min.X + 12f * S, MathF.Round(min.Y + (strip - line) * 0.5f)), Theme.U32(accent), title);
-                ImGui.Dummy(new Vector2(width, strip));
+                TitleStrip(list, title, accent, width, line);
             }
 
             foreach (var item in sections[s].Items)
@@ -431,12 +426,7 @@ internal sealed class ChangelogWindow : Window
             if (g > 0)
                 ImGui.Dummy(new Vector2(0f, 6f * S));
 
-            var min = ImGui.GetCursorScreenPos();
-            var strip = line + 8f * S;
-            list.AddRectFilled(min, min + new Vector2(width, strip), Theme.U32(Theme.Raised, 0.6f), 6f * S);
-            list.AddRectFilled(min + new Vector2(0f, 4f * S), min + new Vector2(3f * S, strip - 4f * S), Theme.U32(accent), 2f * S);
-            list.AddText(new Vector2(min.X + 12f * S, MathF.Round(min.Y + (strip - line) * 0.5f)), Theme.U32(accent), groups[g].Title);
-            ImGui.Dummy(new Vector2(width, strip));
+            TitleStrip(list, groups[g].Title, accent, width, line);
 
             ImGui.PushID(groups[g].Title);
             foreach (var person in groups[g].People)
@@ -471,6 +461,17 @@ internal sealed class ChangelogWindow : Window
 
             ImGui.PopID();
         }
+    }
+
+    /// <summary> The bar over a group of lines, with the group's title in its colour. </summary>
+    private static void TitleStrip(ImDrawListPtr list, string title, Vector4 accent, float width, float line)
+    {
+        var min = ImGui.GetCursorScreenPos();
+        var strip = line + 8f * S;
+        list.AddRectFilled(min, min + new Vector2(width, strip), Theme.U32(Theme.Raised, 0.6f), 6f * S);
+        list.AddRectFilled(min + new Vector2(0f, 4f * S), min + new Vector2(3f * S, strip - 4f * S), Theme.U32(accent), 2f * S);
+        list.AddText(new Vector2(min.X + 12f * S, MathF.Round(min.Y + (strip - line) * 0.5f)), Theme.U32(accent), title);
+        ImGui.Dummy(new Vector2(width, strip));
     }
 
     /// <summary> The one button: seen, and away. </summary>

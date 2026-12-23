@@ -86,8 +86,6 @@ internal sealed class EntryBeat
     private bool inside;
     private float held = OutFirst;
 
-    public void Reset() => (inside, held) = (false, OutFirst);
-
     /// <summary> Once a frame with whether the plug is in. Says +1 when it goes in, -1 when it has come out, 0 otherwise. </summary>
     public int Step(bool isIn, float dt)
     {
@@ -114,8 +112,6 @@ internal sealed class Wetness
 
     public float Level { get; private set; } = Start;
 
-    public void Reset() => Level = Start;
-
     /// <summary> Once a frame: whether something is in, how hard a stroke hit this frame (0 for none), and whether a climax pulsed. </summary>
     public void Step(bool isIn, float hard, bool pulse, float dt)
     {
@@ -123,7 +119,7 @@ internal sealed class Wetness
         var level = Level + (isIn ? PerSecondIn * dt : -DriesPerSecond * dt);
         if (hard > 0f)
             level += PerStroke * (0.5f + 0.5f * hard);
-        if (pulse)
+        if (pulse && isIn)
             level += PerClimax;
         Level = Math.Clamp(level, 0f, 1f);
     }

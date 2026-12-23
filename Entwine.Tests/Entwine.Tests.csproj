@@ -32,6 +32,7 @@
     <Compile Include="..\Entwine\Deform\LinkEngine.cs" Link="Plugin\LinkEngine.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Choice.cs" Link="Plugin\LinkEngine.Choice.cs" />
     <Compile Include="..\Entwine\Deform\PlugFree.cs" Link="Plugin\PlugFree.cs" />
+    <Compile Include="..\Entwine\Deform\PlugOutside.cs" Link="Plugin\PlugOutside.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Acts.cs" Link="Plugin\LinkEngine.Acts.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Gaze.cs" Link="Plugin\LinkEngine.Gaze.cs" />
     <Compile Include="..\Entwine\Deform\Gaze.cs" Link="Plugin\Gaze.cs" />
@@ -51,6 +52,7 @@
     <Compile Include="..\Entwine\Deform\LinkEngine.Surface.cs" Link="Plugin\LinkEngine.Surface.cs" />
     <Compile Include="..\Entwine\Deform\Entering.cs" Link="Plugin\Entering.cs" />
     <Compile Include="..\Entwine\Deform\Impacts.cs" Link="Plugin\Impacts.cs" />
+    <Compile Include="..\Entwine\Deform\GoAlong.cs" Link="Plugin\GoAlong.cs" />
     <Compile Include="..\Entwine\Sound\ScdReader.cs" Link="Plugin\ScdReader.cs" />
     <Compile Include="..\Entwine\Sound\SoundSynth.cs" Link="Plugin\SoundSynth.cs" />
     <Compile Include="..\Entwine\Sound\SoundVoice.cs" Link="Plugin\SoundVoice.cs" />
@@ -101,9 +103,27 @@
     <Compile Include="..\Entwine\Deform\KeepsGoing.cs" Link="Plugin\KeepsGoing.cs" />
     <Compile Include="..\Entwine\Deform\FingerFlow.cs" Link="Plugin\FingerFlow.cs" />
     <Compile Include="..\Entwine\Deform\Lean.cs" Link="Plugin\Lean.cs" />
+    <Compile Include="..\Entwine\Deform\WorldProbe.cs" Link="Plugin\WorldProbe.cs" />
+    <Compile Include="..\Entwine\Deform\WorldPlace.cs" Link="Plugin\WorldPlace.cs" />
+    <Compile Include="..\Entwine\Deform\ThingPick.cs" Link="Plugin\ThingPick.cs" />
+    <Compile Include="..\Entwine\Deform\ShutEyesFace.cs" Link="Plugin\ShutEyesFace.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.World.cs" Link="Plugin\LinkEngine.World.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.Log.cs" Link="Plugin\LinkEngine.Log.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.Parts.cs" Link="Plugin\LinkEngine.Parts.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.Solo.cs" Link="Plugin\LinkEngine.Solo.cs" />
+    <Compile Include="..\Entwine\Deform\StanceSolve.cs" Link="Plugin\StanceSolve.cs" />
+    <Compile Include="..\Entwine\Deform\ReachSolve.cs" Link="Plugin\ReachSolve.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.Reach.cs" Link="Plugin\LinkEngine.Reach.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.Stance.cs" Link="Plugin\LinkEngine.Stance.cs" />
     <Compile Include="..\Entwine\Deform\Kiss.cs" Link="Plugin\Kiss.cs" />
+    <Compile Include="..\Entwine\Deform\KissLift.cs" Link="Plugin\KissLift.cs" />
+    <Compile Include="..\Entwine\Deform\KissRoom.cs" Link="Plugin\KissRoom.cs" />
+    <Compile Include="..\Entwine\Deform\KissSolve.cs" Link="Plugin\KissSolve.cs" />
+    <Compile Include="..\Entwine\Deform\HugWays.cs" Link="Plugin\HugWays.cs" />
     <Compile Include="..\Entwine\Deform\Glad.cs" Link="Plugin\Glad.cs" />
     <Compile Include="..\Entwine\Deform\Fingering.cs" Link="Plugin\Fingering.cs" />
+    <Compile Include="..\Entwine\Deform\FingerMouth.cs" Link="Plugin\FingerMouth.cs" />
+    <Compile Include="..\Entwine\Deform\EyesShut.cs" Link="Plugin\EyesShut.cs" />
     <Compile Include="..\Entwine\Deform\LegSolve.cs" Link="Plugin\LegSolve.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Feet.cs" Link="Plugin\LinkEngine.Feet.cs" />
     <Compile Include="..\Entwine\Deform\EmoteSorter.cs" Link="Plugin\EmoteSorter.cs" />
@@ -119,6 +139,7 @@
     <Compile Include="..\Entwine\Pairing\PairingSession.cs" Link="Plugin\PairingSession.cs" />
     <Compile Include="..\Entwine\Pairing\PairSync.cs" Link="Plugin\PairSync.cs" />
     <Compile Include="..\Entwine\Pairing\PairLive.cs" Link="Plugin\PairLive.cs" />
+    <Compile Include="..\Entwine\Pairing\ThingWire.cs" Link="Plugin\ThingWire.cs" />
     <Compile Include="..\Entwine\Pairing\PairRequests.cs" Link="Plugin\PairRequests.cs" />
     <Compile Include="..\Entwine\Pairing\AutoPairs.cs" Link="Plugin\AutoPairs.cs" />
     <Compile Include="..\Entwine\Pairing\SyncPlugins.cs" Link="Plugin\SyncPlugins.cs" />

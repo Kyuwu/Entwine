@@ -127,7 +127,7 @@ internal static class LeanTests
         var speeds = angles.Zip(angles.Skip(1), (from, to) => (to - from) * 60f).ToList();
         var (most, at90) = (speeds.Max(), angles.FindIndex(angle => angle >= full * 0.9f) / 60f);
         t.Check($"lean: for a low place the body leans {full:F0} degrees in all, softly: 90 % after {at90:F2} s, {most:F0} degrees a second at the most ({speeds[0]:F0} in the first frame)",
-            full > 15f && at90 >= 0.3f && most < 150f && speeds[0] < most * 0.5f && world.Engine.Landed.Count >= 0 && arrived > 0);
+            full > 15f && at90 >= 0.3f && most < 150f && speeds[0] < most * 0.5f && arrived > 0);
         t.Check($"lean: the whole back bends, more the higher up: lower back {bent[0]:F0}, middle {bent[1]:F0}, upper back {bent[2]:F0} degrees; the head stays up at {bent[3]:F0} (of {atBent:F0} in all)",
             bent[0] > 3f && bent[1] > bent[0] + 3f && bent[2] > bent[1] + 3f && bent[3] < bent[2] - 0.25f * atBent && MathF.Abs(bent[2] - atBent) < 5f);
         var late = arrived >= 0 ? short_.Skip(arrived).Take(30).Max() : 1f;

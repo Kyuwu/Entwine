@@ -23,11 +23,13 @@ internal static class BenchChecks
             if (game && !skin)
                 continue;
 
-            foreach (var (scene, sum, bytes) in Bench.Sums(game, skin, game ? 0 : ByteFrames))
+            foreach (var (scene, sum, bytes, missing) in Bench.Sums(game, skin, game ? 0 : ByteFrames))
             {
                 var known = recorded.TryGetValue((size, scene), out var was);
                 t.Check($"bench scene \"{scene}\", {bodies}: every bone of {Bench.SumFrames} frames as recorded ({sum:x16}{(known && was != sum ? $", recorded {was:x16}; if bones were meant to move: bench poses record" : string.Empty)})",
                     known && was == sum);
+                if (missing != null)
+                    t.Check($"bench scene \"{scene}\", {bodies}: what it is about is going on ({missing})", false);
                 if (!game)
                     t.Check($"bench scene \"{scene}\": a frame allocates {bytes:F0} bytes, at most {BytesMost(scene)}", bytes <= BytesMost(scene));
             }

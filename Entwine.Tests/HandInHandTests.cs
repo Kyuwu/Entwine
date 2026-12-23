@@ -40,7 +40,7 @@ internal static class HandInHandTests
         }
     }
 
-    /// <summary> The wrist check's companion whose hand comes from above (HoldWristTests. </summary>
+    /// <summary> The wrist check's companion whose hand comes from above (see HoldWristTests), as far out as the host walks two such bodies hand in hand: it holds there, palm to palm, and the wrists keep to the wrist checks. </summary>
     private static void FromAbove(T t)
     {
         float beside;
@@ -66,7 +66,7 @@ internal static class HandInHandTests
         }
     }
 
-    /// <summary> Every walk of <see cref="HandInHandWalks"/> (circles, stop and go. </summary>
+    /// <summary> Every walk of <see cref="HandInHandWalks"/> (circles, stop and go, stairs, turns, other sizes and the rest) at 60 frames a second, and every fourth also at 30 and 144 and with the grab distance doubled. </summary>
     private static void Walks(T t)
     {
         var specs = HandInHandWalks.Specs();

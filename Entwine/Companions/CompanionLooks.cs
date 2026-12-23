@@ -48,14 +48,14 @@ internal sealed class CompanionLooks
         (Glamourer, Penumbra, Customize) = (designs.Count > 0, collections.Count > 0, profiles.Count > 0);
     }
 
-    /// <summary> Reads the three lists again, at most every few seconds unless told to. </summary>
-    public void Refresh(bool now = false)
+    /// <summary> Reads the three lists again, at most every few seconds. </summary>
+    public void Refresh()
     {
         if (Frozen)
             return;
 
         var tick = Environment.TickCount64;
-        if (!now && tick - listedAt < 5000)
+        if (tick - listedAt < 5000)
             return;
 
         listedAt = tick;

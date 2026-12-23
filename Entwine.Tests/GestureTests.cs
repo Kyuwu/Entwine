@@ -4,7 +4,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary> What a press of the mouse comes to, and how a movement on the screen is one on the skin or in the world. </summary>
+/// <summary> What a press of the mouse comes to, and how a movement on the screen is one on the skin. </summary>
 internal static class GestureTests
 {
     private static Vector2 Screen(Vector3 world) => new(500f + world.X * 1000f, 400f - world.Y * 1000f);
@@ -35,20 +35,5 @@ internal static class GestureTests
 
         var edge = Gesture.OnSkin(at, Screen(middle + Vector3.UnitZ * step), alongAt, step, new Vector2(30f, -20f));
         t.Check("gesture: skin seen edge-on gives no answer rather than a wild one", edge == Vector2.Zero);
-
-        var world = Gesture.InWorld(at, Screen(middle + Vector3.UnitX * step), Screen(middle + Vector3.UnitY * step), Screen(middle + Vector3.UnitZ * step), step, new Vector2(40f, -60f));
-        t.Check($"gesture: a drag is a pull in the world flat to the screen ({world.X * 100f:F1}, {world.Y * 100f:F1}, {world.Z * 100f:F1} cm)",
-            MathF.Abs(world.X - 0.04f) < 1e-5f && MathF.Abs(world.Y - 0.06f) < 1e-5f && MathF.Abs(world.Z) < 1e-6f);
-
-        static Vector2 Slanted(Vector3 w) => new(500f + (w.X * 0.8f + w.Z * 0.6f) * 800f, 400f - (w.Y * 0.9f - w.Z * 0.3f + w.X * 0.1f) * 800f);
-        var sAt = Slanted(middle);
-        var moved = new Vector2(25f, 35f);
-        var pulled = Gesture.InWorld(sAt, Slanted(middle + Vector3.UnitX * step), Slanted(middle + Vector3.UnitY * step), Slanted(middle + Vector3.UnitZ * step), step, moved);
-        var shows = Slanted(middle + pulled) - sAt;
-        t.Check($"gesture: from any camera, the pull shows on screen as the drag that made it ({shows.X:F1}, {shows.Y:F1} pixels)", Vector2.Distance(shows, moved) < 0.01f);
-
-        var long_ = Gesture.InWorld(at, Screen(middle + Vector3.UnitX * step), Screen(middle + Vector3.UnitY * step), Screen(middle + Vector3.UnitZ * step), step, new Vector2(5000f, 0f));
-        t.Near("gesture: a pull is never longer than a body gives room for", long_.Length(), Gesture.PullMost, 1e-5f);
-        t.Check("gesture: a camera that shows nothing gives no pull", Gesture.InWorld(at, at, at, at, step, new Vector2(10f, 10f)) == Vector3.Zero);
     }
 }

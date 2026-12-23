@@ -52,20 +52,11 @@ internal sealed partial class EnterState
     /// <summary> How fast the plug goes in and out, in metres a second, smoothed. </summary>
     public float Motion;
 
-    /// <summary> Last frame's depth and outside length, in metres, and the plug they were of; below 0 for none. </summary>
-    public float LastDepth = -1f, LastOutside = -1f;
+    /// <summary> Last frame's depth, in metres, and the plug it was of; below 0 for none. </summary>
+    public float LastDepth = -1f;
     public PlugState? LastPlug;
 
-    /// <summary> How fast the base came toward the entrance lately, in metres a second: the fastest of the last moment. </summary>
-    public float Approach;
-
-    /// <summary> The plug has been far enough out since the last time its base met the body, so the next meeting is an impact. </summary>
-    public bool Armed;
-
-    /// <summary> Seconds since the last impact. </summary>
-    public float SinceImpact = 10f;
-
-    /// <summary> For the log: knocks since the last line about them, the hardest of them, and when that line was (long ago for none yet in this link). </summary>
+    /// <summary> For the log: hits since the last line about them, the hardest of them, and when that line was (long ago for none yet in this link). </summary>
     public int ImpactCount;
     public float ImpactHardest, ImpactNoted = -100f;
 
@@ -80,7 +71,7 @@ internal sealed partial class EnterState
     /// <summary> The bones that open and bulge here were written to the log since it was last shut and flat. </summary>
     public bool OpeningNoted, BulgeNoted;
 
-    /// <summary> What the log said last of how far it is open (centimetres across. </summary>
+    /// <summary> What the log said last of how far it is open and how far the belly or throat is out, and when: 0 for nothing said since it was last shut. </summary>
     public float SaidOpen, SaidBulge, SaidOpenAt = -100f, SaidBulgeAt = -100f;
 
     /// <summary> The amount said before the last one, and the range a loop goes back and forth in once that was told (0 for none): see LinkEngine.SayAmount. </summary>
@@ -183,7 +174,7 @@ internal sealed partial class Member
     public float TailClock;
 }
 
-/// <summary> One plug meeting a body at its base, for the checks and for whoever wants to show it. </summary>
+/// <summary> One stroke of a plug landing on a body, as hard as the body takes it, for the checks and for whoever wants to show it. </summary>
 internal readonly record struct EnterImpact(SocketState Socket, PlugState Plug, float Strength);
 
 /// <summary> A body's own directions in its model space, from the bones it has: its left, up and front. </summary>
@@ -254,10 +245,10 @@ internal readonly record struct BodyFrame(Vector3 Side, Vector3 Up, Vector3 Fron
 
 internal sealed partial class LinkEngine
 {
-    /// <summary> What bodies do by themselves as something goes into them: opening, jiggling at the base, bulging and moving a little. </summary>
+    /// <summary> What bodies do by themselves as something goes into them: opening, jiggling with each stroke, bulging and moving a little. </summary>
     public bool AutoReactions { get; set; } = true;
 
-    /// <summary> The plugs that met a body at their base in the last step. </summary>
+    /// <summary> The strokes that landed on a body in the last step: each at its deepest point. </summary>
     public readonly List<EnterImpact> Impacts = new();
 
     /// <summary> Seconds the engine has stepped, for the log. </summary>
@@ -305,7 +296,6 @@ internal sealed partial class LinkEngine
     /// <summary> After the plugs are worked out: tells each socket about the plug that counts there. </summary>
     private void SenseEntering(List<Member> members, bool enabled, float dt)
     {
-        Impacts.Clear();
         enterClock += dt;
         var on = enabled && AllowAdult && AutoReactions;
 
@@ -314,7 +304,7 @@ internal sealed partial class LinkEngine
             foreach (var socket in member.Sockets)
             {
                 var e = socket.Enter;
-                e.Plug = null;
+                e.Plug = e.Beside = null;
                 e.Strength = e.Depth = e.Share = e.Full = e.Outside = e.Length = 0f;
                 e.Gap = float.MaxValue;
                 e.Light = false;
@@ -330,7 +320,11 @@ internal sealed partial class LinkEngine
             foreach (var member in members)
             {
                 foreach (var plug in member.Plugs)
+                {
                     Offer(plug);
+                    if (plug.OutOf is { } beside && plug.OutSolved && plug.OutWeight >= OutCounts && !member.NoAdult)
+                        beside.Enter.Beside = plug;
+                }
             }
 
             foreach (var member in members)
@@ -406,10 +400,12 @@ internal sealed partial class LinkEngine
 
         if (on && e.Plug == null && e.LastPlug is { Unseen: true } kept && ReferenceEquals(kept.Target, socket))
         {
-            if (Contains(members, kept.Owner))
+            // Kept while its body is still here and still has it: a plug taken out of its body's setup meanwhile is as gone as a body that left.
+            var here = Contains(members, kept.Owner);
+            if (here && kept.Owner.Plugs.Contains(kept))
                 return;
 
-            Note?.Invoke($"{kept.Owner.Label} \"{kept.Setup.Name}\" let go of {socket.Owner.Label} \"{socket.Setup.Name}\": {kept.Owner.Label} left the scene while drawn anew");
+            Note?.Invoke($"{kept.Owner.Label} \"{kept.Setup.Name}\" let go of {socket.Owner.Label} \"{socket.Setup.Name}\": {kept.Owner.Label} {(here ? "has it no more" : "left the scene")} while drawn anew");
             kept.Unseen = false;
             Take(kept, null);
         }
@@ -418,17 +414,16 @@ internal sealed partial class LinkEngine
 
         if (!ReferenceEquals(e.Plug, e.LastPlug))
         {
-            e.LastDepth = e.LastOutside = -1f;
-            e.Approach = 0f;
-            e.Armed = false;
-            e.WasShare = e.Share;
+            e.LastDepth = -1f;
+            e.WasShare = PoseShare(e);
             e.ImpactCount = 0;
             e.ImpactHardest = 0f;
             e.ImpactNoted = -100f;
             e.LastPlug = e.Plug;
         }
 
-        var shown = e.Depth * e.Strength;
+        // How fast it goes in and out is by the animation as well: what the hips have gone along with the strokes is not taken off it.
+        var shown = AsPosed(e).Depth * e.Strength;
         if (e.Plug != null && e.LastDepth >= 0f && dt > 0f)
             e.Motion += (MathF.Abs(shown - e.LastDepth) / dt - e.Motion) * (1f - MathF.Exp(-dt / 0.25f));
         else
@@ -439,7 +434,8 @@ internal sealed partial class LinkEngine
         var want = 0f;
         if (e.Fingers)
         {
-            want = (OpenAtEntrance + (1f - OpenAtEntrance) * e.FingerFull) * e.FingerStrength;
+            var full = OpenAtEntrance + (1f - OpenAtEntrance) * e.FingerFull;
+            want = (socket.Setup.Template == PartTemplates.Mouth ? MouthOpening(socket, full, e.FingerDepth) : full) * e.FingerStrength;
             e.Girth = e.GirthOwn = FingerGirth;
             if (socket.Setup.OpenToFit && socket.Owner.Editor is { } body)
             {
@@ -481,7 +477,6 @@ internal sealed partial class LinkEngine
             }
         }
 
-        CheckImpact(socket, ready, dt);
         SettleBulge(socket, ready, dt);
 
         e.FlatFor = e.Bulge > 0f ? 0f : e.FlatFor + dt;

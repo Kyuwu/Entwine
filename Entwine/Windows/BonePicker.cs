@@ -191,6 +191,11 @@ internal sealed unsafe class BonePicker
             return;
 
         bannerFrame = ImGui.GetFrameCount();
+
+        // Without adult content neither their dots nor their chip, also while this card is scrolled out of view.
+        var adult = plugin.Configuration.AdultContent;
+        if (!adult)
+            show[(int)BoneGroup.Ivcs] = false;
         if (!Ui.BeginCard("picking", Theme.Blue))
         {
             Ui.EndCard();
@@ -235,6 +240,9 @@ internal sealed unsafe class BonePicker
         ImGui.TextColored(Theme.Faint, "Show");
         for (var group = 0; group < show.Length; group++)
         {
+            if (group == (int)BoneGroup.Ivcs && !adult)
+                continue;
+
             var label = Groups[group].Label;
             ImGui.SameLine(0f, 5f * Theme.Scale);
             if (ImGui.GetContentRegionAvail().X < Ui.ChipWidth(label, FontAwesomeIcon.Eye))

@@ -17,6 +17,7 @@ internal static partial class LoopSyncTests
         Heard(t);
         Keep(t);
         Safety(t);
+        OnceMore(t);
         StandIn(t);
         PairLiveTests.SyncChecks(t);
     }
@@ -536,5 +537,33 @@ internal static partial class LoopSyncTests
         lina.Controls[0] = NewControl(0.5f, 4f, 1f);
         var off = stand.Step(game, Target(own, 0), Target(lina, 2, true), "Lina");
         t.Check("sync, standing in: never the user's own body, nothing with the game part off", !none && !off && own.Writes == 0 && followed == 5);
+    }
+
+    /// <summary> The pace had moved one of two loops alone: they are put in step once more, here only, when they are equally long and both are read in time. </summary>
+    private static void OnceMore(T t)
+    {
+        (float Apart, int Count, int Told) Play(float length, float away)
+        {
+            var game = new Game();
+            var (own, them) = (game.Add(0x10, 1f), game.Add(0x20, 2.7f, length));
+            var sync = new AnimSync(_ => { });
+            var micros = 1_000_000L;
+            them.Drawn = away <= 0f;
+            var told = sync.Presses.Number;
+            sync.Again(micros);
+            for (var f = 0; f < 240; f++)
+            {
+                micros += 16_667;
+                them.Drawn = f / 60f >= away;
+                game.Step(1f / 60f);
+                sync.Frame(game, Target(own, 0), Target(them, 1), "Mira Sol", true, true, micros, 1f / 60f);
+            }
+
+            return (Apart(own, them), sync.Count, sync.Presses.Number - told);
+        }
+
+        var (same, late, never, other) = (Play(4f, 0f), Play(4f, 1f), Play(4f, 3f), Play(3.5f, 0f));
+        t.Check($"sync: after the pace had one loop alone the two are in step again ({same.Apart:F3} s apart, {same.Count} time), also when the other is read a second later ({late.Apart:F3} s), told to nobody ({same.Told}); not after three ({never.Count}), nor with loops of two lengths ({other.Count})",
+            same is { Apart: < 0.02f, Count: 1, Told: 0 } && late is { Apart: < 0.02f, Count: 1 } && never.Count == 0 && other.Count == 0);
     }
 }

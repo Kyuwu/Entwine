@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Entwine.Tests;
 
-/// <summary> The count of who is online: the mailbox's side (tokens counted for a few minutes, then forgotten. </summary>
+/// <summary> The count of who is online: the mailbox's side (tokens counted for a few minutes, then forgotten), through the real server, and the plugin against an older mailbox that does not count. </summary>
 internal static class OnlineTests
 {
     private static string TokenOf(int i) => i.ToString("x32");

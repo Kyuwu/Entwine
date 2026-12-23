@@ -247,7 +247,7 @@ internal static class HandPicture
         ['='] = "00000000001111100000111110000000000", ['%'] = "11000110010001000100010001001100011",
     };
 
-    private static void Text(byte[] rgb, int stride, int x, int y, string text, (byte, byte, byte) colour)
+    internal static void Text(byte[] rgb, int stride, int x, int y, string text, (byte, byte, byte) colour)
     {
         foreach (var ch in text)
         {
@@ -264,7 +264,7 @@ internal static class HandPicture
         }
     }
 
-    private static byte[] Png(int width, int height, byte[] rgb)
+    internal static byte[] Png(int width, int height, byte[] rgb)
     {
         using var raw = new MemoryStream();
         using (var z = new ZLibStream(raw, CompressionLevel.Optimal, leaveOpen: true))

@@ -8,14 +8,20 @@ namespace Entwine.Tests;
 /// <summary> A hand held between the legs of a body that shows no penis: its fingertips rub in front, and two fingers go in as it is held lower down. </summary>
 internal static class FingeringTests
 {
-    private const float High = 0.03f, Low = -0.06f;
+    /// <summary> Where on the place a hold is asked for: up on the mound (a rub), at its middle (where most holds land), and low down. </summary>
+    private const float High = 0.07f, Middle = 0.0f, Low = -0.06f;
 
     public static void Run(T t)
     {
+        Latch(t);
         RubsAndGoesIn(t);
+        LocksIn(t);
         FromAnywhere(t);
         NotFromBelow(t);
         OnOneself(t);
+        OwnBend(t);
+        OwnBendNotWithAThing(t);
+        ComesOver(t);
         AnyFrameRate(t);
         OnlyWhereItFits(t);
         OneHandAtATime(t);
@@ -85,6 +91,97 @@ internal static class FingeringTests
         var beside = (two - socket.WorldPos - socket.WorldIntoBody * depth).Length();
         var others = MathF.Max(Vector3.Dot(Tip(hand, "hito") - socket.WorldPos, socket.WorldIntoBody), Vector3.Dot(Tip(hand, "ko") - socket.WorldPos, socket.WorldIntoBody));
         return (two, depth, beside, others);
+    }
+
+    /// <summary> The lock by itself, as arithmetic: in once the hold is low for a moment, out only once it is well above, whatever the frame rate. </summary>
+    private static void Latch(T t)
+    {
+        static (bool Locked, int Changes) Play(bool locked, float seconds, float dt, Func<float, float> height)
+        {
+            var (kept, since, changes) = (float.NaN, 0f, 0);
+            for (var time = 0f; time < seconds; time += dt)
+            {
+                var now = LinkEngine.FingerLatch(locked, ref kept, ref since, height(time), dt);
+                changes += now != locked ? 1 : 0;
+                locked = now;
+            }
+
+            return (locked, changes);
+        }
+
+        static float Wobble(float time) => 0.0055f + 0.0055f * MathF.Sin(time * 2f * MathF.PI * 1.25f);
+        var rubs = Play(false, 10f, 1f / 60f, Wobble);
+        var stays = Play(true, 10f, 1f / 60f, Wobble);
+        var locksAt = new[] { 30f, 60f, 144f }.Select(fps =>
+        {
+            var (kept, since, at) = (float.NaN, 0f, -1f);
+            for (var time = 0f; time < 1f && at < 0f; time += 1f / fps)
+                at = LinkEngine.FingerLatch(false, ref kept, ref since, -0.01f, 1f / fps) ? time + 1f / fps : -1f;
+            return at;
+        }).ToArray();
+        var brief = Play(true, 1f, 1f / 60f, time => time is > 0.3f and < 0.45f ? 0.02f : 0f);
+        var longer = Play(true, 1f, 1f / 60f, time => time is > 0.3f and < 0.56f ? 0.02f : 0f);
+        var sweep = Play(false, 1f, 1f / 144f, time => time < 0.1f ? 0.03f - 0.6f * time * (time < 0.05f ? 1f : -1f) - (time < 0.05f ? 0f : 0.06f) : 0.03f);
+        var (keptBad, sinceBad) = (0.002f, 0.05f);
+        var bad = LinkEngine.FingerLatch(true, ref keptBad, ref sinceBad, float.NaN, float.NaN);
+        t.Check($"finger lock: a hold that trembles between 0 and 1.1 cm above the clitoris for 10 s neither locks ({rubs.Changes} changes) nor, once locked, lets go ({stays.Changes})",
+            !rubs.Locked && rubs.Changes == 0 && stays.Locked && stays.Changes == 0);
+        t.Check($"finger lock: held 1 cm below, it locks after {string.Join(", ", locksAt.Select(at => $"{at:F2}"))} s at 30, 60 and 144 frames a second",
+            locksAt.All(at => at is >= LinkEngine.FingerLockAfter and < LinkEngine.FingerLockAfter + 0.05f));
+        t.Check($"finger lock: locked, 2 cm above for 0.15 s and back it stays ({brief.Changes} changes), for longer than 0.2 s it lets go ({longer.Changes}); a sweep down and up within 0.1 s locks nothing ({sweep.Changes}); a height that is no number changes nothing",
+            brief is { Locked: true, Changes: 0 } && longer.Changes == 1 && sweep.Changes == 0 && bad && float.IsFinite(keptBad + sinceBad));
+    }
+
+    /// <summary> A hold at the middle of the place begins with the fingers in and keeps them in while the hand trembles and drifts; only drawn up onto the mound do they come out. </summary>
+    private static void LocksIn(T t)
+    {
+        using var shot = Scene();
+        var hand = StrokeTests.HandOf(shot.Actor, true);
+        var socket = shot.Vagina;
+        var ask = Hold(shot, true, Middle);
+        Run(shot, 120, 1f / 60f, ask);
+        var began = Fingertips(shot, true);
+        var (held, locked) = (hand.Act?.FingerHeld ?? float.NaN, hand.Act?.FingerLocked ?? false);
+        t.Check($"lock: a hold at the middle of the place ({held * 100f:F1} cm above the clitoris) begins with the two fingers in ({began.Depth * 100f:F1} cm, {began.Beside * 1000f:F0} mm beside the way in)",
+            locked && socket.Enter.Fingers && began.Depth > 0.015f && began.Beside < 0.012f);
+
+        // The hand trembles and drifts up a centimetre and back: the fingers stay in.
+        var (shallowest, deepest, outs) = (float.MaxValue, 0f, shot.World.Notes.Count(n => n.Contains("fingers are out")));
+        var (handNear, handFar) = (float.MaxValue, float.MinValue);
+        for (var frame = 0; frame < 300; frame++)
+        {
+            ask.On = new Vector2(0f, Middle + 0.008f * MathF.Sin(frame / 60f * 2f * MathF.PI * 1.25f) + 0.004f * MathF.Sin(frame / 60f * 2f * MathF.PI * 7f));
+            Run(shot, 1, 1f / 60f, ask);
+            var depth = Fingertips(shot, true).Depth;
+            (shallowest, deepest) = (MathF.Min(shallowest, depth), MathF.Max(deepest, depth));
+            var goes = Vector3.Dot(hand.ShownGripWorld - socket.WorldPos, socket.WorldIntoBody);
+            (handNear, handFar) = (MathF.Min(handNear, goes), MathF.Max(handFar, goes));
+        }
+
+        var outsNow = shot.World.Notes.Count(n => n.Contains("fingers are out"));
+        t.Check($"lock: the hand trembling and drifting a centimetre for 5 s, they stay in ({shallowest * 100f:F1} to {deepest * 100f:F1} cm; {outsNow - outs} times out), the hand stroking {(handFar - handNear) * 1000f:F0} mm in and out by itself",
+            hand.Act is { FingerLocked: true } && socket.Enter.Fingers && shallowest > 0.012f && outsNow == outs && handFar - handNear is > 0.005f and < 0.02f);
+
+        // The body under them moves: they go with the opening.
+        var (aside, least) = (0f, float.MaxValue);
+        ask.On = new Vector2(0f, Middle);
+        for (var frame = 0; frame < 180; frame++)
+        {
+            shot.TheirBody.Place(new Vector3(0.01f * MathF.Sin(frame / 60f * 2f * MathF.PI), 0f, 0.40f), 180f, 1f);
+            Run(shot, 1, 1f / 60f, ask);
+            var tips = Fingertips(shot, true);
+            (aside, least) = (MathF.Max(aside, tips.Beside), MathF.Min(least, tips.Depth));
+        }
+
+        shot.TheirBody.Place(new Vector3(0f, 0f, 0.40f), 180f, 1f);
+        t.Check($"lock: the body swaying a centimetre to either side, the fingers go with it ({aside * 1000f:F0} mm beside the way in at the most, {least * 100f:F1} cm in at the least)",
+            aside < 0.012f && least > 0.01f && socket.Enter.Fingers);
+
+        ask.On = new Vector2(0f, High);
+        Run(shot, 120, 1f / 60f, ask);
+        var back = Fingertips(shot, true);
+        t.Check($"lock: drawn up onto the mound, the fingers come out ({back.Depth * 1000f:F0} mm) and rub, said once ({shot.World.Notes.Count(n => n.Contains("fingers are out")) - outs} times)",
+            hand.Act is { FingerLocked: false } && back.Depth <= 0.003f && !socket.Enter.Fingers && shot.World.Notes.Count(n => n.Contains("fingers are out")) - outs == 1);
     }
 
     private static void RubsAndGoesIn(T t)
@@ -214,6 +311,167 @@ internal static class FingeringTests
     }
 
     /// <summary> A body's own hand between its own legs, where touching oneself is switched on. </summary>
+    /// <summary> One's own hand between one's own legs on a body whose back is too long for its arm: the back bends a little for it, and straightens when the hand lets go. </summary>
+    private static void OwnBend(T t)
+    {
+        var first = 0f;
+        foreach (var longer in new[] { 0f, 0.03f })
+        {
+            using var body = StrokeTests.Actor(Vector3.Zero, 0f);
+            foreach (var partial in body.Partials)
+            {
+                foreach (var bone in partial.Bones)
+                {
+                    if (!(bone.Name is "n_root" or "n_hara" or "j_kosi" || bone.Name.StartsWith("j_asi", StringComparison.Ordinal) || bone.Name.StartsWith("iv_", StringComparison.Ordinal)))
+                        bone.Pos.Y += longer;
+                }
+            }
+
+            var world = new World { HandsEnabled = true, Reactions = true };
+            world.Engine.AllowActs = true;
+            world.Engine.AllowSelfActs = true;
+            world.Engine.AllowAdult = true;
+            var me = world.Add(body, "One");
+            me.IsLocal = true;
+            foreach (var template in PartTemplates.Spots)
+                PartTemplates.Set(me.Setup, template.Id, true);
+            me.Surface = new BodySurface { ShaftHidden = true };
+            world.Run(2);
+
+            var shot = new Shot(world, me, me, body, body);
+            var hand = StrokeTests.HandOf(me, true);
+            var ask = Hold(shot, true, High);
+            Run(shot, 120, 1f / 60f, ask);
+            ask.On = new Vector2(0f, Low);
+            Run(shot, 240, 1f / 60f, ask);
+            var (lean, miss, short_) = (me.Lean.Length() * 57.3f, hand.Act?.FingerMiss ?? 1f, hand.Gap);
+            var tips = Fingertips(shot, true);
+            var said = hand.Act == null ? $"no act ({hand.Refused})" : hand.Act.Fingering ? "plays" : "plain";
+            hand.Asked = null;
+            var frames = 0;
+            for (; frames < 1200 && !(hand.Act == null && body.PoseIsUntouched(out _)); frames++)
+                Run(shot, 1, 1f / 60f);
+
+            var label = $"own bend, the back {longer * 100f:F0} cm longer";
+            t.Check($"{label}: the back bends {lean:F1} degrees for its own hand{(longer > 0f ? $", more than the {first:F1} of the shorter back" : string.Empty)}, the fingers are {tips.Depth * 100f:F1} cm in "
+                    + $"({miss * 1000f:F0} mm off, the hand {short_ * 1000f:F0} mm from where it was sent), and let go it straightens again (after {frames / 60f:F1} s) [{said}]",
+                lean > MathF.Max(0.5f, first) && lean < 16f * 1.8f && me.Lean == Vector3.Zero && frames < 600 && tips.Depth > 0.02f);
+            first = lean;
+        }
+    }
+
+    /// <summary> A body made as <see cref="OwnBend"/> makes it, with its own hands allowed on itself. </summary>
+    private static (World World, Member Me, Shot Shot) Oneself(FakeCharacter body, float longer)
+    {
+        foreach (var partial in body.Partials)
+        {
+            foreach (var bone in partial.Bones)
+            {
+                if (!(bone.Name is "n_root" or "n_hara" or "j_kosi" || bone.Name.StartsWith("j_asi", StringComparison.Ordinal) || bone.Name.StartsWith("iv_", StringComparison.Ordinal)))
+                    bone.Pos.Y += longer;
+            }
+        }
+
+        var world = new World { HandsEnabled = true, Reactions = true };
+        world.Engine.AllowActs = true;
+        world.Engine.AllowSelfActs = true;
+        world.Engine.AllowAdult = true;
+        var me = world.Add(body, "One");
+        me.IsLocal = true;
+        foreach (var template in PartTemplates.Spots)
+            PartTemplates.Set(me.Setup, template.Id, true);
+        me.Surface = new BodySurface { ShaftHidden = true };
+        world.Run(2);
+        return (world, me, new Shot(world, me, me, body, body));
+    }
+
+    /// <summary> A body whose arm gets between its own legs only with the bend of its back, with its other hand on a thing: the back is that hand's and does not bend for
+    /// the fingers too. So the place does not count as one the bend brings there, for the mouse and for a press, or the hand would be sent to hang in the air before it. </summary>
+    private static void OwnBendNotWithAThing(T t)
+    {
+        var tried = string.Empty;
+        foreach (var longer in new[] { 0.03f, 0.05f, 0.07f, 0.09f, 0.11f, 0.13f })
+        {
+            using var body = StrokeTests.Actor(Vector3.Zero, 0f);
+            var (world, me, shot) = Oneself(body, longer);
+            var (hand, other) = (StrokeTests.HandOf(me, true), StrokeTests.HandOf(me, false));
+            var ask = Hold(shot, true, High);
+            Run(shot, 120, 1f / 60f, ask);
+            ask.On = new Vector2(0f, Low);
+            Run(shot, 240, 1f / 60f, ask);
+            if (hand.Act is not { Phase: ActPhase.Held, Fingering: true } act)
+            {
+                tried += $" {longer * 100f:F0} cm: not taken ({hand.Refused ?? "nothing said"});";
+                continue;
+            }
+
+            var (spot, point) = (act.Spot, act.Point);
+            var (armAlone, withBend) = (LinkEngine.Reaches(hand, point, 1f, lean: false), LinkEngine.ReachesOwn(hand, spot, point, 1f));
+            if (armAlone || !withBend)
+            {
+                tried += $" {longer * 100f:F0} cm: the arm alone {(armAlone ? "gets there" : "does not")}, with the bend {(withBend ? "it does" : "not either")};";
+                continue;
+            }
+
+            var (lean, miss) = (me.Lean.Length() * 57.3f, act.FingerMiss);
+            var table = body.WorldNow("j_te_l") + new Vector3(0f, 0.02f, 0.06f);
+            var thing = new ActAsk { Serial = 880001, Kind = ActKind.Hold, Target = world.Engine.Things, Spot = world.Engine.Thing, World = new WorldPlace(table, Vector3.UnitY, Vector3.Zero), Strength = 1f };
+            other.Asked = thing;
+            hand.Asked = null;
+            for (var frames = 0; frames < 600 && hand.Act != null; frames++)
+                Run(shot, 1, 1f / 60f);
+            Run(shot, 120, 1f / 60f, thing);
+
+            var onThing = other.Act is { World: not null, Phase: ActPhase.Held };
+            var offered = LinkEngine.ReachesOwn(hand, spot, point, 1f);
+            t.Check($"own bend, the back {longer * 100f:F0} cm longer: the arm alone does not get there, with the back bent {lean:F1} degrees it does ({miss * 1000f:F0} mm off). "
+                    + $"With the other hand on a thing ({onThing}) the back is that hand's and does not bend for the fingers too: the place counts as out of reach there ({!offered}), not as one the bend brings",
+                onThing && hand.Act == null && !offered);
+            return;
+        }
+
+        t.Check($"own bend with a thing: a body that needs the bend was found ({tried.Trim()})", false);
+    }
+
+    /// <summary> A hold dragged from elsewhere on a body onto the place between its legs: the hold's own spring carries the hand over, and only once it is there does it
+    /// go with the body. The last of the way is never pulled in within a frame or two. </summary>
+    private static void ComesOver(T t)
+    {
+        foreach (var rate in new[] { 60f, 144f })
+        {
+            using var shot = Scene(set: (_, _, b) => PartTemplates.SetAllow(b.Setup, PartTemplates.Belly, Allow.Grab, true));
+            var hand = StrokeTests.HandOf(shot.Actor, true);
+            var ask = StrokeTests.Ask(shot.Body, "Belly", ActKind.Hold);
+            hand.Asked = ask;
+            Run(shot, (int)(1.5f * rate), 1f / rate, ask);
+            var held = hand.Act is { Phase: ActPhase.Held };
+            var from = shot.ActorBody.WorldNow("j_te_r");
+            (ask.Spot, ask.On) = (shot.Body.Spots.First(s => s.Setup.Name == "Crotch"), new Vector2(0f, Low));
+
+            var path = new System.Collections.Generic.List<Vector3> { from };
+            for (var frame = 0; frame < (int)(2.5f * rate); frame++)
+            {
+                Run(shot, 1, 1f / rate, ask);
+                path.Add(shot.ActorBody.WorldNow("j_te_r"));
+            }
+
+            var end = path[^1];
+            var (fastest, furthest) = (0f, 0f);
+            for (var k = 1; k < path.Count; k++)
+            {
+                // The very first frame is the hold taking its new place, the same for any hold that is dragged on.
+                if (k > 1 && Vector3.Distance(path[k - 1], end) < 0.10f)
+                    (fastest, furthest) = (MathF.Max(fastest, Vector3.Distance(path[k], path[k - 1]) * rate), MathF.Max(furthest, Vector3.Distance(path[k], path[k - 1])));
+            }
+
+            var tips = Fingertips(shot, true);
+            var same = hand.Act is { Phase: ActPhase.Held, Fingering: true } now && now.Serial == ask.Serial;
+            t.Check($"comes over at {rate:F0} fps: a hold ({held}) dragged from the belly onto the place between the legs ({Vector3.Distance(from, end) * 100f:F0} cm away) goes over its last ten centimetres "
+                    + $"at {fastest:F2} m/s at the most ({furthest * 1000f:F0} mm in one frame: as the hold's own spring brings it, not pulled in at once); then two fingers are {tips.Depth * 100f:F1} cm in ({same})",
+                held && same && Vector3.Distance(from, end) > 0.12f && fastest < 1f && tips.Depth > 0.02f && shot.Vagina.Enter.Fingers);
+        }
+    }
+
     private static void OnOneself(T t)
     {
         var body = StrokeTests.Actor(Vector3.Zero, 0f);

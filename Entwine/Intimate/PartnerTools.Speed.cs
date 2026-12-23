@@ -19,7 +19,7 @@ internal sealed partial class PartnerTools
     /// <summary> The speed a character plays its looping animations at, as its setup or its owner asks: 1 is the game's own. </summary>
     public float SpeedOf(SceneMember member)
     {
-        var asked = member.FromCompanion && plugin.Companions?.MirrorSpeed(member.Name) is { } mirrored ? mirrored : member.Runtime.Setup.AnimSpeed;
+        var asked = plugin.Companions?.MirrorSpeed(member.Name) ?? member.Runtime.Setup.AnimSpeed;
         return HandSpeed.Clamp(asked);
     }
 

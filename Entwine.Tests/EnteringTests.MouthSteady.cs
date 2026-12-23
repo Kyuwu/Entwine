@@ -122,7 +122,7 @@ internal static partial class EnteringTests
         return (inner, where, depth, lower, lowerWhere);
     }
 
-    /// <summary> Aria's plug in Brio's mouth with intimate mode run as the plugin runs it (Brio reacts. </summary>
+    /// <summary> Aria's plug in Brio's mouth with intimate mode run as the plugin runs it, the mouth <paramref name="dy"/> above the plug's line for 10 s: when the mode began (below 0: never), how much of the time after it stayed on, and the deepest the plug went. </summary>
     private static (float From, float Share, float Most) CoupleStrokes(bool mouthFace, float dy, float near, float far, float hertz, float fps = 60f)
     {
         var dt = 1f / fps;

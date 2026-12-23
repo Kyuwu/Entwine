@@ -47,7 +47,7 @@ internal static class PickTests
         var giver = Begun(BothInReach);
         t.Check("sockets: the one whose plug is in sees the row, the two by their names, the one in use lit, and can press it",
             giver.View is { ShowSockets: true, SocketIn: 0, SocketPicked: -1, MayPickSocket: true, SocketUsed: "Vagina", SocketNote.Length: 0 }
-            && giver.View.SocketNames.SequenceEqual(["Vagina", "Anus"]) && giver.View.SocketReach.All(r => r));
+            && giver.View.SocketNames.SequenceEqual(["Vagina", "Anus", "Outside"]) && giver.View.SocketReach.All(r => r));
 
         var taker = Begun(BothInReach with { In = SocketPick.Anus }, gives: false);
         var takerRow = taker.View is { ShowSockets: true, MayPickSocket: true, SocketIn: 1, SocketUsed: "Anus" };
@@ -58,11 +58,16 @@ internal static class PickTests
 
         var one = Begun(new PickSockets("Vagina", string.Empty, SocketPick.Vagina, true, false));
         var takerOne = Begun(new PickSockets("Vagina", string.Empty, SocketPick.Vagina, true, false), gives: false);
-        t.Check("sockets: a body entered with only one of the two: no row, and nothing named for the one entered either",
-            one.View is { ShowSockets: false, MayPickSocket: false } && takerOne.View.SocketUsed.Length == 0 && one.State.Pick(SocketPick.Anus, one.Micros) == PickResult.NotNow);
+        t.Check("sockets: a body entered with only one of the two: the row has that one and Outside, and the one it lacks has no pill and cannot be picked",
+            one.View is { ShowSockets: true, MayPickSocket: true, SocketIn: 0 } && one.View.SocketNames.SequenceEqual(["Vagina", string.Empty, "Outside"])
+            && takerOne.View.SocketUsed == "Vagina" && one.State.Pick(SocketPick.Anus, one.Micros) == PickResult.NotNow && one.State.Socket.Rev == 0);
+
+        var none = Begun(new PickSockets(string.Empty, string.Empty, SocketPick.None, false, false, Mouth: true, Elsewhere: true, Finishes: true));
+        t.Check("sockets: a body entered by the mouth, with neither of the two: no row, and Outside cannot be picked",
+            none.View is { ShowSockets: false, MayPickSocket: false } && none.State.Pick(SocketPick.Outside, none.Micros) == PickResult.NotNow);
 
         var renamed = Begun(new PickSockets("Front opening", "Back opening", SocketPick.Anus, true, true));
-        t.Check("sockets: a socket the other body's owner renamed is shown by that name", renamed.View.SocketNames.SequenceEqual(["Front opening", "Back opening"]) && renamed.View.SocketIn == 1);
+        t.Check("sockets: a socket the other body's owner renamed is shown by that name", renamed.View.SocketNames.SequenceEqual(["Front opening", "Back opening", "Outside"]) && renamed.View.SocketIn == 1);
     }
 
     private static void APick(T t)
@@ -190,7 +195,7 @@ internal static class PickTests
             differ.All(i => i is >= 23 and <= 25) && differ.Length == 3
             && IntimateWire.TryRead(with, out var says, out var read, out var loop) && says == IntimateWire.Says.On && read == picked && loop == new IntimateWire.Loop(77, 312));
 
-        with[23] = 3;
+        with[23] = 4;
         t.Check("sockets, the bytes: a pick this plugin does not know is taken as none, and the flow still counts",
             IntimateWire.TryRead(with, out _, out var later, out _) && later == flow);
 

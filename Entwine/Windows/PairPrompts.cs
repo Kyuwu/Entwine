@@ -91,16 +91,6 @@ internal sealed class PairPrompts : IDisposable
             if (!asking.ContainsKey(request.Identity))
                 asking[request.Identity] = (Show(request), request.Auto);
         }
-
-        gone.Clear();
-        foreach (var identity in asking.Keys)
-        {
-            if (!requests.Exists(request => request.Identity == identity))
-                gone.Add(identity);
-        }
-
-        foreach (var identity in gone)
-            Close(identity);
     }
 
     private string Show(PairRequest request)

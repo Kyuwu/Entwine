@@ -35,8 +35,6 @@ internal static partial class EnteringTests
             ProbePump();
         if (part is "all" or "rock")
             ProbeRock();
-        if (part is "all" or "step")
-            ProbeLoopStep();
         if (part is "all" or "structs")
             ProbeStructs();
         if (part == "chart" && at + 2 < args.Length)
@@ -226,6 +224,12 @@ internal static partial class EnteringTests
         /// <summary> How far the hips of the body whose plug it is are pushed toward the other, in millimetres. </summary>
         public float Hips() => Vector3.Dot(SceneKit.Off(Giver, "j_kosi"), Vector3.UnitZ) * 1000f;
 
+        /// <summary> How far the body they press into pushes those hips back, in millimetres: it answers a press as it does a stroke. </summary>
+        public float PushedBack() => -Vector3.Dot(A.Along, Vector3.Normalize(Giver.World(Vector3.UnitZ) - Giver.World(Vector3.Zero))) * 1000f;
+
+        /// <summary> How far those hips press in by themselves, in millimetres: what is seen of it and what the other body pushes them back. </summary>
+        public float Pressed() => Hips() + PushedBack();
+
         /// <summary> How much wider the front opening of the body entered is at its edge, in millimetres. </summary>
         public float Opening() => Spread(Taker, "iv_inshin_l", "iv_inshin_r") * LinkEngine.SideEdgeCarry * 1000f;
 
@@ -399,67 +403,6 @@ internal static partial class EnteringTests
         c.Loop = true;
         c.Run(2f, dt);
         Console.WriteLine($"a looping emote begins: 2 s later the rocking is {F(c.A.Climax.Rock * 1000f, "F1")} mm");
-        Console.WriteLine();
-    }
-
-    private static void ProbeLoopStep()
-    {
-        Console.WriteLine("== two looping animations brought in step by speed alone (a loop of 4.0 s, as the pose mod's; the one that follows trims its speed by at most 25 %) ==");
-        foreach (var fps in new[] { 30f, 60f, 144f })
-        {
-            var dt = 1f / fps;
-            var said = new List<string>();
-            foreach (var (pace, behind) in new[] { (1f, 2.0f), (1f, 0.5f), (0.4f, 2.0f), (0.4f, 0.5f), (1.6f, 1.0f) })
-            {
-                const float length = 4f;
-                float lead = 1.3f, follow = (1.3f - behind + length) % length, t = 0f, most = 0f;
-                while (t < 120f)
-                {
-                    var trim = LoopStep.Trim(lead, length, follow, length);
-                    most = MathF.Max(most, MathF.Abs(trim - 1f));
-                    lead = (lead + dt * pace) % length;
-                    follow = (follow + dt * pace * trim) % length;
-                    t += dt;
-                    if (MathF.Abs(LoopStep.Ahead(lead, follow, length)) < LoopStep.InStep)
-                        break;
-                }
-
-                said.Add($"x{F(pace, "F1")} and {F(behind, "F1")} s behind: in step after {F(t, "F1")} s");
-            }
-
-            Console.WriteLine($"{fps:F0} fps: {string.Join("; ", said)}");
-        }
-
-        Console.WriteLine($"loops of 4.00 and 4.02 s count as made for each other: {LoopStep.Trim(1f, 4f, 0.5f, 4.02f) != 1f}; of 4.0 and 3.5 s: {LoopStep.Trim(1f, 4f, 0.5f, 3.5f) != 1f}");
-
-        {
-            const float length = 4f, dt = 1f / 60f, pace = 1f, unknown = 0.15f;
-            float lead = 0.7f, follow = 2.9f, heard = 0f, heardAt = -10f, t = 0f, settled = -1f, worstAfter = 0f;
-            while (t < 90f)
-            {
-                if (t - heardAt >= 1f)
-                {
-                    var then = ((lead - unknown * pace) % length + length) % length;
-                    heard = MathF.Round(then / length * 256f) % 256f / 256f * length;
-                    heardAt = t;
-                }
-
-                var believed = (heard + (t - heardAt) * pace) % length;
-                var ahead = LoopStep.Ahead(believed, follow, length);
-                var trim = MathF.Abs(ahead) < 0.05f ? 1f : 1f + Math.Clamp(ahead / LoopStep.TrimFullAt, -1f, 1f) * 0.10f;
-                lead = (lead + dt * pace) % length;
-                follow = (follow + dt * pace * trim) % length;
-                t += dt;
-                var off = MathF.Abs(LoopStep.Ahead(lead, follow, length));
-                if (settled < 0f && off < 0.25f)
-                    settled = t;
-                if (settled >= 0f && t > settled + 5f)
-                    worstAfter = MathF.Max(worstAfter, off);
-            }
-
-            Console.WriteLine($"across two screens, 2.2 s apart at first: within a quarter of a second after {F(settled, "F1")} s, and then never more than {F(worstAfter * 1000f, "F0")} ms apart (the mailbox's own delay)");
-        }
-
         Console.WriteLine();
     }
 

@@ -46,6 +46,16 @@ internal enum IntimateMove
     LetGo,
 }
 
+/// <summary> What the pace moves in a round alone. </summary>
+internal enum SoloMoves
+{
+    /// <summary> Nothing yet: no hand strokes and no emote loops. </summary>
+    Nothing,
+    RightHand,
+    LeftHand,
+    Emote,
+}
+
 /// <summary> What the intimate menu shows, and what its buttons do. </summary>
 internal sealed class IntimateView
 {
@@ -55,7 +65,24 @@ internal sealed class IntimateView
     /// <summary> The mode is on: the menu shows. </summary>
     public bool Active { get; set; }
 
-    /// <summary> Who the user is with, by name. </summary>
+    /// <summary> The round has nobody in it but the user: the menu has no rows for two then. </summary>
+    public bool Solo { get; set; }
+
+    /// <summary> Alone: what the pace moves, how full the ring round Climax is (0 to 1), and that nobody else sees anything of it. </summary>
+    public SoloMoves Moves { get; set; }
+    public float Ring { get; set; }
+    public bool OnlyHere { get; set; }
+
+    /// <summary> What the menu's line says in a round alone while nothing else is to be said: what the pace moves, or how to give it something to move. </summary>
+    internal static string SoloIdle(SoloMoves moves) => moves switch
+    {
+        SoloMoves.RightHand => "The pace moves your right hand.",
+        SoloMoves.LeftHand => "The pace moves your left hand.",
+        SoloMoves.Emote => "The pace moves your emote.",
+        _ => "Touch yourself, or play a looping emote.",
+    };
+
+    /// <summary> Who the user is with, by name; empty alone. </summary>
     public string Partner { get; set; } = string.Empty;
 
     /// <summary> Who gives, from what is in right now: "Giver: you · Receiver: Mira", "Giver: Mira · Receiver: you" or "Both: Giver and Receiver"; empty for none. </summary>
@@ -89,9 +116,6 @@ internal sealed class IntimateView
 
     /// <summary> Faster does something. </summary>
     public bool MayFaster { get; set; }
-
-    /// <summary> Either of the two pace buttons does something. </summary>
-    public bool MayPace => MaySlower || MayFaster;
 
     /// <summary> Climax does something: not during a climax, and not in the first seconds after Again. </summary>
     public bool MayClimax { get; set; }
@@ -131,47 +155,67 @@ internal sealed class IntimateView
     /// <summary> The Cum bar beside them, and Push out. </summary>
     public CumView Cum { get; } = new();
 
-    /// <inheritdoc/>
+    /// <summary> This and those below go straight to <see cref="Tools"/>, the view the Overview card draws too. </summary>
     public bool MaySync { get => Tools.MaySync; set => Tools.MaySync = value; }
 
-    /// <inheritdoc/>
     public string SyncTip { get => Tools.SyncTip; set => Tools.SyncTip = value; }
 
-    /// <inheritdoc/>
-    public bool SyncLit { get => Tools.SyncLit; set => Tools.SyncLit = value; }
-
-    /// <inheritdoc/>
     public Action? Sync { get => Tools.Sync; set => Tools.Sync = value; }
 
-    /// <inheritdoc/>
     public LineUpView LineUp => Tools.LineUp;
 
-    /// <inheritdoc/>
     public bool NudgesOpen { get => Tools.NudgesOpen; set => Tools.NudgesOpen = value; }
 
-    /// <inheritdoc/>
     public string ToolNote { get => Tools.ToolNote; set => Tools.ToolNote = value; }
 
-    /// <inheritdoc/>
     public bool ToolNoteFresh { get => Tools.ToolNoteFresh; set => Tools.ToolNoteFresh = value; }
 
-    /// <inheritdoc/>
     public int PressNumber { get => Tools.PressNumber; set => Tools.PressNumber = value; }
 
     /// <summary> The row of sockets shows. </summary>
     public bool ShowSockets { get; set; }
 
-    /// <summary> The two sockets' names as the windows show them: the vagina's first, then the anus's. </summary>
-    public string[] SocketNames { get; } = [string.Empty, string.Empty];
+    /// <summary> How many there are in the row at the most: the vagina, the anus, and outside. </summary>
+    public const int Sockets = 3;
 
-    /// <summary> Which of the two the plug is in: 0, 1, or -1 for neither. </summary>
+    /// <summary> The row's names as the windows show them: the vagina's, the anus's, then "Outside". Empty for one the body does not have. </summary>
+    public string[] SocketNames { get; } = [string.Empty, string.Empty, string.Empty];
+
+    /// <summary> Which of them the plug is in, or lies outside by: 0, 1, 2, or -1 for none. </summary>
     public int SocketIn { get; set; } = -1;
 
-    /// <summary> Which of the two was picked: 0, 1, or -1 for none yet. </summary>
+    /// <summary> Which of them was picked: 0, 1, 2, or -1 for none yet. </summary>
     public int SocketPicked { get; set; } = -1;
 
-    /// <summary> Which of the two the plug can go over to right now. </summary>
-    public bool[] SocketReach { get; } = [false, false];
+    /// <summary> Which of them the plug can go over to right now. </summary>
+    public bool[] SocketReach { get; } = [false, false, false];
+
+    /// <summary> The Finish row shows: a penis is with the other body, so there is a way for the climax to end. </summary>
+    public bool ShowFinish { get; set; }
+
+    /// <summary> The Finish row does something: not during the climax itself. </summary>
+    public bool MayFinish { get; set; }
+
+    /// <summary> Pull out is picked: it comes out just before the climax, and cum lands outside. </summary>
+    public bool PullOut { get; set; }
+
+    /// <summary> What Inside says while the partner wants a pull-out, which only they take back; empty while they do not. </summary>
+    public string PullOutHeld { get; set; } = string.Empty;
+
+    /// <summary> Where a pull-out is aimed: 0 straight ahead, 1 the face, 2 the chest, 3 the belly, 4 the back. </summary>
+    public int Aim { get; set; }
+
+    /// <summary> Which of those can be aimed at as the two are now. </summary>
+    public bool[] AimReach { get; } = [true, false, false, false, false];
+
+    /// <summary> The partner's Entwine is from before 1.8: Outside and a pull-out show only on this screen. </summary>
+    public bool FinishHereOnly { get; set; }
+
+    /// <summary> Inside or Pull out was pressed: true for Pull out. </summary>
+    public Action<bool>? PickFinish { get; set; }
+
+    /// <summary> An aim was picked, by its number as <see cref="Aim"/> has it. </summary>
+    public Action<int>? PickAim { get; set; }
 
     /// <summary> The row does something: not from the press of Climax to the end of the climax. </summary>
     public bool MayPickSocket { get; set; }
@@ -200,7 +244,7 @@ internal sealed class IntimateView
     /// <summary> After the climax: goes on. </summary>
     public Action? Again { get; set; }
 
-    /// <summary> One of the two sockets was pressed: 0 for the vagina, 1 for the anus. </summary>
+    /// <summary> One of the row was pressed: 0 for the vagina, 1 for the anus, 2 for outside. </summary>
     public Action<int>? PickSocket { get; set; }
 
     /// <summary> Staying in place or not, as the user just chose. </summary>

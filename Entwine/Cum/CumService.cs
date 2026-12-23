@@ -81,16 +81,20 @@ internal sealed class CumService : IDisposable
         }
     }
 
-    /// <summary> The Cum button, key or command: six pulses from the user's own penis, as in a climax with no build-up. Says what it did, in words. </summary>
+    /// <summary> The Cum button, key or command: six pulses from the user's own penis or pussy, as in a climax with no build-up. Says what it did, in words. </summary>
     public string Shoot()
     {
         var config = plugin.Configuration;
+        if (!config.Enabled)
+            return "Entwine is off.";
         if (!config.AdultContent || !config.CumEnabled)
             return "Cum is off. Switch it on in the Intimate tab.";
         if (Fault.Length > 0)
             return $"Cum is off after an error: {Fault}";
         if (!ownHasPenis && !ownSquirts)
             return "Your character has no penis or pussy switched on.";
+        if (ownKeptOut)
+            return KeptOutWords;
         if (coming)
             return "Already coming.";
 
@@ -102,11 +106,16 @@ internal sealed class CumService : IDisposable
     /// <summary> What <see cref="Shoot"/> and <see cref="PushOut"/> say when they went ahead. </summary>
     public const string Cumming = "Cumming.", Pushing = "Pushing out.";
 
+    /// <summary> What both say while a body that takes no part in anything for adults is with the user or right beside them. </summary>
+    public const string KeptOutWords = "Not while a body that takes no part is with you.";
+
     /// <summary> Lets out what fills the user's own body. Says what it did, in words. </summary>
     public string PushOut()
     {
         if (!On)
             return "Cum is off.";
+        if (ownKeptOut)
+            return KeptOutWords;
         if (ownFill <= 0f)
             return "Nothing to push out.";
 
@@ -184,7 +193,7 @@ internal sealed class CumService : IDisposable
 
     // ---- for the windows ----------------------------------------------------------------------------------------------------------------------------------
 
-    private volatile bool ownHasPenis, ownHasVagina, ownSquirts, coming, ownIn;
+    private volatile bool ownHasPenis, ownHasVagina, ownSquirts, coming, ownIn, ownKeptOut;
 
     /// <summary> What the user's own body has switched on, as the last step read it: the Cum card's bar goes by it. </summary>
     public (bool Penis, bool Pussy) OwnParts => (ownHasPenis, ownHasVagina);
@@ -228,10 +237,11 @@ internal sealed class CumService : IDisposable
     public void FillView(Windows.CumView view)
     {
         var config = plugin.Configuration;
-        view.Shows = config.AdultContent && config.CumEnabled && Fault.Length == 0 && (ownHasPenis || ownSquirts);
+        view.Shows = On && (ownHasPenis || ownSquirts);
         view.Coming = coming;
-        view.MayCum = view.Shows && !coming;
-        view.MayPushOut = config.AdultContent && config.CumEnabled && Fault.Length == 0 && ownFill > PushFrom && !ownIn;
+        view.MayCum = view.Shows && !coming && !ownKeptOut;
+        view.WhyNot = view.Shows && ownKeptOut ? KeptOutWords : string.Empty;
+        view.MayPushOut = config.AdultContent && config.CumEnabled && Fault.Length == 0 && ownFill > PushFrom && !ownIn && !ownKeptOut;
         view.Cum ??= () => Shoot();
         view.PushOut ??= () => PushOut();
     }
@@ -328,7 +338,9 @@ internal sealed class CumService : IDisposable
         World.Clear();
         Array.Clear(trains);
         cues.Reset();
-        (ownHasPenis, coming, ownIn, ownFill) = (false, false, false, 0f);
+        // The two parts stay as last read: the Cum card's bar goes by them while cum is off too.
+        (ownSquirts, coming, ownIn, ownFill) = (false, false, false, 0f);
+        statusFor.Live = 0;
         for (var i = 0; i < scene.Count; i++)
         {
             var body = scene[i].Runtime;
@@ -389,6 +401,9 @@ internal sealed class CumService : IDisposable
     private readonly SceneMember?[] gathered = new SceneMember?[CumSim.MostBodies];
     private readonly ulong[] gatheredKeys = new ulong[CumSim.MostBodies];
 
+    /// <summary> The bodies here that take no part in anything for adults, by key, and pairs who have adult content off: each is wiped once, as it becomes so. </summary>
+    private readonly HashSet<ulong> takenOut = [];
+
     /// <summary> A key for a scene character by its name, the same on every frame and through GPose; never 0. </summary>
     public static ulong KeyOf(string name)
     {
@@ -436,6 +451,11 @@ internal sealed class CumService : IDisposable
 
             var pair = !body.IsLocal && !member.FromCompanion && (member.Received != null || member.Source == Pairs.SetupSource.Pair);
             var who = new CumWho(gatheredKeys[i], partnerKey, body.Editor!.RootPosition, body.IsLocal, member.FromCompanion, pair, body.Setup.Adult, body.NoAdult);
+            if (!body.NoAdult && !(pair && !body.Setup.Adult))
+                takenOut.Remove(who.Key);
+            else if (takenOut.Add(who.Key) && Sim.TakeOut(who.Key) is > 0 and var wiped)
+                FileLog.Write($"cum: {member.Name} takes no part now, {wiped} pieces gone");
+
             if (!World.Add(body, member.Name, who))
                 continue;
 
@@ -456,7 +476,7 @@ internal sealed class CumService : IDisposable
             // From the pussy: with one and no penis, or with both and it picked. A pair's only when their plugin has squirt.
             var vagina = !who.NoAdult && World.HasVagina(b);
             var picked = who.Local && !who.Companion ? config.CumFrom : who.Pair ? setup.Cum?.From ?? 0 : 0;
-            squirts[b] = vagina && (picked == 1 || !GameCumWorld.HasPenis(World.MemberAt(b))) && (!who.Pair || setup.Cum?.Squirt != null);
+            squirts[b] = vagina && (picked == 1 || !GameCumWorld.HasPenis(World.MemberAt(b)) || (who.Local && LinkEngine.NoneShown(World.MemberAt(b)))) && (!who.Pair || setup.Cum?.Squirt != null);
             if (who.Key == ownKey && ownKey != 0)
                 (ownVagina, ownComes) = (vagina, squirts[b]);
 
@@ -489,8 +509,9 @@ internal sealed class CumService : IDisposable
 
         (ownHasVagina, ownSquirts) = (ownVagina, ownComes);
         var ownMember = own?.Runtime;
+        ownKeptOut = ownMember is { KeptOut: not KeptOut.No };
         ownHasPenis = ownMember is { NoAdult: false } && GameCumWorld.HasPenis(ownMember);
-        ownIn = ownMember != null && LinkEngine.IntimateLinkOf(ownMember) is { In: true, Gives: false };
+        ownIn = ownMember != null && LinkEngine.IntimateLinkOf(ownMember) is { In: true, Gives: false, Outside: false };
         ownFill = ownKey != 0 ? MathF.Max(MathF.Max(Sim.FillOf(ownKey, 0), Sim.FillOf(ownKey, 1)), Sim.FillOf(ownKey, CumSim.Mouth)) : 0f;
         Array.Clear(gathered);
     }
@@ -522,7 +543,8 @@ internal sealed class CumService : IDisposable
             FileLog.Write($"cum: you pressed Cum ({(squirt ? "squirt" : "shot")} {serial}, seed {seed})");
         }
 
-        if (push && ownKey != 0 && Sim.PushOut(ownKey, -1, out var socket))
+        // Asked a moment before such a body came near: not any more.
+        if (push && ownKey != 0 && !ownKeptOut && Sim.PushOut(ownKey, -1, out var socket))
         {
             Tell(CumWire.PushOf(socket), 0);
             FileLog.Write(socket == CumSim.Mouth ? "cum: you spat out what filled your mouth" : $"cum: you pushed out of your {CumSim.OpeningName(socket)}");
@@ -544,11 +566,12 @@ internal sealed class CumService : IDisposable
     private void Take(in Heard said, IReadOnlyList<SceneMember> scene, double now)
     {
         var key = 0UL;
+        var keptOut = false;
         for (var i = 0; i < scene.Count; i++)
         {
             var member = scene[i];
             if (member.Slot.IsSet && member.Slot.ObjectIndex == said.Index && member.Slot.GameObjectId == said.Id && member.Runtime is { NoAdult: false, Setup.Adult: true })
-                key = KeyOf(member.Name);
+                (key, keptOut) = (KeyOf(member.Name), member.Runtime.KeptOut != KeptOut.No);
         }
 
         if (key == 0)
@@ -587,7 +610,11 @@ internal sealed class CumService : IDisposable
             case CumWhat.PushVagina:
             case CumWhat.PushAnus:
             case CumWhat.PushMouth:
-                Sim.PushHeard(key, said.News.What);
+                // As with what they shoot: with a body that takes no part there, it does not go on here.
+                if (keptOut)
+                    FileLog.Write($"cum: {said.Name}: no push out here, a body that takes no part is there");
+                else
+                    Sim.PushHeard(key, said.News.What);
                 break;
             case CumWhat.ClimaxSeed:
                 (heardSeedKey, heardSeed, heardSeedAt) = (key, said.News.Seed, now);
@@ -600,6 +627,9 @@ internal sealed class CumService : IDisposable
     private readonly PulseCues cues = new();
     private bool climaxOn;
     private byte climaxSeed;
+
+    /// <summary> Pairs were told of the climax of a round alone. </summary>
+    private bool soloTold;
     private ulong heardSeedKey;
     private byte heardSeed;
     private double heardSeedAt = double.MinValue;
@@ -611,7 +641,8 @@ internal sealed class CumService : IDisposable
         if (service == null || !service.State.Active || ownKey == 0)
         {
             cues.Reset();
-            climaxOn = false;
+            // Drawn anew in the middle of it, the body goes on after: still the same climax, told already.
+            climaxOn &= service is { State.Active: true };
             return;
         }
 
@@ -620,8 +651,8 @@ internal sealed class CumService : IDisposable
         var climax = times.Phase is IntimatePhase.Build or IntimatePhase.Climax or IntimatePhase.After || (times.Phase == IntimatePhase.Flow && times.Leading);
         if (climax && !climaxOn)
         {
-            climaxSeed = (byte)random.Next();
-            if (state.Gives)
+            (climaxSeed, soloTold) = ((byte)random.Next(), false);
+            if (state is { Gives: true, Solo: false })
             {
                 Tell(CumWhat.ClimaxSeed, climaxSeed);
                 FileLog.Write($"cum: your climax, seed {climaxSeed}");
@@ -631,7 +662,16 @@ internal sealed class CumService : IDisposable
         climaxOn = climax;
         Span<PulseCue> due = stackalloc PulseCue[8];
         var count = cues.Step(times, due);
-        var (giver, taker) = state.Gives ? (ownKey, ownPartnerKey) : (ownPartnerKey, ownKey);
+        // Alone it is the user's own, from either side; pairs see it as they see a press of Cum, from the moment the first pulse sets off, so in step.
+        var (giver, taker) = state.Solo ? (ownKey, 0UL) : state.Gives ? (ownKey, ownPartnerKey) : (ownPartnerKey, ownKey);
+        if (state.Solo && !soloTold && times.Phase == IntimatePhase.Climax && times.StageTime >= Climax.PulseAt[0])
+        {
+            soloTold = true;
+            if (ownSquirts || ownHasPenis)
+                Tell(ownSquirts ? CumWhat.Squirt : CumWhat.Shot, climaxSeed);
+            FileLog.Write($"cum: your climax alone, seed {climaxSeed}");
+        }
+
         var b = giver != 0 ? World.IndexOf(giver) : -1;
         var r = taker != 0 ? World.IndexOf(taker) : -1;
 
@@ -643,14 +683,19 @@ internal sealed class CumService : IDisposable
             var (strength, pulseSeed) = (Math.Clamp(due[k].Strength, 0.2f, 1f), CumWire.SeedOf(seed, due[k].Pulse));
 
             // The one who gives comes from one of the two: a giver who squirts shoots nothing.
+            // The pulse's own sound is the scene's (Deformer.StepSounds); a gush has its own from the pack, played here. Without the pack the scene's is all.
+            var gush = GushSounds();
             if (b >= 0 && squirts[b])
-                SquirtPulse(b, strength, due[k].Pulse, pulseSeed, false);
+                SquirtPulse(b, strength, due[k].Pulse, pulseSeed, gush);
             else if (b >= 0)
                 Pulse(b, strength, due[k].Pulse, pulseSeed, false);
             if (r >= 0 && squirts[r])
-                SquirtPulse(r, strength, due[k].Pulse, pulseSeed ^ OtherSeed, false);
+                SquirtPulse(r, strength, due[k].Pulse, pulseSeed ^ OtherSeed, gush);
         }
     }
+
+    /// <summary> In intimate mode a gush has a sound of its own only from the sound pack: else the scene's climax sound is the pulse's, and a spurt on the way is still. </summary>
+    private bool GushSounds() => plugin.Sounds?.UsesPack(Sound.SoundKind.Cum) == true;
 
     /// <summary> Makes the receiver's squirt differ from the giver's, from the same climax seed. </summary>
     private const uint OtherSeed = 0x9E3779B9u;
@@ -676,11 +721,11 @@ internal sealed class CumService : IDisposable
             if (times.StageTime - SpurtAt[n] * times.StageLength > LateMost)
                 continue;
 
-            var (strength, spurtSeed) = (SpurtStrength + 0.08f * n, CumWire.SeedOf(seed, 16 + n));
+            var (strength, spurtSeed, gush) = (SpurtStrength + 0.08f * n, CumWire.SeedOf(seed, 16 + n), GushSounds());
             if (giver >= 0 && squirts[giver])
-                SquirtPulse(giver, strength, 0, spurtSeed, false);
+                SquirtPulse(giver, strength, 0, spurtSeed, gush);
             if (taker >= 0 && squirts[taker])
-                SquirtPulse(taker, strength, 0, spurtSeed ^ OtherSeed, false);
+                SquirtPulse(taker, strength, 0, spurtSeed ^ OtherSeed, gush);
         }
     }
 
@@ -740,6 +785,15 @@ internal sealed class CumService : IDisposable
 
             var since = (float)(now - train.Start);
             var b = World.IndexOf(train.Key);
+
+            // Also one a pair told of: with such a body there it ends here, whatever goes on over there.
+            if (b >= 0 && World.MemberAt(b).KeptOut != KeptOut.No)
+            {
+                train.On = false;
+                FileLog.Write($"cum: {World.NameAt(b)}: no more, a body that takes no part is there");
+                continue;
+            }
+
             while (train.Next < Climax.Pulses && since >= PressTip[train.Next])
             {
                 if (b >= 0 && since - PressTip[train.Next] <= LateMost && train.Squirt)
@@ -799,7 +853,8 @@ internal sealed class CumService : IDisposable
             return;
 
         // In an opening at all, however shallow on this stroke, it fills: shot from in there it would come out of the other's neck or back.
-        if ((LinkEngine.IntimateLinkOf(giver) is { In: true, Gives: true, Socket: { } linked } ? linked : InsideOf(giver)) is { } socket)
+        // Kept out (the menu's Outside, a pull-out) it never fills, also while it is still on its way out.
+        if (giver.KeepOut == null && (LinkEngine.IntimateLinkOf(giver) is { In: true, Gives: true, Outside: false, Socket: { } linked } ? linked : InsideOf(giver)) is { } socket)
         {
             var into = socket.Setup.Template == PartTemplates.Vagina ? 0 : socket.Setup.Template == PartTemplates.Anus ? 1 : socket.Setup.Template == PartTemplates.Mouth ? CumSim.Mouth : -1;
             var receiver = World.IndexOf(socket.Owner);
@@ -812,6 +867,10 @@ internal sealed class CumService : IDisposable
 
         if (!World.TipOf(b, out var tip, out var way))
             return;
+
+        // A pull-out aimed at a place on the other body flies there: an arc from the tip, as far as this pulse goes.
+        if (LinkEngine.AimOf(giver, out var aimed))
+            way = CumSim.AimAt(tip, aimed, Sim.ShotSpeed(key, strength), way);
 
         var shot = Sim.Shoot(key, tip, way, strength, seed);
         FileLog.Write($"cum: shot {pulse}/{Climax.Pulses} from {World.NameAt(b)}: {shot.Ropes} ropes, {shot.Drops} drops, seed {seed}");
@@ -837,7 +896,25 @@ internal sealed class CumService : IDisposable
         var shot = Sim.Squirt(World.WhoAt(b).Key, at, way, strength, seed);
         FileLog.Write(pulse > 0 ? $"cum: squirt {pulse}/{Climax.Pulses} from {World.NameAt(b)}: {shot.Drops} drops, seed {seed}" : $"cum: a spurt from {World.NameAt(b)}: {shot.Drops} drops, seed {seed}");
         if (sound)
-            PlaySound(pulse, strength, Sound.SoundRecipes.Outside, at);
+            PlaySquirt(pulse, strength, at);
+    }
+
+    /// <summary> A gush's own sound; with the user's own files for a climax, one of those. </summary>
+    private void PlaySquirt(int pulse, float strength, Vector3 at)
+    {
+        if (plugin.Sounds is not { } sounds || sounds.SourceOf(Sound.SoundKind.Cum) is var source && source == SoundSource.Off)
+            return;
+
+        // With the user's own files, or without the sound pack: the climax sound there is.
+        if (source == SoundSource.Files || !sounds.UsesPack(Sound.SoundKind.Cum))
+        {
+            sounds.Play(Sound.SoundKind.Cum, strength, at);
+            return;
+        }
+
+        var count = Sound.SoundRecipes.Squirt(pulse, strength, layers);
+        for (var i = 0; i < count; i++)
+            sounds.PlayLayer(layers[i], at);
     }
 
     /// <summary> A press's gush, as a climax's pulse sounds (Deformer.StepSounds plays those). </summary>
@@ -852,7 +929,8 @@ internal sealed class CumService : IDisposable
             return;
         }
 
-        var count = Sound.SoundRecipes.Pulse(pulse, strength, where, layers);
+        // Pulses are counted from 1 here; the recipe takes the first as 0.
+        var count = Sound.SoundRecipes.Pulse(Math.Max(pulse - 1, 0), strength, where, layers);
         for (var i = 0; i < count; i++)
             sounds.PlayLayer(layers[i], at);
     }

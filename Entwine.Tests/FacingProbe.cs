@@ -320,7 +320,7 @@ internal static class FacingProbe
             Idle(s, time, arms ?? Arm.Hang, arms ?? Arm.Hang, time < 10f ? Arm.Hip : arms ?? Arm.Hang);
         });
 
-    /// <summary> The second body starts with her back to the first, a step in front (as at the end of TurnedRound. </summary>
+    /// <summary> The second body starts with her back to the first, a step in front, then turns round to face him over <paramref name="turnSeconds"/>: the same-side holds let go as she comes round, and the two mirror pairs take hold, arms uncrossed. </summary>
     private static Scene TurnsToFace(float distance, float turnSeconds, Grabs grabs, bool left = true) => new($"turns to face d={distance:F2} over={turnSeconds:F1}s grab={grabs.Name} {(left ? "via left" : "via right")}", 16f,
         () => new Stage(new Vector3(0f, 0f, distance), 0f, 1f, grabs),
         (s, time) =>

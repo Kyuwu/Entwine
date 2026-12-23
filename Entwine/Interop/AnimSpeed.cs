@@ -275,12 +275,14 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         return changed;
     }
 
-    public void Write(in PaceTarget own, in PaceTarget partner, float speed, float dt)
+    public void Write(in PaceTarget own, in PaceTarget partner, float speed, float dt) => Write(own, partner, speed, speed, dt);
+
+    public void Write(in PaceTarget own, in PaceTarget partner, float speed, float partnerSpeed, float dt)
     {
         Span<PaceAsk> asks = stackalloc PaceAsk[PaceModel.MostTracks];
         var count = 0;
         asks[count++] = new PaceAsk(own, speed);
-        asks[count++] = new PaceAsk(partner, speed);
+        asks[count++] = new PaceAsk(partner, partnerSpeed);
         lock (sync)
         {
             if (besideFresh > 0)

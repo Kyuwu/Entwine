@@ -198,18 +198,6 @@ internal sealed class BoneTree
         return true;
     }
 
-    /// <summary> True when every bone hangs somewhere below the one before it. </summary>
-    public bool IsChain(IReadOnlyList<int> ordered)
-    {
-        for (var i = 1; i < ordered.Count; i++)
-        {
-            if (!IsDescendant(ordered[i], ordered[i - 1]))
-                return false;
-        }
-
-        return true;
-    }
-
     /// <summary> Bones added by the IVCS skeleton and its Yet Another additions. </summary>
     public static bool IsIvcs(string name)
         => name.StartsWith("iv_", StringComparison.Ordinal) || name.StartsWith("ya_", StringComparison.Ordinal);

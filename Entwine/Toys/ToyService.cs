@@ -102,8 +102,10 @@ internal sealed class ToyService : IDisposable
         else
         {
             Feel = ReadFeel(dt);
-
-            if (Config.IntimateMode)
+            Paused = keptOut;
+            if (keptOut.Length > 0)
+                NoClimax();
+            else if (Config.IntimateMode)
                 Climax = climaxEase.Step(climaxPattern, climaxGives, dt);
             else
                 NoClimax();
@@ -160,6 +162,9 @@ internal sealed class ToyService : IDisposable
         return made;
     }
 
+    /// <summary> Why nothing is felt although the user is there: they, or somebody in their arms, take no part in anything for adults; empty for no such reason. </summary>
+    private string keptOut = string.Empty;
+
     /// <summary> What the user's own character feels this moment, read from the scene. </summary>
     private ToyFeel ReadFeel(float dt)
     {
@@ -171,8 +176,12 @@ internal sealed class ToyService : IDisposable
             climaxGives = intimate is { Gives: true };
 
             var member = deformer.LocalName.Length > 0 ? deformer.Find(deformer.LocalName) : null;
-            if (member == null || !member.Present)
+            keptOut = member is not { Present: true, Runtime.TakesPart: false } ? string.Empty
+                : member.Runtime.NoAdult ? "this body takes no part in anything for adults" : "a body that takes no part is with you";
+            if (member is not { Present: true } || keptOut.Length > 0)
             {
+                if (member != null)
+                    member.Runtime.PetPeak = 0f;
                 fresh = true;
                 climaxPattern = -1f;
                 return ToyFeel.Nothing;

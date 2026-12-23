@@ -290,6 +290,14 @@ internal sealed class PairSync
         await FetchAsync(cancel).ConfigureAwait(false);
     }
 
+    /// <summary> The last round, when pairing goes off: last words are tried also when the mailbox did not take them a moment ago. </summary>
+    public Task FinishAsync(CancellationToken cancel)
+    {
+        lock (gate)
+            goodbyeTriedAt = LongAgo;
+        return PublishAsync(cancel);
+    }
+
     /// <summary> Writes what has to be written: last words to removed pairs, and the user's setup where a box does not hold it yet. </summary>
     public async Task PublishAsync(CancellationToken cancel)
     {
@@ -429,7 +437,10 @@ internal sealed class PairSync
                         state.Pending = false;
                         state.Secret = secret;
                         state.PublishedAs = identity;
-                        state.Problem = string.Empty;
+
+                        // What is wrong with the pair's own box is not settled by writing this one, as long as that box lies there (see FetchAsync).
+                        if (state.Tag == null || !state.Problem.StartsWith("What is in", StringComparison.Ordinal))
+                            state.Problem = string.Empty;
                         if (changed && inSight)
                         {
                             sentAt = ticks();

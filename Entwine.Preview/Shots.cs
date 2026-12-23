@@ -90,6 +90,9 @@ internal static partial class Shots
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "compact")
             return IntimateCompact() > 0 ? 1 : 0;
 
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "solo")
+            return SoloMenu() > 0 ? 1 : 0;
+
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "pages")
             return PagesStay() > 0 ? 1 : 0;
 
@@ -105,6 +108,10 @@ internal static partial class Shots
 
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "cum")
             return CumShots() > 0 ? 1 : 0;
+
+        // The intimate menu's Into and Finish rows alone.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "sockets")
+            return Sockets() > 0 ? 1 : 0;
 
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "together")
             return Together() > 0 ? 1 : 0;
@@ -228,7 +235,7 @@ internal static partial class Shots
         Companions();
         Entering();
         var lookFailed = Intimate() + IntimateScene() + MouthFaceRows() + BodyShots() + PlacesChecks();
-        var toolsFailed = Tools() + IntimateCompact() + Together() + MainMenuShots() + OverviewShots() + PagesStay() + SearchChecks(outputFolder);
+        var toolsFailed = Tools() + IntimateCompact() + SoloMenu() + Together() + MainMenuShots() + OverviewShots() + PagesStay() + SearchChecks(outputFolder);
         var unread = WhatsNew();
 
         var fresh = new FakeGame();
@@ -652,12 +659,12 @@ internal static partial class Shots
         Check($"every outline the guide names is drawn by a real control somewhere ({(never.Length == 0 ? "all" : "never drawn: " + string.Join(", ", never))})", never.Length == 0);
 
         string[] core = ["Welcome to Entwine", "Switch it on", "Pair with a friend", "Hold hands and hug"];
-        string[] more = ["Pet and hold", "A hold that stays", "Sync and Line up", "Companions", "Make it yours"];
+        string[] more = ["Pet and hold", "A hold that stays", "Hands and feet on things", "Sync and Line up", "Companions", "Make it yours"];
         string[] adult = ["Adult content", "What do you do?", "The intimate menu"];
         string Titles(int from, int to) => string.Join(", ", Enumerable.Range(from, Math.Max(0, to - from)).Select(i => guide.StepTitle(i)));
         Check($"the path everyone takes is four steps: welcome, switch on, pair from Overview, hold hands and hug ({Titles(0, guide.CoreEnd + 1)})",
             guide.CoreEnd == core.Length - 1 && Enumerable.Range(0, core.Length).All(i => guide.StepTitle(i) == core[i]));
-        Check($"then More: petting, placing a hand, Sync and Line up, companions and Body ({Titles(guide.MoreStep, gate)})",
+        Check($"then More: petting, placing a hand, hands and feet on things, Sync and Line up, companions and Body ({Titles(guide.MoreStep, gate)})",
             guide.MoreStep == core.Length && gate - guide.MoreStep == more.Length && Enumerable.Range(0, more.Length).All(i => guide.StepTitle(guide.MoreStep + i) == more[i]));
         Check($"with adult content on, three steps for adults close it: the switch, What I do on Body, the intimate menu ({Titles(gate, all)})",
             all - gate == adult.Length && Enumerable.Range(0, adult.Length).All(i => guide.StepTitle(gate + i) == adult[i]));

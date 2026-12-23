@@ -1982,7 +1982,7 @@ internal static class SurfaceWork
         if (hasShaft)
             places++;
 
-        if (places == 0 && job.Openings.Count == 0)
+        if (places == 0 && job.Openings.Count == 0 && !job.WholeSkin)
             return null;
 
         if (job.Bind == null || job.Bind.Count == 0)

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Numerics;
 
 namespace Entwine.Deform;
@@ -52,6 +51,26 @@ internal sealed class ActAsk
 
     /// <summary> How long ago whoever asks last said so, in seconds. </summary>
     public float Quiet;
+
+    /// <summary> For a hold on a thing in the world rather than on a body: where on it. Then Target and Spot are only stand-ins (see LinkEngine.Things). </summary>
+    public WorldPlace? World;
+
+    /// <summary> For a pair's limb on a thing: the place as their plugin told it, in their body's own terms; put in the world anew each step, from where
+    /// their body stands as this screen draws it (see <see cref="World"/>). </summary>
+    public (Vector3 Point, Vector3 Normal, Vector3 Along)? Told;
+
+    /// <summary> The word last put in the world, and where that put it: kept until the next word, so their body turning here before it does not carry the limb off. </summary>
+    public (Vector3 Point, Vector3 Normal, Vector3 Along)? ToldHeard;
+    public WorldPlace? ToldTarget;
+
+    /// <summary> Where their body stood here last step, how long it has stood still and how long ago their word came, in seconds; and that their body stood once since, so the word stays put. </summary>
+    public (Vector3 Root, Quaternion Turn) ToldLast;
+    public float ToldStood, ToldFor;
+    public bool ToldSettled;
+
+    /// <summary> Goes on from an ask with the very same word: that counts from where it was heard. From where their body is now, as they walk off, it would put the limb on nothing. </summary>
+    public void HeardAs(ActAsk before)
+        => (World, ToldTarget, ToldHeard, ToldLast, ToldStood, ToldFor, ToldSettled) = (before.World, before.ToldTarget, before.ToldHeard, before.ToldLast, before.ToldStood, before.ToldFor, before.ToldSettled);
 }
 
 /// <summary> Where an act is on its way. </summary>
@@ -128,8 +147,7 @@ internal sealed partial class ActRun
     /// <summary> Where the act last had the hand, in its own body's model space, with palm and fingers: where it comes back from. </summary>
     public Vector3 GoalModel, GoalPalm, GoalFingers;
 
-    /// <summary> The hand's turn against its forearm as the act took it, where something had turned it (a hold, a hug), and whether so; otherwise the animation's own counts. </summary>
-    public Quaternion FromJoint = Quaternion.Identity;
+    /// <summary> Something (a hold, a hug) had turned the hand against its forearm as the act took it; otherwise the animation's own turn counts. </summary>
     public bool FromJointSet;
 
     /// <summary> The hand's turn against its forearm as the act last had it: what it keeps on its way back, fading to the animation's. </summary>
@@ -143,8 +161,8 @@ internal sealed partial class ActRun
     /// <summary> The furthest point from the hand's own shoulder the act takes the hand to, in the world: what its body leans over for, so it does not sway with every stroke. </summary>
     public Vector3 Furthest;
 
-    /// <summary> How far the palm is slid along the skin, in the place's own directions, to keep off skin standing up beside it (see LinkEngine.RoomOnRealSkin), eased; and how fast it moves. </summary>
-    public Vector2 Room, RoomVelocity;
+    /// <summary> How far the palm is slid along the skin, in the place's own directions, to keep off skin standing up beside it (see LinkEngine.RoomOnRealSkin), eased. </summary>
+    public Vector2 Room;
 
     /// <summary> The point of the act nearest the hand's own shoulder: for a pet, the nearer end of its strokes. </summary>
     public Vector3 Nearest;
@@ -158,12 +176,25 @@ internal sealed partial class ActRun
     /// <summary> The palm has got to the skin. </summary>
     public bool Landed;
 
-    /// <summary> Why it is ending, in words for the log; null while it goes on. </summary>
-    public string? Why;
+    /// <summary> A pet's palm came down short of the skin: nothing was felt. </summary>
+    public bool Missed;
+
+    /// <summary> For a hold: how fast the hand goes over the skin just now, in metres a second. </summary>
+    public float SkinSpeed;
+
+    /// <summary> For a hold on a thing in the world: where on it, with where its body stood when it took it; null on a body. </summary>
+    public WorldPlace? World;
+
+    /// <summary> And where on it the limb is shown just now, which way that faces and how fast it goes there, in the world: a little behind the mouse, so a drag over an edge slides. </summary>
+    public Vector3 ShownAt, ShownOut, ShownVelocity;
+    public bool ShownSet;
+
+    /// <summary> For a foot put from one place on a thing to another: what it had the hips do before. </summary>
+    public ThingFoot ThingWas;
 }
 
 /// <summary> What landed this frame, for a mark on screen and for whoever tells the pairs. </summary>
-internal readonly record struct ActLanded(Member Actor, Member Target, SpotState Spot, ActKind Kind, float Strength, Vector3 World);
+internal readonly record struct ActLanded(Member Actor, Member Target, SpotState Spot, ActKind Kind, float Strength, Vector3 World, Vector3 Normal);
 
 /// <summary> One bone that gives under a hand: pressed in and swinging back after a pat, pulled along by a hold. </summary>
 internal sealed class GiveState
@@ -291,6 +322,19 @@ internal static class SoftParts
         Bones = ["j_sebo_a"], Hertz = 2.5f, Damping = 0.55f, MostTurn = 5f, ImpactTurn = 7.5f, Lever = 0.5f,
     };
 
+    /// <summary> The middle of the back, for a hit that came up through the trunk along the spine: it is shoved along a little, with all that is on it, and comes back. </summary>
+    public static readonly SoftPart MidBack = new()
+    {
+        Bones = ["j_sebo_b"], Hertz = 2.5f, Damping = 0.55f, MostOffset = 0.012f, Lever = 0.5f,
+    };
+
+    /// <summary> The upper back with the shoulders on it, for what is left of a hit that came up through the trunk: it nods a little, or is shoved along a little more, a moment after
+    /// the trunk, and comes back. </summary>
+    public static readonly SoftPart UpperBack = new()
+    {
+        Bones = ["j_sebo_c", "j_sebo_b"], Hertz = 3f, Damping = 0.55f, MostOffset = 0.008f, MostTurn = 3f, ImpactTurn = 4.5f, Lever = 0.4f,
+    };
+
     /// <summary> What gives at a ready-made place, or null for a place where nothing does: the hand still lands there. </summary>
     public static SoftPart? For(string template) => template switch
     {
@@ -309,12 +353,15 @@ internal static class SoftParts
     /// <summary> The bigger part that takes the rest of an impact at a ready-made place: the head for places on it, the upper body for the rest. </summary>
     public static SoftPart Carrier(string template) => template switch
     {
-        PartTemplates.Head or PartTemplates.Cheeks or PartTemplates.Nose or PartTemplates.Ears => Head,
+        PartTemplates.Head or PartTemplates.Cheeks or PartTemplates.Nose or PartTemplates.Lips or PartTemplates.Ears => Head,
         _ => Trunk,
     };
 
     /// <summary> A bone name with its side filled in. </summary>
-    public static string Sided(string pattern, string side) => pattern.Replace("{s}", side, StringComparison.Ordinal);
+    public static string Sided(string pattern, string side) => Names.GetOrAdd((pattern, side), static key => key.Pattern.Replace("{s}", key.Side, StringComparison.Ordinal));
+
+    /// <summary> The names made so far: a hand on a soft place asks for them every frame, and each asking made a new text. </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Pattern, string Side), string> Names = new();
 
     /// <summary> The side a spot is on, from its bone's name: l, r, or empty for one in the middle. </summary>
     public static string SideOf(SpotSetup spot)

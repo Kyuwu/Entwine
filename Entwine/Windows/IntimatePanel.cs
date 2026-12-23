@@ -4,7 +4,6 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.ImGuiFileDialog;
-using Entwine.Intimate;
 using Entwine.Sound;
 
 namespace Entwine.Windows;
@@ -25,6 +24,13 @@ internal sealed class IntimatePanel
 
     /// <summary> The label of the button that shows the menu, for the checks. </summary>
     internal const string OpenMenuLabel = "Show the menu";
+
+    /// <summary> The button that starts a round alone, what it says under the mouse, and what stands beside it. </summary>
+    internal const string StartLabel = "Start", StartTip = "Starts on your own and opens the menu. Whoever joins you is in it.\nWith Touch myself on, touching yourself starts it too. Also /entwine intimate and its key.",
+        StartWords = "Or by itself, once something goes in.";
+
+    /// <summary> For the checks: Start was drawn and could be pressed. </summary>
+    internal static bool StartSeen { get; private set; }
 
     /// <summary> Whether the first card had the button that shows the menu when it was last drawn: only while the mode is going on. For the checks. </summary>
     internal static bool MenuButtonSeen { get; private set; }
@@ -56,7 +62,7 @@ internal sealed class IntimatePanel
             return false;
         }
 
-        if (Ui.CardTitle(FontAwesomeIcon.Fire, "Intimate mode", "Starts by itself once something goes in. A small menu sets the pace and the climax.", ref on))
+        if (Ui.CardTitle(FontAwesomeIcon.Fire, "Intimate mode", "Starts by itself once something goes in, or on your own with Start. A small menu sets the pace and the climax.", ref on))
         {
             Config.IntimateMode = on;
             Config.Save();
@@ -66,7 +72,7 @@ internal sealed class IntimatePanel
 
         var (running, with, left) = on && plugin.Intimate is { } service ? service.Status : (false, string.Empty, false);
         MenuButtonSeen = running;
-        StartAgainSeen = false;
+        StartAgainSeen = StartSeen = false;
         WhyButtonSeen = string.Empty;
         if (running)
         {
@@ -88,6 +94,7 @@ internal sealed class IntimatePanel
         }
         else if (!running && on && why.Length > 0)
         {
+            DrawStart();
             StatusSeen = why;
             if (whyButton != null)
             {
@@ -108,15 +115,36 @@ internal sealed class IntimatePanel
         }
         else
         {
+            var never = plugin.Intimate is { OwnTakesNoPart: true };
+            if (on && !running && !never)
+                DrawStart();
             ImGui.AlignTextToFramePadding();
             StatusSeen = !on ? "Off."
-                : running ? (with.Length > 0 ? goingWith.Get(0, with, string.Empty, static (a, _) => $"Going on with {a}.") : "Going on.")
-                : "Waiting: it starts once something goes in.";
+                : never ? PartsEditor.TakesNoPart
+                : running ? (with.Length > 0 ? goingWith.Get(0, with, string.Empty, static (a, _) => $"Going on with {a}.") : "Going on alone.")
+                : StartWords;
             ImGui.TextColored(running ? Theme.Pink : Theme.Faint, StatusSeen);
         }
 
         Ui.EndCard();
         return pressed;
+    }
+
+    /// <summary> Start, in front of the line that says how else it begins; dim with the reason while something keeps the user from being in it alone. </summary>
+    private void DrawStart()
+    {
+        if (plugin.Intimate is not { } service)
+            return;
+
+        var may = Config.Enabled && service.WhyNotAlone.Length == 0 && !service.Stopped;
+        ImGui.BeginDisabled(!may);
+        if (Ui.Button(StartLabel, FontAwesomeIcon.Play, primary: true, tooltip: StartTip))
+            service.OpenMenu();
+        ImGui.EndDisabled();
+        StartSeen = may;
+        if (!may && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            Ui.Tooltip(Config.Enabled ? service.NotNowWords : "Entwine is off.");
+        ImGui.SameLine(0f, 8f * S);
     }
 
     private readonly Phrases goingWith = new();
@@ -143,7 +171,7 @@ internal sealed class IntimatePanel
         var (hasPenis, hasPussy) = plugin.Cum?.OwnParts ?? (false, false);
         var from = hasPussy && !hasPenis ? 1 : hasPenis && !hasPussy ? 0 : Math.Clamp(Config.CumFrom, 0, 1);
         var locked = hasPenis == hasPussy ? -1 : 1 - from;
-        var picked = Ui.RoleBar("cum-from", from, CumFrom, CumFromIcons, first: 1, locked: locked, lockedTip: locked == 1 ? NoPussyTip : NoPenisTip);
+        var picked = Ui.RoleBar("cum-from", from, CumFrom, CumFromIcons, first: 1, locked: locked, lockedTip: locked == 1 ? NoPussyTip : NoPenisTip, behind: CumOnlyRows);
         if (picked != from && picked != locked && picked is 0 or 1)
         {
             Config.CumFrom = from = picked;
@@ -170,40 +198,40 @@ internal sealed class IntimatePanel
         Ui.EndCard();
     }
 
-    /// <summary> How cum from a penis looks: the rows under the bar with Penis picked. </summary>
-    private void DrawCumRows()
-    {
-        var colour = Config.CumColour;
-        if (Ui.ColourRow("Colour", "Right click: back to the usual off-white.", ref colour, Cum.CumLook.UsualColour))
-        {
-            Config.CumColour = colour;
-            Config.Save();
-        }
-
-        var amount = Config.CumAmount * 100f;
-        if (Ui.SliderRow("Amount", "How much comes out with each pulse, and how far it flies.", ref amount, 0f, 100f, "%.0f %%", Cum.CumLook.UsualAmount * 100f, out var amountDone))
-            Config.CumAmount = Math.Clamp(amount / 100f, 0f, 1f);
-        if (amountDone)
-            Config.Save();
-
-        var thick = Config.CumThickness * 100f;
-        if (Ui.SliderRow("Thickness", "How thick the ropes and drops are.", ref thick, 0f, 100f, "%.0f %%", Cum.CumLook.UsualThickness * 100f, out var thickDone))
-            Config.CumThickness = Math.Clamp(thick / 100f, 0f, 1f);
-        if (thickDone)
-            Config.Save();
-
-        var seeThrough = Config.CumSeeThrough * 100f;
-        if (Ui.SliderRow("See-through", "How see-through it is: 0 is solid, 100 nearly water. The milky clouds stay denser.", ref seeThrough, 0f, 100f, "%.0f %%", Cum.CumLook.UsualSeeThrough * 100f, out var seeThroughDone))
-            Config.CumSeeThrough = Math.Clamp(seeThrough / 100f, 0f, 1f);
-        if (seeThroughDone)
-            Config.Save();
-
-        var stays = Config.CumStays;
-        if (Ui.ChoiceRow("Stays", "How long it stays once it has landed. Clean up takes it away at once.", ref stays, Cum.CumLook.StaysLabels))
-        {
-            Config.CumStays = Math.Clamp(stays, 0, Cum.CumLook.StaysMost);
-            Config.Save();
-        }
+    /// <summary> How cum from a penis looks: the rows under the bar with Penis picked. </summary>
+    private void DrawCumRows()
+    {
+        var colour = Config.CumColour;
+        if (Ui.ColourRow("Colour", "Right click: back to the usual off-white.", ref colour, Cum.CumLook.UsualColour))
+        {
+            Config.CumColour = colour;
+            Config.Save();
+        }
+
+        var amount = Config.CumAmount * 100f;
+        if (Ui.SliderRow("Amount", "How much comes out with each pulse, and how far it flies.", ref amount, 0f, 100f, "%.0f %%", Cum.CumLook.UsualAmount * 100f, out var amountDone))
+            Config.CumAmount = Math.Clamp(amount / 100f, 0f, 1f);
+        if (amountDone)
+            Config.Save();
+
+        var thick = Config.CumThickness * 100f;
+        if (Ui.SliderRow(ThickLabel, ThickHelp, ref thick, 0f, 100f, "%.0f %%", Cum.CumLook.UsualThickness * 100f, out var thickDone))
+            Config.CumThickness = Math.Clamp(thick / 100f, 0f, 1f);
+        if (thickDone)
+            Config.Save();
+
+        var seeThrough = Config.CumSeeThrough * 100f;
+        if (Ui.SliderRow("See-through", "How see-through it is: 0 is solid, 100 nearly water. The milky clouds stay denser.", ref seeThrough, 0f, 100f, "%.0f %%", Cum.CumLook.UsualSeeThrough * 100f, out var seeThroughDone))
+            Config.CumSeeThrough = Math.Clamp(seeThrough / 100f, 0f, 1f);
+        if (seeThroughDone)
+            Config.Save();
+
+        var stays = Config.CumStays;
+        if (Ui.ChoiceRow("Stays", "How long it stays once it has landed. Clean up takes it away at once.", ref stays, Cum.CumLook.StaysLabels))
+        {
+            Config.CumStays = Math.Clamp(stays, 0, Cum.CumLook.StaysMost);
+            Config.Save();
+        }
     }
 
     /// <summary> How squirt looks: the rows under the bar with Pussy picked. "Reach" stands where cum has how thick it is. </summary>
@@ -223,7 +251,7 @@ internal sealed class IntimatePanel
             Config.Save();
 
         var far = Config.SquirtFar * 100f;
-        if (Ui.SliderRow("Reach", "How far it sprays: from a dribble to a long arc.", ref far, 0f, 100f, "%.0f %%", Cum.CumSim.UsualFar * 100f, out var farDone))
+        if (Ui.SliderRow(ReachLabel, ReachHelp, ref far, 0f, 100f, "%.0f %%", Cum.CumSim.UsualFar * 100f, out var farDone))
             Config.SquirtFar = Math.Clamp(far / 100f, 0f, 1f);
         if (farDone)
             Config.Save();
@@ -249,6 +277,11 @@ internal sealed class IntimatePanel
     internal static int CumFromSeen { get; private set; }
 
     internal const string NoPussyTip = "Your character has no pussy switched on.", NoPenisTip = "Your character has no penis switched on.";
+
+    internal const string ThickLabel = "Thickness", ThickHelp = "How thick the ropes and drops are.", ReachLabel = "Reach", ReachHelp = "How far it sprays: from a dribble to a long arc.";
+
+    /// <summary> The rows only one of the two has, by its place on the bar: the search finds them there while the other is picked. </summary>
+    private static readonly (string Label, string Hint)[][] CumOnlyRows = [[(ThickLabel, ThickHelp)], [(ReachLabel, ReachHelp)]];
 
     private static readonly FontAwesomeIcon[] CumFromIcons = [Ui.Peg, Ui.Ring];
 
@@ -372,7 +405,7 @@ internal sealed class IntimatePanel
             Ui.RowLine();
             Ui.Section("Pace and climax");
             var rock = Config.RockWhenStill;
-            if (Ui.SwitchRow(RockRow, "With no looping animation to slow, the hips move at the pace by themselves.", ref rock))
+            if (Ui.SwitchRow(RockRow, "With somebody, and no looping animation to slow, the hips move at the pace by themselves.", ref rock))
             {
                 Config.RockWhenStill = rock;
                 Config.Save();
@@ -386,7 +419,7 @@ internal sealed class IntimatePanel
                 Config.Save();
 
             var timer = Config.ClimaxTimer;
-            if (Ui.SliderRow("Climax by itself", "After this many minutes at a pace, with the lead-up above. 0: never. The menu counts down.",
+            if (Ui.SliderRow("Climax by itself", "After this many minutes at a pace, with the lead-up above. 0: never. The menu counts down; alone, the ring fills.",
                     ref timer, 0f, Intimate.ClimaxPlan.TimerMost, timer < 0.5f ? "never" : "%.0f min", 0f, out var timerDone, "never"))
                 Config.ClimaxTimer = MathF.Round(timer);
             if (timerDone)
@@ -532,35 +565,7 @@ internal sealed class IntimatePanel
         ImGui.SameLine(0f, gap);
         var flipped = on;
         if (Ui.Switch("##on", ref flipped))
-        {
-            if (mine == null)
-            {
-                Config.SlideSounds = flipped;
-                Config.Save();
-            }
-            else if (!flipped)
-            {
-                mine.Source = SoundSource.Off;
-                Config.Save();
-                plugin.Sounds?.Refresh();
-            }
-            else if (files is { Count: > 0 })
-            {
-                mine.Source = SoundSource.Files;
-                Config.Save();
-                plugin.Sounds?.Refresh();
-            }
-            else if (kind == SoundKind.Moan)
-            {
-                PickSounds(SoundKind.Moan, label);
-            }
-            else
-            {
-                mine.Source = SoundSource.Own;
-                Config.Save();
-                plugin.Sounds?.Refresh();
-            }
-        }
+            SetSound(kind, mine, flipped, label);
 
         if (kind == SoundKind.Moan && files is not { Count: > 0 } && ImGui.IsItemHovered())
             Ui.Tooltip("Pick your own moans first: Entwine has none of its own.");

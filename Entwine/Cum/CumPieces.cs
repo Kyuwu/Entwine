@@ -147,9 +147,6 @@ internal sealed partial class CumSim
     /// <summary> The look's stand-ins are full of a kind: the oldest landed piece of that kind ends, for a new one. </summary>
     private bool EvictOldest(int look, CumKind kind)
     {
-        if (kind == CumKind.Tube)
-            return EvictOldestRope(look);
-
         var (oldest, when) = (-1, double.MaxValue);
         for (var k = 0; k < blobs.Length; k++)
         {
@@ -605,12 +602,12 @@ internal sealed partial class CumSim
             blob.LayLocal = Vector3.UnitX;
     }
 
-    /// <summary> Leaves a thin splat behind a running one, lying the way it runs.
-    /// It disappears together with the running splat, or before it. </summary>
     /// <summary> How far a running splat goes before it leaves the next piece of its trail. </summary>
     private static float TrailStep(in Blob blob)
         => (blob.Water ? WaterTrailEvery : TrailEvery) * 2f * TrailSize * blob.Radius * TrailStretch;
 
+    /// <summary> Leaves a thin splat behind a running one, lying the way it runs.
+    /// It disappears together with the running splat, or before it. </summary>
     private void Trail(int k, int b, Vector3 at, Vector3 n)
     {
         ref var blob = ref blobs[k];

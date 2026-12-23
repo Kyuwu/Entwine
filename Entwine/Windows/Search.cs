@@ -132,6 +132,9 @@ internal static partial class Search
         return true;
     }
 
+    /// <summary> True in the first frames after a thing of this name was looked for on the page being drawn: what hides it opens. </summary>
+    internal static bool Wants(string label) => label.Length > 0 && wantLabel == label && Here && ImGui.GetFrameCount() - wantedFrame <= OpenFrames;
+
     /// <summary> True when folds have to open for what is looked for: in this card, or in the one being drawn. </summary>
     internal static bool Opens(string? card = null)
         => wantCard.Length > 0 && (card ?? Ui.CardId) == wantCard && Here && ImGui.GetFrameCount() - wantedFrame <= OpenFrames;

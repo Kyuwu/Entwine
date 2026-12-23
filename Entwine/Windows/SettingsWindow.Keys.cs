@@ -33,7 +33,7 @@ internal sealed partial class SettingsWindow
             }
 
             var stay = Config.StayKey;
-            if (Ui.ChoiceRow("Hold stays", "Held as you let go, the hand or foot stays; with Holds stay on it lets go instead.\nNot one of the two keys above.", ref stay, ActInput.KeyNames))
+            if (Ui.ChoiceRow("Hold stays", "Held as you let go, the hand or foot stays; with Holds stay on it lets go instead.\nOn the ground or a thing it always takes it back.\nNot one of the two keys above.", ref stay, ActInput.KeyNames))
             {
                 Config.StayKey = stay;
                 Config.Save();

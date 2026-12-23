@@ -223,7 +223,7 @@ internal static class PairLookTests
         t.Check("exact look, box text: what fits and what does not", LookBox.Fits(state) && !LookBox.Fits(new string('A', LookBox.MostText + 1)) && !LookBox.Fits(string.Empty) && !LookBox.Fits(null));
     }
 
-    /// <summary> A Glamourer state as GetStateBase64 gives it: a design as JSON (gear with dyes. </summary>
+    /// <summary> A Glamourer state as GetStateBase64 gives it: a design as JSON, gzipped behind a version byte, in base64. Made up, with <paramref name="dyes"/> rows of advanced dyes of colours of their own. </summary>
     internal static string Glamour(int dyes, int seed)
     {
         var random = new Random(seed);

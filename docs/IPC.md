@@ -27,11 +27,12 @@ A new major version breaks callers; a minor one only adds. Check for `Major == 1
 Treat it as opaque: store it, send it, hand it back unchanged.
 
 - One line of ASCII: `ENT1:` and base64. Usually under 2 000 characters; Entwine refuses anything over 40 000.
-- It holds the parts that are on and where others may touch, with bone names and settings. No name, no world,
-  nothing about what the character is doing.
+- It holds the parts that are on and where others may touch, with bone names and settings. Not the player's own name
+  or world, and nothing about what the character is doing. Another character's name can be in it: a hand put on them
+  by dragging it there, as Entwine did before 1.7, keeps their name and the place.
 - The same setup always gives the same string, so comparing strings tells you if anything changed.
-- **Empty means "nothing to share"** (sharing is off, or nobody is logged in). Pass it on like any other value,
-  so pairs drop what they had.
+- **Empty means "nothing to share"** (nobody is logged in). Pass it on like any other value, so pairs drop what they
+  had.
 - A setup with every part off is not empty. It means "I take no part".
 
 What hands are doing from moment to moment never goes through sync plugins.
@@ -49,7 +50,7 @@ localChanged.Subscribe(newSetup => Queue(newSetup));
 - `GetLocalSetup` works from any thread.
 - `LocalSetupChanged` fires on the framework thread, only when the string really changed, and normally at most
   once a second.
-- Both give an empty string until the player turns sharing on in Entwine.
+- Both give the setup whenever a character is logged in; Entwine has no switch that turns sharing off.
 
 ## Receiving
 

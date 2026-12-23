@@ -572,7 +572,7 @@ internal sealed unsafe partial class CompanionService
     /// <summary> Makes the plan anew, and tells the log what changed: what each owner says, and which are shown or not, and why. </summary>
     private void Plan(IReadOnlyList<OwnerInSight> owners)
     {
-        var plan = MirrorPlan.Decide(owners, true, Config.PairsCompanionsMost, hiddenMirrors, Taken, mirrorNames,
+        var plan = MirrorPlan.Decide(owners, Config.PairsCompanionsMost, hiddenMirrors, Taken, mirrorNames,
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), SceneOf);
         mirrorWishes.Clear();
         mirrorWishes.AddRange(plan.Wishes);
@@ -661,7 +661,7 @@ internal sealed unsafe partial class CompanionService
         }
     }
 
-    /// <summary> Whether a name is taken here by anything but a pair's companion: the user's own character, a companion of theirs, anybody in sight. </summary>
+    /// <summary> Names that belong to a collection of the user's own in Penumbra, as a refused lend said: no pair's companion goes by one of them here. </summary>
     private readonly HashSet<string> claimedHere = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary> After a lend: a name Penumbra holds for something of the user's own is given up, and the plan made anew. </summary>
@@ -674,6 +674,7 @@ internal sealed unsafe partial class CompanionService
         mirrorReplan = true;
     }
 
+    /// <summary> Whether a name is taken here by anything but a pair's companion: the user's own character, a companion of theirs, anybody in sight. </summary>
     private bool Taken(string name)
     {
         if (CompanionNames.Same(name, plugin.Deformer.LocalName) || claimedHere.Contains(name))
@@ -744,6 +745,10 @@ internal sealed unsafe partial class CompanionService
             var chara = (Character*)manager->GetObjectByIndex((ushort)id);
             if (chara == null)
                 return false;
+
+            // It is here now: what kept it away, or its owner's mods from it, is told anew should that come back.
+            mirrorTold.Remove(wish.Key);
+            mirrorTold.Remove(wish.Key + "|lend");
 
             var pair = new PairMirror
             {
@@ -834,13 +839,16 @@ internal sealed unsafe partial class CompanionService
         }
     }
 
+    /// <summary> What <see cref="Say"/> last told about each; not in mirrorSaid, which the plan clears of all that is no row of it. </summary>
+    private readonly Dictionary<string, string> mirrorTold = new(StringComparer.Ordinal);
+
     /// <summary> Tells the log something about a pair's companion, once until it changes. </summary>
     private void Say(string key, string line)
     {
-        if (mirrorSaid.TryGetValue(key + "|say", out var was) && was == line)
+        if (mirrorTold.TryGetValue(key, out var was) && was == line)
             return;
 
-        mirrorSaid[key + "|say"] = line;
+        mirrorTold[key] = line;
         FileLog.Write(line);
     }
 
@@ -1106,6 +1114,7 @@ internal sealed unsafe partial class CompanionService
         }
 
         companion.InScene = true;
+        mirrorTold.Remove(pair.Key);
         if (!pair.SceneSaid)
         {
             pair.SceneSaid = true;
