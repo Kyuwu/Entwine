@@ -14,16 +14,27 @@
 		Referrer-Policy strict-origin-when-cross-origin
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		Cross-Origin-Opener-Policy same-origin
-		# Everything comes from this site. The hash is the one-line inline script in index.html's <head>;
-		# change that line and this hash must change too. No inline styles at all: a style="" attribute on
-		# the page is ignored, so every style goes in site/site.css.
-		Content-Security-Policy "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self' 'sha256-/x7W7R75k8Roq0WaVRQX9blP4OufE5xbAdzklGxsgpw='; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		# Subdomains too: relay.entwine.kyuwu.com is https only as well.
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		-Server
 	}
 
-	@static path /site/* /favicon.*
+	# Everything comes from this site. The hash is the one-line inline script in index.html's <head>;
+	# change that line and this hash must change too. No inline styles at all: a style="" attribute on
+	# the page is ignored, so every style goes in site/site.css.
+	# The live preview runs WebAssembly, in its worker only: what is under /site/live/ may, the pages may not.
+	@live path /site/live/*
+	@others not path /site/live/*
+	header @others Content-Security-Policy "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self' 'sha256-/x7W7R75k8Roq0WaVRQX9blP4OufE5xbAdzklGxsgpw='; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	header @live Content-Security-Policy "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-/x7W7R75k8Roq0WaVRQX9blP4OufE5xbAdzklGxsgpw='; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+	# The live preview's big files have their content in their names: a browser that has one never needs it again.
+	@built path /site/live/_framework/*.wasm
+	header @built Cache-Control "public, max-age=31536000, immutable"
+	@static {
+		path /site/* /favicon.*
+		not path /site/live/_framework/*.wasm
+	}
 	header @static Cache-Control "public, max-age=600"
 	@page path / /index.html
 	header @page Cache-Control "no-cache"
