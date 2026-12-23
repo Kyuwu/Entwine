@@ -22,6 +22,7 @@ internal static partial class Search
         new("Keep mouse on", "Click others to pet and hold without holding a key. Also /entwine touch.", "Touch", "touch", "With the mouse", SearchNeeds.None),
         new("Holds stay", "A hold stays where you let go, hand or foot. Hold again to move it. Shift as you let go: the other way, for that hold.", "Touch", "touch", "With the mouse", SearchNeeds.None),
         new("Lean over", "You lean over to reach a place further than your arm goes. For the floor, walls and furniture you always do.", "Touch", "touch", "With the mouse", SearchNeeds.None),
+        new("Touch things", "With Alt held, hands and feet go on the ground, walls and furniture too, and stay there. Off: only people, and what is on a thing lets go.", "Touch", "touch", "With the mouse", SearchNeeds.None),
         new("Touch myself", "Pet and hold your own body with the mouse, where your hands reach.", "Touch", "touch", "With the mouse", SearchNeeds.None),
         new("Keeps going", "Stroke, then keep the mouse still: the hand strokes on in your rhythm. Move again to take over.", "Touch", "touch", "With the mouse", SearchNeeds.Adult),
         new("Hands", "", "Touch", "touch", "With the mouse", SearchNeeds.None),

@@ -139,7 +139,7 @@ internal static partial class Shots
         Frames(3);
         var its = TilesNow();
         var keep = its.Find(tile => tile.Name == PartsEditor.KeepOnLabel);
-        var same = new[] { PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.LeanTile, "Hands", "Feet", "Auto", "Gentle", "Natural", "Firm" }.Where(name => !its.Exists(tile => tile.Name == name)).ToList();
+        var same = new[] { PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.LeanTile, PartsEditor.ThingsTile, "Hands", "Feet", "Auto", "Gentle", "Natural", "Firm" }.Where(name => !its.Exists(tile => tile.Name == name)).ToList();
         Click(keep == null ? Vector2.Zero : (keep.Min + keep.Max) * 0.5f);
         var given = game.Plugin.Acts.PlayAs;
         Check($"a companion's Touch card has the mouse's tiles as one's own has (missing: {(same.Count == 0 ? "none" : string.Join(", ", same))}), \"{keep?.Words}\", and a click gives the mouse its hands (\"{given}\")",

@@ -452,6 +452,18 @@ if (args.Contains("scene-after"))
     return 0;
 }
 
+if (args.Contains("clip-saved"))
+{
+    // "clip-saved FOLDER... [seconds=8] [every=6] [pick=vagina|anus] [way=auto|straight|intobody] [left=CM]": how far a penis in an opening goes under the other body's skin
+    // before it gets there, in the game and in this replay; the replay with the openings' way in so, or with the body whose penis it is so far to the other's left.
+    float Said(string word, float otherwise) => args.FirstOrDefault(a => a.StartsWith(word + "=")) is { } said ? float.Parse(said[(word.Length + 1)..], System.Globalization.CultureInfo.InvariantCulture) : otherwise;
+    var pick = args.FirstOrDefault(a => a.StartsWith("pick=")) is { } picked && Enum.TryParse<Entwine.Deform.SocketPick>(picked[5..], true, out var socket) ? socket : Entwine.Deform.SocketPick.None;
+    Entwine.Deform.WayIn? way = args.FirstOrDefault(a => a.StartsWith("way=")) is { } wayAsked && Enum.TryParse<Entwine.Deform.WayIn>(wayAsked[4..], true, out var wayIn) ? wayIn : null;
+    foreach (var folder in args.Where(System.IO.Directory.Exists))
+        EnteringTests.ClipOnSaved(folder, Said("seconds", 8f), (int)Said("every", 6f), pick, way, Said("left", 0f) / 100f);
+    return 0;
+}
+
 if (args.Contains("strokes-saved"))
 {
     // "strokes-saved FOLDER... [fps=60] [seconds=12] [reacts] [lined] [closer=CM] [nothings] [trace] [draw=INTO [from=6] [for=2.4] [every=2]]"
@@ -459,6 +471,18 @@ if (args.Contains("strokes-saved"))
     var into = args.FirstOrDefault(a => a.StartsWith("draw=")) is { } drawn ? drawn[5..] : null;
     foreach (var folder in args.Where(a => System.IO.Directory.Exists(a) && !a.StartsWith("draw=")))
         EnteringTests.StrokesOnSaved(folder, Said("seconds", 12f), Said("fps", 60f), args.Contains("reacts"), Said("closer", 0f) / 100f, args.Contains("lined"), into, Said("from", 6f), Said("for", 2.4f), (int)Said("every", 2f), !args.Contains("nothings"), args.Contains("trace"));
+    return 0;
+}
+
+if (args.Contains("outside-saved"))
+{
+    // "outside-saved FOLDER... [seconds=8] [every=4] [aim=face] [draw=INTO]": a saved scene with the penis kept out of the other body, as Outside and Pull out have it;
+    // with draw, a picture at every printed frame.
+    float Said(string word, float otherwise) => args.FirstOrDefault(a => a.StartsWith(word + "=")) is { } said ? float.Parse(said[(word.Length + 1)..], System.Globalization.CultureInfo.InvariantCulture) : otherwise;
+    var aim = args.FirstOrDefault(a => a.StartsWith("aim=")) is { } aimed && Enum.TryParse<Entwine.Deform.FinishAim>(aimed[4..], true, out var parsed) ? parsed : Entwine.Deform.FinishAim.Auto;
+    var outsideDraw = args.FirstOrDefault(a => a.StartsWith("draw=")) is { } outsideInto ? outsideInto[5..] : null;
+    foreach (var folder in args.Where(a => System.IO.Directory.Exists(a) && !a.StartsWith("draw=")))
+        EnteringTests.OutsideOnSaved(folder, Said("seconds", 8f), (int)Said("every", 4f), aim, outsideDraw);
     return 0;
 }
 

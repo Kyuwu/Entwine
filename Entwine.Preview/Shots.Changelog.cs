@@ -25,7 +25,8 @@ internal static partial class Shots
         }
 
         Console.WriteLine($"ok    what's new: {all.Count} versions loaded from the built-in file, the newest {all[0].Number} ({all[0].Date})");
-        var failed = OpensByItself(all);
+        ChangelogWindow.PictureSource = Screen.Picture;
+        var failed = OpensByItself(all) + PicturesShow(all);
 
         Shoot("changelog-update", Opened(all.Count > 1 ? all[1].Number : string.Empty), WhatsNewSize);
 
@@ -72,6 +73,41 @@ internal static partial class Shots
         SetPage(settings, SettingsWindow.Page.About, "Brio Two");
         Shoot("settings-about-whatsnew", settings, new Vector2(800, 580));
         return failed > 0 ? 1 : 0;
+    }
+
+    /// <summary> The pictures in the notes: each in the window's width and at its own place, those for adults only with adult content on, and their room there before they are. </summary>
+    private static int PicturesShow(IReadOnlyList<ChangelogVersion> all)
+    {
+        var failed = 0;
+        void Check(string name, bool ok)
+        {
+            failed += ok ? 0 : 1;
+            Console.WriteLine($"{(ok ? "ok   " : "FAIL ")} what's new: {name}");
+        }
+
+        // The whole of the newest entry in one tall window: with adult content on, with it off, and while nothing has loaded yet.
+        List<(string Name, Vector2 Min, Vector2 Max, bool Loaded)> Drawn(string file, bool adult)
+        {
+            var window = Opened(all.Count > 1 ? all[1].Number : string.Empty, adult: adult);
+            window.Size = new Vector2(680, 4600);
+            Shoot(file, window, new Vector2(680, 4600));
+            return [.. ChangelogWindow.PicturesSeen];
+        }
+
+        string[] Named(bool adult) => all[0].Sections!.Where(section => section.Picture is { Length: > 0 } && (adult || !section.Adult)).Select(section => section.Picture!).ToArray();
+        var (on, off) = (Drawn("changelog-pictures", true), Drawn("changelog-pictures-adult-off", false));
+        Check($"with adult content on every picture of the newest version shows ({string.Join(", ", on.Select(picture => picture.Name))})", on.Select(picture => picture.Name).SequenceEqual(Named(true)) && on.All(picture => picture.Loaded));
+        Check($"with it off only those of what still shows ({string.Join(", ", off.Select(picture => picture.Name))})", off.Select(picture => picture.Name).SequenceEqual(Named(false)) && off.Count < on.Count);
+        Check("each lies inside the window, none over another", on.All(picture => picture.Min.X >= 20f && picture.Max.X <= 20f + 680f) && on.Zip(on.Skip(1)).All(pair => pair.First.Max.Y < pair.Second.Min.Y));
+
+        ChangelogWindow.PictureSource = static _ => null;
+        var waits = Drawn("changelog-pictures-loading", true);
+        ChangelogWindow.PictureSource = static _ => throw new InvalidOperationException("no texture");
+        var breaks = Drawn("changelog-pictures-loading", true);
+        ChangelogWindow.PictureSource = Screen.Picture;
+        Check("while they load, or where one cannot be, its room is there all the same and nothing moves",
+            waits.Count == on.Count && waits.Zip(on).All(pair => !pair.First.Loaded && pair.First.Min == pair.Second.Min && pair.First.Max == pair.Second.Max) && breaks.Select(picture => picture.Min).SequenceEqual(waits.Select(picture => picture.Min)));
+        return failed;
     }
 
     /// <summary> When the window shows itself, with the whole plugin behind it: once after an update, at a quiet moment, and never again for that version once it was closed. </summary>
@@ -174,11 +210,12 @@ internal static partial class Shots
     }
 
     /// <summary> The window as it opens for somebody who last looked at this version; empty for "not known". </summary>
-    private static ChangelogWindow Opened(string lastSeen, bool on = true)
+    private static ChangelogWindow Opened(string lastSeen, bool on = true, bool? adult = null)
     {
         var game = new FakeGame();
         game.LogIn("Aria Vale");
         game.Config.Enabled = on;
+        game.Config.AdultContent = adult ?? game.Config.AdultContent;
         game.Config.LastSeenVersion = lastSeen;
         var window = new ChangelogWindow(game.Plugin);
         window.Show();

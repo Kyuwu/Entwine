@@ -889,14 +889,15 @@ internal sealed partial class LinkEngine
         var wanted = Math.Clamp(spot.ShaftLength * 0.5f + asked, low, high);
 
         // The asking stands still: the hand goes on by itself in the rhythm it was shown. A pair's screen is told the rhythm, not every place.
+        // A hand the user's mouse moves goes by the mouse, the user's own or a companion's alike.
         var lead = act.ShaftMate is { Kind: ActKind.Hold } other && other.Serial < act.Serial ? other : act;
-        var local = hand.Owner.IsLocal;
+        var local = hand.Owner.Played;
         if (lead.KeepsStep != stepCount)
         {
             lead.KeepsStep = stepCount;
             // Only the mouse's own way along the shaft shows a rhythm: the stretch moving under a still mouse does not.
             // In a round alone the user's hand on themself always goes on, and as fast as the pace.
-            var alone = local && SelfPaced && ReferenceEquals(act.Target, hand.Owner);
+            var alone = hand.Owner.IsLocal && SelfPaced && ReferenceEquals(act.Target, hand.Owner);
             if (local)
                 lead.Keeps.Show(Math.Clamp(spot.ShaftLength * 0.5f + asked, 0f, MathF.Max(spot.ShaftLength, 0f)), dt, KeepsGoing || alone, alone);
             else

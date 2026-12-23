@@ -144,12 +144,12 @@ internal sealed partial class PartsEditor
             if (noHands)
                 ImGui.PopStyleVar();
 
-            if (mine)
-            {
-                if (touching)
-                    DrawReachCheck(setup, member);
-                DrawTouchMore();
-            }
+            if (mine && touching)
+                DrawReachCheck(setup, member);
+
+            // Under More the marks and the old touching, as on the user's own card: one setting each, for every hand the mouse has.
+            if (mine || Config.IsCompanion(name))
+                DrawTouchMore(mine);
         }
 
         Ui.EndCard();

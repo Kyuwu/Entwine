@@ -51,6 +51,9 @@ public class Configuration : IPluginConfiguration
     /// <summary> Petting and holding the user's own body with the mouse, as others' (see Windows.ActInput): only where its own hands reach, never an arm. </summary>
     public bool ActsOnSelf { get; set; } = false;
 
+    /// <summary> With the touch key held, hands and feet go on the ground, walls and furniture too (see Windows.ActInput.ThingKey). Off: the mouse touches people only. </summary>
+    public bool TouchThings { get; set; } = true;
+
     /// <summary> Petting and holding hands go by the places' guessed shapes, as before 1.6, and not by the skin each body's models really show (Deform.TouchSkin).
     /// Off for everyone as 1.7 comes: it took the place of "Real skin", whatever that was set to. </summary>
     public bool LegacyTouch { get; set; } = false;

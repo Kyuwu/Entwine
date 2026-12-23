@@ -21,6 +21,130 @@ internal static partial class EnteringTests
         CountsAsWith(t);
         OutsideNeverWithoutAdult(t);
         AimedAtAPlace(t);
+        StraightBesideAMouth(t);
+    }
+
+    /// <summary> Pulled out of a mouth, the plug stays straight: its bones as the animation has them, the whole turned at its root past a cheek, as little as
+    /// keeps it out of the mouth and off the face, and held so while the face comes and goes as in strokes. By the bones and by the face's real skin, at 30, 60
+    /// and 144 fps; let back in, it goes into the mouth again. </summary>
+    private static void StraightBesideAMouth(T t)
+    {
+        var said = new List<string>();
+        var ok = true;
+        foreach (var skinned in new[] { false, true })
+        {
+            foreach (var fps in new[] { 30f, 60f, 144f })
+            {
+                var dt = 1f / fps;
+                var (world, a, b, plugBody, face) = MouthScene();
+                using var keepPlug = plugBody;
+                using var keepFace = face;
+                MouthGlide(world, face, 0.40f, 0.09f, 1.5f, fps);
+                world.Run((int)fps, dt);
+                var plug = a.Plugs[0];
+                var mouth = MouthOf(b);
+                var wasIn = ReferenceEquals(plug.Target, mouth) && plug.Weight > 0.9f;
+                TouchSkin? measure = null;
+                if (skinned)
+                {
+                    WholeSkin? skin = null;
+                    world.BeforeStep = () => skin ??= RealSkinTests.BodySkin(world.Editors[1]);
+                    world.Frame(dt);
+                    world.BeforeStep = null;
+                    b.Surface = new BodySurface { WholeSkin = skin };
+                    measure = new TouchSkin(skin!);
+                }
+
+                // Measured within the frame, while the face's bones can be read: how far the shaft keeps out past its first 3 cm, of the skin or of a ball round
+                // the head as its bones have it, past its own thickness and the gap.
+                var keep = LinkEngine.ShaftRadiusUsual + 0.003f;
+                var (least, stamp) = (float.MaxValue, 10L);
+                world.AfterStep = () =>
+                {
+                    if (plug.OutWeight < 0.98f || world.Editors.Count < 2)
+                        return;
+
+                    var editor = world.Editors[1];
+                    var frame = BodyFrame.OfFace(editor, BodyFrame.Of(editor));
+                    var skinOn = measure != null && measure.Begin(editor, ++stamp);
+                    var (middle, radius) = (Vector3.Zero, 0f);
+                    if (!skinOn && BodyFrame.At(editor, "j_kao", out var head) && BodyFrame.At(editor, "j_f_hoho_l", out var cheek))
+                    {
+                        var at = editor.ToModel(mouth.WorldPos);
+                        middle = head + frame.Up * 0.07f;
+                        radius = MathF.Max(Vector3.Distance(at, middle), Vector3.Distance(cheek, middle) + 0.015f);
+                        middle = editor.ToWorld(middle);
+                    }
+
+                    var chain = ChainOf(plugBody);
+                    var gone = 0f;
+                    for (var i = 0; i + 1 < chain.Length; i++)
+                    {
+                        for (var s = 0; s < 4; s++)
+                        {
+                            var p = Vector3.Lerp(chain[i], chain[i + 1], s / 4f);
+                            if (gone + Vector3.Distance(chain[i], chain[i + 1]) * s / 4f >= 0.03f)
+                                least = MathF.Min(least, skinOn ? measure!.Distance(p, out _, TouchSkin.SkipArms) - keep : Vector3.Distance(p, middle) - radius - keep);
+                        }
+
+                        gone += Vector3.Distance(chain[i], chain[i + 1]);
+                    }
+                };
+
+                // The animation's strokes go on as if it were in: the mouth comes from 12 to 7 cm before the plug's base and back, once a second.
+                a.KeepOut = b;
+                var before = ChainOf(plugBody);
+                var (jump, still, bend, mouthOff, felt, kept) = (0f, 0f, 0f, float.MaxValue, 0f, true);
+                for (var k = 0; k < (int)(4f * fps); k++)
+                {
+                    var stroke = 0.5f - 0.5f * MathF.Cos(k * dt * 2f * MathF.PI);
+                    face.Place(FaceMouthAt(0.12f - 0.05f * stroke), 180f, 1f);
+                    world.Frame(dt);
+                    var now = ChainOf(plugBody);
+                    for (var i = 0; i < now.Length; i++)
+                        jump = MathF.Max(jump, Vector3.Distance(now[i], before[i]) / dt);
+                    if (k * dt >= 1.5f)
+                        still = MathF.Max(still, Vector3.Distance(now[^1], before[^1]) / dt);
+                    before = now;
+                    felt = MathF.Max(felt, a.Sensitive);
+                    if (plug.OutWeight < 0.98f)
+                        continue;
+
+                    kept &= plug.Target == null && ReferenceEquals(plug.OutOf, mouth) && plug.OutStraight && plug.OutSolved && plug.OutOnSkin == skinned;
+                    for (var i = 2; i < now.Length; i++)
+                        bend = MathF.Max(bend, MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(now[i] - now[i - 1]), Vector3.Normalize(now[i - 1] - now[i - 2])), -1f, 1f)) * 180f / MathF.PI);
+                    for (var i = 0; i + 1 < now.Length; i++)
+                    {
+                        var piece = now[i + 1] - now[i];
+                        var along = Math.Clamp(Vector3.Dot(mouth.WorldPos - now[i], piece) / MathF.Max(piece.LengthSquared(), 1e-12f), 0f, 1f);
+                        mouthOff = MathF.Min(mouthOff, Vector3.Distance(now[i] + piece * along, mouth.WorldPos));
+                    }
+                }
+
+                world.AfterStep = null;
+                var turned = plug.OutSwing * 180f / MathF.PI;
+                a.KeepOut = null;
+                var back = float.NaN;
+                for (var k = 0; k < (int)(3f * fps) && float.IsNaN(back); k++)
+                {
+                    face.Place(FaceMouthAt(0.09f), 180f, 1f);
+                    world.Frame(dt);
+                    if (ReferenceEquals(plug.Target, mouth) && plug.Weight > 0.9f)
+                        back = (k + 1) * dt;
+                }
+
+                world.Run((int)(0.5f * fps), dt);
+                // Off the face it keeps its thickness and the gap; as the turn comes up it may touch for a moment, a millimetre in at the most.
+                var fine = wasIn && kept && jump < 2.5f && still < 0.15f && bend < 1f && mouthOff > 0.04f && least > -0.004f && least < 0.015f && felt > 0.01f
+                           && back < 2f && plug.OutWeight == 0f && !plug.OutStraight;
+                ok &= fine;
+                said.Add($"{(skinned ? "by the real skin" : "by the bones")} at {fps:F0} fps: turned {turned:F0} deg, at most {jump:F2} m/s on the way out and {still:F2} m/s once held, "
+                         + $"bends {bend:F1} deg, {mouthOff * 100f:F1} cm off the mouth, {least * 1000f:F0} mm off the face past its thickness at the nearest, felt {felt:F2}, back in {back:F2} s{(fine ? string.Empty : " (WRONG)")}");
+            }
+        }
+
+        t.Check($"outside, a mouth: pulled out, the plug stays straight, turned at its root past a cheek as little as keeps it out of the mouth and off the face, "
+                + $"and holds still while the face comes and goes; let back in, it goes in again ({string.Join("; ", said)})", ok);
     }
 
     /// <summary> Where the plug's bones were written, in the world, with the end past its last bone. </summary>
@@ -377,8 +501,9 @@ internal static partial class EnteringTests
         t.Check($"outside, through a climax: kept out while the other sways against it, the plug lies still on that body, apart and pressed close: no bone turns faster than {TurnMost:F0} deg/s, no bend changes faster than {BendMost:F0} deg/s, and what lies on the body never slides faster than {SlideMost:F1} m/s ({string.Join("; ", said)})", ok);
     }
 
-    /// <summary> How fast a bone of a plug lying on a swaying body may turn, a bend between two change, and what lies on the body slide. </summary>
-    private const float TurnMost = 300f, BendMost = 450f, SlideMost = 0.6f;
+    /// <summary> How fast a bone of a plug lying on a swaying body may turn, a bend between two change, and what lies on the body slide. It follows the skin
+    /// down where it would else stand off it (the crease under a bust), so what lies on it goes with the sway a little more; a whip goes far past this. </summary>
+    private const float TurnMost = 300f, BendMost = 450f, SlideMost = 0.8f;
 
     private static void StrokesSlideIt(T t)
     {

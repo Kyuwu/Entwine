@@ -23,7 +23,10 @@ internal sealed class TouchSkin
 
     /// <summary> And with the head left out: its face, hair, ears and what is worn on it. </summary>
     public const int SkipHead = 4;
-    private const int Marks = SkipArms | SkipHead;
+
+    /// <summary> And with only the hair left out: the face, the jaw and the neck stay. </summary>
+    public const int SkipHair = 8;
+    private const int Marks = SkipArms | SkipHead | SkipHair;
 
     public readonly WholeSkin Skin;
 
@@ -324,7 +327,7 @@ internal sealed class TouchSkin
 
             patchPosed[k] = true;
             for (var i = patch.Start; i < patch.End; i++)
-                Place(i, armOf[patch.Bone] | (headOf[patch.Bone] ? SkipHead : 0));
+                Place(i, armOf[patch.Bone] | (headOf[patch.Bone] ? SkipHead : 0) | (order[i] < Skin.Hair.Length && Skin.Hair[order[i]] ? SkipHair : 0));
         }
 
         if (doneCount < done.Length)
@@ -380,8 +383,8 @@ internal sealed class TouchSkin
 
     private static int Hash(int x, int y, int z) => (int)((uint)(x * 73856093 ^ y * 19349663 ^ z * 83492791) & (Cells - 1));
 
-    /// <summary> Which cell, in one number above the two bits for the arms: two cells of one body never share it, though they may share a slot. </summary>
-    private static int CellOf(int x, int y, int z) => (x & 1023) << 22 | (y & 1023) << 12 | (z & 511) << 3;
+    /// <summary> Which cell, in one number above the four bits for the marks: two cells of one body never share it, though they may share a slot. </summary>
+    private static int CellOf(int x, int y, int z) => (x & 1023) << 22 | (y & 511) << 13 | (z & 511) << 4;
 
     /// <summary> Gathers the posed points round a point that count for it, leaving out an arm's skin as asked; how many, and the nearest's distance squared.
     /// The nearest cells are looked in first, and none further off than what is found there leaves room for (<paramref name="more"/>, squared, past the nearest). </summary>

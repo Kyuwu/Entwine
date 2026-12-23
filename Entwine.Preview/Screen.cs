@@ -64,6 +64,31 @@ internal sealed unsafe class Screen
         }
     }
 
+    /// <summary> The plugin's own pictures, for every screen alike, under numbers no font has. </summary>
+    public static readonly Dictionary<nint, Texture> Pictures = new();
+
+    private static readonly Dictionary<string, nint> pictureIds = new(StringComparer.Ordinal);
+
+    /// <summary> One of the plugin's pictures as a texture, as Dalamud gives it in the game; null where the plugin has none by that name. </summary>
+    public static ImTextureID? Picture(string name)
+    {
+        if (!pictureIds.TryGetValue(name, out var number))
+        {
+            using var stream = typeof(Changelog).Assembly.GetManifestResourceStream(Changelog.PictureResource(name));
+            if (stream == null || Png.Load(stream) is not { } read)
+                return null;
+
+            var pixels = (uint*)NativeMemory.Alloc((nuint)read.Rgba.Length);
+            Marshal.Copy(read.Rgba, 0, (nint)pixels, read.Rgba.Length);
+            pictureIds[name] = number = 1000 + pictureIds.Count;
+            Pictures[number] = new Texture { Width = read.Width, Height = read.Height, Pixels = pixels };
+        }
+
+        ImTextureID id = default;
+        *(nint*)&id = number;
+        return id;
+    }
+
     private static readonly Queue<ImGuiContextPtr> Alive = new();
 
     /// <summary> Frees the screens from before the last few: each holds its own fonts, and hundreds of them took 17 GB. </summary>

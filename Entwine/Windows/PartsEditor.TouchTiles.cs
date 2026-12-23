@@ -11,7 +11,7 @@ namespace Entwine.Windows;
 internal sealed partial class PartsEditor
 {
     /// <summary> The names on the tiles. </summary>
-    internal const string HoldTile = "Hold hands", HugTile = "Hug", RestTile = "Rest a hand", SelfTile = "Touch myself", ItselfTile = "Touch itself", LeanTile = "Lean over", KeepsTile = "Keeps going", StayTile = "Holds stay", KissTile = "Kiss", BehindTile = "From behind", SideTile = "Side by side";
+    internal const string HoldTile = "Hold hands", HugTile = "Hug", RestTile = "Rest a hand", SelfTile = "Touch myself", ItselfTile = "Touch itself", LeanTile = "Lean over", ThingsTile = "Touch things", KeepsTile = "Keeps going", StayTile = "Holds stay", KissTile = "Kiss", BehindTile = "From behind", SideTile = "Side by side";
 
     /// <summary> The chip at the end of Hands, Feet and Auto: lit, the body teases for its hands and feet on things; unlit, it bends as anybody would (see <see cref="BendPose"/>). </summary>
     internal const string TeaseTile = "Teasing",
@@ -46,6 +46,9 @@ internal sealed partial class PartsEditor
     private const string MarksHelp = "Marks: where your hand goes and how it gets there.\nAll places: a dot on every place in reach too.";
 
     private const string LegacyHelp = "The old touching, by guessed shapes instead of real skin. Only if the new one gives you trouble.";
+
+    /// <summary> After a help on a companion's card, for a setting it shares with the user's own. </summary>
+    private const string OneWithYours = "\nOne setting with your own Touch tab.";
 
     /// <summary> Under the mouse's tiles while the mailbox is too old for live boxes. </summary>
     private const string OldMailboxNote = "Your pairs can't see your pets yet: the pairing server needs an update. It still works on your screen.";
@@ -278,7 +281,7 @@ internal sealed partial class PartsEditor
         TileTitle("With the mouse", MouseLineSeen, on ? Theme.Blue : Theme.Muted,
             (mine ? $"Hold {one} and click someone to pet." : $"With {KeepOnLabel} on, the mouse has {first}'s hands: click someone to pet, you too.") + " Keep the button down to hold, drag to move.\n"
             + $"Left button: left {(feet ? "foot" : "hand")}. Right button: right {(feet ? "foot" : "hand")}. {both}: both."
-            + (Config.ActKey > 0 ? $"\nWith {one} held, the ground, a wall or furniture works the same: what you put there stays{StayBack()}. Press {(mine ? "your own" : $"{first}'s")} hand or foot to pick it up." : string.Empty)
+            + (Config.ActKey > 0 && Config.TouchThings ? $"\nWith {one} held, the ground, a wall or furniture works the same: what you put there stays{StayBack()}. Press {(mine ? "your own" : $"{first}'s")} hand or foot to pick it up." : string.Empty)
             + (mine ? string.Empty : $"\nYour pairs see {first}'s hands that stay on somebody. The rest shows on your screen only."));
 
         var row = Ui.BeginTiles(2, side: true);
@@ -312,9 +315,9 @@ internal sealed partial class PartsEditor
         ImGui.EndDisabled();
 
         Ui.EndTiles(row);
-        // Nothing for adults on the card of a body kept out of it.
+        // Nothing for adults on the card of a body kept out of it. Three tiles go on one row; with the one for adults they are four, two and two.
         var adult = IntimateShown(member, lookedSmall);
-        var more = Ui.BeginTiles(adult ? 3 : 2, side: true);
+        var more = Ui.BeginTiles(adult ? 2 : 3, side: true);
         if (SwitchTile(more, 0, FontAwesomeIcon.Pray, LeanTile, setup.LeanOver ? "to reach further" : "arm's length only", setup.LeanOver, false,
                 mine ? "You lean over to reach a place further than your arm goes. For the floor, walls and furniture you always do."
                     : $"{first} leans over to reach a place further than an arm goes. For the floor, walls and furniture always."))
@@ -323,9 +326,20 @@ internal sealed partial class PartsEditor
             Config.Save();
         }
 
+        if (SwitchTile(more, 1, FontAwesomeIcon.Couch, ThingsTile, Config.TouchThings ? "floor and walls" : "people only", Config.TouchThings, false,
+                (Config.ActKey > 0 ? $"With {one} held, hands and feet go on the ground, walls and furniture too, and stay there." : "Hands and feet go on the ground, walls and furniture too. It needs a touch key: Settings, Keys.")
+                + "\nOff: only people, and what is on a thing lets go." + (mine ? string.Empty : " One switch with yours.")))
+            acts.SetThings(!Config.TouchThings);
+
+        if (adult)
+        {
+            Ui.EndTiles(more);
+            more = Ui.BeginTiles(2, side: true);
+        }
+
         var places = (setup.Spots ?? []).Exists(spot => spot.Template is not (PartTemplates.Shoulders or PartTemplates.UpperArms));
         var bare = Config.ActsOnSelf && !places;
-        if (SwitchTile(more, 1, FontAwesomeIcon.User, mine ? SelfTile : ItselfTile, bare ? "no places yet" : mine ? "where I reach" : "where it reaches", Config.ActsOnSelf, false,
+        if (SwitchTile(more, adult ? 0 : 2, FontAwesomeIcon.User, mine ? SelfTile : ItselfTile, bare ? "no places yet" : mine ? "where I reach" : "where it reaches", Config.ActsOnSelf, false,
                 bare ? $"{(mine ? "Your" : $"{first}'s")} places are the ones under \"How close others may get\"."
                     : mine ? "Pet and hold your own body with the mouse, where your hands reach." : $"{first}'s hands may be on {first}'s own body. One switch with yours.", wordsColour: bare ? Theme.Warn : null))
         {
@@ -333,7 +347,7 @@ internal sealed partial class PartsEditor
             Config.Save();
         }
 
-        if (adult && SwitchTile(more, 2, FontAwesomeIcon.Redo, KeepsTile, Config.KeepsGoing ? "hand strokes on" : "mouse only", Config.KeepsGoing, false,
+        if (adult && SwitchTile(more, 1, FontAwesomeIcon.Redo, KeepsTile, Config.KeepsGoing ? "hand strokes on" : "mouse only", Config.KeepsGoing, false,
                 "Stroke, then keep the mouse still: the hand strokes on in your rhythm. Move again to take over."))
         {
             Config.KeepsGoing = !Config.KeepsGoing;
@@ -501,15 +515,16 @@ internal sealed partial class PartsEditor
         }
     }
 
-    /// <summary> Under More: the marks over others while petting, and hands going by the real skin. </summary>
-    private void DrawTouchMore()
+    /// <summary> Under More: the marks over others while petting, and hands going by the real skin. A companion's card has the same two, one setting with the user's own. </summary>
+    private void DrawTouchMore(bool mine)
     {
         if (!Ui.More("touch-more", ref touchMore))
             return;
 
-        Ui.BeginRow(MarksRowLabel, MarksHelp, Ui.ChoicePillWidth(ActInput.RingNames));
+        var (marksHelp, legacyHelp) = mine ? (MarksHelp, LegacyHelp) : (MarksHelp + OneWithYours, LegacyHelp + OneWithYours);
+        Ui.BeginRow(MarksRowLabel, marksHelp, Ui.ChoicePillWidth(ActInput.RingNames));
         var now = Math.Clamp(Config.ActRings, 0, ActInput.RingNames.Length - 1);
-        var picked = Ui.ChoicePill("marks", now, ActInput.RingNames, MarkIcons, Theme.Blend(0.5f), MarksHelp);
+        var picked = Ui.ChoicePill("marks", now, ActInput.RingNames, MarkIcons, Theme.Blend(0.5f), marksHelp);
         Ui.EndRow();
         if (picked != now)
         {
@@ -518,7 +533,7 @@ internal sealed partial class PartsEditor
         }
 
         var legacy = Config.LegacyTouch;
-        if (Ui.SwitchRow(LegacyRowLabel, LegacyHelp, ref legacy, Theme.Blend(0.5f)))
+        if (Ui.SwitchRow(LegacyRowLabel, legacyHelp, ref legacy, Theme.Blend(0.5f)))
         {
             Config.LegacyTouch = legacy;
             Config.Save();
