@@ -117,6 +117,9 @@ internal sealed class Stage
         // The mouse pets and holds without a key here, as with Entwine's own switch for that.
         plugin.Acts.KeepOn = true;
 
+        // Hands, and feet for the floor by them: with Alt held the floor is there to touch.
+        config.TouchWith = Configuration.TouchAuto;
+
         if (Entwine.Changelog.Versions.Count > 0)
             Entwine.Changelog.Running = Entwine.Changelog.Versions[0].Number;
         main = new MainWindow(plugin) { IsOpen = !narrow };
