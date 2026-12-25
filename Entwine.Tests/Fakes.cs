@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -566,6 +567,72 @@ internal sealed unsafe class FakeCharacter : IDisposable
     }
 }
 
+/// <summary> A body that an animation has turned round and moved inside its character: the root turned and put elsewhere, and every bone given the opposite, so each stands in the world exactly where it stood. </summary>
+internal sealed unsafe class TurnedBody
+{
+    /// <summary> To run any suite with every body so: ENTWINE_TURNED=180,0.6 in the environment turns each root by that many degrees and puts it that far aside, in metres. What happens in the world must be the same. </summary>
+    public static readonly (float Degrees, float Aside)? Everywhere = Said();
+
+    private static (float, float)? Said()
+    {
+        var said = Environment.GetEnvironmentVariable("ENTWINE_TURNED")?.Split(',');
+        return said is [var degrees, var aside] ? (float.Parse(degrees, CultureInfo.InvariantCulture), float.Parse(aside, CultureInfo.InvariantCulture)) : null;
+    }
+
+    private readonly FakeCharacter body;
+    private readonly Xform root;
+    private readonly List<(nint At, hkQsTransformf Was, hkQsTransformf Given)> bones = new();
+
+    /// <summary> Turns the root and puts it aside, to its own left, and gives every bone but that root's own the opposite. </summary>
+    public TurnedBody(FakeCharacter body, float degrees, float aside)
+    {
+        this.body = body;
+        ref var now = ref body.Skel->Transform;
+        root = new Xform(now.Position, now.Rotation, now.Scale);
+        (now.Position, now.Rotation) = (root.Pos + Vector3.Transform(Vector3.UnitX * aside, root.Rot), Quaternion.Normalize(root.Rot * Quaternion.CreateFromAxisAngle(Vector3.UnitY, degrees * DeformMath.RadiansPerDegree)));
+        for (var p = 0; p < body.Partials.Length; p++)
+        {
+            var pose = body.Skel->PartialSkeletons[p].GetHavokPose(0);
+            for (var i = 0; pose != null && i < pose->ModelPose.Length; i++)
+            {
+                if (body.Partials[p].Bones[i].Name == "n_root")
+                    continue;
+
+                var bone = pose->ModelPose.Data + i;
+                var was = *bone;
+                *bone = Seen(was, root, new Xform(now.Position, now.Rotation, now.Scale));
+                bones.Add(((nint)bone, was, *bone));
+            }
+        }
+    }
+
+    /// <summary> Gives the body its root back, with every bone where Entwine left it in the world; one it did not touch to the bit as it was. </summary>
+    public void Back()
+    {
+        ref var now = ref body.Skel->Transform;
+        foreach (var (at, was, given) in bones)
+        {
+            var bone = (hkQsTransformf*)at;
+            var left = *bone;
+            var untouched = new ReadOnlySpan<byte>(&left, sizeof(hkQsTransformf)).SequenceEqual(new ReadOnlySpan<byte>(&given, sizeof(hkQsTransformf)));
+            *bone = untouched ? was : Seen(left, new Xform(now.Position, now.Rotation, now.Scale), root);
+        }
+
+        (now.Position, now.Rotation) = (root.Pos, root.Rot);
+    }
+
+    /// <summary> A bone of a body with one root as it is in the model space of another, in the same place in the world. </summary>
+    private static hkQsTransformf Seen(hkQsTransformf bone, in Xform from, in Xform to)
+    {
+        var back = Quaternion.Conjugate(to.Rot);
+        var at = Vector3.Transform(from.Pos + Vector3.Transform(new Vector3(bone.Translation.X, bone.Translation.Y, bone.Translation.Z) * from.Scale, from.Rot) - to.Pos, back) / to.Scale;
+        var rot = Quaternion.Normalize(back * from.Rot * new Quaternion(bone.Rotation.X, bone.Rotation.Y, bone.Rotation.Z, bone.Rotation.W));
+        (bone.Translation.X, bone.Translation.Y, bone.Translation.Z) = (at.X, at.Y, at.Z);
+        (bone.Rotation.X, bone.Rotation.Y, bone.Rotation.Z, bone.Rotation.W) = (rot.X, rot.Y, rot.Z, rot.W);
+        return bone;
+    }
+}
+
 /// <summary> Stands in for the plugin's per-frame driver: begins the editors, steps the engine, ends the editors. </summary>
 internal sealed unsafe class World
 {
@@ -598,6 +665,11 @@ internal sealed unsafe class World
 
     /// <summary> To measure what the body's answer to strokes changes: with ENTWINE_NO_THRUSTS=1 in the environment that part is off in every world, as after an error in it. </summary>
     private static readonly bool NoThrusts = Environment.GetEnvironmentVariable("ENTWINE_NO_THRUSTS") == "1";
+
+    /// <summary> Which bodies are turned so many degrees inside their characters each frame, and moved so far, as some animations have them: in the world they stand where they stood (see <see cref="TurnedBody"/>). </summary>
+    public Func<int, (float Degrees, float Aside)?> Turned = _ => TurnedBody.Everywhere;
+
+    private readonly List<TurnedBody> turned = new();
 
     public World()
     {
@@ -642,6 +714,8 @@ internal sealed unsafe class World
                 continue;
             }
 
+            if (Regenerate && Turned(i) is var (degrees, aside))
+                turned.Add(new TurnedBody(Characters[i], degrees, aside));
             Editors[i].Begin(Characters[i].Skel);
             Members[i].Editor = Editors[i];
         }
@@ -654,6 +728,11 @@ internal sealed unsafe class World
 
         foreach (var editor in Editors)
             editor.End();
+
+        // Back to the root the test knows: in the world nothing moves by it.
+        foreach (var body in turned)
+            body.Back();
+        turned.Clear();
     }
 
     public void Run(int frames, float dt = 1f / 60f)

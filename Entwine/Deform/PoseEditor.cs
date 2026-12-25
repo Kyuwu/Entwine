@@ -115,10 +115,18 @@ internal sealed unsafe class PoseEditor
 
     public bool Ready => skel != null;
 
+    /// <summary> Counts up each time the character has other skeletons than the frame before: places of bones found until then say nothing any more. </summary>
+    public int Rigs { get; private set; }
+
     public bool HasLedger => ledgerCount > 0;
 
     public Vector3 RootPosition { get; private set; }
+
+    /// <summary> How the root is turned to all that works on this body: as its character, unless an animation has turned the body on its place (see <see cref="FaceAsBody"/>). </summary>
     public Quaternion RootRotation { get; private set; } = Quaternion.Identity;
+
+    /// <summary> How the character itself is turned, wherever it is drawn: what walks and turns goes by this. </summary>
+    public Quaternion CharacterRotation { get; private set; } = Quaternion.Identity;
     public Vector3 RootScale { get; private set; } = Vector3.One;
 
     /// <summary> Takes this frame's pointers and undoes last frame's writes where the pose was kept. </summary>
@@ -129,7 +137,7 @@ internal sealed unsafe class PoseEditor
     {
         skel = null;
         partialCount = 0;
-        drawnElsewhere = false;
+        drawnElsewhere = facesAsBody = false;
 
         if (found != null && (found->PartialSkeletons == null || found->PartialSkeletonCount == 0))
             found = null;
@@ -166,13 +174,14 @@ internal sealed unsafe class PoseEditor
             nameCache.Clear();
             anchors.Clear();
             anchorsBuilt = false;
+            Rigs++;
         }
 
         skel = found;
         partialCount = count;
         frame++;
         RootPosition = found->Transform.Position;
-        RootRotation = found->Transform.Rotation;
+        CharacterRotation = found->Transform.Rotation;
         RootScale = found->Transform.Scale;
         drawnElsewhere = false;
         SettleSpaces();
@@ -186,7 +195,89 @@ internal sealed unsafe class PoseEditor
     {
         skel = null;
         partialCount = 0;
-        drawnElsewhere = false;
+        drawnElsewhere = facesAsBody = false;
+    }
+
+    /// <summary> The body's own model space against its character's: how it is turned there about the up axis, now and as a number of quarter turns it goes to, both to the left. </summary>
+    private bool facesAsBody;
+    private Quaternion inside = Quaternion.Identity, insideBack = Quaternion.Identity;
+    private Quaternion facedLast = Quaternion.Identity;
+    private float insideTurn, insideSpeed;
+    private int quarters, facedRigs = -1;
+
+    /// <summary> Bodies in animations stand as their character does, give or take 30 degrees, or a quarter or a half turn from it. In degrees: one up to this far from its character, or from its character's back, counts as
+    /// standing so, any other as a quarter turned; and whatever one counts as it stays until it is this much further from that. </summary>
+    private const float FacesWithin = 60f, FacesStays = 10f;
+
+    /// <summary> How long it takes to follow a body that turns on its place, in seconds: about as long as the game takes to go from one animation to another. </summary>
+    private const float FacesTime = 0.3f;
+
+    /// <summary> An animation may turn a body right round on the place of its character: its chest is then where the character has its back, a quarter of those in mods are so. From here until the
+    /// frame ends model space is that of the body and not of its character: it has the body face along +Z, as one that stands as its character does, and no bone moves in the world by it. So all that
+    /// goes by a body's front, back and sides, or keeps something against its model space, need not ask how it is turned. Nothing changes for a body that stands as its character does.
+    /// Says how that space has turned against the character since the last frame, the other way round: so turned, what was kept in it is where it was. Not at all, but for the moment it follows. </summary>
+    public Quaternion FaceAsBody(float dt)
+    {
+        if (skel == null || facesAsBody || MathF.Abs(RootScale.X - RootScale.Z) > 1e-4f * WorldPerModel)
+            return Quaternion.Identity;
+
+        // How it would stand with the least tipping over from upright: said of one that lies as well, on its back or its belly.
+        var body = BodyFrame.Of(this);
+        var (cos, sin, sure) = (body.Side.X + body.Front.Z, body.Front.X - body.Side.Z, 1f + body.Up.Y);
+        if (sure > 0.2f && float.IsFinite(cos + sin))
+        {
+            var turn = MathF.Atan2(sin, cos) / DeformMath.RadiansPerDegree;
+            var off = MathF.Abs(MathF.IEEERemainder(turn - 90f * quarters, 360f));
+            if (off > (quarters % 2 == 0 ? FacesWithin : 90f - FacesWithin) + FacesStays)
+                quarters = MathF.Abs(turn) <= FacesWithin ? 0 : MathF.Abs(turn) >= 180f - FacesWithin ? 2 : turn > 0f ? 1 : 3;
+        }
+
+        // Followed softly, or whatever goes by it would jump: slow at both ends, for a body may turn far slower than this follows. One seen for the first time is as it is, and so is one whose character
+        // was put the other way round in the same moment: in the world it faces as it did.
+        var stays = Quaternion.Identity;
+        var goal = quarters * 90f * DeformMath.RadiansPerDegree;
+        if (insideTurn != goal)
+        {
+            var left = MathF.IEEERemainder(goal - insideTurn, MathF.Tau);
+            if (facedRigs != Rigs || TurnedFrom(goal) < TurnedFrom(insideTurn))
+            {
+                (insideTurn, insideSpeed) = (goal, 0f);
+            }
+            else
+            {
+                var (was, to) = (insideTurn, insideTurn + left);
+                insideTurn = DeformMath.Ease(insideTurn, to, ref insideSpeed, dt, dt < FacesTime ? FacesTime : 0f);
+                stays = Quaternion.CreateFromAxisAngle(Vector3.UnitY, was - insideTurn);
+                if (insideTurn == to)
+                    insideTurn = goal;
+            }
+        }
+
+        facedRigs = Rigs;
+        if (insideTurn != 0f)
+        {
+            // A half turn to the bit: then all it does is change signs.
+            inside = insideTurn == goal && quarters == 2 ? new Quaternion(0f, 1f, 0f, 0f) : Quaternion.CreateFromAxisAngle(Vector3.UnitY, insideTurn);
+            insideBack = Quaternion.Conjugate(inside);
+            facesAsBody = true;
+            SettleSpaces();
+        }
+
+        facedLast = RootRotation;
+        return stays;
+    }
+
+    /// <summary> How far the body's own space would be turned from where it was in the world the last time, with this turn inside its character: 0 for not at all, 1 for a half turn. </summary>
+    private float TurnedFrom(float turn) => 1f - MathF.Abs(Quaternion.Dot(facedLast, CharacterRotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn)));
+
+    /// <summary> A bone as the pose in memory has it, in its character's model space, whatever <see cref="FaceAsBody"/> did. </summary>
+    public bool TryGetAsGame(BoneRef bone, out Xform value)
+    {
+        if (!TryGet(bone, out value))
+            return false;
+        if (facesAsBody)
+            (value.Pos, value.Rot) = (Vector3.Transform(value.Pos, inside), inside * value.Rot);
+        return true;
     }
 
     private bool drawnElsewhere;
@@ -199,7 +290,7 @@ internal sealed unsafe class PoseEditor
     /// <summary> Where the game has the root this frame, wherever the character is drawn. </summary>
     public Vector3 GameRootPosition => drawnElsewhere ? gameRootPosition : RootPosition;
 
-    public Quaternion GameRootRotation => drawnElsewhere ? gameRootRotation : RootRotation;
+    public Quaternion GameRootRotation => drawnElsewhere ? gameRootRotation : CharacterRotation;
 
     /// <summary> For the rest of this frame the character's root is here, as far as everything that reads or writes this editor in the world is concerned. </summary>
     public bool DrawAt(Vector3 position, Quaternion rotation)
@@ -217,10 +308,10 @@ internal sealed unsafe class PoseEditor
             return false;
 
         if (!drawnElsewhere)
-            (gameRootPosition, gameRootRotation, drawnElsewhere) = (RootPosition, RootRotation, true);
+            (gameRootPosition, gameRootRotation, drawnElsewhere) = (RootPosition, CharacterRotation, true);
 
         RootPosition = position;
-        RootRotation = Quaternion.Normalize(rotation);
+        CharacterRotation = Quaternion.Normalize(rotation);
         SettleSpaces();
         DrawnAtCount++;
         return true;
@@ -242,13 +333,15 @@ internal sealed unsafe class PoseEditor
         }
 
         var back = Quaternion.Conjugate(gameRootRotation);
-        var turn = Quaternion.Normalize(back * RootRotation);
+        var turn = Quaternion.Normalize(back * CharacterRotation);
         var drawnPosition = RootPosition;
         RootPosition = gameRootPosition;
-        RootRotation = gameRootRotation;
+        CharacterRotation = gameRootRotation;
         drawnElsewhere = false;
         SettleSpaces();
         var move = Vector3.Transform(drawnPosition - gameRootPosition, back) / safeScale;
+        if (facesAsBody)
+            (move, turn) = (Vector3.Transform(move, insideBack), insideBack * turn * inside);
 
         for (var p = 0; p < partialCount; p++)
         {
@@ -556,6 +649,8 @@ internal sealed unsafe class PoseEditor
             new Vector3(t->Translation.X, t->Translation.Y, t->Translation.Z),
             new Quaternion(t->Rotation.X, t->Rotation.Y, t->Rotation.Z, t->Rotation.W),
             new Vector3(t->Scale.X, t->Scale.Y, t->Scale.Z));
+        if (facesAsBody)
+            (value.Pos, value.Rot) = (Vector3.Transform(value.Pos, insideBack), insideBack * value.Rot);
         return value.IsFinite;
     }
 
@@ -570,6 +665,8 @@ internal sealed unsafe class PoseEditor
             new Vector3(t.Translation.X, t.Translation.Y, t.Translation.Z),
             new Quaternion(t.Rotation.X, t.Rotation.Y, t.Rotation.Z, t.Rotation.W),
             new Vector3(t.Scale.X, t.Scale.Y, t.Scale.Z));
+        if (facesAsBody)
+            (value.Pos, value.Rot) = (Vector3.Transform(value.Pos, insideBack), insideBack * value.Rot);
         return value.IsFinite;
     }
 
@@ -673,13 +770,14 @@ internal sealed unsafe class PoseEditor
         var before = *target;
 
         var after = before; // keeps the unused fourth components as the game had them
-        after.Translation.X = value.Pos.X;
-        after.Translation.Y = value.Pos.Y;
-        after.Translation.Z = value.Pos.Z;
-        after.Rotation.X = value.Rot.X;
-        after.Rotation.Y = value.Rot.Y;
-        after.Rotation.Z = value.Rot.Z;
-        after.Rotation.W = value.Rot.W;
+        var (pos, rot) = facesAsBody ? (Vector3.Transform(value.Pos, inside), inside * value.Rot) : (value.Pos, value.Rot);
+        after.Translation.X = pos.X;
+        after.Translation.Y = pos.Y;
+        after.Translation.Z = pos.Z;
+        after.Rotation.X = rot.X;
+        after.Rotation.Y = rot.Y;
+        after.Rotation.Z = rot.Z;
+        after.Rotation.W = rot.W;
         after.Scale.X = value.Scale.X;
         after.Scale.Y = value.Scale.Y;
         after.Scale.Z = value.Scale.Z;
@@ -789,6 +887,9 @@ internal sealed unsafe class PoseEditor
             slots?.CopyTo(grown, 0);
             ledgerSlots[partial] = slots = grown;
         }
+
+        if (facesAsBody)
+            (oldPivot, newPivot, turn) = (Vector3.Transform(oldPivot, inside), Vector3.Transform(newPivot, inside), inside * turn * insideBack);
 
         for (var k = from; k < to; k++)
         {
@@ -928,6 +1029,9 @@ internal sealed unsafe class PoseEditor
     /// <summary> Metres in the world per unit of model space. </summary>
     public float WorldPerModel { get; private set; } = 1f;
 
+    /// <summary> Where the body itself stands, the ground below its hips: an animation may have it a good way from the place of its character. </summary>
+    public Vector3 StandsAt => BodyFrame.At(this, "j_kosi", out var hips) ? ToWorld(hips with { Y = 0f }) : RootPosition;
+
     /// <summary> Where the body stands now, for reading points into its model space after this editor is gone. </summary>
     public ModelSpace Space => new(RootPosition, rootBack, safeScale, WorldPerModel);
 
@@ -936,6 +1040,7 @@ internal sealed unsafe class PoseEditor
 
     private void SettleSpaces()
     {
+        RootRotation = facesAsBody ? CharacterRotation * inside : CharacterRotation;
         rootBack = Quaternion.Conjugate(RootRotation);
         WorldPerModel = (MathF.Abs(RootScale.X) + MathF.Abs(RootScale.Y) + MathF.Abs(RootScale.Z)) / 3f;
         safeScale = new Vector3(

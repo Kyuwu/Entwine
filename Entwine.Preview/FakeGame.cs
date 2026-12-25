@@ -300,10 +300,12 @@ internal sealed unsafe class FakeGame
             engine.LinkWith = Config.LinkWith;
             engine.Step(members, Config.Enabled, Config.BlendTime, default, 1f / 60f, Config.HandsEnabled);
 
+            // Between steps no body has its editor, as the deformer leaves it: what a window asks for then has to come from somewhere else.
             foreach (var body in Bodies)
             {
                 if (body.Member.Present)
                     body.Editor.End();
+                body.Member.Runtime.Editor = null;
             }
         }
 

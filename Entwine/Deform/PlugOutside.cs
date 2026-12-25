@@ -259,8 +259,7 @@ internal sealed partial class LinkEngine
         plug.OutStraight = solved && straight;
         if (!solved)
         {
-            (plug.OutWeight, plug.OutWeightVelocity, plug.OutAlong, plug.OutRub, plug.OutSide, plug.OutCheek, plug.OutSideOff, plug.OutLast) = (0f, 0f, 0f, 0f, 0, 0, 0f, null);
-            ForgetLift(plug);
+            ComeOff(plug);
             return;
         }
 
@@ -268,9 +267,7 @@ internal sealed partial class LinkEngine
         plug.OutWeight = DeformMath.Ease(plug.OutWeight, want, ref plug.OutWeightVelocity, dt, MathF.Max(blendTime, OutEase));
         if (want <= 0f && plug.OutWeight < 1e-3f)
         {
-            (plug.OutWeight, plug.OutWeightVelocity, plug.OutAlong, plug.OutRub, plug.OutSide, plug.OutCheek, plug.OutSideOff, plug.OutLast) = (0f, 0f, 0f, 0f, 0, 0, 0f, null);
-            plug.OutSolved = false;
-            ForgetLift(plug);
+            ComeOff(plug);
             return;
         }
 
@@ -294,6 +291,14 @@ internal sealed partial class LinkEngine
 
     /// <summary> How far past the middle the other body's chest has to be, in metres, and for how long, before a lie changes sides. </summary>
     private const float OutSideMargin = 0.05f, OutSideAfter = 0.5f;
+
+    /// <summary> Nothing of a lie shows any more. </summary>
+    private static void ComeOff(PlugState plug)
+    {
+        (plug.OutWeight, plug.OutWeightVelocity, plug.OutAlong, plug.OutRub, plug.OutSide, plug.OutCheek, plug.OutSideOff, plug.OutLast) = (0f, 0f, 0f, 0f, 0, 0, 0f, null);
+        plug.OutSolved = false;
+        ForgetLift(plug);
+    }
 
     private static void ForgetLift(PlugState plug)
     {

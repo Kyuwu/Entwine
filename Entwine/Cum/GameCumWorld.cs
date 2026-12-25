@@ -366,7 +366,7 @@ internal sealed class GameCumWorld : ICumWorld
         if (!OpeningOf(body, 0, out var opening))
             return false;
 
-        var front = BodyFrame.Of(slots[body].Editor).Front;
+        var front = slots[body].Editor.DirectionToWorld(BodyFrame.Of(slots[body].Editor).Front);
         front = float.IsFinite(front.X + front.Y + front.Z) && front.LengthSquared() > 1e-6f ? Vector3.Normalize(front) : Vector3.Zero;
         var aim = opening.Out * CumSim.SquirtOut + front * CumSim.SquirtFront;
         way = aim.LengthSquared() > 1e-6f ? Vector3.Normalize(aim) : opening.Out;

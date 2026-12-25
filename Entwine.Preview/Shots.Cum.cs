@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using Dalamud.Interface.Windowing;
 using Entwine.Cum;
+using Entwine.Deform;
 using Entwine.Tests;
 using Entwine.Windows;
 
@@ -79,6 +80,25 @@ internal static partial class Shots
             catch (IOException)
             {
             }
+        }
+
+        // A squirt goes out before the body: where its character faces, and turned round inside it too.
+        foreach (var (yaw, inside) in new[] { (0f, 0f), (90f, 0f), (180f, 0f), (40f, 180f) })
+        {
+            using var body = FakeCharacter.WithSockets(Vector3.Zero, yaw);
+            var bodies = new World { Turned = _ => inside != 0f ? (inside, 0.4f) : null };
+            var member = bodies.Add(body, "One");
+            member.Setup.Sockets = [PartTemplates.NewSocket(PartTemplates.Vagina)];
+            var cum = new GameCumWorld(new CumFloor(_ => 0f));
+            var ahead = float.NaN;
+            bodies.AfterStep = () =>
+            {
+                cum.Begin(1f / 60f);
+                if (cum.Add(member, "One", new CumWho(1, 0, Vector3.Zero, true, false, false, true, false)) && cum.SquirtOf(0, out _, out var way))
+                    ahead = Vector3.Dot(way, Vector3.Transform(Vector3.UnitZ, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw * DeformMath.RadiansPerDegree)));
+            };
+            bodies.Run(2);
+            Check($"facing {yaw:F0} degrees, turned {inside:F0} inside the character, a squirt goes out ahead ({ahead:F2})", ahead > 0.8f);
         }
 
         Console.WriteLine($"cum diagnostics: {(failed == 0 ? "pictures taken" : $"{failed} failed")}");
