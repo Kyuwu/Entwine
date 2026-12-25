@@ -212,8 +212,8 @@ internal sealed class GuideWindow : Window
                 ["touch-acts"], ShowTouch, ThingChecks,
                 "Walk away, turn round or leave the zone and it lets go."),
 
-            new(Chapter.More, FontAwesomeIcon.Crosshairs, "Sync and Line up",
-                () => "While one of you plays a looping emote, their card on Overview has Sync and Line up. Sync starts your emotes together. Line up moves one of you onto the other.",
+            new(Chapter.More, FontAwesomeIcon.Crosshairs, "Sync and Adjust",
+                () => "While one of you plays a looping emote, their card on Overview has Sync and Adjust. Sync starts your emotes together. Adjust moves and turns one of you from where you are; its Line up puts one exactly on the other.",
                 ["overview-emotes"], () => showMain(MainWindow.Tab.Overview), null,
                 "Your pair sees the same."),
 

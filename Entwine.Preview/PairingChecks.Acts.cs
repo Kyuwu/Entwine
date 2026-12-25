@@ -266,6 +266,80 @@ internal static partial class PairingChecks
         two.Live(1500);
     }
 
+    /// <summary> Aria's hand on her own body: Mira's screen shows it on Aria's, at the same place, while it lasts; an everyday place, and one for adults only while Mira has those on too. </summary>
+    private static void SelfActs(Two two)
+    {
+        var (aria, mira) = (two.Aria, two.Mira);
+        var (hers, there) = (two.AriaHers.Member, two.MiraAria.Member);
+        var saved = aria.Config.SavedSetup("Aria Vale")!;
+        var was = (aria.Config.ActsOnSelf, mira.Config.ActsOnSelf, Aria: aria.Config.AdultContent, Mira: mira.Config.AdultContent);
+        (aria.Config.ActsOnSelf, mira.Config.ActsOnSelf) = (true, false);
+        aria.Config.AdultContent = mira.Config.AdultContent = true;
+        PartTemplates.Set(saved, PartTemplates.Waist, true);
+        PartTemplates.Set(saved, PartTemplates.Chest, true);
+        aria.Config.Save();
+        var known = two.Until(() => there.Runtime.Spots.Any(s => s.Setup.Name == "Right side of the chest") && hers.Runtime.Spots.Any(s => s.Setup.Name == "Right side of the chest"), 6000);
+        two.Live(400);
+        Check($"acts: with places on, Mira has them for Aria's body ({known})", known);
+
+        foreach (var place in new[] { "Right side of the chest", "Left side of the waist" })
+        {
+            var right = place.StartsWith("Right", StringComparison.Ordinal);
+            var (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
+            var hold = two.Next();
+            var asked = aria.Deformer.AskAct(hers, right, hers, place, ActKind.Hold, hold, Vector2.Zero, 0f, Vector2.Zero, Vector3.Zero);
+            var held = 0;
+            two.Live(2500, () =>
+            {
+                aria.Deformer.HoldOn(hers, right, hold, Vector2.Zero, Vector3.Zero);
+                held += there.Runtime.Hands.Exists(h => h.Standard && h.IsRight == right && h.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held } act && ReferenceEquals(act.Target, there.Runtime)) ? 1 : 0;
+            });
+            var apart = Vector3.Distance(hers.Runtime.Hands.First(h => h.Standard && h.IsRight == right).ShownGripWorld, there.Runtime.Hands.First(h => h.Standard && h.IsRight == right).ShownGripWorld);
+            aria.Deformer.LetGo(hers, right, hold);
+            var over = two.Until(() => Count(mira.Notes, $"lets go of Aria Vale \"{place}\"", miraNotes) > 0, 2500);
+            Check($"acts: Aria holds her own \"{place}\", and Mira sees it with her own Touch myself off ({asked}, {held} frames, the hands {apart * 100f:F1} cm apart), until Aria lets go ({over})",
+                asked && held > 30 && apart < 0.02f && over && Count(mira.Notes, $"takes hold of Aria Vale \"{place}\"", miraNotes) == 1 && Count(aria.Notes, "takes hold of Aria Vale", ariaNotes) == 1);
+            two.Live(1200);
+        }
+
+        var petNotes = mira.Notes.Count;
+        aria.Deformer.AskAct(hers, false, hers, "Left side of the waist", ActKind.Tap, two.Next(), Vector2.Zero, 0.25f, Vector2.Zero, Vector3.Zero);
+        Check("acts: a pet on her own body is seen too", two.Until(() => Count(mira.Notes, "pets Aria Vale \"Left side of the waist\"", petNotes) > 0, 2500));
+        two.Live(2500);
+
+        // Begun at a place that is off, which Mira does not have, and dragged onto one that is on.
+        PartTemplates.SetOffered(saved, PartTemplates.Belly, false);
+        aria.Config.Save();
+        two.Until(() => !there.Runtime.Spots.Any(s => s.Setup.Name == "Belly"), 6000);
+        two.Live(400);
+        var before = mira.Notes.Count;
+        var dragged = two.Next();
+        aria.Deformer.AskAct(hers, false, hers, "Belly", ActKind.Hold, dragged, Vector2.Zero, 0f, Vector2.Zero, Vector3.Zero);
+        two.Live(900, () => aria.Deformer.HoldOn(hers, false, dragged, Vector2.Zero, Vector3.Zero));
+        var (begun, unseen) = (hers.Runtime.Hands.Exists(h => h.Standard && !h.IsRight && h.Act is { Kind: ActKind.Hold } on && on.Spot.Setup.Name == "Belly"), Count(mira.Notes, "takes hold of Aria Vale", before) == 0);
+        var seen = two.Until(() => Count(mira.Notes, "takes hold of Aria Vale \"Left side of the waist\"", before) > 0, 2500,
+            () => aria.Deformer.HoldOn(hers, false, dragged, Vector2.Zero, Vector3.Zero, "Left side of the waist"));
+        aria.Deformer.LetGo(hers, false, dragged);
+        Check($"acts: a hold begun at a place of hers that is off does not show ({begun}, {unseen}); dragged onto one that is on, it does ({seen})", begun && unseen && seen);
+        two.Live(1200);
+
+        mira.Config.AdultContent = false;
+        two.Live(600);
+        var (from, fromAria) = (mira.Notes.Count, aria.Notes.Count);
+        var hidden = two.Next();
+        aria.Deformer.AskAct(hers, true, hers, "Right side of the chest", ActKind.Hold, hidden, Vector2.Zero, 0f, Vector2.Zero, Vector3.Zero);
+        two.Live(1500, () => aria.Deformer.HoldOn(hers, true, hidden, Vector2.Zero, Vector3.Zero));
+        aria.Deformer.LetGo(hers, true, hidden);
+        Check("acts: with Mira's adult content off, a hand on Aria's own chest does not show there", Count(aria.Notes, "takes hold of Aria Vale", fromAria) == 1 && Count(mira.Notes, "takes hold of Aria Vale", from) == 0);
+        two.Live(1200);
+
+        PartTemplates.Set(saved, PartTemplates.Waist, false);
+        PartTemplates.Set(saved, PartTemplates.Chest, false);
+        (aria.Config.ActsOnSelf, mira.Config.ActsOnSelf, aria.Config.AdultContent, mira.Config.AdultContent) = was;
+        aria.Config.Save();
+        two.Live(600);
+    }
+
     /// <summary> A foot put on the floor by the one who plays it: on the other's screen the same foot stands there and the hips go after it; let go, it is over there too. </summary>
     private static void ThingActs(Two two)
     {
@@ -398,6 +472,7 @@ internal static partial class PairingChecks
 
         FootActs(two);
         ThingActs(two);
+        SelfActs(two);
 
         two.MiraAria.Character.Place(new Vector3(0f, 0f, -1.6f), 0f, 1f);
         two.Live(300);

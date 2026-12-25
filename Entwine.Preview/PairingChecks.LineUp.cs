@@ -30,6 +30,8 @@ internal static unsafe partial class PairingChecks
         try
         {
             LineUpAlone();
+            LineUpByKey();
+            LineUpOlderPair();
             LineUpThroughTheMode();
             LineUpMovedAway();
             LineUpCompanion();
@@ -87,6 +89,22 @@ internal static unsafe partial class PairingChecks
         /// <summary> The Touch card's row on the user's own card, as the card fills it. </summary>
         public ToolsView Card() => Tools.ViewOf(Tools.Who());
 
+        /// <summary> Adjust on, then its Line up: exactly on one spot, as people get there with the buttons. </summary>
+        public static void LineUpOn(ToolsView card)
+        {
+            card.LineUp.Toggle!();
+            card.LineUp.LineUp!();
+        }
+
+        /// <summary> Mira drawn right where the game has her, facing her own way. </summary>
+        public bool AtHome(out string said)
+        {
+            var (root, front) = Drawn();
+            var way = front - root;
+            said = FormattableString.Invariant($"{Vector3.Distance(root, MiraAt) * 1000f:F2} mm from where the game has her, facing {MathF.Atan2(way.X, way.Z) * 180f / MathF.PI:F0}");
+            return Vector3.Distance(root, MiraAt) < 1.5e-3f && way.X > 0.02f && MathF.Abs(way.Z) < 2e-3f;
+        }
+
         /// <summary> Where Mira's body is drawn: her root bone, and a bone in front of her hips, in the world. </summary>
         public (Vector3 Root, Vector3 Front) Drawn() => (Hers.WorldNow("n_root"), Hers.WorldNow("iv_omanko"));
 
@@ -124,7 +142,35 @@ internal static unsafe partial class PairingChecks
             who.Name == "Mira Sol" && card.LineUp.May && !card.LineUp.On && card.Status() == "with Mira" && card.LineUp.Reach() == "Only your screen");
 
         card.LineUp.Toggle!();
+        var jumped = 0f;
+        for (var k = 0; k < 30; k++)
+        {
+            scene.Frames(1);
+            jumped = MathF.Max(jumped, Vector3.Distance(scene.Drawn().Root, LineUpScene.MiraAt));
+        }
+
+        card = scene.Card();
+        var stays = scene.AtHome(out var home0);
+        Check($"adjust: turned on, Mira stays where she is ({home0}; at most {jumped * 1000f:F2} mm on the way), {LineUpMath.Describe(card.LineUp.Offset)}; the card says \"{card.Status()}\", the status line \"{card.ToolNote}\"",
+            stays && jumped < 1.5e-3f && card.LineUp is { On: true, Exact: false, AtReal: true } && card.Status() == "adjusting with Mira" && card.ToolNote == "Adjust is on.");
+
+        card.LineUp.Place!(card.LineUp.Offset.With(LineUpAxis.Turn, card.LineUp.Offset.Turn + 180f), true);
         scene.Frames(30);
+        var (halfRoot, halfFront) = scene.Drawn();
+        Check(FormattableString.Invariant($"adjust: the half turn turns her round in place ({Vector3.Distance(halfRoot, LineUpScene.MiraAt) * 1000f:F2} mm off, her front {(halfFront - halfRoot).X * 100f:F1} cm along X, away from where it was)"),
+            Vector3.Distance(halfRoot, LineUpScene.MiraAt) < 1.5e-3f && (halfFront - halfRoot).X < -0.02f);
+        card = scene.Card();
+        card.LineUp.Reset!();
+        scene.Frames(30);
+        Check("adjust: Reset puts her back where she really is, and Adjust stays on", scene.AtHome(out _) && scene.Card().LineUp is { On: true, AtReal: true });
+
+        for (var k = 0; k < 150; k++)
+            card.LineUp.Nudge!(LineUpAxis.Up, 1, LineUpStep.Big);
+        scene.Frames(60);
+        var high = scene.Drawn().Root.Y;
+        Check(FormattableString.Invariant($"adjust: 150 big steps up stop at {high:F2} m, still drawn and still on"), high is > 5.4f and < 5.6f && scene.Card().LineUp.On);
+        card.LineUp.LineUp!();
+        scene.Frames(60);
         card = scene.Card();
         var drawn = scene.OnSpot(0f, out var where);
         Check($"line up, adult content off, no plug, Mira with no setup: drawn on Aria's spot facing her way, her place in the game untouched ({where}); the card says \"{card.Status()}\", the status line \"{card.ToolNote}\"",
@@ -132,7 +178,24 @@ internal static unsafe partial class PairingChecks
         Check($"line up: with Mira the one who moves, the user's own body is not drawn anywhere else ({scene.Aria.Editor.DrawnAtCount} times; Mira's {scene.Mira.Editor.DrawnAtCount})",
             scene.Aria.Editor.DrawnAtCount == 0 && scene.Mira.Editor.DrawnAtCount > 0 && !card.LineUp.MoveMe);
 
-        card.LineUp.Mover!(true);
+        var (ariaWas, miraWas) = (scene.Mine.WorldNow("n_root"), scene.Hers.WorldNow("n_root"));
+        var swapJump = 0f;
+        for (var k = 0; k < 40; k++)
+        {
+            if (k % 8 == 0)
+                card.LineUp.Mover!(k % 16 == 0);
+            scene.Frames(1);
+            swapJump = MathF.Max(swapJump, MathF.Max(Vector3.Distance(scene.Mine.WorldNow("n_root"), ariaWas), Vector3.Distance(scene.Hers.WorldNow("n_root"), miraWas)));
+        }
+
+        card = scene.Card();
+        Check(FormattableString.Invariant($"adjust: Moves pressed five times, Mira 1.5 m from where the game has her: both stay drawn where they were ({swapJump * 1000f:F2} mm at most), and Reset can be pressed"),
+            card.LineUp is { MoveMe: true, AtReal: false, BothMoved: true } && swapJump < 0.002f);
+        card.LineUp.Reset!();
+        scene.Frames(30);
+        Check("adjust: Reset after the swap puts Mira back where she really is, with Me still the one who moves", scene.AtHome(out _) && scene.Card().LineUp is { MoveMe: true, AtReal: true, BothMoved: false });
+
+        card.LineUp.LineUp!();
         scene.Frames(30);
         var (ariaThen, miraThen) = (scene.Aria.Editor.DrawnAtCount, scene.Mira.Editor.DrawnAtCount);
         scene.Frames(10);
@@ -140,19 +203,24 @@ internal static unsafe partial class PairingChecks
         var ariaAt = scene.Mine.WorldNow("n_root");
         var miraAt = scene.Hers.WorldNow("n_root");
         Check(FormattableString.Invariant($"line up, \"Who moves: Me\": Aria is drawn on Mira's spot ({Vector3.Distance(ariaAt, LineUpScene.MiraAt) * 100f:F1} cm from where the game has Mira) and Mira stands where the game has her ({Vector3.Distance(miraAt, LineUpScene.MiraAt) * 100f:F1} cm; drawn elsewhere {scene.Mira.Editor.DrawnAtCount - miraThen} times since)"),
-            card.LineUp.MoveMe && scene.Aria.Editor.DrawnAtCount > ariaThen && scene.Mira.Editor.DrawnAtCount == miraThen && Vector3.Distance(ariaAt, LineUpScene.MiraAt) < 0.002f && Vector3.Distance(miraAt, LineUpScene.MiraAt) < 0.002f);
+            card.LineUp is { MoveMe: true, Exact: true } && scene.Aria.Editor.DrawnAtCount > ariaThen && scene.Mira.Editor.DrawnAtCount == miraThen && Vector3.Distance(ariaAt, LineUpScene.MiraAt) < 0.002f && Vector3.Distance(miraAt, LineUpScene.MiraAt) < 0.002f);
+        card.LineUp.Reset!();
         card.LineUp.Mover!(false);
+        card.LineUp.LineUp!();
         scene.Frames(30);
 
-        card.LineUp.Nudge!(LineUpAxis.Forward, 1, true);
+        card.LineUp.Nudge!(LineUpAxis.Forward, 1, LineUpStep.Big);
         scene.Frames(30);
         var ahead = scene.OnSpot(0.1f, out var aheadWhere);
-        var reset = scene.Chat("lineup reset");
+        var reset = scene.Chat("adjust reset");
         scene.Frames(30);
-        var back = scene.OnSpot(0f, out _);
-        var again = scene.Chat("lineup reset");
-        Check($"line up: Shift-nudged ahead, she is drawn 10 cm ahead ({aheadWhere}); \"/entwine lineup reset\": \"{reset}\", then \"{again}\"",
-            ahead && back && reset == "[Entwine] Nudges for Mira reset." && again == "[Entwine] Nudges for Mira are at zero already.");
+        var back = scene.AtHome(out _);
+        var again = scene.Chat("adjust reset");
+        var exactly = scene.Chat("lineup");
+        scene.Frames(30);
+        Check($"line up: Shift-nudged ahead, she is drawn 10 cm ahead ({aheadWhere}); \"/entwine adjust reset\": \"{reset}\", then \"{again}\"; \"/entwine lineup\" while adjusting: \"{exactly}\"",
+            ahead && back && reset == "[Entwine] You and Mira are where you really are again." && again == "[Entwine] You and Mira are where you really are already."
+            && exactly == "[Entwine] Lined up with Mira." && scene.OnSpot(0f, out _));
 
         var off = scene.Chat("lineup");
         scene.Frames(30);
@@ -162,6 +230,13 @@ internal static unsafe partial class PairingChecks
         scene.Frames(30);
         Check($"line up: \"/entwine lineup\" toggles (\"{off}\", \"{on}\"), off leaves her pose the game's own, a name not here says \"{nobody}\"",
             off == "[Entwine] Let go of Mira." && home && on == "[Entwine] Lined up with Mira." && nobody == "[Entwine] Zed is not here." && scene.OnSpot(0f, out _));
+
+        var adjustOff = scene.Chat("adjust");
+        scene.Frames(30);
+        var adjustOn = scene.Chat("adjust mira");
+        scene.Frames(30);
+        Check($"adjust: \"/entwine adjust\" lets go (\"{adjustOff}\") and starts anew from where both are, not from the last time (\"{adjustOn}\")",
+            adjustOff == "[Entwine] Let go of Mira." && adjustOn == "[Entwine] Adjust is on with Mira." && scene.AtHome(out _));
 
         scene.Hers.Place(LineUpScene.MiraAt + new Vector3(0f, 0f, 1.3f), 90f, 1f);
         scene.Frames(30);
@@ -215,6 +290,117 @@ internal static unsafe partial class PairingChecks
             !far.LineUp.May && far.LineUp.WhyNot == "Mira is 4.0 m away. Stand within 3 m." && farSaid == "[Entwine] Mira is 4.0 m away. Stand within 3 m.");
     }
 
+    /// <summary> The Line up key and "/entwine lineup", as in 1.8: pressed again they let go, nudged in between or not; "lineup reset" puts the two on one spot again. </summary>
+    private static void LineUpByKey()
+    {
+        using var scene = new LineUpScene(adult: false);
+        string Say(string words)
+        {
+            var said = scene.Chat(words);
+            scene.Frames(30);
+            return said["[Entwine] ".Length..];
+        }
+
+        void Nudge()
+        {
+            for (var k = 0; k < 2; k++)
+                scene.Card().LineUp.Nudge!(LineUpAxis.Forward, 1, LineUpStep.Big);
+            scene.Frames(30);
+        }
+
+        bool On() => scene.Card().LineUp.On;
+        var none = Say("lineup reset");
+        var still = !On();
+        var first = Say("lineup");
+        Nudge();
+        var nudged = scene.OnSpot(0.2f, out _);
+        var again = Say("lineup");
+        Check($"line up by key: \"{first}\", nudged 20 cm ({nudged}), pressed again \"{again}\", and she is back where the game has her",
+            first == "Lined up with Mira." && nudged && again == "Let go of Mira." && !On() && scene.Hers.PoseIsUntouched(out _));
+
+        Say("lineup");
+        Nudge();
+        var reset = Say("lineup reset");
+        var spot = On() && scene.OnSpot(0f, out _);
+        var twice = Say("lineup reset");
+        Check($"line up by key: \"lineup reset\" says \"{none}\" while nothing is on, puts her on one spot again after a nudge (\"{reset}\") and says so when she is (\"{twice}\")",
+            still && none == "Adjust is not on with Mira." && spot && reset == "Lined up with Mira." && twice == "Lined up with Mira already." && On());
+
+        // Begun with Adjust, or gone back with its Reset, the two are not lined up: the first press does that, the next lets go.
+        var home = Say("adjust reset") == "You and Mira are where you really are again." && scene.AtHome(out _);
+        var from = Say("lineup");
+        scene.Card().LineUp.Mover!(true);
+        Nudge();
+        var swapped = Say("lineup");
+        scene.Card().LineUp.Mover!(false);
+        Say("adjust");
+        Nudge();
+        var fromAdjust = Say("lineup");
+        var exact = scene.OnSpot(0f, out _);
+        Nudge();
+        var last = Say("lineup");
+        Check($"line up by key: after \"adjust reset\" it lines up (\"{from}\") and then lets go, also with who moves changed meanwhile (\"{swapped}\"); so it does from Adjust, nudged (\"{fromAdjust}\", \"{last}\")",
+            home && from == "Lined up with Mira." && swapped == "Let go of Mira." && fromAdjust == "Lined up with Mira." && exact && last == "Let go of Mira." && !On());
+    }
+
+    /// <summary> A pair on 1.8 and one on this Entwine, by what their boxes say: which screens the card says it shows on. </summary>
+    private static void LineUpOlderPair()
+    {
+        using var scene = new LineUpScene(adult: false);
+        void Knows() => scene.Tools.PairsKnow([(5, 1005UL, ToolsWire.Knows.Sync | ToolsWire.Knows.LineUp)]);
+        LineUpView Line() => scene.Card().LineUp;
+        void Ahead(int steps)
+        {
+            for (var k = 0; k < Math.Abs(steps); k++)
+                Line().Nudge!(LineUpAxis.Forward, Math.Sign(steps), LineUpStep.Big);
+            scene.Frames(30);
+        }
+
+        // What their screen says back once it heard: on 1.8 with nothing of the one who does not move, and off where it cannot show it.
+        void Back(bool older)
+        {
+            var said = scene.Tools.LineUpWith("Mira Sol")!.Share();
+            if (older)
+                said = (LineUpWire.ForOlder(said) ?? said) with { Still = null };
+            scene.Tools.HearLineUp(5, 1005, said with { InSenderFrame = !said.InSenderFrame, SenderMoves = !said.SenderMoves, From = 7, HeardYou = true }, true);
+        }
+
+        Knows();
+        Line().Toggle!();
+        scene.Frames(30);
+        Back(older: true);
+        var near = (Line().Reach(), Line().ButtonTip());
+        Ahead(8);
+        var before = (Line().Offset, Line().Reach());
+        Back(older: true);
+        scene.Frames(30);
+        var far = (Line().Offset, Line().Reach(), Line().ButtonTip(), Line().On);
+        Ahead(-8);
+        var nearAgain = Line().Reach();
+        Check($"line up, a pair on 1.8: \"{near.Item1}\"; {far.Offset.Local.Length():F1} m off \"{far.Item2}\" (\"{far.Item3}\"), and it stays on here; near again \"{nearAgain}\"",
+            near == ("Both screens", "On, on both screens. Click to let go.") && far.On && far.Offset == before.Offset && far.Offset.Local.Length() > 1.6f && before.Item2 == "Only your screen" && far.Item2 == "Only your screen"
+            && far.Item3 == "On, only on your screen. Click to let go." && nearAgain == "Both screens");
+
+        Ahead(8);
+        Back(older: false);
+        var thisOne = Line().Reach();
+        Line().Toggle!();
+        scene.Frames(30);
+        Check($"line up, a pair on this Entwine: \"{thisOne}\" that far off too", thisOne == "Both screens" && !Line().On);
+
+        // One whose screen has said nothing of it yet, standing 2 m off.
+        using var other = new LineUpScene(adult: false);
+        other.Hers.Place(new Vector3(0f, 0f, 2f), 180f, 1f);
+        other.Frames(3);
+        other.Tools.PairsKnow([(5, 1005UL, ToolsWire.Knows.Sync | ToolsWire.Knows.LineUp)]);
+        var ask = other.Card().LineUp;
+        var unsure = (ask.ButtonTip(), ask.Reach());
+        other.Tools.PairsKnow([(5, 1005UL, null)]);
+        var unheard = other.Card().LineUp.ButtonTip();
+        Check($"line up, a pair 2 m off whose screen has said nothing of it: \"{unsure.Item1.Split('\n')[^1]}\"",
+            unsure.Item1.EndsWith("Their screen too, with Entwine 1.8.1 or newer.", StringComparison.Ordinal) && unsure.Item2.Length == 0 && unheard.EndsWith("Their screen too, with Entwine 1.8.1 or newer.", StringComparison.Ordinal));
+    }
+
     /// <summary> Adult content and intimate mode on: lined up before the plug, the plug goes in, the mode starts and ends; the line-up stays. </summary>
     private static void LineUpThroughTheMode()
     {
@@ -224,13 +410,13 @@ internal static unsafe partial class PairingChecks
         game.Plugin.Intimate.Pace = new CountedPace();
         var tools = scene.Tools;
         var card = scene.Card();
-        card.LineUp.Toggle!();
+        LineUpScene.LineUpOn(card);
         for (var k = 0; k < 12; k++)
-            card.LineUp.Nudge!(LineUpAxis.Forward, 1, false);
+            card.LineUp.Nudge!(LineUpAxis.Forward, 1, LineUpStep.Small);
         for (var k = 0; k < 12; k++)
-            card.LineUp.Nudge!(LineUpAxis.Turn, 1, true);
+            card.LineUp.Nudge!(LineUpAxis.Turn, 1, LineUpStep.Big);
 
-        card.LineUp.Nudge!(LineUpAxis.Up, 1, true);
+        card.LineUp.Nudge!(LineUpAxis.Up, 1, LineUpStep.Big);
         var before = game.Plugin.Intimate.State.Active;
         var began = false;
         for (var k = 0; k < 240 && !began; k++)
@@ -280,12 +466,12 @@ internal static unsafe partial class PairingChecks
         scene.Aria.Member.Looping = scene.Mira.Member.Looping = true;
         game.Plugin.Intimate.Pace = new CountedPace();
         var card = scene.Card();
-        card.LineUp.Toggle!();
+        LineUpScene.LineUpOn(card);
         for (var k = 0; k < 12; k++)
-            card.LineUp.Nudge!(LineUpAxis.Forward, 1, false);
+            card.LineUp.Nudge!(LineUpAxis.Forward, 1, LineUpStep.Small);
         for (var k = 0; k < 12; k++)
-            card.LineUp.Nudge!(LineUpAxis.Turn, 1, true);
-        card.LineUp.Nudge!(LineUpAxis.Up, 1, true);
+            card.LineUp.Nudge!(LineUpAxis.Turn, 1, LineUpStep.Big);
+        card.LineUp.Nudge!(LineUpAxis.Up, 1, LineUpStep.Big);
 
         var began = false;
         for (var k = 0; k < 240 && !began; k++)
@@ -380,13 +566,13 @@ internal static unsafe partial class PairingChecks
             var card = scene.Card();
             var heard = Hear("animation speed: given back", () =>
             {
-                card.LineUp.Nudge!(LineUpAxis.Forward, -1, true);
+                card.LineUp.Nudge!(LineUpAxis.Forward, -1, LineUpStep.Big);
                 for (var k = 0; k < 60; k++)
                 {
                     if (k % 5 == 0)
                     {
-                        card.LineUp.Nudge!(LineUpAxis.Forward, k % 10 == 0 ? 1 : -1, true);
-                        card.LineUp.Nudge!(LineUpAxis.Forward, k % 10 == 0 ? 1 : -1, true);
+                        card.LineUp.Nudge!(LineUpAxis.Forward, k % 10 == 0 ? 1 : -1, LineUpStep.Big);
+                        card.LineUp.Nudge!(LineUpAxis.Forward, k % 10 == 0 ? 1 : -1, LineUpStep.Big);
                     }
 
                     Serve();
@@ -406,9 +592,28 @@ internal static unsafe partial class PairingChecks
     {
         using var scene = new LineUpScene(adult: false, SetupSource.Debug, companion: true);
         var card = scene.Card();
+        var asks = (System.Collections.IDictionary)typeof(Entwine.Companions.CompanionService).GetField("lineUpAsks", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(scene.Game.Companions)!;
+        CompanionLineUp Asked() => asks.Contains("Lina") ? (((CompanionLineUp Ask, long At))asks["Lina"]!).Ask : default;
         card.LineUp.Toggle!();
         scene.Frames(30);
-        var asks = (System.Collections.IDictionary)typeof(Entwine.Companions.CompanionService).GetField("lineUpAsks", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(scene.Game.Companions)!;
+        var stay = Asked();
+        card.LineUp.LineUp!();
+        scene.Frames(30);
+        var spot = Asked().Spot;
+
+        // The companion service really puts it there; Reset still knows where it stood.
+        scene.Hers.Place(spot, 0f, 1f);
+        scene.Frames(3);
+        card = scene.Card();
+        var mayReset = !card.LineUp.AtReal;
+        card.LineUp.Reset!();
+        scene.Frames(60);
+        var home = Asked();
+        Check(FormattableString.Invariant($"adjust with a companion: asked to stay where it stands ({Vector3.Distance(stay.Spot, LineUpScene.MiraAt) * 1000f:F2} mm off), then, really put on Aria's spot, Reset asks it back to where it stood ({Vector3.Distance(home.Spot, LineUpScene.MiraAt) * 1000f:F2} mm off, {home.Facing * 180f / MathF.PI:F1} degrees)"),
+            stay.Weight == 1f && Vector3.Distance(stay.Spot, LineUpScene.MiraAt) < 1.5e-3f && spot.Length() < 1e-4f && mayReset && Vector3.Distance(home.Spot, LineUpScene.MiraAt) < 1.5e-3f && MathF.Abs(home.Facing - MathF.PI / 2f) < 1e-3f);
+        scene.Hers.Place(LineUpScene.MiraAt, 90f, 1f);
+        card.LineUp.LineUp!();
+        scene.Frames(60);
         var asked = asks.Contains("Lina") ? ((CompanionLineUp Ask, long At))asks["Lina"]! : default;
         card = scene.Card();
         Check($"line up with a companion: it is asked to stand on Aria's spot ({asked.Ask.Spot}, weight {asked.Ask.Weight:F2}), none of its bones written, drawn here and told to pairs who see your companions (\"{card.LineUp.Reach()}\")",
@@ -451,6 +656,17 @@ internal static unsafe partial class PairingChecks
             && ariaCard.LineUp.ButtonTip().EndsWith("Nobody really moves.\nTheir screen too, with Entwine 1.0 or newer.", StringComparison.Ordinal));
 
         ariaCard.LineUp.Toggle!();
+        var begun = two.Until(() => mira.Plugin.Tools.LineUpWith("Aria Vale") is { On: true, Weight: 1f } && aria.Plugin.Tools.LineUpWith("Mira Sol") is { Weight: 1f }, 6000);
+        two.Live(200);
+        var (stillOnAria, stillOnHers) = (two.AriaMira.Character.WorldNow("n_root"), two.MiraHers.Character.WorldNow("n_root"));
+        var adjusting = mira.Plugin.Tools.ViewOf(mira.Plugin.Tools.Who());
+        Check(FormattableString.Invariant($"adjust, two screens: Aria turns it on; on both screens Mira stays where she is ({stillOnAria.Z:F3} on Aria's, {stillOnHers.Z:F3} on her own), Mira's card says \"{adjusting.Status()}\" and \"{adjusting.ToolNote}\", and both cards show the same rows ({LineUpMath.Describe(adjusting.LineUp.Offset)})"),
+            begun && MathF.Abs(stillOnAria.Z - 1.5f) < 1.5e-3f && MathF.Abs(stillOnHers.Z - 1.5f) < 1.5e-3f && adjusting.Status() == "adjusting with Aria" && adjusting.ToolNote == "Aria turned on Adjust."
+            && adjusting.LineUp.Offset.Near(aria.Plugin.Tools.ViewOf(aria.Plugin.Tools.Who()).LineUp.Offset));
+
+        ariaCard.LineUp.LineUp!();
+        two.Until(() => mira.Plugin.Tools.LineUpWith("Aria Vale") is { Exact: true }, 6000);
+        two.Live(300);
         var both = two.Until(() => mira.Plugin.Tools.LineUpWith("Aria Vale") is { On: true, Weight: 1f } && aria.Plugin.Tools.LineUpWith("Mira Sol") is { Weight: 1f }, 6000);
         two.Live(200);
         var miraCard = mira.Plugin.Tools.ViewOf(mira.Plugin.Tools.Who());
@@ -458,19 +674,31 @@ internal static unsafe partial class PairingChecks
         var miraOnHers = two.MiraHers.Character.WorldNow("n_root");
         var ariaOnMiras = two.MiraAria.Character.WorldNow("n_root");
         Check(FormattableString.Invariant($"line up, two screens: Aria presses; Mira's screen lines up too (\"{miraCard.Status()}\", \"{miraCard.ToolNote}\"); Mira is the one drawn on Aria's spot on both screens ({onAria.Z:F3} on Aria's, {miraOnHers.Z:F3} on Mira's own), and Aria stays where she is on Mira's ({ariaOnMiras.Z:F3})"),
-            both && miraCard.LineUp.On && miraCard.Status() == "lined up with Aria" && onAria.Length() < 1e-3f && miraOnHers.Length() < 1e-3f && ariaOnMiras.Length() < 1e-3f && miraCard.LineUp.MoveMe);
+            both && miraCard.LineUp.On && miraCard.Status() == "lined up with Aria" && miraCard.ToolNote == "Aria lined you up." && onAria.Length() < 1e-3f && miraOnHers.Length() < 1e-3f && ariaOnMiras.Length() < 1e-3f && miraCard.LineUp.MoveMe);
         var knows = two.Until(() => aria.Plugin.Tools.ViewOf(aria.Plugin.Tools.Who()).LineUp.Both && mira.Plugin.Tools.ViewOf(mira.Plugin.Tools.Who()).LineUp.Both, 3000);
         Check($"line up, two screens: once each read a box of the other's, both cards say \"{aria.Plugin.Tools.ViewOf(aria.Plugin.Tools.Who()).LineUp.Reach()}\"", knows);
 
-        miraCard.LineUp.Nudge!(LineUpAxis.Forward, 1, true);
-        var nudged = two.Until(() => aria.Plugin.Tools.LineUpWith("Mira Sol")?.View.Forward == -0.1f, 6000);
+        miraCard.LineUp.Nudge!(LineUpAxis.Forward, 1, LineUpStep.Big);
+        var nudged = two.Until(() => aria.Plugin.Tools.LineUpWith("Mira Sol")?.View.Forward == 0.1f, 6000);
         two.Live(300);
         onAria = two.AriaMira.Character.WorldNow("n_root");
         int[] seenAfter;
         lock (kinds)
             seenAfter = kinds.SelectMany(k => k).Select(b => (int)b).Distinct().ToArray();
-        Check(FormattableString.Invariant($"line up, two screens: Mira nudges; Aria's screen draws Mira 10 cm behind her ({onAria.Z:F3}); the boxes now carry the record (kinds [{string.Join(",", seenAfter)}])"),
-            nudged && MathF.Abs(onAria.Z + 0.1f) < 1e-3f && seenAfter.Contains(LineUpWire.Kind) && !seenAfter.Contains(IntimateWire.Kind));
+        Check(FormattableString.Invariant($"line up, two screens: Mira nudges herself forward; Aria's screen draws her 10 cm ahead ({onAria.Z:F3}); the boxes now carry the record (kinds [{string.Join(",", seenAfter)}])"),
+            nudged && MathF.Abs(onAria.Z - 0.1f) < 1e-3f && seenAfter.Contains(LineUpWire.Kind) && !seenAfter.Contains(IntimateWire.Kind));
+
+        var (ariaHere, miraHere) = (two.AriaHers.Character.WorldNow("n_root"), two.AriaMira.Character.WorldNow("n_root"));
+        aria.Plugin.Tools.ViewOf(aria.Plugin.Tools.Who()).LineUp.Mover!(true);
+        var swapped = two.Until(() => mira.Plugin.Tools.LineUpWith("Aria Vale") is { MoveSelf: false }, 6000);
+        two.Live(300);
+        var (ariaMoved, miraMoved) = (Vector3.Distance(two.AriaHers.Character.WorldNow("n_root"), ariaHere), Vector3.Distance(two.AriaMira.Character.WorldNow("n_root"), miraHere));
+        var miraOnMiras = Vector3.Distance(two.MiraHers.Character.WorldNow("n_root"), miraHere);
+        var ariaOnMirasNow = Vector3.Distance(two.MiraAria.Character.WorldNow("n_root"), ariaHere);
+        Check(FormattableString.Invariant($"adjust, two screens: Aria picks Me; on her screen nobody moves ({ariaMoved * 1000f:F2} and {miraMoved * 1000f:F2} mm), and on Mira's neither ({ariaOnMirasNow * 1000f:F2} and {miraOnMiras * 1000f:F2} mm)"),
+            swapped && ariaMoved < 0.002f && miraMoved < 0.002f && miraOnMiras < 0.002f && ariaOnMirasNow < 0.002f);
+        aria.Plugin.Tools.ViewOf(aria.Plugin.Tools.Who()).LineUp.Mover!(false);
+        two.Until(() => mira.Plugin.Tools.LineUpWith("Aria Vale") is { MoveSelf: true }, 6000);
 
         miraCard.LineUp.Toggle!();
         var letGo = two.Until(() => aria.Plugin.Tools.LineUpWith("Mira Sol") is { On: false, Showing: false }, 6000);
@@ -546,7 +774,7 @@ internal static unsafe partial class PairingChecks
             var on = two.Until(() => two.Mira.Plugin.Tools.LineUpWith("Aria Vale") is { On: true }, 6000);
             for (var i = 0; i < 30; i++)
             {
-                aria.ViewOf(aria.Who()).LineUp.Nudge!(LineUpAxis.Forward, 1, false);
+                aria.ViewOf(aria.Who()).LineUp.Nudge!(LineUpAxis.Forward, 1, LineUpStep.Small);
                 two.Live(20);
             }
 
@@ -574,8 +802,8 @@ internal static unsafe partial class PairingChecks
                 said = log.Where(l => l.Contains("started anew", StringComparison.Ordinal) || l.Contains("first word", StringComparison.Ordinal)).ToArray();
             var oneLine = said.Length == 1 && (said[0].Contains("line-up: Mira Sol's Entwine started anew; took what their screen says (on,", StringComparison.Ordinal)
                                                || said[0].Contains("line-up: first word from Aria Vale's screen; kept what you pressed here (on,", StringComparison.Ordinal));
-            Check($"line up, two screens: Mira's plugin starts anew after Aria's line-up went to change {ariaRev}; Mira presses Line up before her screen heard Aria's; Aria's screen follows in {tookMs} ms (\"{ariaCard.ToolNote}\") and both stay lined up for 13 s (Aria {(a?.On == true ? "on" : "off")} rev {a?.Rev}, Mira {(m?.On == true ? "on" : "off")} rev {m?.Rev}); log: {string.Join(" | ", said)}",
-                ready && on && nudged && off && ariaRev >= 32 && quiet && may && followed && stayed && ariaCard.ToolNote == "Mira lined you up."
+            Check($"line up, two screens: Mira's plugin starts anew after Aria's line-up went to change {ariaRev}; Mira presses Adjust before her screen heard Aria's; Aria's screen follows in {tookMs} ms (\"{ariaCard.ToolNote}\") and both stay lined up for 13 s (Aria {(a?.On == true ? "on" : "off")} rev {a?.Rev}, Mira {(m?.On == true ? "on" : "off")} rev {m?.Rev}); log: {string.Join(" | ", said)}",
+                ready && on && nudged && off && ariaRev >= 32 && quiet && may && followed && stayed && ariaCard.ToolNote == "Mira turned on Adjust."
                 && a is { On: true } && m is { On: true } && a.Rev == m.Rev && oneLine);
         }
         finally

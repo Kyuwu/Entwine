@@ -213,7 +213,16 @@ internal static partial class Shots
         TogetherCheck($"card Sync, {PartnerTools.PressShows:F0} s later: the row says who it is with again (\"{row.Status}\"), as the menu's note is gone (\"{view.ToolNote}\")",
             row.Status == "with Mira" && view.ToolNote.Length == 0);
 
+        var standsAt = mira.Character.WorldNow("n_root");
         OnCard(r => r.LineUpAt);
+        Frames(30);
+        row = Row();
+        var adjustedRoot = mira.Character.WorldNow("n_root");
+        TogetherCheck(FormattableString.Invariant($"card Adjust: Mira stays where she is ({Vector3.Distance(adjustedRoot, standsAt) * 1000f:F2} mm), the row says \"{row.Status}\" with its rows open under it"),
+            tools.LineUpWith("Mira Sol") is { On: true, Exact: false } && Vector3.Distance(adjustedRoot, standsAt) < 1.5e-3f && row.Status == "Adjust is on." && row.NudgesShown && row.LineUpLit);
+        Shoot("together-2-card-adjust", main, cardSize);
+
+        OnCard(r => r.ExactAt);
         Frames(30);
         row = Row();
         var drawnRoot = mira.Character.WorldNow("n_root");

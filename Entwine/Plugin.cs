@@ -79,7 +79,7 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Intimate mode: its state, its menu and its look. </summary>
     internal IntimateService Intimate { get; }
 
-    /// <summary> Sync and Line up with one partner, with or without intimate mode: Overview, the menu's bottom row, /entwine sync and /entwine lineup. </summary>
+    /// <summary> Sync and Adjust with one partner, with or without intimate mode: Overview, the menu's bottom row, /entwine sync, /entwine adjust and /entwine lineup. </summary>
     internal PartnerTools Tools { get; }
 
     /// <summary> Sets the speed the two characters of intimate mode play their looping animations at, on this computer only. </summary>
@@ -211,8 +211,9 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} role give|receive|both|touch - What you do (18+)\n"
                           + $"    {CommandName} wheel - Opens the companions' emote wheel\n"
                           + $"    {CommandName} sync [name] - Puts their animation in step with yours\n"
-                          + $"    {CommandName} lineup [name] - Draws them onto your spot, or lets go\n"
-                          + $"    {CommandName} lineup reset [name] - Clears the line-up nudges\n"
+                          + $"    {CommandName} adjust [name] - Moves and turns one of you from where you both are, or lets go\n"
+                          + $"    {CommandName} adjust reset [name] - Back to where you both really are\n"
+                          + $"    {CommandName} lineup [name] - Puts one of you exactly on the other's spot, or lets go\n"
                           + $"    {CommandName} toys stop - Stops every toy and turns the toy link off\n"
                           + $"    {CommandName} intimate - Opens the intimate menu, or starts on your own (18+)\n"
                           + $"    {CommandName} intimate off - Ends the round\n"
@@ -221,7 +222,7 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} cum push - Pushes out the cum that fills you\n"
                           + $"    {CommandName} clean - Cleans the cum off you, on your pairs' screens too\n"
                           + $"    {CommandName} clean all - Cleans all cum on your screen\n"
-                          + "Without a name, sync and lineup act on the one you're with, else the nearest within 3 m.",
+                          + "Without a name, sync, adjust and lineup act on the one you're with, else the nearest within 3 m.",
         });
 
         PluginInterface.UiBuilder.DisableGposeUiHide = true;
@@ -495,7 +496,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         var words = args.Trim().Split(' ', 2);
         var first = words[0].ToLowerInvariant();
-        if (first is "sync" or "lineup")
+        if (first is "sync" or "adjust" or "lineup")
         {
             Chat.Print($"[Entwine] {Tools.Command(args)}");
             return;

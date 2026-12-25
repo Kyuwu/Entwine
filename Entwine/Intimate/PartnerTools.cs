@@ -5,7 +5,7 @@ using Entwine.Windows;
 
 namespace Entwine.Intimate;
 
-/// <summary> Sync and Line up in the plugin, with and without intimate mode (see ToolsSeam.cs). </summary>
+/// <summary> Sync and Adjust in the plugin, with and without intimate mode (see ToolsSeam.cs). </summary>
 internal sealed partial class PartnerTools : IDisposable
 {
     /// <summary> How long the status line shows a press, and why the line-up let go, in seconds. </summary>
@@ -86,8 +86,9 @@ internal sealed partial class PartnerTools : IDisposable
     {
         var view = new ToolsView();
         view.Sync = () => Log(PressSync(Who(name)));
-        view.LineUp.Toggle = () => Log(ToggleLineUp(Who(name)));
-        view.LineUp.Nudge = (axis, direction, big) => Nudge(Who(name), axis, direction, big);
+        view.LineUp.Toggle = () => Log(ToggleAdjust(Who(name)));
+        view.LineUp.Nudge = (axis, direction, step) => Nudge(Who(name), axis, direction, step);
+        view.LineUp.LineUp = () => Log(LineUp(Who(name), orLetGo: false));
         view.LineUp.Reset = () => Log(ResetLineUp(Who(name)));
         view.LineUp.Place = (offset, done) => Place(Who(name), offset, done);
         view.LineUp.Mover = self => SetMover(Who(name), self);
@@ -120,6 +121,7 @@ internal sealed partial class PartnerTools : IDisposable
         {
             IntimateDid.Synced => IntimateMove.Synced,
             IntimateDid.LinedUp => IntimateMove.LinedUp,
+            IntimateDid.Adjusts => IntimateMove.Adjusts,
             IntimateDid.LetGo => IntimateMove.LetGo,
             _ => IntimateMove.None,
         };
@@ -154,8 +156,20 @@ internal sealed partial class PartnerTools : IDisposable
             return SyncPressed(partner, Clock());
     }
 
-    /// <summary> Line up with this partner, on or off again. </summary>
-    public ToolSaid ToggleLineUp(in ToolPartner partner)
+    /// <summary> Line up with this partner: the one who moves exactly on the other's spot. Lined up before, nudged since or not, it lets go when <paramref name="orLetGo"/> says so. </summary>
+    public ToolSaid LineUp(in ToolPartner partner, bool orLetGo)
+    {
+        if (!plugin.Configuration.Enabled)
+            return new ToolSaid(false, "Entwine is off.");
+        if (partner.IsNobody)
+            return new ToolSaid(false, ToolsWho.NobodyWords(null));
+
+        lock (gate)
+            return LinedUpExactly(partner, orLetGo);
+    }
+
+    /// <summary> Adjust with this partner, on or off again. </summary>
+    public ToolSaid ToggleAdjust(in ToolPartner partner)
     {
         if (!plugin.Configuration.Enabled)
             return new ToolSaid(false, "Entwine is off.");
@@ -167,16 +181,16 @@ internal sealed partial class PartnerTools : IDisposable
     }
 
     /// <summary> One nudge of the line-up with this partner. </summary>
-    public bool Nudge(in ToolPartner partner, LineUpAxis axis, int direction, bool big)
+    public bool Nudge(in ToolPartner partner, LineUpAxis axis, int direction, LineUpStep step)
     {
         if (!plugin.Configuration.Enabled || partner.IsNobody)
             return false;
 
         lock (gate)
-            return LineUpNudged(partner, axis, direction, big);
+            return LineUpNudged(partner, axis, direction, step);
     }
 
-    /// <summary> The line-up with this partner straight to a spot, dragged or typed; the log hears of it once it is let go. </summary>
+    /// <summary> The one who moves straight to a spot, as the rows have it, dragged or typed; the log hears of it once it is let go. </summary>
     public bool Place(in ToolPartner partner, LineUpOffset offset, bool done)
     {
         if (!plugin.Configuration.Enabled || partner.IsNobody)
@@ -194,10 +208,10 @@ internal sealed partial class PartnerTools : IDisposable
         }
     }
 
-    /// <summary> Who is drawn on the other's spot in the line-up with this partner: the user (true) or the partner. </summary>
+    /// <summary> Who moves in the line-up with this partner: the user (true) or the partner. Both stay drawn where they are. </summary>
     public bool SetMover(in ToolPartner partner, bool self)
     {
-        if (!plugin.Configuration.Enabled || partner.IsNobody)
+        if (!plugin.Configuration.Enabled || partner.IsNobody || (self && partner.Companion))
             return false;
 
         lock (gate)
@@ -206,13 +220,13 @@ internal sealed partial class PartnerTools : IDisposable
             if (!line.State.SetMover(self))
                 return false;
 
-            FileLog.Write($"line-up: {(self ? "you are" : $"{partner.Name} is")} the one drawn on the other's spot, with {partner.Name}");
+            FileLog.Write($"line-up: the arrows move {(self ? "you" : partner.Name)} now, with {partner.Name}: {LineUpMath.Describe(line.State.Rows)}{(line.State.Still != LineUpOffset.Zero ? $"; the other stays {LineUpMath.Describe(line.State.Still)} from where they are" : string.Empty)}");
             return true;
         }
     }
 
-    /// <summary> The line-up with this partner back to the same spot, facing the same way. </summary>
-    public ToolSaid ResetLineUp(in ToolPartner partner)
+    /// <summary> Adjust with this partner back to where both really are, or for <paramref name="exact"/> back on one spot. </summary>
+    public ToolSaid ResetLineUp(in ToolPartner partner, bool exact = false)
     {
         if (!plugin.Configuration.Enabled)
             return new ToolSaid(false, "Entwine is off.");
@@ -220,17 +234,18 @@ internal sealed partial class PartnerTools : IDisposable
             return new ToolSaid(false, ToolsWho.NobodyWords(null));
 
         lock (gate)
-            return LineUpReset(partner);
+            return LineUpReset(partner, exact);
     }
 
-    /// <summary> "/entwine sync [name]", "/entwine lineup [name]" and "/entwine lineup reset [name]", as the user's own Touch card does them. </summary>
+    /// <summary> "/entwine sync [name]", "/entwine adjust [name]", "/entwine adjust reset [name]", "/entwine lineup [name]" and "/entwine lineup reset [name]", as the user's own Touch card does them.
+    /// Each reset goes back to where its own command begins: where both really are, or on one spot. </summary>
     public string Command(string args)
     {
         var words = args.Trim();
         var space = words.IndexOf(' ', StringComparison.Ordinal);
         var verb = (space < 0 ? words : words[..space]).ToLowerInvariant();
         var rest = space < 0 ? string.Empty : words[(space + 1)..].Trim();
-        var reset = verb == "lineup" && (rest.Equals("reset", StringComparison.OrdinalIgnoreCase) || rest.StartsWith("reset ", StringComparison.OrdinalIgnoreCase));
+        var reset = verb is "adjust" or "lineup" && (rest.Equals("reset", StringComparison.OrdinalIgnoreCase) || rest.StartsWith("reset ", StringComparison.OrdinalIgnoreCase));
         if (reset)
             rest = rest[5..].Trim();
 
@@ -239,7 +254,7 @@ internal sealed partial class PartnerTools : IDisposable
         if (partner.IsNobody)
             return plugin.Configuration.Enabled ? ToolsWho.NobodyWords(asked) : "Entwine is off.";
 
-        var said = verb == "sync" ? PressSync(partner) : reset ? ResetLineUp(partner) : ToggleLineUp(partner);
+        var said = verb == "sync" ? PressSync(partner) : reset ? ResetLineUp(partner, exact: verb == "lineup") : verb == "adjust" ? ToggleAdjust(partner) : LineUp(partner, orLetGo: true);
         Log(said);
         return said.Words;
     }
@@ -252,13 +267,14 @@ internal sealed partial class PartnerTools : IDisposable
         ownPlace = ownEditor?.RootPosition;
         if (live)
         {
+            var me = ownEditor != null ? AnchorOf(own, ownEditor) : default;
             for (var i = 0; i < scene.Count; i++)
             {
                 var member = scene[i];
                 if (ReferenceEquals(member, own) || member.Runtime.Editor is not { } editor)
                     continue;
 
-                around.Add(new ToolCandidate(member.Name, editor.RootPosition, member.FromCompanion));
+                around.Add(new ToolCandidate(member.Name, editor.RootPosition, member.FromCompanion, ownEditor != null ? LineUpMath.Between(me, AnchorOf(member, editor)) : default));
             }
         }
 
@@ -267,6 +283,10 @@ internal sealed partial class PartnerTools : IDisposable
         FrameLineUpSafely(scene, own, live, dt);
         FrameSpeedSafely(scene, own, live, dt);
     }
+
+    /// <summary> Where the game has this one, as the line-up counts it. </summary>
+    private LineUpAnchor AnchorOf(SceneMember? member, PoseEditor editor)
+        => LineUpMath.AnchorOf(editor.GameRootPosition, editor.GameRootRotation, plugin.Deformer.GamePlaceOf(member).Y);
 
     /// <summary> The deformer let go of every bone: everything lets go at once. </summary>
     public void Released()
@@ -299,7 +319,7 @@ internal sealed partial class PartnerTools : IDisposable
         }
         catch (Exception e)
         {
-            Plugin.Log.Warning(e, "Entwine could not stop Sync and Line up.");
+            Plugin.Log.Warning(e, "Entwine could not stop Sync and Adjust.");
         }
     }
 

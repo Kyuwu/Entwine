@@ -1702,9 +1702,9 @@ internal sealed unsafe class Deformer
     /// <summary> Whom a pet landed on lately, by name, for a companion to react: filled in the render hook, emptied on the game's main thread. </summary>
     public readonly System.Collections.Concurrent.ConcurrentQueue<string> Petted = new();
 
-    /// <summary> Something the user's own hand began: a pet or a hold, on a character in the scene. </summary>
+    /// <summary> Something the user's own hand began: a pet or a hold, on a character in the scene, or on the user's own body (OnSelf). </summary>
     internal readonly record struct LocalAct(int Serial, bool Right, ActKind Kind, int TargetIndex, ulong TargetId, string Place,
-        System.Numerics.Vector2 On, float Strength, System.Numerics.Vector2 Way, System.Numerics.Vector3 Pull, bool FromOwnPlayer, bool Watched, int Strokes, bool Foot = false);
+        System.Numerics.Vector2 On, float Strength, System.Numerics.Vector2 Way, System.Numerics.Vector3 Pull, bool FromOwnPlayer, bool Watched, int Strokes, bool Foot = false, bool OnSelf = false);
 
     /// <summary> What the user's own hands do, for whoever tells the pairs: an act as it begins. </summary>
     public Action<LocalAct>? Acted;
@@ -1730,21 +1730,9 @@ internal sealed unsafe class Deformer
 
         foreach (var (hand, act) in engine.Began)
         {
-            if (!LinkEngine.ForPairs(hand, act))
-                continue;
-
-            SceneMember? target = null;
-            foreach (var member in scene)
-            {
-                if (ReferenceEquals(member.Runtime, act.Target))
-                    target = member;
-            }
-
-            if (target == null || !target.Slot.IsSet)
-                continue;
-
-            Acted?.Invoke(new LocalAct(act.Serial, hand.IsRight, act.Kind, target.Slot.ObjectIndex, target.Slot.GameObjectId, act.Spot.Setup.Name, act.On, act.Strength, act.Way, act.Pull,
-                target.Source == SetupSource.Pair, target.Runtime.Setup.Watched, act.Strokes, hand.Foot));
+            // A hold on the user's own body is told of below, once it is at a place pairs have: it may begin at another and be dragged there.
+            if (Told(hand, act) && !(act.Kind == ActKind.Hold && ReferenceEquals(act.Target, hand.Owner)))
+                TellBegan(hand, act);
         }
 
         nowHolds.Clear();
@@ -1772,8 +1760,11 @@ internal sealed unsafe class Deformer
                     continue;
                 }
 
-                if (hand.Act is not { Kind: ActKind.Hold } act || act.Phase == ActPhase.Return || !LinkEngine.ForPairs(hand, act))
+                if (hand.Act is not { Kind: ActKind.Hold } act || act.Phase == ActPhase.Return || !Told(hand, act))
                     continue;
+
+                if (ReferenceEquals(act.Target, hand.Owner) && !toldHolds.Contains((hand.IsRight, act.Serial)))
+                    TellBegan(hand, act);
 
                 nowHolds.Add((hand.IsRight, act.Serial));
                 Held?.Invoke(act.Serial, hand.IsRight, act.Spot.Setup.Name, act.On, act.Pull);
@@ -1788,6 +1779,23 @@ internal sealed unsafe class Deformer
 
         toldHolds.Clear();
         toldHolds.AddRange(nowHolds);
+    }
+
+    /// <summary> Whether pairs are told of this act: not of the user's hands on themself in a round alone, of which pairs see only the cum. </summary>
+    private bool Told(HandState hand, ActRun act)
+        => LinkEngine.ForPairs(hand, act) && !(ReferenceEquals(act.Target, hand.Owner) && plugin.Intimate is { State.Solo: true });
+
+    private void TellBegan(HandState hand, ActRun act)
+    {
+        foreach (var target in scene)
+        {
+            if (!ReferenceEquals(target.Runtime, act.Target) || !target.Slot.IsSet)
+                continue;
+
+            Acted?.Invoke(new LocalAct(act.Serial, hand.IsRight, act.Kind, target.Slot.ObjectIndex, target.Slot.GameObjectId, act.Spot.Setup.Name, act.On, act.Strength, act.Way, act.Pull,
+                target.Source == SetupSource.Pair, target.Runtime.Setup.Watched, act.Strokes, hand.Foot, ReferenceEquals(act.Target, hand.Owner)));
+            return;
+        }
     }
 
     /// <summary> What a pair's plugin says that pair's hand does: a pet, a hold that begins or goes on, or one that is over. </summary>
@@ -1811,7 +1819,8 @@ internal sealed unsafe class Deformer
             }
 
             var target = toMe ? (LocalName.Length > 0 ? Find(LocalName) : null) : MemberAt(targetIndex, targetId);
-            if (target == null || ReferenceEquals(target, actor))
+            // Their own hand on their own body is as good as any: their Entwine let it.
+            if (target == null)
             {
                 why = toMe ? "your own character is not in the scene" : "the one it is done to is not in the scene";
                 return false;
@@ -1855,7 +1864,7 @@ internal sealed unsafe class Deformer
                 return true;
             }
 
-            if (AskAct(actor, rightHand, target, name, kind, serial, on, strength, way, pull, strokes, foot))
+            if (AskAct(actor, rightHand, target, name, kind, serial, on, strength, way, pull, strokes, foot, told: true))
                 return true;
 
             why = "their character has no such hand here";
@@ -1902,13 +1911,14 @@ internal sealed unsafe class Deformer
         return null;
     }
 
-    /// <summary> Asks one of a character's two hands for a pet or a hold on a place of another character in the scene, by the place's name. </summary>
+    /// <summary> Asks one of a character's two hands for a pet or a hold on a place of another character in the scene, by the place's name; on its own body where it may, or where its player's own Entwine
+    /// says so (<paramref name="told"/>). </summary>
     public bool AskAct(SceneMember actor, bool rightHand, SceneMember target, string place, ActKind kind, int serial,
-        System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull, int strokes = 0, bool foot = false)
+        System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull, int strokes = 0, bool foot = false, bool told = false)
     {
         lock (Gate)
         {
-            if (!scene.Contains(actor) || !scene.Contains(target) || (ReferenceEquals(actor, target) && !MaySelfOf(actor)))
+            if (!scene.Contains(actor) || !scene.Contains(target) || (ReferenceEquals(actor, target) && !told && !MaySelfOf(actor)))
                 return false;
 
             var hand = HandOf(actor, rightHand, foot);

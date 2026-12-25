@@ -830,7 +830,7 @@ internal sealed class IntimateState
     public bool SocketNoteFresh(long now) => refusedAt != long.MinValue && now - refusedAt < (long)(OutOfReachFor * 1_000_000.0);
 
     /// <summary> What the menu says of a socket out of reach. </summary>
-    public static string OutOfReach(string name) => $"{name} is out of reach. Try another emote, or Line up.";
+    public static string OutOfReach(string name) => $"{name} is out of reach. Try another emote, or Adjust.";
 
     /// <summary> The user leaves: off at once, and not on again by itself until nothing has been in for a moment. </summary>
     public void Leave()

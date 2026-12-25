@@ -341,7 +341,7 @@ internal sealed partial class PartsEditor
         var bare = Config.ActsOnSelf && !places;
         if (SwitchTile(more, adult ? 0 : 2, FontAwesomeIcon.User, mine ? SelfTile : ItselfTile, bare ? "no places yet" : mine ? "where I reach" : "where it reaches", Config.ActsOnSelf, false,
                 bare ? $"{(mine ? "Your" : $"{first}'s")} places are the ones under \"How close others may get\"."
-                    : mine ? "Pet and hold your own body with the mouse, where your hands reach." : $"{first}'s hands may be on {first}'s own body. One switch with yours.", wordsColour: bare ? Theme.Warn : null))
+                    : mine ? "Pet and hold your own body with the mouse, where your hands reach. Your pairs see it." : $"{first}'s hands may be on {first}'s own body. One switch with yours.", wordsColour: bare ? Theme.Warn : null))
         {
             Config.ActsOnSelf = !Config.ActsOnSelf;
             Config.Save();

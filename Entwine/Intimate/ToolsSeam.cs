@@ -1,15 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Entwine.Deform;
 using Entwine.Windows;
 
 namespace Entwine.Intimate;
 
-/// <summary> One other character drawn this frame, as Sync and Line up may pick it. </summary>
-internal readonly record struct ToolCandidate(string Name, Vector3 Place, bool Companion);
+/// <summary> One other character drawn this frame, as Sync and Adjust may pick it, and where the game has it against the user. </summary>
+internal readonly record struct ToolCandidate(string Name, Vector3 Place, bool Companion, LineUpOffset Real = default);
 
-/// <summary> Who Sync and Line up act on. </summary>
-internal readonly record struct ToolPartner(string Name, bool Companion, bool Here, float Distance)
+/// <summary> Who Sync and Adjust act on. </summary>
+internal readonly record struct ToolPartner(string Name, bool Companion, bool Here, float Distance, LineUpOffset Real = default)
 {
     public static readonly ToolPartner Nobody = new(string.Empty, false, false, float.NaN);
 
@@ -54,7 +55,7 @@ internal static class ToolsWho
 
                 var distance = DistanceOf(who, own);
                 if (rank < bestRank || (rank == bestRank && Closer(distance, best.Distance)))
-                    (best, bestRank) = (new ToolPartner(who.Name, who.Companion, true, distance), rank);
+                    (best, bestRank) = (new ToolPartner(who.Name, who.Companion, true, distance, who.Real), rank);
             }
 
             return best;
@@ -72,7 +73,7 @@ internal static class ToolsWho
             var who = around[i];
             var distance = DistanceOf(who, own);
             if (distance <= Reach && Closer(distance, nearest.Distance))
-                nearest = new ToolPartner(who.Name, who.Companion, true, distance);
+                nearest = new ToolPartner(who.Name, who.Companion, true, distance, who.Real);
         }
 
         return nearest;
@@ -85,7 +86,7 @@ internal static class ToolsWho
         {
             var who = around[i];
             if (who.Name == name)
-                return new ToolPartner(who.Name, who.Companion, true, DistanceOf(who, own));
+                return new ToolPartner(who.Name, who.Companion, true, DistanceOf(who, own), who.Real);
         }
 
         return name.Length > 0 ? new ToolPartner(name, false, false, float.NaN) : ToolPartner.Nobody;

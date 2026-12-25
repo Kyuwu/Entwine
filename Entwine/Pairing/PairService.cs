@@ -240,10 +240,12 @@ internal sealed class PairService : IDisposable
                 continue;
             }
 
-            if (!act.FromOwnPlayer || Named(act.TargetIndex, act.TargetId) is not { Length: > 0 } target)
+            // On the user's own body every pair in sight sees it, as they see what is done to it by others.
+            var target = act.OnSelf ? Identity : act.FromOwnPlayer ? Named(act.TargetIndex, act.TargetId) : string.Empty;
+            if (target.Length == 0)
                 continue;
 
-            work.Did(new LiveOut(act.Serial, act.Right, act.Kind, target, act.Place, act.On, act.Strength, act.Way, act.Pull, act.Watched, act.Strokes, act.Foot));
+            work.Did(new LiveOut(act.Serial, act.Right, act.Kind, target, act.Place, act.On, act.Strength, act.Way, act.Pull, act.Watched || act.OnSelf, act.Strokes, act.Foot));
         }
 
         liveIn.Clear();
