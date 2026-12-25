@@ -948,6 +948,7 @@ internal sealed class PairService : IDisposable
             }
         }
 
+        NoteArrivals();
         sync!.Update(Identity, deformer.LocalCodeForLinks(), links, device, here.Keys, here.Keys);
 
         var companions = Identity.Length > 0 ? CompanionsOut?.Invoke() ?? string.Empty : string.Empty;
@@ -1049,6 +1050,24 @@ internal sealed class PairService : IDisposable
 
     /// <summary> True while this pair's character is in sight, as of the last look around. </summary>
     public bool InSightNow(string identity) => here.ContainsKey(identity);
+
+    /// <summary> When each pair in sight came into sight, in Environment.TickCount64. </summary>
+    private readonly Dictionary<string, long> hereSince = new(StringComparer.Ordinal);
+
+    /// <summary> True for a pair who came into sight less than this many milliseconds ago, or is not in sight. </summary>
+    public bool JustCame(string identity, long withinMs) => !hereSince.TryGetValue(identity, out var since) || Environment.TickCount64 - since < withinMs;
+
+    private void NoteArrivals()
+    {
+        foreach (var gone in new List<string>(hereSince.Keys))
+        {
+            if (!here.ContainsKey(gone))
+                hereSince.Remove(gone);
+        }
+
+        foreach (var who in here.Keys)
+            hereSince.TryAdd(who, Environment.TickCount64);
+    }
 
     /// <summary> True when a player in sight goes by this name, as of the last look around. </summary>
     public bool SomeoneNamed(string name)

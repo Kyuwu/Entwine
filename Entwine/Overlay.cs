@@ -57,6 +57,7 @@ internal sealed class Overlay
         if (config.LogStats || tracker.Frame - DiagnosticsSeenFrame <= 1)
             RunLagProbe(snap);
 
+        plugin.Bursts?.Draw(ImGui.GetBackgroundDrawList());
         plugin.Picker.DrawOverlay();
         plugin.Acts.DrawOverlay();
 
