@@ -1,5 +1,6 @@
 using System;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
@@ -60,6 +61,17 @@ public sealed class Plugin : IDalamudPlugin
 
     /// <summary> The user's companions: characters made on this computer that are summoned beside them and follow them. </summary>
     internal Companions.CompanionService Companions { get; }
+
+    /// <summary> The game's own effects, for companions that come and go. </summary>
+    internal GameVfx Vfx { get; }
+
+    /// <summary> True while none of those effects may show (see <see cref="Entwine.Companions.Appearing.NoEffects"/>). </summary>
+    internal static bool NoEffectsNow => Entwine.Companions.Appearing.NoEffects(ClientState.IsLoggedIn && !Condition[ConditionFlag.LoggingOut], ClientState.IsGPosing,
+        Condition[ConditionFlag.OccupiedInCutSceneEvent] || Condition[ConditionFlag.WatchingCutscene] || Condition[ConditionFlag.WatchingCutscene78],
+        Condition[ConditionFlag.BetweenAreas] || Condition[ConditionFlag.BetweenAreas51]);
+
+    /// <summary> The hearts that go with them. </summary>
+    internal Bursts Bursts { get; } = new();
 
     /// <summary> The toy link to Intiface Central. </summary>
     internal Toys.ToyService Toys { get; }
@@ -146,6 +158,7 @@ public sealed class Plugin : IDalamudPlugin
         Prompts = new PairPrompts(this);
         Toys = new Toys.ToyService(this);
         Sounds = new Sound.SoundService(this);
+        Vfx = new GameVfx();
         Companions = new Companions.CompanionService(this);
         StandIns = new Entwine.Cum.CumStandIns(new Entwine.Cum.GameStandInWorld(), Entwine.Cum.PenumbraTemp.Game,
             new Entwine.Cum.CumFiles(Entwine.Cum.CumFiles.DefaultFolder, path => Data.GetFile(path)?.Data), Deformer.Gate, FileLog.Write);
@@ -270,6 +283,7 @@ public sealed class Plugin : IDalamudPlugin
         Sounds.Dispose();
 
         Companions.Dispose();
+        Vfx.Dispose();
         Cum.Dispose();
         StandIns.Dispose();
 

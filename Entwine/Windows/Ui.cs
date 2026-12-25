@@ -13,7 +13,7 @@ internal static class Ui
 {
     private static float S => Theme.Scale;
 
-    private static IDisposable? IconFont() => Theme.PushIconFont?.Invoke();
+    internal static IDisposable? IconFont() => Theme.PushIconFont?.Invoke();
 
     /// <summary> Two icons of Entwine's own, drawn by hand: a peg for what goes into others, a ring for what takes them in. No glyph of the icon font has these numbers. </summary>
     internal const FontAwesomeIcon Peg = (FontAwesomeIcon)0xE0F1, Ring = (FontAwesomeIcon)0xE0F2;

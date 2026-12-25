@@ -29,7 +29,7 @@ internal enum CompanionMode
 
 /// <summary> A companion as the window shows it. </summary>
 internal readonly record struct CompanionView(bool Out, bool ComingBack, bool Drawn, CompanionMode Mode, bool Looping, string Note,
-    string LookProblem = "", bool Targeted = false, bool Seated = false, bool StandingIn = false);
+    string LookProblem = "", bool Targeted = false, bool Seated = false, bool StandingIn = false, bool Unseen = false);
 
 /// <summary> The user's companions: characters made on this computer alone that are summoned beside the user, follow them around, and take part in the scene like anybody else. </summary>
 internal sealed unsafe partial class CompanionService : IDisposable
@@ -139,6 +139,12 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
         public string Note = string.Empty;
 
+        /// <summary> How it fades in as it comes and out as it goes; quiet for one that comes back by itself. </summary>
+        public readonly Appearing Fade = new();
+        public bool Quiet;
+        public long LeftAt;
+        public string LeftWhy = string.Empty;
+
         public PairMirror? Pair;
 
         public bool LoopPicked;
@@ -158,6 +164,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
     private readonly Plugin plugin;
     private readonly List<Summoned> summoned = new();
+
+    /// <summary> Dismissed, and fading out where they stand: no companions any more, only bodies that go in a moment. </summary>
+    private readonly List<Summoned> leaving = new();
     private readonly List<(string Name, CompanionMode Mode)> comeBack = new();
     private readonly Dictionary<string, (string Text, long At)> problems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<long>> lost = new(StringComparer.Ordinal);
@@ -234,7 +243,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
             if (ReferenceEquals(companion.Config, config))
             {
                 return new CompanionView(true, false, companion.Drawn, companion.Mode, companion.Loop != null, companion.Note.Length > 0 ? companion.Note : note,
-                    LookProblem(companion), companion.Targeted, companion.Loop is { Holds: true }, companion.StandIn.Active);
+                    LookProblem(companion), companion.Targeted, companion.Loop is { Holds: true }, companion.StandIn.Active,
+                    Unseen: companion.Redrawing || (!companion.Posed && companion.Fade is { Busy: true, Shows: <= 0f }));
             }
         }
 
@@ -472,6 +482,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             return false;
 
         var old = config.Name;
+        FinishLeaving(old, "it gets another name");
         lock (plugin.Deformer.Gate)
         {
             if (Config.SavedSetup(old) is { } setup && Config.SavedSetup(name) == null)
@@ -528,6 +539,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         catch (Exception e)
         {
             Plugin.Log.Error(e, "Entwine's companions failed; they are taken away.");
+            plugin.Bursts?.Clear();
             FileLog.Write($"companions: ERROR, every companion is taken away: {e}");
             try
             {
@@ -538,6 +550,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             {
                 Plugin.Log.Error(inner, "Entwine could not take its companions away after the error.");
                 summoned.Clear();
+                leaving.Clear();
             }
         }
     }
@@ -569,7 +582,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             FileLog.Write(gpose
                 ? $"companions: GPose began with {summoned.Count} out; they are made again in GPose in a moment, standing still for posing"
                 : $"companions: GPose ended with {summoned.Count} out in it; they come back as before");
-            if (summoned.Count > 0)
+            if (summoned.Count + leaving.Count > 0)
                 RemoveAll(gpose ? "GPose began" : "GPose ended", bringBack: true);
             if (!gpose)
             {
@@ -587,7 +600,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         if (cutscene != inCutscene)
         {
             inCutscene = cutscene;
-            if (cutscene && summoned.Count > 0)
+            if (cutscene && summoned.Count + leaving.Count > 0)
                 RemoveAll("a cutscene began", bringBack: true);
         }
 
@@ -607,7 +620,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             foreach (var (name, mode) in back)
             {
                 if (ByName(name) is { } config)
-                    Summon(config, mode, "back in GPose");
+                    Summon(config, mode, "back in GPose", quietly: true);
             }
         }
 
@@ -618,9 +631,11 @@ internal sealed unsafe partial class CompanionService : IDisposable
             foreach (var (name, mode) in back)
             {
                 if (ByName(name) is { } config)
-                    Summon(config, mode, "back by itself");
+                    Summon(config, mode, "back by itself", quietly: true);
             }
         }
+
+        StepLeaving(tick);
 
         // With none left too: a real player may have the name a companion of a pair's had.
         KeepMirrorSpeeds();
@@ -678,12 +693,15 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
                 if (chara->GameObject.IsReadyToDraw())
                 {
+                    if (!companion.Posed)
+                        chara->Alpha = 0f;
                     chara->GameObject.EnableDraw();
                     companion.Drawn = true;
                     companion.Written = false;
                     companion.DrawnAt = tick;
                     FileLog.Write($"companions: {companion.Name} is drawn after {(tick - companion.MadeAt) / 1000f:F1} s");
 
+                    Appears(companion, chara, tick);
                     BeginLook(companion, tick);
                     if (companion.Pair is { } shown)
                         shown.DrawnAt = tick;
@@ -695,6 +713,16 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 }
 
                 continue;
+            }
+
+            if (companion.Fade.Busy)
+            {
+                companion.Fade.Step(tick, !companion.Dress.Busy && !companion.Shape.Busy && !companion.Redrawing && !companion.LookChanged);
+                chara->Alpha = companion.Fade.Shows;
+
+                // As it begins to show, so they are where it is by then: it walks along unseen until its look is on.
+                if (companion.Fade is { Began: true, Quiet: false })
+                    plugin.Bursts?.Add(companion.Steer.Position, BurstHigh, BurstHearts, rings: true, going: false, 0);
             }
 
             var there = WatchBody(companion, chara, tick);
@@ -810,13 +838,14 @@ internal sealed unsafe partial class CompanionService : IDisposable
     }
 
     /// <summary> Makes the companion beside the user. </summary>
-    private bool Summon(CompanionConfig config, CompanionMode? mode, string why)
+    private bool Summon(CompanionConfig config, CompanionMode? mode, string why, bool quietly = false)
     {
         var name = config.Name;
         if (Find(config) != null)
             return true;
 
         comeBack.RemoveAll(entry => entry.Name == name);
+        FinishLeaving(name, "summoned again");
 
         if (forget.RemoveAll(entry => entry.Name == name) > 0)
             Looks.Revert(name);
@@ -901,6 +930,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 MadeAt = Environment.TickCount64,
                 Mode = mode ?? (config.Follows ? CompanionMode.Following : CompanionMode.Staying),
                 Posed = posed,
+                Quiet = quietly,
             };
 
             chara->GameObject.SetName(name);
@@ -984,11 +1014,12 @@ internal sealed unsafe partial class CompanionService : IDisposable
     {
         comeBack.RemoveAll(entry => entry.Name == name);
         afterGPose.RemoveAll(entry => entry.Name == name);
+        lastTold.Remove(name);
         foreach (var companion in summoned)
         {
             if (companion.Name == name)
             {
-                Remove(companion, why, bringBack: false);
+                Leave(companion, why);
                 return;
             }
         }
@@ -1000,6 +1031,100 @@ internal sealed unsafe partial class CompanionService : IDisposable
         scratch.AddRange(summoned);
         foreach (var companion in scratch)
             Remove(companion, why, bringBack);
+        FinishLeaving(null, why);
+    }
+
+    /// <summary> It is drawn from now on: it fades in with the game's own effect for a minion and a burst of hearts. Quiet for one that comes back by itself. </summary>
+    private void Appears(Summoned companion, Character* chara, long tick)
+    {
+        if (companion.Posed)
+            return;
+
+        // The pairs' companions round here all come at once after a zone change: quiet then too.
+        var quiet = companion.Quiet || (companion.Pair != null && (settledSince == 0 || tick - settledSince < PairsQuietMs));
+        companion.Fade.Comes(tick, quiet);
+        chara->Alpha = 0f;
+        if (quiet)
+            return;
+
+        plugin.Vfx?.Spawn(Appearing.ComesEffect, companion.Steer.Position, 1f, Appearing.ComesSeconds);
+    }
+
+    /// <summary> How far above its feet a companion's hearts come from, in metres, and how many there are. </summary>
+    private const float BurstHigh = 0.85f;
+    private const int BurstHearts = 10;
+
+    /// <summary> How long after the user came to stand in the world the pairs' companions come quietly, in milliseconds. </summary>
+    private const long PairsQuietMs = 10_000;
+
+    /// <summary> Sends a companion away: it leaves the scene and the window at once, and its body fades out where it stands. Where that cannot be, it is gone at once. </summary>
+    private void Leave(Summoned companion, string why)
+    {
+        var chara = Mine(companion);
+        if (chara == null || !companion.Drawn || companion.Posed || companion.Redrawing || inGPose || inCutscene || disposing || !IsDrawn(&chara->GameObject)
+            || Plugin.Condition[ConditionFlag.BetweenAreas] || Plugin.Condition[ConditionFlag.BetweenAreas51])
+        {
+            Remove(companion, why, bringBack: false);
+            return;
+        }
+
+        if (!summoned.Remove(companion))
+            return;
+
+        LeaveScene(companion);
+        Untarget(companion, chara);
+
+        // It stands still from here on: its legs do too.
+        if (companion.Loop == null && companion.Shown != Gait.Idle)
+        {
+            companion.Shown = Gait.Idle;
+            SetBase(companion, chara, 0);
+        }
+
+        chara->GameObject.TargetableStatus &= ~ObjectTargetableFlags.IsTargetable;
+        var tick = Environment.TickCount64;
+        (companion.LeftAt, companion.LeftWhy) = (tick, why);
+
+        companion.Fade.Goes(tick);
+        leaving.Add(companion);
+
+        var feet = companion.Steer.Position;
+        plugin.Vfx?.Spawn(Appearing.GoesEffect, feet, 1f, Appearing.GoesSeconds);
+        plugin.Bursts?.Add(feet, BurstHigh, BurstHearts, rings: true, going: true, Appearing.GoesBurst);
+    }
+
+    /// <summary> Every tick: the bodies of those sent away show less and less, and are taken away. </summary>
+    private void StepLeaving(long tick)
+    {
+        for (var i = leaving.Count - 1; i >= 0; i--)
+        {
+            var companion = leaving[i];
+            var chara = Mine(companion);
+            var gone = companion.Fade.Step(tick, dressed: true) || tick - companion.LeftAt > Appearing.GoneAtMost
+                       || Plugin.Condition[ConditionFlag.BetweenAreas] || Plugin.Condition[ConditionFlag.BetweenAreas51];
+            if (gone || chara == null || !IsDrawn(&chara->GameObject))
+            {
+                leaving.RemoveAt(i);
+                TakeAway(companion, companion.LeftWhy, bringBack: false);
+                continue;
+            }
+
+            chara->Alpha = companion.Fade.Shows;
+        }
+    }
+
+    /// <summary> Those on their way out are gone now: the one of this name, or all for null. </summary>
+    private void FinishLeaving(string? name, string why)
+    {
+        for (var i = leaving.Count - 1; i >= 0; i--)
+        {
+            var companion = leaving[i];
+            if (name != null && companion.Name != name)
+                continue;
+
+            leaving.RemoveAt(i);
+            TakeAway(companion, $"{companion.LeftWhy}; {why}", bringBack: false);
+        }
     }
 
     /// <summary> Takes a companion away, if it is still the one that was made. </summary>
@@ -1009,7 +1134,12 @@ internal sealed unsafe partial class CompanionService : IDisposable
             return;
 
         LeaveScene(companion);
+        TakeAway(companion, why, bringBack);
+    }
 
+    /// <summary> Deletes the body of one that is on no list any more, and tells the plugins that dressed it. </summary>
+    private void TakeAway(Summoned companion, string why, bool bringBack)
+    {
         if (companion.Pair == null && companion.Config.CollectionAssigned && Mine(companion) != null)
         {
             Looks.ReleaseCollection(companion.Config, companion.ObjectIndex);
@@ -1152,6 +1282,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
             heading.Reset();
             settledSince = 0;
             heldBack.Clear();
+            FinishLeaving(null, "zone change");
+            lastTold.Clear();
             if (summoned.Count == 0)
                 return;
 
@@ -1166,6 +1298,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         {
             Plugin.Log.Error(e, "Entwine's companions failed on a zone change.");
             summoned.Clear();
+            leaving.Clear();
         }
     }
 
@@ -1176,11 +1309,13 @@ internal sealed unsafe partial class CompanionService : IDisposable
             comeBack.Clear();
             RemoveAll("logged out", bringBack: false);
             lost.Clear();
+            lastTold.Clear();
         }
         catch (Exception e)
         {
             Plugin.Log.Error(e, "Entwine's companions failed on logging out.");
             summoned.Clear();
+            leaving.Clear();
         }
     }
 

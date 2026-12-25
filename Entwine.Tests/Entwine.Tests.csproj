@@ -198,6 +198,7 @@
     <Compile Include="..\Entwine\Cum\StandInBones.cs" Link="Plugin\StandInBones.cs" />
     <Compile Include="..\Entwine\Cum\CumStandIns.cs" Link="Plugin\CumStandIns.cs" />
     <Compile Include="..\Entwine\Cum\CumTestPattern.cs" Link="Plugin\CumTestPattern.cs" />
+    <Compile Include="..\Entwine\Companions\Appearing.cs" Link="Plugin\Appearing.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- "What's new" as the plugin carries it, and the plugin's project file, to check that the newest entry is the version being built. -->
