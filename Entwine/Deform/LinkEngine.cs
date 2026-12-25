@@ -1289,6 +1289,11 @@ internal sealed partial class LinkEngine
                 UpdatePlug(plug, members, enabled, blendTime, dt);
         }
 
+        // Asked where the plugs are in; whoever asks from here on takes the bodies as the plugs' own bones leave them.
+        if (skinInsideAsked)
+            touchStamp++;
+        skinInsideAsked = false;
+
         foreach (var member in members)
         {
             foreach (var plug in member.Plugs)
@@ -2449,7 +2454,7 @@ internal sealed partial class LinkEngine
             var exact = owner.Editor!.ToModel(active.WorldPos);
             var aim = SoftenedAim(plug, exact, dt);
             settings.SkinRadius = SkinRadius(plug);
-            solved = plug.Solver.Solve(rest, TargetFor(plug, active, aim, inside: true), settings);
+            solved = SolveInside(plug, active, rest, TargetFor(plug, active, aim, inside: true), settings, dt);
         }
 
         var solver = plug.Solver;
@@ -2656,7 +2661,7 @@ internal sealed partial class LinkEngine
         (plug.SpringPos, plug.SpringVel, plug.SpringValid) = (aim, Vector3.Zero, true);
         var settings = SettingsFor(plug);
         settings.SkinRadius = SkinRadius(plug);
-        var solved = plug.Solver.Solve(plug.Rest.AsSpan(0, plug.Count), TargetFor(plug, target, aim, inside: true), settings);
+        var solved = SolveInside(plug, target, plug.Rest.AsSpan(0, plug.Count), TargetFor(plug, target, aim, inside: true), settings, dt);
         plug.Solver.EaseThin(solved, dt);
         plug.Solved = solved;
         if (!solved)
