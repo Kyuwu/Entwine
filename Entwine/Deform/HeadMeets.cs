@@ -37,7 +37,8 @@ internal sealed partial class LinkEngine
         var scale = FaceScale(editor);
         var want = e.HeadMeetsWant;
         const float rad = DeformMath.RadiansPerDegree;
-        if (mouth <= 1e-4f || e.Plug == null || !socket.Owner.Setup.MouthLean)
+        // The floating friend comes in square to the face as the face is: it follows the head, so the head has nothing to turn to.
+        if (mouth <= 1e-4f || e.Plug is null or { Friend: true } || !socket.Owner.Setup.MouthLean)
         {
             want = Vector2.Zero;
         }

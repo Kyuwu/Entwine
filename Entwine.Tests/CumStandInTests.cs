@@ -38,6 +38,7 @@ internal static class CumStandInTests
             Placement(t);
             Writer(t);
             Pattern(t);
+            Left(t);
         }
         finally
         {
@@ -52,6 +53,17 @@ internal static class CumStandInTests
     }
 
     private static byte[]? Game(string path) => path == CumAsset.Skeleton ? Sklb : path == CumMaterial.TemplateMaterial ? Template : null;
+
+    /// <summary> Every rig made here. Which places hold stand-ins is one list for the whole program: what a rig leaves standing, the suites after this one would find there. </summary>
+    private static readonly List<Rig> Rigs = new();
+
+    private static void Left(T t)
+    {
+        foreach (var rig in Rigs)
+            rig.StandIns.Dispose();
+        t.Check($"stand-ins: unloaded, none of the {Rigs.Count} made here leaves a place marked", !Enumerable.Range(0, 1024).Any(CumStandIns.IsStandIn));
+        Rigs.Clear();
+    }
 
     /// <summary> Stand-ins on a made-up game: render passes and ticks one after the other, 16 ms apart. </summary>
     private sealed class Rig
@@ -69,6 +81,7 @@ internal static class CumStandInTests
             World.Penumbra = Penumbra;
             Penumbra.World = World;
             StandIns = new CumStandIns(World, Penumbra, new CumFiles(folder, Game), Gate, Log.Add, filesInline: true);
+            Rigs.Add(this);
         }
 
         public void Frame(params CumStandInPose[] poses)

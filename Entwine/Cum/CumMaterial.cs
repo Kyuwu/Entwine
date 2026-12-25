@@ -154,9 +154,58 @@ internal static class CumMaterial
         }
     }
 
+    /// <summary> One paint of a model with several: a row of the colour table. </summary>
+    /// <param name="Colour"> As a colour picker shows it (sRGB, 0 to 1). </param>
+    /// <param name="Glow"> How much of its colour it shines with by itself: 0 is none. </param>
+    public readonly record struct Paint(Vector3 Colour, float Glow = 0f, float Roughness = 0.35f, float Metal = 0f, float Specular = 0.8f);
+
     /// <summary> Builds the material file for one colour from the game's template.
     /// Returns null, and says why, when a patch changed the template. </summary>
     public static byte[]? Build(ReadOnlySpan<byte> template, Vector3 colour, string normal, string mask, string id, out string why)
+    {
+        if (Prepare(template, normal, mask, id, out why) is not { } ready)
+            return null;
+
+        WriteRows(ready.Table, ready.Parts.DataSet, Linear(colour));
+        SeeThrough(ready.Parts.ShaderPart);
+        return Assemble(ready.Parts, ready.Paths, ready.Table);
+    }
+
+    /// <summary> Builds a solid material with one row for each paint, in their order; the rows after them repeat the last. </summary>
+    public static byte[]? Build(ReadOnlySpan<byte> template, ReadOnlySpan<Paint> paints, string normal, string mask, string id, out string why)
+    {
+        if (paints.Length is 0 or > Rows)
+        {
+            why = $"{paints.Length} paints, and there is room for 1 to {Rows}";
+            return null;
+        }
+
+        if (Prepare(template, normal, mask, id, out why) is not { } ready)
+            return null;
+
+        Span<ushort> row = stackalloc ushort[RowHalves];
+        for (var r = 0; r < Rows; r++)
+        {
+            var paint = paints[Math.Min(r, paints.Length - 1)];
+            for (var c = 0; c < RowHalves; c++)
+                row[c] = BinaryPrimitives.ReadUInt16LittleEndian(ready.Parts.DataSet.AsSpan(2 * c));
+
+            var colour = Linear(paint.Colour);
+            Set(row, Diffuse, colour);
+            Set(row, Specular, new Vector3(paint.Specular));
+            Set(row, Emissive, colour * paint.Glow);
+            Set(row, Roughness, paint.Roughness);
+            Plain(row);
+            Set(row, Metalness, paint.Metal);
+            for (var c = 0; c < RowHalves; c++)
+                BinaryPrimitives.WriteUInt16LittleEndian(ready.Table.AsSpan(2 * (r * RowHalves + c)), row[c]);
+        }
+
+        return Assemble(ready.Parts, ready.Paths, ready.Table);
+    }
+
+    /// <summary> The template read and checked, our textures where its samplers read them, and its colour table to write in, with no dyes. </summary>
+    private static (Parts Parts, string[] Paths, byte[] Table)? Prepare(ReadOnlySpan<byte> template, string normal, string mask, string id, out string why)
     {
         if (Read(template, out why) is not { } p)
             return null;
@@ -188,12 +237,9 @@ internal static class CumMaterial
         }
 
         var table = (byte[])p.DataSet.Clone();
-        WriteRows(table, p.DataSet, Linear(colour));
         if (p.HasDye)
             table.AsSpan(Rows * RowHalves * 2).Clear(); // no dyes
-        SeeThrough(p.ShaderPart);
-
-        return Assemble(p, paths, table);
+        return (p, paths, table);
     }
 
     /// <summary> Switches see-through on in a material's shader part, as see-through gear has it. </summary>

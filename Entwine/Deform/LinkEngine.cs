@@ -1200,6 +1200,7 @@ internal sealed partial class LinkEngine
 
         KeepSizes(members, enabled, dt);
         OutAtOnce(members);
+        SetThingsAside(members);
         EaseSurfaces(members, dt);
         ReadTouchSkins(members);
 
@@ -1302,6 +1303,7 @@ internal sealed partial class LinkEngine
 
         RereadShafts(members);
 
+        FriendSockets(members, dt);
         SenseEntering(members, enabled, dt);
         PairHands(members, enabled && handsEnabled, dt);
         PairSpots(members, enabled && handsEnabled, dt);
@@ -1370,6 +1372,7 @@ internal sealed partial class LinkEngine
                    || member.Along != Vector3.Zero || member.AlongVelocity != Vector3.Zero || member.LateKicks.Count > 0;
         }
 
+        CarryThings(members, dt);
         any |= FinishFingers(members, dt);
         BeginMarkSkin(members);
 
@@ -8462,6 +8465,7 @@ internal sealed partial class LinkEngine
             (hand.FingerOff, was) = (off, off);
             (hand.ThumbGrip, hand.ThumbStand, hand.ThumbLean) = (ReferenceEquals(shape, HandShape.ShaftGrip) && hand.ShaftGripStep == stepCount ? hand.ThumbWanted : 0f, HandShape.ThumbStandMost * DeformMath.RadiansPerDegree, 0f);
             Array.Clear(hand.FingerMore);
+            TakenFromThing(hand);
         }
         else if (hand.FingerStep < stepCount)
         {
@@ -8494,6 +8498,7 @@ internal sealed partial class LinkEngine
         {
             TwoFrontNext(hand);
             (hand.TwoIn, hand.Tucked) = (TwoInNext(hand, dt), TuckedNext(hand, dt));
+            FadeFromThing(hand, dt);
             var pace = FingerShareRate * MathF.Max(dt, 0f);
             hand.FingerShare = Math.Clamp(hand.FingerShare + Math.Clamp(Math.Clamp(share, 0f, 1f) - hand.FingerShare, -pace, pace), 0f, 1f);
             if (atOnce)
@@ -8507,7 +8512,7 @@ internal sealed partial class LinkEngine
             Note?.Invoke($"{hand.Owner.Label} \"{hand.Setup.Name}\": the skeleton does not say how the fingers lie at rest; they are straightened from the animation's instead");
         }
 
-        if (!(hand.FingerShare > 0f) || !float.IsFinite(hand.FingerGrip + hand.FingerOff.X + hand.FingerOff.Y + hand.ThumbGrip + hand.ThumbStand + hand.ThumbLean))
+        if (!(hand.FingerShare > 0f || hand.CarryFade > 0f) || !float.IsFinite(hand.FingerGrip + hand.FingerOff.X + hand.FingerOff.Y + hand.ThumbGrip + hand.ThumbStand + hand.ThumbLean))
             return;
 
         for (var finger = HandState.Thumb; finger <= HandState.Little; finger++)
@@ -8531,7 +8536,7 @@ internal sealed partial class LinkEngine
                           + HandShape.Tucked[Math.Min(k, HandShape.Tucked.Length - 1)] * tuck) * DeformMath.RadiansPerDegree;
                 var turned = isThumb ? ThumbTurn(one, k, hand.FingerOff.X, hand.ThumbGrip, hand.ThumbStand, hand.ThumbLean) : Quaternion.CreateFromAxisAngle(one.Hinge, angle);
                 var posed = Quaternion.Normalize(turned * one.Straight[k]);
-                var shown = Quaternion.Normalize(shownBefore * Quaternion.Slerp(one.Animated[k], Quaternion.Normalize(Quaternion.Conjugate(posedBefore) * posed), hand.FingerShare));
+                var shown = Quaternion.Normalize(shownBefore * AsRoundThing(hand, finger * 3 + k, Quaternion.Slerp(one.Animated[k], Quaternion.Normalize(Quaternion.Conjugate(posedBefore) * posed), hand.FingerShare)));
                 if (k > 0)
                     at += Vector3.Transform(one.Sits[k], shownBefore);
 
@@ -8642,6 +8647,7 @@ internal sealed partial class LinkEngine
         {
             foreach (var hand in member.Hands)
             {
+                GoOn(hand);
                 if (hand.FingerStep == stepCount - 1 && hand.FingerShare > 0f && hand.Found && member.Ready && hand.FingerProfile is { } shape
                     && member.Editor is { } editor && RestOf(hand, editor, out var rest))
                     PoseFingers(hand, editor, rest, hand.FingerAsked, shape, 0f, dt, hand.FingerOffAsked);

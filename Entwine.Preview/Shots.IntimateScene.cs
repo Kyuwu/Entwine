@@ -175,6 +175,7 @@ internal static partial class Shots
         SceneNotHolding();
         SceneStops();
         SceneEmoteOver();
+        SceneHeld();
         AnimWorld.FreeAll();
         SceneSameBones();
 

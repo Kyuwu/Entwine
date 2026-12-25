@@ -511,6 +511,9 @@ internal sealed unsafe class Deformer
         }
     }
 
+    /// <summary> True when the last step said where a thing lies in this hand (see <see cref="LinkEngine.Carries"/>). With the gate held. </summary>
+    internal bool HoldsThing(HandState hand) => plugin.Configuration.Enabled && Fault == null && engine.Carries(hand);
+
     public SceneMember? Find(string name)
     {
         foreach (var member in scene)
@@ -1562,8 +1565,18 @@ internal sealed unsafe class Deformer
                 most = theirs;
         }
 
-        return most;
+        // With no hand that moves there, the floating friend in one of the user's openings goes on for them, in the pace.
+        return !most.Moves && engine.FriendIn(own, out _, out _, out _) ? new SoloTouch(SoloHand.Friend, false, true) : most;
     }
+
+    /// <summary> The floating friend was in one of this body's openings in the last step: which, how deep in metres and how far in as a share. For the friend's own service and the toys, under the gate. </summary>
+    internal bool FriendIn(Member member, out SocketState? socket, out float depth, out float share) => engine.FriendIn(member, out socket, out depth, out share);
+
+    /// <summary> The last step said where the friend goes at this body (see <see cref="FriendState"/>). </summary>
+    internal bool FriendAnswered(Member member) => plugin.Configuration.Enabled && Fault == null && engine.FriendAnswered(member);
+
+    /// <summary> The step just done left the floating friend's chain bent into an opening, for its host to pose it by (see FriendState). </summary>
+    internal bool FriendShaped(Member member) => plugin.Configuration.Enabled && Fault == null && engine.FriendShaped(member);
 
     /// <summary> What keeps the user from being in intimate mode alone right now, in words after "Not"; empty for nothing. </summary>
     private string NotAlone(SceneMember? own)
@@ -1632,6 +1645,10 @@ internal sealed unsafe class Deformer
         // socket it landed in, though the link has none by now.
         var said = LinkEngine.StrokeHeard(link, ref soundSocket);
         var socket = said.Socket;
+
+        // Alone, the floating friend in an opening is heard as a plug in it is: by the depth the engine has it at.
+        if (state.Solo && !said.Inside && engine.FriendIn(own, out var friendIn, out var friendDepth, out var friendShare))
+            (said, socket) = (new StrokeSaid(friendIn, true, friendDepth, friendShare, null), friendIn);
         if (socket != null)
             soundAt = socket.WorldPos;
         else if (state.Solo && LinkEngine.SoloAt(own, state.Gives) is { } from)
@@ -1796,6 +1813,9 @@ internal sealed unsafe class Deformer
         foreach (var member in scene)
             member.Runtime.Editor = null;
     }
+
+    /// <summary> Whether the body this character is drawn with right now takes part in what is for adults; null while it has none, as while it is drawn anew. </summary>
+    internal static bool? TakesPart(GameObject* actor) => HasCharacterModel(actor) ? !DrawnSmall(actor) : null;
 
     /// <summary> True for a body drawn as one that takes no part in anything for adults (see <see cref="TakesNoPart"/>). </summary>
     private static bool DrawnSmall(GameObject* actor)

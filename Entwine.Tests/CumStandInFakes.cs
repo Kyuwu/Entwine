@@ -59,6 +59,9 @@ internal sealed class FakeStandInWorld : IStandInWorld
     /// <summary> Bones the drawn skeleton has. </summary>
     public int BonesDrawn = CumSkeleton.Count;
 
+    /// <summary> What our model's file is called, once it is drawn. </summary>
+    public Func<string> OurModel = () => CumFiles.ModelName;
+
     /// <summary> Held by the deletes, to check they happen inside it. </summary>
     public object? Gate;
 
@@ -142,7 +145,7 @@ internal sealed class FakeStandInWorld : IStandInWorld
         if (Penumbra != null && !(Penumbra.Assigned.TryGetValue(thing.Index, out var collection) && Penumbra.Collections.ContainsKey(collection)))
             wrong = true;
         thing.ModelFile = wrong ? $"chara/monster/{CumAsset.M}/obj/body/{CumAsset.B}/model/{CumAsset.M}{CumAsset.B}.mdl"
-            : $"|entwine_cum|C:\\Temp\\Entwine\\cum\\v{CumFiles.AssetVersion}\\{CumFiles.ModelName}";
+            : $"|entwine_cum|C:\\Temp\\Entwine\\cum\\v{CumFiles.AssetVersion}\\{OurModel()}";
         thing.Bones = wrong ? 0 : BonesDrawn;
     }
 

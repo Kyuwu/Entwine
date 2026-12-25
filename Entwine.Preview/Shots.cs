@@ -593,6 +593,7 @@ internal static partial class Shots
         var all = guide.StepCount;
         var menuStep = all - 1;
         var syncStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "Sync and Adjust", -1);
+        var animStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "Animations", -1);
         for (var i = 0; i < all; i++)
         {
             guide.Show(i);
@@ -622,6 +623,11 @@ internal static partial class Shots
                 mira.Looping = true;
                 Shot(guide, i, () => ShootTogether($"guide-{index + 1}", new Vector2(960, 740), mainAt, (guide, new Vector2(510, 150), null)));
                 mira.Looping = false;
+            }
+            else if (i == animStep)
+            {
+                // The tab with animations in it: this game has no mods to look through.
+                Shot(guide, i, () => ShootTogether($"guide-{index + 1}", new Vector2(960, 740), (Settle(AnimTab(new ManyAnims().Stage()), AnimSize), new Vector2(20, 20), new Vector2(470, 700)), (guide, new Vector2(510, 150), null)));
             }
             else
             {
@@ -657,12 +663,12 @@ internal static partial class Shots
         Check($"every outline the guide names is drawn by a real control somewhere ({(never.Length == 0 ? "all" : "never drawn: " + string.Join(", ", never))})", never.Length == 0);
 
         string[] core = ["Welcome to Entwine", "Switch it on", "Pair with a friend", "Hold hands and hug"];
-        string[] more = ["Pet and hold", "A hold that stays", "Hands and feet on things", "Sync and Adjust", "Companions", "Make it yours"];
+        string[] more = ["Pet and hold", "A hold that stays", "Hands and feet on things", "Sync and Adjust", "Companions", "Animations", "A floating friend", "Make it yours"];
         string[] adult = ["Adult content", "What do you do?", "The intimate menu"];
         string Titles(int from, int to) => string.Join(", ", Enumerable.Range(from, Math.Max(0, to - from)).Select(i => guide.StepTitle(i)));
         Check($"the path everyone takes is four steps: welcome, switch on, pair from Overview, hold hands and hug ({Titles(0, guide.CoreEnd + 1)})",
             guide.CoreEnd == core.Length - 1 && Enumerable.Range(0, core.Length).All(i => guide.StepTitle(i) == core[i]));
-        Check($"then More: petting, placing a hand, hands and feet on things, Sync and Adjust, companions and Body ({Titles(guide.MoreStep, gate)})",
+        Check($"then More: petting, placing a hand, hands and feet on things, Sync and Adjust, companions, animations, the floating friend and Body ({Titles(guide.MoreStep, gate)})",
             guide.MoreStep == core.Length && gate - guide.MoreStep == more.Length && Enumerable.Range(0, more.Length).All(i => guide.StepTitle(guide.MoreStep + i) == more[i]));
         Check($"with adult content on, three steps for adults close it: the switch, What I do on Body, the intimate menu ({Titles(gate, all)})",
             all - gate == adult.Length && Enumerable.Range(0, adult.Length).All(i => guide.StepTitle(gate + i) == adult[i]));

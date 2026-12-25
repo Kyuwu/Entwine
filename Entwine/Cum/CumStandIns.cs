@@ -108,7 +108,8 @@ internal sealed class CumStandIns : IDisposable
     private readonly StandIn?[] doomed = new StandIn?[MostStandIns * 2];
     private int queued, doomedCount;
 
-    private long lastMadeAt = long.MinValue / 2, lastDrawnAt = long.MinValue / 2, noSlotUntil, renderedAt, changedAt;
+    private readonly StandInTurns turns;
+    private long noSlotUntil, renderedAt, changedAt;
     private bool started, inGPose, disposed, filesTold, fullTold;
     private uint territory;
 
@@ -123,8 +124,9 @@ internal sealed class CumStandIns : IDisposable
     /// <summary> Object table places of stand-ins, 1024 of them: Entwine's own loops over characters leave these out. </summary>
     private static readonly ulong[] Marks = new ulong[16];
 
-    public CumStandIns(IStandInWorld world, IPenumbraTemp penumbra, CumFiles files, object gate, Action<string> log, bool filesInline = false)
+    public CumStandIns(IStandInWorld world, IPenumbraTemp penumbra, CumFiles files, object gate, Action<string> log, bool filesInline = false, StandInTurns? turns = null)
     {
+        this.turns = turns ?? new StandInTurns();
         this.world = world;
         this.penumbra = penumbra;
         this.files = files;
@@ -135,9 +137,9 @@ internal sealed class CumStandIns : IDisposable
             looks[i] = new StandInLook();
     }
 
-    /// <summary> True for a place in the object table that holds a cum stand-in. </summary>
+    /// <summary> True for a place in the object table that holds a cum stand-in, or the thing that circles the user. </summary>
     public static bool IsStandIn(int objectIndex)
-        => objectIndex >= 0 && objectIndex < Marks.Length * 64 && (Marks[objectIndex >> 6] & (1UL << (objectIndex & 63))) != 0;
+        => Companions.OrbiterBody.IsOrbiter(objectIndex) || objectIndex >= 0 && objectIndex < Marks.Length * 64 && (Marks[objectIndex >> 6] & (1UL << (objectIndex & 63))) != 0;
 
     private static void Mark(int objectIndex, bool on)
     {
@@ -627,7 +629,7 @@ internal sealed class CumStandIns : IDisposable
     /// <summary> Makes one stand-in that a look asked for and does not have, at most one a call and one every quarter second, and none while Penumbra does not answer. </summary>
     private void MakeWanted(long now)
     {
-        if (penumbraAnswers != true || now < noSlotUntil || now - lastMadeAt < MakeEveryMs || (changedAt != 0 && now - changedAt < SettleMs))
+        if (penumbraAnswers != true || now < noSlotUntil || now - turns.MadeAt < MakeEveryMs || (changedAt != 0 && now - changedAt < SettleMs))
             return;
 
         for (var l = 0; l < looks.Length; l++)
@@ -654,7 +656,7 @@ internal sealed class CumStandIns : IDisposable
                 if (!world.Player(out var at, out _))
                     return;
 
-                lastMadeAt = now;
+                turns.MadeAt = now;
                 var made = world.Make(at - new Vector3(0f, 2f, 0f), inGPose);
                 if (!made.Made)
                 {
@@ -728,10 +730,10 @@ internal sealed class CumStandIns : IDisposable
                     return;
                 }
 
-                if (now - lastDrawnAt < MakeEveryMs || !world.ReadyToDraw(standIn))
+                if (now - turns.DrawnAt < MakeEveryMs || !world.ReadyToDraw(standIn))
                     return;
 
-                lastDrawnAt = now;
+                turns.DrawnAt = now;
                 world.Draw(standIn);
                 Advance(standIn, StandInStage.Drawing, now);
                 return;

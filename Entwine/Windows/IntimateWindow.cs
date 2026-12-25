@@ -131,7 +131,10 @@ internal sealed partial class IntimateWindow : Window
             DrawStatus();
             var sockets = DrawSockets();
             if (view.Solo)
+            {
+                DrawFriend();
                 NoTools();
+            }
             else
                 DrawTools(sockets);
             DrawCumRow();
@@ -656,6 +659,127 @@ internal sealed partial class IntimateWindow : Window
 
     /// <summary> For the offline preview's checks: where the middle of Inside, of Pull out and of the aim was drawn last; zero while they do not show. </summary>
     internal readonly Vector2[] FinishAt = new Vector2[2];
+
+    /// <summary> Where the friend row's pills are, for the preview's checks: the vagina, the anus and the mouth. </summary>
+    internal readonly Vector2[] FriendAt = new Vector2[3];
+
+    private const string FriendLabel = "Friend";
+
+    /// <summary> Alone, with the floating friend out: where it goes, into the vagina, the anus or the mouth, of those the body has on. Pressing the one it is in takes it out,
+    /// and it floats round the user again. The same setting as Where on its card. </summary>
+    private void DrawFriend()
+    {
+        Array.Clear(FriendAt);
+        if (!view.ShowFriend)
+            return;
+
+        Span<int> ids = stackalloc int[3];
+        var count = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            if (view.FriendReach[i] || view.FriendPicked == i)
+                ids[count++] = i;
+        }
+
+        if (count == 0)
+            return;
+
+        var width = Width * S;
+        var line = ImGui.GetTextLineHeight();
+        var list = ImGui.GetWindowDrawList();
+        var top = ImGui.GetCursorScreenPos() + new Vector2(0f, 6f * S);
+        list.AddLine(top, top + new Vector2(width, 0f), Theme.U32(Theme.Line, 0.55f));
+        ImGui.Dummy(new Vector2(width, 13f * S));
+        var height = ImGui.GetFrameHeight();
+        var min = ImGui.GetCursorScreenPos();
+        list.AddText(new Vector2(min.X, MathF.Round(min.Y + (height - line) * 0.5f)), Theme.U32(Theme.Faint), FriendLabel);
+        var lit = view.FriendPicked;
+        var (clicked, hovered) = DrawPills("friend", min, ImGui.CalcTextSize(FriendLabel).X + 16f * S, IntimateView.FriendNames, ids[..count], lit, true, view.FriendReach, lit, FriendAt, out _);
+        if (hovered >= 0)
+            Ui.Tooltip(hovered == lit ? "Takes your floating friend out: it floats round you again." : !view.FriendReach[hovered] ? "Not on your body right now." : "Your floating friend goes in here.");
+        if (clicked >= 0)
+            view.PickFriend?.Invoke(clicked == lit ? -1 : clicked);
+
+        GuideMarks.Rect("menu-friend", min, min + new Vector2(width, height));
+        ImGui.SetCursorScreenPos(min);
+        ImGui.Dummy(new Vector2(width, height));
+        DrawFriendDepth(list, width, height, line, ImGui.CalcTextSize(FriendLabel).X + 16f * S);
+
+        // One that cums: in the opening, or pulled out just before so it lands over it.
+        if (!view.FriendCums)
+            return;
+
+        Span<int> both = [0, 1];
+        Span<bool> reach = [true, true];
+        var finish = ImGui.GetCursorScreenPos();
+        list.AddText(new Vector2(finish.X, MathF.Round(finish.Y + (height - line) * 0.5f)), Theme.U32(Theme.Faint), FinishLabel);
+        var pulled = view.FriendPullOut ? 1 : 0;
+        var finishLabel = ImGui.CalcTextSize(FinishLabel).X + 12f * S;
+        var (pick, over) = DrawPills("friend-finish", finish, finishLabel, FinishNames, both, pulled, true, reach, pulled, FriendFinishAt, out var finishBar);
+        if (over >= 0)
+            Ui.Tooltip(over == 1 ? "Your floating friend comes out just before the climax and cums over you." : "Your floating friend stays in and cums inside you.");
+        if (pick >= 0 && pick != pulled)
+            view.PickFriendFinish?.Invoke(pick == 1);
+
+        // Its aim, as a pull-out's: it flies there, so every place is in reach.
+        Span<bool> anywhere = [true, true, true, true, true];
+        if (view.FriendPullOut)
+            AimChip(list, new Vector2(finish.X + finishLabel, finish.Y), finishBar - 6f * S, height, "friend-aim", view.FriendAim, anywhere, true, view.PickFriendAim, ref FriendAimAt,
+                "Where your floating friend cums: it flies there in time. Click for the next place.");
+
+        GuideMarks.Rect("menu-friend-finish", finish, finish + new Vector2(width, height));
+        ImGui.SetCursorScreenPos(finish);
+        ImGui.Dummy(new Vector2(width, height));
+    }
+
+    /// <summary> Where the friend's Finish pills and its aim are, for the preview's checks. </summary>
+    internal readonly Vector2[] FriendFinishAt = new Vector2[2];
+    internal Vector2 FriendAimAt;
+
+    private const string DepthLabel = "Depth";
+
+    /// <summary> Where the friend's Depth slider runs, from its least to its most, for the preview's checks. </summary>
+    internal Vector2 FriendDepthFrom, FriendDepthTo;
+
+    /// <summary> How deep the floating friend goes: a slider in line with the pills above, its share beside it, set as it is dragged and saved once it is let go. </summary>
+    private void DrawFriendDepth(ImDrawListPtr list, float width, float height, float line, float labelWidth)
+    {
+        var min = ImGui.GetCursorScreenPos();
+        list.AddText(new Vector2(min.X, MathF.Round(min.Y + (height - line) * 0.5f)), Theme.U32(Theme.Faint), DepthLabel);
+        var share = Math.Clamp(view.FriendDepth, Companions.OrbiterConfig.DepthLeast, Companions.OrbiterConfig.DepthMost);
+        var room = ImGui.CalcTextSize("100 %").X;
+        var (from, to) = (MathF.Round(min.X + labelWidth + 6f * S), MathF.Round(min.X + width - room - 10f * S));
+        var middle = MathF.Round(min.Y + height * 0.5f);
+        (FriendDepthFrom, FriendDepthTo) = (new Vector2(from, middle), new Vector2(to, middle));
+
+        ImGui.SetCursorScreenPos(new Vector2(from - 6f * S, min.Y));
+        ImGui.InvisibleButton("friend-depth", new Vector2(to - from + 12f * S, height));
+        var (over, held) = (ImGui.IsItemHovered(), ImGui.IsItemActive());
+        if (held && to > from)
+        {
+            var least = Companions.OrbiterConfig.DepthLeast;
+            var picked = MathF.Round(Math.Clamp(least + (ImGui.GetIO().MousePos.X - from) / (to - from) * (1f - least), least, 1f) * 20f) / 20f;
+            if (MathF.Abs(picked - share) > 1e-4f)
+                view.SetFriendDepth?.Invoke(share = picked, false);
+        }
+
+        if (ImGui.IsItemDeactivated())
+            view.SetFriendDepth?.Invoke(share, true);
+        if (over || held)
+            Ui.Tooltip("How deep your floating friend goes, as a share of how far it can.");
+
+        var bar = 6f * S;
+        var at = from + (to - from) * (share - Companions.OrbiterConfig.DepthLeast) / (1f - Companions.OrbiterConfig.DepthLeast);
+        list.AddRectFilled(new Vector2(from, middle - bar * 0.5f), new Vector2(to, middle + bar * 0.5f), Theme.U32(Theme.Raised), bar * 0.5f);
+        list.AddRectFilled(new Vector2(from, middle - bar * 0.5f), new Vector2(at, middle + bar * 0.5f), Theme.U32(Theme.Blend(0.15f)), bar * 0.5f);
+        list.AddCircleFilled(new Vector2(at, middle), (held || over ? 7f : 6f) * S, Theme.U32(Theme.Text));
+        var text = $"{share * 100f:F0} %";
+        list.AddText(new Vector2(MathF.Round(min.X + width - ImGui.CalcTextSize(text).X), MathF.Round(min.Y + (height - line) * 0.5f)), Theme.U32(Theme.Text), text);
+
+        GuideMarks.Rect("menu-friend-depth", min, min + new Vector2(width, height));
+        ImGui.SetCursorScreenPos(min);
+        ImGui.Dummy(new Vector2(width, height));
+    }
     internal Vector2 AimAt;
 
     /// <summary> At the bottom: where it goes (the body's sockets, or outside) and how the climax ends, each as one small bar; the one picked (or else the one in use) lit. </summary>
@@ -805,10 +929,15 @@ internal sealed partial class IntimateWindow : Window
 
     /// <summary> The aim of a pull-out as one chip: a click goes on to the next place in reach, and round to straight ahead. </summary>
     private void DrawAim(ImDrawListPtr list, Vector2 min, float right, float height)
+        => AimChip(list, min, right, height, "aim", view.Aim, view.AimReach, view.MayFinish, view.PickAim, ref AimAt, AimTip);
+
+    /// <summary> A pull-out's aim as one chip, at the right of the space it has: which place, which are in reach, whether it may be changed now, what picks the next, where
+    /// its middle is for the preview's checks, and what its tip says. </summary>
+    private void AimChip(ImDrawListPtr list, Vector2 min, float right, float height, string id, int picked, ReadOnlySpan<bool> reach, bool may, Action<int>? pick, ref Vector2 middle, string tip)
     {
-        var aim = Math.Clamp(view.Aim, 0, view.AimReach.Length - 1);
+        var aim = Math.Clamp(picked, 0, reach.Length - 1);
         var name = Intimate.IntimateBridge.AimNames[aim];
-        var inReach = view.AimReach[aim];
+        var inReach = reach[aim];
         var icon = ImGui.GetTextLineHeight() * 0.8f;
         var wide = MathF.Min(right - min.X, icon + ImGui.CalcTextSize(name).X + 20f * S);
         if (wide < icon + 14f * S)
@@ -816,32 +945,32 @@ internal sealed partial class IntimateWindow : Window
 
         var from = new Vector2(right - wide, min.Y + 2f * S);
         var to = new Vector2(right, min.Y + height - 2f * S);
-        AimAt = (from + to) * 0.5f;
+        middle = (from + to) * 0.5f;
         ImGui.SetCursorScreenPos(from);
-        var clicked = ImGui.InvisibleButton("aim", to - from) && view.MayFinish;
+        var clicked = ImGui.InvisibleButton(id, to - from) && may;
         var hovered = ImGui.IsItemHovered();
-        var strength = view.MayFinish ? 1f : 0.45f;
+        var strength = may ? 1f : 0.45f;
         var rounding = (to.Y - from.Y) * 0.5f;
-        list.AddRectFilled(from, to, Theme.U32(hovered && view.MayFinish ? Theme.RaisedHover : Theme.Card, strength), rounding);
+        list.AddRectFilled(from, to, Theme.U32(hovered && may ? Theme.RaisedHover : Theme.Card, strength), rounding);
         list.AddRect(from, to, Theme.U32(Theme.Line, strength), rounding, ImDrawFlags.None, S);
         var ink = inReach ? Theme.Text : Theme.Faint;
         Ui.IconAt(list, FontAwesomeIcon.Crosshairs, new Vector2(from.X + 9f * S + icon * 0.5f, (from.Y + to.Y) * 0.5f), Theme.U32(inReach ? Theme.Pink : Theme.Faint, strength), 0.8f);
         var words = Ui.Fit(name, wide - icon - 16f * S);
         list.AddText(new Vector2(MathF.Round(from.X + 13f * S + icon), MathF.Round((from.Y + to.Y - ImGui.GetTextLineHeight()) * 0.5f)), Theme.U32(ink, strength), words);
         if (hovered)
-            Ui.Tooltip(inReach ? AimTip : AimFarTip);
+            Ui.Tooltip(inReach ? tip : AimFarTip);
 
         if (!clicked)
             return;
 
-        for (var step = 1; step <= view.AimReach.Length; step++)
+        for (var step = 1; step <= reach.Length; step++)
         {
-            var next = (aim + step) % view.AimReach.Length;
-            if (!view.AimReach[next])
+            var next = (aim + step) % reach.Length;
+            if (!reach[next])
                 continue;
 
             if (next != aim)
-                view.PickAim?.Invoke(next);
+                pick?.Invoke(next);
             return;
         }
     }

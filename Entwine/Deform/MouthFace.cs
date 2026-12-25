@@ -740,6 +740,8 @@ internal sealed partial class LinkEngine
         var surface = owner.Surface;
         float At(int i)
         {
+            if (plug.OwnRadius > 0f)
+                return plug.OwnRadius;
             var name = plug.Names.Length == 0 ? string.Empty : plug.Names[Math.Min(i, plug.Names.Length - 1)];
             if (surface == null || name.Length == 0)
                 return usual;

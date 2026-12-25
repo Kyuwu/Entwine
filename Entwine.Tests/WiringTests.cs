@@ -15,8 +15,8 @@ internal static class WiringTests
     /// <summary> What the game's frame update has to step, whatever shows. </summary>
     private static readonly string[] UpdateMust =
     [
-        "Tracker.OnFrameworkUpdate", "Companions.Tick", "Sounds.Tick", "drawWatch.Tick", "Acts.TickHidden", "Hotkeys.Tick", "Intimate.Tick", "Deformer.Maintain", "Deformer.KissFaces",
-        "Tools.Tick", "Toys.Tick", "Pairing.Tick", "Prompts.Tick", "serverBar.Tick", "Configuration.SaveWhenDue",
+        "Tracker.OnFrameworkUpdate", "Companions.Tick", "Orbiter.Tick", "Sounds.Tick", "drawWatch.Tick", "Acts.TickHidden", "Hotkeys.Tick", "Intimate.Tick", "Deformer.Maintain", "Deformer.KissFaces",
+        "Tools.Tick", "animations.Tick", "Toys.Tick", "Pairing.Tick", "Prompts.Tick", "serverBar.Tick", "Configuration.SaveWhenDue",
     ];
 
     /// <summary> The files that may read the draw pass's own clock: what they time is only seen, or pressed while it is seen (the button of What's new that is held). </summary>
@@ -74,6 +74,9 @@ internal static class WiringTests
         t.Check($"wiring: the draw pass only draws and listens for a key being chosen ({(odd.Length == 0 ? "nothing else" : "also " + string.Join(", ", odd))}). It stops while the game's interface is hidden: anything that has to go on belongs in the frame update",
             draw.Length > 0 && odd.Length == 0);
 
+        t.Check("wiring: the floating friend is placed in the render hook, after the bones", Body(plugin, "private void OnAfterPoseEdits()") is var hook && hook.Contains("Orbiter.Frame(", StringComparison.Ordinal)
+            && hook.IndexOf("Deformer.Run(", StringComparison.Ordinal) < hook.IndexOf("Orbiter.Frame(", StringComparison.Ordinal));
+        t.Check("wiring: the game's effects and the hearts both ask whether effects may show now", Read("Interop/GameVfx.cs").Contains("NoEffectsNow", StringComparison.Ordinal) && Read("Windows/Bursts.cs").Contains("NoEffectsNow", StringComparison.Ordinal));
         var missing = UpdateMust.Where(call => !update.Contains(call + "(", StringComparison.Ordinal)).ToArray();
         t.Check($"wiring: the game's frame update steps everything that goes on unseen ({(missing.Length == 0 ? "all there" : "missing " + string.Join(", ", missing))})",
             update.Length > 0 && missing.Length == 0);

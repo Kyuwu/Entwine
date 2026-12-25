@@ -201,7 +201,19 @@
     <Compile Include="..\Entwine\Cum\StandInBones.cs" Link="Plugin\StandInBones.cs" />
     <Compile Include="..\Entwine\Cum\CumStandIns.cs" Link="Plugin\CumStandIns.cs" />
     <Compile Include="..\Entwine\Cum\CumTestPattern.cs" Link="Plugin\CumTestPattern.cs" />
+    <!-- The thing that circles the user: its round, its models, their files and its life; and how companions fade in and out. -->
+    <Compile Include="..\Entwine\Companions\OrbiterData.cs" Link="Plugin\OrbiterData.cs" />
+    <Compile Include="..\Entwine\Companions\Orbit.cs" Link="Plugin\Orbit.cs" />
+    <Compile Include="..\Entwine\Companions\OrbiterShapes.cs" Link="Plugin\OrbiterShapes.cs" />
+    <Compile Include="..\Entwine\Companions\OrbiterModels.cs" Link="Plugin\OrbiterModels.cs" />
+    <Compile Include="..\Entwine\Companions\OrbiterFiles.cs" Link="Plugin\OrbiterFiles.cs" />
+    <Compile Include="..\Entwine\Companions\OrbiterBody.cs" Link="Plugin\OrbiterBody.cs" />
     <Compile Include="..\Entwine\Companions\Appearing.cs" Link="Plugin\Appearing.cs" />
+    <Compile Include="..\Entwine\Companions\AimFlight.cs" Link="Plugin\AimFlight.cs" />
+    <Compile Include="..\Entwine\Companions\Flight.cs" Link="Plugin\Flight.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.Carry.cs" Link="Plugin\LinkEngine.Carry.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.Friend.cs" Link="Plugin\LinkEngine.Friend.cs" />
+    <Compile Include="..\Entwine\Companions\OwnModels.cs" Link="Plugin\OwnModels.cs" />
     <!-- The animations in the user's mods, read without the game. -->
     <Compile Include="..\Entwine\Anims\*.cs" Exclude="..\Entwine\Anims\AnimService.cs" Link="Plugin\%(Filename)%(Extension)" />
     <Compile Include="..\Entwine\Companions\WithYou.cs" Link="Plugin\WithYou.cs" />

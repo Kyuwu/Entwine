@@ -601,7 +601,7 @@ internal static class CumModelTests
     }
 
     /// <summary> A game file read by Lumina from bytes, as Dalamud reads the game's own. </summary>
-    private static TFile Load<TFile>(byte[] data) where TFile : Lumina.Data.FileResource, new()
+    internal static TFile Load<TFile>(byte[] data) where TFile : Lumina.Data.FileResource, new()
     {
         var file = new TFile();
         typeof(Lumina.Data.FileResource).GetProperty("Data")!.SetValue(file, data);

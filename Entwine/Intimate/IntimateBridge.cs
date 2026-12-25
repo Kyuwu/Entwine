@@ -35,7 +35,8 @@ internal static class IntimateBridge
     {
         view.Active = state.Active;
         view.Solo = state.Solo;
-        view.Moves = !state.Solo ? SoloMoves.Nothing : state.Touch is { Own: true, Pet: false } touch && (touch.Moves || (touch.Penis && touch.Does == SoloHand.Rests)) ? touch.Right ? SoloMoves.RightHand : SoloMoves.LeftHand
+        view.Moves = !state.Solo ? SoloMoves.Nothing : state.Touch.Does == SoloHand.Friend ? SoloMoves.Friend
+            : state.Touch is { Own: true, Pet: false } touch && (touch.Moves || (touch.Penis && touch.Does == SoloHand.Rests)) ? touch.Right ? SoloMoves.RightHand : SoloMoves.LeftHand
             : ownLoop ? SoloMoves.Emote : SoloMoves.Nothing;
         if (!state.Active)
         {

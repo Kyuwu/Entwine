@@ -406,7 +406,7 @@ internal static class CumModelWriter
         return (x >> 8) / 16777216f;
     }
 
-    private sealed class Maker(int firstBone)
+    internal sealed class Maker(int firstBone)
     {
         public readonly List<Vertex> Vertices = new();
         public readonly List<ushort> Indices = new();
@@ -497,7 +497,7 @@ internal static class CumModelWriter
     private static Vector2 UvShift(int bone) => new(Hash(bone, 1), Hash(bone, 2));
 
     /// <summary> An icosahedron split once: 42 points on the unit sphere and 80 triangles. </summary>
-    private static (Vector3[] Points, int[] Triangles) Icosphere()
+    internal static (Vector3[] Points, int[] Triangles) Icosphere()
     {
         var g = (1f + MathF.Sqrt(5f)) / 2f;
         var points = new List<Vector3>

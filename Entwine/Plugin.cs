@@ -62,6 +62,9 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> The user's companions: characters made on this computer that are summoned beside them and follow them. </summary>
     internal Companions.CompanionService Companions { get; }
 
+    /// <summary> The little thing that circles the user, on this screen alone. </summary>
+    internal Companions.OrbiterService Orbiter { get; }
+
     /// <summary> The game's own effects, for companions that come and go. </summary>
     internal GameVfx Vfx { get; }
 
@@ -165,8 +168,10 @@ public sealed class Plugin : IDalamudPlugin
         Sounds = new Sound.SoundService(this);
         Vfx = new GameVfx();
         Companions = new Companions.CompanionService(this);
+        var turns = new Entwine.Cum.StandInTurns();
         StandIns = new Entwine.Cum.CumStandIns(new Entwine.Cum.GameStandInWorld(), Entwine.Cum.PenumbraTemp.Game,
-            new Entwine.Cum.CumFiles(Entwine.Cum.CumFiles.DefaultFolder, path => Data.GetFile(path)?.Data), Deformer.Gate, FileLog.Write);
+            new Entwine.Cum.CumFiles(Entwine.Cum.CumFiles.DefaultFolder, path => Data.GetFile(path)?.Data), Deformer.Gate, FileLog.Write, turns: turns);
+        Orbiter = new Companions.OrbiterService(this, turns);
         Cum = new Entwine.Cum.CumService(this, StandIns);
 
         Pairing.CompanionsOut = Companions.SharedCode;
@@ -286,6 +291,16 @@ public sealed class Plugin : IDalamudPlugin
         serverBar.Dispose();
         Theme.PushIconFont = null;
 
+        try
+        {
+            Orbiter.Dispose();
+            Bursts.Clear();
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Could not take the floating friend away while unloading.");
+        }
+
         Toys.Dispose();
         Sounds.Dispose();
 
@@ -360,6 +375,7 @@ public sealed class Plugin : IDalamudPlugin
         Tracker.OnFrameworkUpdate();
         Companions.Tick();
         StandIns.Tick(Cum.On, Entwine.Cum.CumStandIns.TestAllowed(Configuration.Enabled, Configuration.AdultContent));
+        Orbiter.Tick();
         Sounds.Tick((float)framework.UpdateDelta.TotalSeconds);
         try
         {
@@ -482,6 +498,7 @@ public sealed class Plugin : IDalamudPlugin
         if (!Configuration.WriteEarly)
             Deformer.Run();
 
+        Orbiter.Frame();
         Tracker.OnAfterPoseEdits();
     }
 

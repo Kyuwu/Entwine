@@ -975,7 +975,7 @@ internal sealed partial class LinkEngine
         foreach (var socket in body.Sockets)
         {
             var e = socket.Enter;
-            if (e.Plug is { } plug && !e.Light && IntimateWatch.CountsAsIn(e.Depth, e.Length, e.Strength) && e.Depth > best.Depth)
+            if (e.Plug is { Friend: false } plug && !e.Light && IntimateWatch.CountsAsIn(e.Depth, e.Length, e.Strength) && e.Depth > best.Depth)
                 best = new IntimateLink(true, plug.Owner, false, e.Depth, e.Share, socket);
         }
 

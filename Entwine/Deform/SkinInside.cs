@@ -142,7 +142,7 @@ internal sealed partial class LinkEngine
     /// <summary> How far a plug's skin stands from its line at the most along one of its bones, where that is of scale 1, in its body's own measure: at least what it was taken to be on the whole. </summary>
     private static float OwnSkin(PlugState plug, int bone, float radius)
     {
-        if (plug.Owner.Surface is not { } surface || bone >= plug.Names.Length)
+        if (plug.Friend || plug.Owner.Surface is not { } surface || bone >= plug.Names.Length)
             return radius;
 
         var most = radius;

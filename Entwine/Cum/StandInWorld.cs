@@ -93,6 +93,13 @@ internal readonly record struct MadeStandIn(uint Slot, nint Address, ushort Inde
     public bool Made => Slot != NoSlot && Address != 0;
 }
 
+/// <summary> When a stand-in was last made and last drawn, shared by everything that makes them:
+/// two loading at once took each other's files, so they take turns (see <see cref="CumStandIns.MakeEveryMs"/>). </summary>
+internal sealed class StandInTurns
+{
+    public long MadeAt = long.MinValue / 2, DrawnAt = long.MinValue / 2;
+}
+
 /// <summary> What the stand-ins need from the game; the checks use a made-up one.
 /// Called on the game's main thread only. </summary>
 internal interface IStandInWorld
