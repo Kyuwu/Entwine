@@ -67,6 +67,7 @@
     <Compile Include="..\Entwine\DrawWatch.cs" Link="Plugin\DrawWatch.cs" />
     <Compile Include="..\Entwine\Sound\SoundFiles.cs" Link="Plugin\SoundFiles.cs" />
     <Compile Include="..\Entwine\Deform\Bulge.cs" Link="Plugin\Bulge.cs" />
+    <Compile Include="..\Entwine\Deform\SkinInside.cs" Link="Plugin\SkinInside.cs" />
     <Compile Include="..\Entwine\Deform\OwnSize.cs" Link="Plugin\OwnSize.cs" />
     <Compile Include="..\Entwine\Deform\HeldCheck.cs" Link="Plugin\HeldCheck.cs" />
     <Compile Include="..\Entwine\Deform\Intimate.cs" Link="Plugin\Intimate.cs" />
