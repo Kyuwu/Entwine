@@ -6,7 +6,7 @@
     "Description": "Hands that hold and pet, hugs, companions, and pairing with friends. Adult (18+) parts and an intimate mode, off until you switch them on. Nothing leaves your computer until you turn on pairing.",
     "InternalName": "Entwine",
     "AssemblyVersion": "1.8.0.0",
-    "TestingAssemblyVersion": "1.8.0.0",
+    "TestingAssemblyVersion": "1.8.1.0",
     "RepoUrl": "https://github.com/Kyuwu/Entwine",
     "IconUrl": "https://raw.githubusercontent.com/Kyuwu/Entwine/main/Entwine/images/icon.png",
     "ApplicableVersion": "any",
@@ -16,14 +16,14 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "AcceptsFeedback": false,
-    "DownloadCount": 14915,
-    "LastUpdate": 1798066871,
+    "DownloadCount": 15361,
+    "LastUpdate": 1798165997,
     "LoadPriority": 0,
     "LoadRequiredState": 0,
     "LoadSync": false,
     "CanUnloadAsync": false,
     "DownloadLinkInstall": "https://github.com/Kyuwu/Entwine/releases/latest/download/latest.zip",
-    "DownloadLinkTesting": "https://github.com/Kyuwu/Entwine/releases/latest/download/latest.zip",
+    "DownloadLinkTesting": "https://github.com/Kyuwu/Entwine/releases/download/testing-1.8.1.0/latest.zip",
     "DownloadLinkUpdate": "https://github.com/Kyuwu/Entwine/releases/latest/download/latest.zip"
   }
 ]
