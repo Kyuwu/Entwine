@@ -2,6 +2,13 @@ using System;
 using System.Linq;
 using Entwine.Tests;
 
+if (args.Contains("anims-find"))
+{
+    var atAf = Array.IndexOf(args, "anims-find");
+    AnimsFind.Run(atAf + 1 < args.Length ? args[atAf + 1] : null);
+    return 0;
+}
+
 if (args.Contains("groupchecks"))
 {
     if (args.Contains("overlap"))

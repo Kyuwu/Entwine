@@ -222,6 +222,12 @@ internal sealed class GuideWindow : Window
                 ["companions-new", "companions-edit"], ShowCompanions, CompanionChecks,
                 "Your pairs see your companions. They work in GPose too."),
 
+            new(Chapter.More, FontAwesomeIcon.Film, "Animations",
+                () => "The Animations tab has the animations for two from your Penumbra mods, in folders, each as a small moving preview. Click one: it plays on you and a companion, where you stand or sit. "
+                      + "The two arrows on it swap you round, the heart keeps it under Loved.",
+                ["animations-with"], () => showMain(MainWindow.Tab.Animations), AnimationChecks,
+                "Walk away or press Stop and it is over. Only you see it."),
+
             new(Chapter.More, FontAwesomeIcon.Bars, "Make it yours",
                 () => "Body sets how your character jiggles, the face it keeps and how fast its emotes play. Settings, General, Main window tabs picks the tabs: one you switch off is a page of the settings instead.",
                 ["mine-body"], ShowBody, null,
@@ -827,6 +833,8 @@ internal sealed class GuideWindow : Window
         var done = phrases.Get(6, Number(count), string.Empty, static (a, _) => a == "1" ? "1 companion made" : $"{a} companions made");
         return One(new(done, "No companion yet", count > 0));
     }
+
+    private Check[] AnimationChecks() => One(new("You played one", "None played yet", Config.AnimLately is { Count: > 0 }));
 
     /// <summary> Intimate mode's switch, and whether a round goes on right now. </summary>
     private Check[] MenuChecks()

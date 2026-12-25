@@ -208,7 +208,7 @@ internal static partial class PairingChecks
             service.OutCount == 0 && !service.View(made).Out && service.View(made).Note.Length == 0 && game.Config.Companions!.Contains(made));
 
         var tabs = Entwine.Windows.MainMenu.Shown(null, null, adult: true).Select(item => item.ToString()).ToArray();
-        Check($"companions: the main window's tabs are Overview, Touch, Body, Intimate, Companions until the user changes them ({string.Join(", ", tabs)})", tabs.SequenceEqual(["Overview", "Touch", "Body", "Intimate", "Companions"]));
+        Check($"companions: the main window's tabs are Overview, Touch, Body, Intimate, Animations, Companions until the user changes them ({string.Join(", ", tabs)})", tabs.SequenceEqual(["Overview", "Touch", "Body", "Intimate", "Animations", "Companions"]));
 
         service.AskDelete(second);
         Check("companions: deleting waits for the game's next frame", game.Config.Companions.Contains(second));

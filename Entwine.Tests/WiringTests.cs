@@ -21,7 +21,7 @@ internal static class WiringTests
 
     /// <summary> The files that may read the draw pass's own clock: what they time is only seen, or pressed while it is seen (the button of What's new that is held). </summary>
     private static readonly string[] DrawClockMay =
-        ["Plugin.cs", "Windows/ActInput.cs", "Windows/ChangelogWindow.cs", "Windows/IntimateWindow.cs", "Windows/LineUpNudges.cs", "Windows/Toasts.cs", "Windows/Ui.cs"];
+        ["Plugin.cs", "Windows/ActInput.cs", "Windows/ChangelogWindow.cs", "Windows/IntimateWindow.cs", "Windows/LineUpNudges.cs", "Windows/MainWindow.Animations.cs", "Windows/Toasts.cs", "Windows/Ui.cs"];
 
     public static void Run(T t)
     {
@@ -136,6 +136,28 @@ internal static class WiringTests
             var finish = runLocked.IndexOf("Finish()", step.Index, StringComparison.Ordinal);
             inOrder &= skins >= 0 && render > step.Index && render < finish;
         }
+
+        // An animation of the Animations tab counts as the game's own only when nothing has looked at a body before it is laid.
+        var lays = runLocked.IndexOf("LayAnimation(", StringComparison.Ordinal);
+        var looks = new[] { "StepIntimate(config, enabled, true", "tools.Frame(", "SceneFile.Before(", "engine.Step(" }.Select(call => runLocked.IndexOf(call, StringComparison.Ordinal)).ToArray();
+        t.Check("wiring: an animation is laid on the bodies after they were gathered and before anything looks at them, once a frame",
+            lays > runLocked.LastIndexOf("stepping.Add(", StringComparison.Ordinal) && looks.All(look => look > lays) && runLocked.LastIndexOf("LayAnimation(", StringComparison.Ordinal) == lays);
+
+        t.Check("wiring: switched off, the bodies are still stepped until an animation has shown its way back", Regex.IsMatch(runLocked, @"if \(!enabled && [^)]*&& !Anims\.Shows\)"));
+
+        // What the safety page promises, as far as the source can say it: nothing of the tab sends, plays or writes anything of the user's.
+        var service = Read("Anims/AnimService.cs");
+        t.Check("wiring: the Animations tab never uses an emote or a command, never writes a character and hands nothing to Penumbra but questions",
+            service.Length > 0 && !Regex.IsMatch(service, @"SetPosition|SetRotation|SetMode|PlayTimeline|ProcessCommand|ExecuteCommand|ExecuteEmote|\.Position\s*=|\.Rotation\s*=|unsafe")
+            && Regex.Matches(service, @"GetIpcSubscriber<[^>]*>\(""([^""]+)""\)").Select(m => m.Groups[1].Value).Order().SequenceEqual(["Penumbra.GetModDirectory", "Penumbra.ResolveGameObjectPath"]));
+
+        // Where a companion is put for one is in code only the game runs; the rule itself is checked in AnimsServiceTests.
+        var companions = Read("Companions/CompanionService.cs");
+        var (stands, posed) = (Body(companions, "private bool StandsWithYou("), Body(companions, "private void PosedWithYou("));
+        t.Check("wiring: for an animation a companion is put as high as the user is drawn, in group pose too, and there wherever a tool has put the user",
+            stands.IndexOf("with.Height(", StringComparison.Ordinal) is >= 0 and var high && high < stands.IndexOf("with.Step(", StringComparison.Ordinal)
+            && posed.Contains("with.Pose(", StringComparison.Ordinal) && !posed.Contains("with.Put(", StringComparison.Ordinal) && !posed.Contains("GamePlaceOf(", StringComparison.Ordinal)
+            && stands.IndexOf("DrawnAt(", StringComparison.Ordinal) is >= 0 and var where && where < high && posed.Contains("DrawnOff(&chara->GameObject).Y, OnFeet(companion)", StringComparison.Ordinal));
 
         var lastStep = steps.Count > 0 ? steps[^1].Index : -1;
         inOrder &= lastStep > runLocked.IndexOf("engine.Step(", StringComparison.Ordinal) && lastStep > runLocked.IndexOf("Tools?.Bake()", StringComparison.Ordinal);

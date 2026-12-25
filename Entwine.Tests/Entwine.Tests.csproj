@@ -67,6 +67,7 @@
     <Compile Include="..\Entwine\DrawWatch.cs" Link="Plugin\DrawWatch.cs" />
     <Compile Include="..\Entwine\Sound\SoundFiles.cs" Link="Plugin\SoundFiles.cs" />
     <Compile Include="..\Entwine\Deform\Bulge.cs" Link="Plugin\Bulge.cs" />
+    <Compile Include="..\Entwine\Deform\OwnSize.cs" Link="Plugin\OwnSize.cs" />
     <Compile Include="..\Entwine\Deform\HeldCheck.cs" Link="Plugin\HeldCheck.cs" />
     <Compile Include="..\Entwine\Deform\Intimate.cs" Link="Plugin\Intimate.cs" />
     <Compile Include="..\Entwine\Deform\Expressions.cs" Link="Plugin\Expressions.cs" />
@@ -90,6 +91,7 @@
     <Compile Include="..\Entwine\Intimate\ToolsSeam.cs" Link="Plugin\ToolsSeam.cs" />
     <Compile Include="..\Entwine\Intimate\IntimateSeams.cs" Link="Plugin\IntimateSeams.cs" />
     <Compile Include="..\Entwine\Intimate\PaceHold.cs" Link="Plugin\PaceHold.cs" />
+    <Compile Include="..\Entwine\Intimate\AnimHold.cs" Link="Plugin\AnimHold.cs" />
     <Compile Include="..\Entwine\Intimate\StayTries.cs" Link="Plugin\StayTries.cs" />
     <Compile Include="..\Entwine\Intimate\AnimSync.cs" Link="Plugin\AnimSync.cs" />
     <Compile Include="..\Entwine\Deform\LoopSync.cs" Link="Plugin\LoopSync.cs" />
@@ -199,6 +201,9 @@
     <Compile Include="..\Entwine\Cum\CumStandIns.cs" Link="Plugin\CumStandIns.cs" />
     <Compile Include="..\Entwine\Cum\CumTestPattern.cs" Link="Plugin\CumTestPattern.cs" />
     <Compile Include="..\Entwine\Companions\Appearing.cs" Link="Plugin\Appearing.cs" />
+    <!-- The animations in the user's mods, read without the game. -->
+    <Compile Include="..\Entwine\Anims\*.cs" Exclude="..\Entwine\Anims\AnimService.cs" Link="Plugin\%(Filename)%(Extension)" />
+    <Compile Include="..\Entwine\Companions\WithYou.cs" Link="Plugin\WithYou.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- "What's new" as the plugin carries it, and the plugin's project file, to check that the newest entry is the version being built. -->

@@ -93,6 +93,9 @@ internal sealed class SceneMember
     public nint Address;
     public bool Looping;
 
+    /// <summary> The same, or an animation of Entwine's own is laid on it, which counts as one: that is how everything that looks at animations sees it. </summary>
+    public bool Loops => Looping || Runtime.Animated;
+
     /// <summary> Its loop is over as its mode says (from a loop to Normal), while <see cref="Looping"/> still holds it a moment; and that loop's name, and whether its mode was a loop's last frame. </summary>
     public bool LoopEnded;
     public string EndedLoop = string.Empty;
@@ -101,6 +104,13 @@ internal sealed class SceneMember
     /// <summary> Whether it walks or runs this frame, as where the game has it shows (see <see cref="MoveWatch"/>): an animation speed of Entwine's never slows it then. </summary>
     public readonly MoveWatch Moves = new();
     public bool Moving;
+
+    /// <summary> The same whatever is laid on it: an animation of Entwine's own ends by this. And where the game has it. </summary>
+    public bool Walks;
+    public System.Numerics.Vector3 Place = new(float.NaN);
+
+    /// <summary> How fast the game lets its animations go in group pose, 0 while they are held still; 1 outside it. </summary>
+    public float GameTime = 1f;
 
     /// <summary> For a companion Entwine moves: whether its steering walks it, and when that was last said (Environment.TickCount64). Places it is put on (Line up, standing in) are no walk. </summary>
     public volatile bool SteerWalks;
@@ -177,6 +187,9 @@ internal sealed unsafe class Deformer
 
     /// <summary> Guards the scene and everything the engine works on. </summary>
     public object Gate { get; } = new();
+
+    /// <summary> The animation of the Animations tab, as it is laid on the bodies it plays on. </summary>
+    public Anims.AnimLayer Anims { get; } = new();
 
     public IReadOnlyList<SceneMember> Scene => scene;
 
@@ -489,7 +502,7 @@ internal sealed unsafe class Deformer
         engine.Note = FileLog.Write;
         plugin.Configuration.Saved += () => localDirty = true;
         isDrawn = body => SceneOf(body) is { Present: true };
-        isLooping = body => SceneOf(body) is { Looping: true };
+        isLooping = body => SceneOf(body) is { Loops: true };
 
         foreach (var name in plugin.Configuration.SceneNames ?? [])
         {
@@ -1008,6 +1021,8 @@ internal sealed unsafe class Deformer
                 editor.End();
             }
 
+            mute.ReleaseAll();
+            Anims.Drop();
             editors.Clear();
             engine.Reset();
             foreach (var member in scene)
@@ -1050,7 +1065,7 @@ internal sealed unsafe class Deformer
                 member.Looping = member.LoopEnded = member.LoopModeWas = false;
                 member.EndedLoop = string.Empty;
                 member.Moves.Reset();
-                member.Moving = false;
+                member.Moving = member.Walks = member.Runtime.Animated = member.Runtime.Laid = member.Runtime.Everyday = false;
             }
 
             plugin.Intimate?.Released();
@@ -1090,8 +1105,9 @@ internal sealed unsafe class Deformer
 
         var enabled = config.Enabled;
         used.Clear();
-        if (!enabled && !engine.HasWeight && plugin.Tools is not { LineUpShowing: true })
+        if (!enabled && !engine.HasWeight && plugin.Tools is not { LineUpShowing: true } && !Anims.Shows)
         {
+            mute.ReleaseAll();
             StepIntimate(config, false, false, dt);
             plugin.Tools?.Frame(scene, null, string.Empty, false, dt);
             SceneFile.Stopped();
@@ -1104,6 +1120,7 @@ internal sealed unsafe class Deformer
 
         var inGPose = Plugin.ClientState.IsGPosing;
         stepping.Clear();
+        mute.Begin();
         foreach (var member in scene)
         {
             var actor = member.Slot.Resolve(inGPose, out _);
@@ -1118,8 +1135,10 @@ internal sealed unsafe class Deformer
             WatchEmote(member, editor != null ? actor : null, dt);
             member.Address = editor != null ? (nint)actor : 0;
 
+            member.GameTime = inGPose && member.Address != 0 && actor->ObjectKind is ObjectKind.Pc or ObjectKind.BattleNpc ? ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)actor)->Timeline.OverallSpeed : 1f;
             if (editor != null)
             {
+                member.Runtime.Race = RaceOf(actor);
                 var small = DrawnSmall(actor);
                 if (small != member.Runtime.NoAdult)
                 {
@@ -1143,8 +1162,12 @@ internal sealed unsafe class Deformer
             member.Runtime.Kin = member.FromCompanion || posed || member.Received != null || member.Source == SetupSource.Pair ? Kin.Pair : member.InParty ? Kin.Party : Kin.Other;
             member.Present = editor != null;
             member.Hidden = editor != null && NotDrawn(actor, member.Runtime.IsLocal);
+            member.Runtime.InAnimation = member.Loops || member.Runtime.Emoting || member.PoseKept;
+            mute.Step(editor != null ? actor : null, enabled && config.MuteAnimationSounds && (member.Runtime.IsLocal || member.Runtime.Kin == Kin.Pair || Linked(member.Runtime)), dt);
             stepping.Add(member.Runtime);
         }
+
+        mute.End();
 
         engine.LinkWith = config.LinkWith;
         engine.AllowAdult = config.AdultContent;
@@ -1154,10 +1177,12 @@ internal sealed unsafe class Deformer
         engine.KeepToRealSkin = !config.LegacyTouch;
         engine.Feel = config.TouchFeel;
         engine.KeepsGoing = config.KeepsGoing;
+        engine.KeepOwnSize = config.KeepOwnSize;
         engine.MouthFaces = config.AdultContent && config.IntimateMode;
         engine.WantRims = config.AdultContent && config.ShowGuides && config.GuideOpening;
         engine.Zone = Plugin.ClientState.TerritoryType;
 
+        LayAnimation(stepping, dt);
         StepIntimate(config, enabled, true, dt);
 
         if (plugin.Tools is { } tools)
@@ -1204,6 +1229,30 @@ internal sealed unsafe class Deformer
         plugin.StandIns?.Render();
 
         Finish();
+    }
+
+    /// <summary> The animation of the Animations tab goes on the bodies it plays on, right after their editors began: whatever looks at them from here on sees it as the game's own. An error in it
+    /// ends that alone, with one line in the log, and the rest of Entwine goes on. With the gate held. </summary>
+    internal void LayAnimation(IReadOnlyList<Member> members, float dt)
+    {
+        var own = LocalName.Length > 0 ? Find(LocalName) : null;
+        try
+        {
+            Anims.Rest = own != null && plugin.Tools is { } speeds ? speeds.SpeedOf(own) : 1f;
+            Anims.Frame(members, dt, own?.GameTime ?? 1f);
+        }
+        catch (Exception e)
+        {
+            Anims.Fail($"{e.GetType().Name}: {e.Message}");
+            FileLog.Write($"ERROR, animations are off until Entwine is loaded again: {e}");
+        }
+
+        for (var i = 0; i < members.Count; i++)
+        {
+            // What the game plays under it is not seen, so no emote has the hands.
+            if (members[i].Animated)
+                (members[i].Emoting, members[i].EmoteName) = (false, null);
+        }
     }
 
     /// <summary> Chooses which bodies get their whole skin read: for touch on real skin, and where cum may land.
@@ -1289,6 +1338,26 @@ internal sealed unsafe class Deformer
     /// <summary> Cum, which pairing hands a pair's shots and cleans to and takes the user's from. </summary>
     public Cum.CumService? CumService => plugin.Cum;
 
+    private readonly Interop.CharaMute mute = new();
+
+    /// <summary> It is in somebody, or somebody is in it. </summary>
+    private static bool Linked(Member member)
+    {
+        foreach (var plug in member.Plugs)
+        {
+            if (plug.Target != null)
+                return true;
+        }
+
+        foreach (var socket in member.Sockets)
+        {
+            if (socket.Occupant != null)
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary> Whether a character plays a looping animation, which is what the pace of intimate mode slows down or speeds up: a loop its animation shows (held through
     /// the moments it does not, see <see cref="LoopHold"/>) or a loop's mode. A mode that goes from a loop to Normal ends the loop at once, before the held loop lets go. </summary>
     private static void WatchLoop(SceneMember member, GameObject* actor)
@@ -1338,15 +1407,19 @@ internal sealed unsafe class Deformer
         var now = Environment.TickCount64;
         foreach (var member in scene)
         {
+            member.Place = GamePlaceOf(member);
             if (now - System.Threading.Volatile.Read(ref member.SteerSaidAt) < SteerFresh)
             {
                 member.Moves.Reset();
-                member.Moving = member.SteerWalks;
+                member.Walks = member.SteerWalks;
             }
             else
             {
-                member.Moving = member.Moves.Step(GamePlaceOf(member), dt);
+                member.Walks = member.Moves.Step(member.Place, dt);
             }
+
+            // With an animation laid on it no legs walk; one that sets off ends it in a moment.
+            member.Moving = member.Walks && !member.Runtime.Animated;
         }
     }
 
@@ -1375,6 +1448,7 @@ internal sealed unsafe class Deformer
     /// <summary> One frame of intimate mode, with the gate held, before the engine's step. </summary>
     internal void StepIntimate(Configuration config, bool enabled, bool stepped, float dt)
     {
+        HandOutLinks(enabled && stepped);
         MarkKeptOut(dt);
         var service = plugin.Intimate;
         if (service == null)
@@ -1384,6 +1458,8 @@ internal sealed unsafe class Deformer
         var switches = enabled && stepped && config.AdultContent && config.IntimateMode;
         if (!switches && !service.Busy)
         {
+            Anims.Pace(false, 1f, dt);
+            plugin.Tools?.Held.NoPace();
             DropPicks();
             return;
         }
@@ -1621,6 +1697,70 @@ internal sealed unsafe class Deformer
     private string IntimatePartnerName()
         => plugin.Intimate is { State.Active: true } service ? SceneOf(service.State.Partner as Member)?.Name ?? string.Empty : string.Empty;
 
+    private bool linksOut;
+
+    /// <summary> Before intimate mode's step: each body another plugin's animation links to another is told which, and whether the pace may go on for all it holds (see Intimate.AnimHold).
+    /// The same for the two of Entwine's own animation, where its name says which opening it is made for. </summary>
+    private void HandOutLinks(bool enabled)
+    {
+        var meant = Anims.Opening.Length > 0;
+        if (plugin.Tools?.Held is not { } held || (!held.On && !meant && !linksOut))
+            return;
+
+        linksOut = meant || held.Links.Count > 0;
+        held.Barred = false;
+        foreach (var member in scene)
+        {
+            (member.Runtime.AskIn, member.Runtime.AskAt) = (null, string.Empty);
+            held.Barred |= member.Runtime.NoAdult && held.Has(member.Address, member.Slot.ObjectIndex);
+        }
+
+        if (!enabled)
+            return;
+
+        foreach (var link in held.Links)
+        {
+            if (At(link.Giver.Address) is { } giver && At(link.Receiver.Address) is { } receiver)
+                (giver.Runtime.AskIn, giver.Runtime.AskAt) = (receiver.Runtime, link.Socket);
+        }
+
+        if (meant && plugin.Configuration.AdultContent && Anims.Playing(Anims.Gives) is { NoAdult: false } gives && Anims.Playing(Anims.Takes) is { NoAdult: false } takes)
+            (gives.AskIn, gives.AskAt) = (takes, Anims.Opening);
+    }
+
+    /// <summary> The scene's character drawn at this place in memory; null for none. </summary>
+    private SceneMember? At(nint address)
+    {
+        if (address == 0)
+            return null;
+
+        foreach (var member in scene)
+        {
+            if (member.Address == address)
+                return member;
+        }
+
+        return null;
+    }
+
+    /// <summary> Why another plugin's animation cannot link these two, in words for it to show; empty when it can. With the gate held. </summary>
+    internal string WhyNoLink(nint giver, nint receiver, string socket)
+    {
+        if (!plugin.Configuration.Enabled)
+            return "Entwine is off.";
+        if (!plugin.Configuration.AdultContent)
+            return "Adult content is off in Entwine.";
+        if (At(giver) is not { } gives || At(receiver) is not { } takes)
+            return "Entwine doesn't have both characters in its scene.";
+        if (!gives.Runtime.TakesPart || !takes.Runtime.TakesPart)
+            return "One of the two takes no part in adult content.";
+        if (!(gives.Runtime.Setup.Plugs ?? []).Exists(plug => plug.Enabled && plug.Template != PartTemplates.Tongue))
+            return $"{gives.Name} has no penis on in Entwine.";
+        if (!(takes.Runtime.Setup.Sockets ?? []).Exists(there => there.Enabled && (there.Template is { Length: > 0 } made ? made : PartTemplates.Infer(there)) == socket))
+            return $"{takes.Name} has the {PartTemplates.Find(socket)?.Label.ToLowerInvariant() ?? "part"} off in Entwine.";
+        return string.Empty;
+    }
+
     private bool picksOut;
 
     /// <summary> Intimate mode is not looked at this frame: no body keeps a socket picked in its menu. </summary>
@@ -1673,6 +1813,13 @@ internal sealed unsafe class Deformer
 
         var human = (Human*)body;
         return TakesNoPart(human->RaceSexId, human->Customize.Data[0], human->Customize.Data[2]);
+    }
+
+    /// <summary> Whose body a character is drawn with, by the game's number for it (801 for c0801); 0 for none of a person's. </summary>
+    private static int RaceOf(GameObject* actor)
+    {
+        var draw = actor != null ? actor->DrawObject : null;
+        return draw != null && draw->GetObjectType() == ObjectType.CharacterBase && ((CharacterBase*)draw)->GetModelType() == CharacterBase.ModelType.Human ? ((Human*)draw)->RaceSexId : 0;
     }
 
     /// <summary> Lalafells, and the children of every race: by the body's model code (1101, 1201; those of children end in 04), its race (3) or its body type (4 is young). </summary>
@@ -1759,7 +1906,8 @@ internal sealed unsafe class Deformer
                 // was put somewhere else: pairs see the character where it stood.
                 if (LinkEngine.ThingForPairs(hand) is { } place)
                 {
-                    if (member.PosedAway)
+                    // The same while an animation is laid on it: pairs do not see that yet, and would have the hand reach for the floor from where the character stands.
+                    if (member.PosedAway || member.Runtime.Animated)
                         continue;
 
                     nowHolds.Add((hand.IsRight, hand.Act!.Serial));

@@ -71,6 +71,9 @@ internal sealed partial class PartnerTools
         if (!partner.Here)
             return new ToolSaid(false, $"{first} is not here.");
 
+        if (IsHeld(partner.Name))
+            return new ToolSaid(false, heldWords);
+
         lookedAt[partner.Name] = now;
         var sync = SyncOf(partner.Name);
         if (!sync.Press(now))
@@ -87,7 +90,7 @@ internal sealed partial class PartnerTools
     /// <summary> Somebody came into a round in which the pace had moved the user's own loop alone: the two are put in step again, here only. With the gate held. </summary>
     public void InStepAgain(string name)
     {
-        if (syncFailure != null || LoopGame is not { Works: true })
+        if (syncFailure != null || LoopGame is not { Works: true } || IsHeld(name))
             return;
 
         var now = Clock();
@@ -118,6 +121,13 @@ internal sealed partial class PartnerTools
         {
             view.MaySync = false;
             view.SyncTip = $"{ToolsView.FirstName(partner.Name)} is not here.";
+            return;
+        }
+
+        if (IsHeld(partner.Name))
+        {
+            view.MaySync = false;
+            view.SyncTip = heldWords;
             return;
         }
 
@@ -182,7 +192,7 @@ internal sealed partial class PartnerTools
         for (var i = 0; i < scene.Count; i++)
         {
             var member = scene[i];
-            if (!ReferenceEquals(member, own) && member.Runtime.Editor != null)
+            if (!ReferenceEquals(member, own) && member.Runtime.Editor != null && !heldNames.Contains(member.Name))
                 targets[member.Name] = TargetOf(member);
         }
 
@@ -255,7 +265,8 @@ internal sealed partial class PartnerTools
 
     /// <summary> A scene character as Sync and whoever sets the animations' speed are told of it; nobody for null. </summary>
     internal static PaceTarget TargetOf(SceneMember? member)
-        => member == null ? PaceTarget.None : new PaceTarget(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1, member.Slot.IsSet ? member.Slot.GameObjectId : 0, member.Looping, member.Runtime.Emoting, member.FromCompanion, member.Moving, member.LoopEnded);
+        => member == null ? PaceTarget.None : new PaceTarget(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1, member.Slot.IsSet ? member.Slot.GameObjectId : 0, member.Loops, member.Runtime.Emoting, member.FromCompanion, member.Moving,
+            member.LoopEnded && !member.Runtime.Animated, member.Runtime.Animated);
 
     /// <summary> Which screens a press reaches. </summary>
     private enum Reach
@@ -282,6 +293,7 @@ internal sealed partial class PartnerTools
     /// <summary> Every frame on the game's main thread: which of the user's companions stand in the user for an emote right now. </summary>
     public void Tick()
     {
+        LetHeldRunOut();
         standingNow.Clear();
         if (plugin.Configuration.Companions is { Count: > 0 } configs && plugin.Companions is { } companions)
         {

@@ -429,6 +429,22 @@ internal sealed class IntimatePanel
                 parts.DrawClimax(name);
             ImGui.EndDisabled();
 
+            Ui.RowLine();
+            Ui.Section("Animations");
+            var size = Config.KeepOwnSize;
+            if (Ui.SwitchRow(SizeRow, "Some animations shrink or stretch it. On: it keeps your own size. Off: as the animation has it.", ref size))
+            {
+                Config.KeepOwnSize = size;
+                Config.Save();
+            }
+
+            var quiet = Config.MuteAnimationSounds;
+            if (Ui.SwitchRow(QuietRow, "For you, your pairs and companions, while standing still out of a fight. Emote sounds go quiet too. A sound already playing stops when you start the animation again.", ref quiet))
+            {
+                Config.MuteAnimationSounds = quiet;
+                Config.Save();
+            }
+
             DrawSoundDetails();
         }
 
@@ -440,6 +456,7 @@ internal sealed class IntimatePanel
     private bool more;
 
     /// <summary> The row that moves the hips by themselves, and the build-up's slider, as they are named now. </summary>
+    internal const string SizeRow = "Keep penis size", QuietRow = "Mute animation sounds";
     internal const string RockRow = "Move hips without an animation", LeadUpRow = "Lead-up to climax";
 
     /// <summary> Under More: each sound with how loud it is next to the rest, a way to hear one and your own files; then how far they carry and how they sound. </summary>

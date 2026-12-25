@@ -160,6 +160,12 @@ public class Configuration : IPluginConfiguration
     /// <summary> No sound while the game is not the window in front. </summary>
     public bool SoundMuteInBackground { get; set; } = true;
 
+    /// <summary> What the game plays for the user, their pairs and companions is silent while they stand still out of a fight: the sounds in animations, which come on top of Entwine's own (Interop.CharaMute). </summary>
+    public bool MuteAnimationSounds { get; set; } = false;
+
+    /// <summary> A penis keeps its own size through animations that shrink, grow or stretch it (Deform.OwnSize). </summary>
+    public bool KeepOwnSize { get; set; } = true;
+
     /// <summary> The slides of each stroke, with going in and coming out. </summary>
     public bool SlideSounds { get; set; } = true;
 
@@ -260,6 +266,18 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> The user's companions: characters of their own making that can be summoned beside them. </summary>
     public List<Companions.CompanionConfig>? Companions { get; set; }
+
+    /// <summary> The Animations tab: the animations with a heart, by their ids. </summary>
+    public List<string>? AnimHearts { get; set; }
+
+    /// <summary> The animations that were played last, by their ids, the last one first; also those that are not there now. </summary>
+    public List<string>? AnimLately { get; set; }
+
+    /// <summary> Which part the user plays in an animation they swapped the parts of, by its id: 0 for the first, who gives as far as that is known. </summary>
+    public Dictionary<string, int>? AnimParts { get; set; }
+
+    /// <summary> Who an animation was last played with, by name; empty while there was nobody yet. </summary>
+    public string AnimWith { get; set; } = string.Empty;
 
     /// <summary> How many of the pairs' companions show at once, 1 to 4: the game's slots for such characters are shared with the user's own companions and with GPose tools. </summary>
     public int PairsCompanionsMost { get; set; } = 2;
@@ -438,6 +456,9 @@ public class Configuration : IPluginConfiguration
         if (!Toys.ToyLink.TryParse(ToyAddress, out _))
             ToyAddress = Toys.ToyLink.DefaultAddress;
         Companions = Entwine.Companions.CompanionConfig.SanitizeAll(Companions);
+        AnimHearts?.RemoveAll(string.IsNullOrWhiteSpace);
+        AnimLately?.RemoveAll(string.IsNullOrWhiteSpace);
+        AnimWith ??= string.Empty;
         PairsCompanionsMost = Math.Clamp(PairsCompanionsMost, 1, Entwine.Companions.MirrorPlan.MostAllowed);
         Setups ??= [];
         SceneNames ??= [];

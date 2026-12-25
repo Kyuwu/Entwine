@@ -97,6 +97,11 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Sets the speed the two characters of intimate mode play their looping animations at, on this computer only. </summary>
     internal AnimSpeed AnimSpeed { get; }
 
+    /// <summary> Finds and plays the animations for two in the user's mods, for the Animations tab; null where there is nobody who does. </summary>
+    internal Anims.IAnimStage? Animations { get; private set; }
+
+    private readonly Anims.AnimService animations;
+
     /// <summary> Keeps the user's own character in place while the intimate menu's lock is on. </summary>
     internal MoveLock MoveLock { get; }
 
@@ -190,6 +195,8 @@ public sealed class Plugin : IDalamudPlugin
         MoveLock = new MoveLock(() => Configuration.Enabled && Configuration.AdultContent && Configuration.IntimateMode);
         Intimate.StayPut = MoveLock;
 
+        Animations = animations = new Anims.AnimService(this, System.IO.Path.Combine(PluginInterface.GetPluginConfigDirectory(), "animations"));
+
         changelogWindow = new ChangelogWindow(this);
         windowSystem.AddWindow(changelogWindow);
 
@@ -250,7 +257,7 @@ public sealed class Plugin : IDalamudPlugin
         if (RenderHook.Failure != null)
             Chat.PrintError($"[Entwine] Switched off: {RenderHook.Failure}");
 
-        Ipc = new IpcProvider(PluginInterface, Deformer);
+        Ipc = new IpcProvider(PluginInterface, Deformer, Tools);
         Ipc.AnnounceReady();
     }
 
@@ -282,6 +289,7 @@ public sealed class Plugin : IDalamudPlugin
         Toys.Dispose();
         Sounds.Dispose();
 
+        animations.Dispose();
         Companions.Dispose();
         Vfx.Dispose();
         Cum.Dispose();
@@ -397,6 +405,16 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception e)
         {
             Failed("sync", "Entwine could not look at the companions for Sync.", e);
+        }
+
+        try
+        {
+            animations.Tick();
+        }
+        catch (Exception e)
+        {
+            Failed("animations", "Entwine could not go on with an animation.", e);
+            animations.Fail();
         }
 
         if (!Configuration.GuideShown && ClientState.IsLoggedIn && ObjectTable.LocalPlayer != null)

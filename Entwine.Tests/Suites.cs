@@ -16,7 +16,7 @@ internal static class Suites
     [
         "solver maths", "scenes on made-up skeletons", "hand-holding", "setup codes", "setups from pairs", "picking and ready-made parts",
         "Entwine's own pairing", "the mailbox's own limits", "companions", "the real surface and a holding hand", "what a frame leaves and costs", "what's new",
-        "around the engine", "intimate mode", "the cum stand-in's files", "the cum stand-ins",
+        "around the engine", "intimate mode", "the cum stand-in's files", "the cum stand-ins", "the animations in the mods",
     ];
 
     private const int Twist = 0, Wrists = 1, Waiting = 2, Rest = 3, Processes = 4;
@@ -26,6 +26,7 @@ internal static class Suites
         new("SolverTests", SolverTests.Run, 0, Rest),
         new("RigTests", RigTests.Run, 1, Rest),
         new("SubtreeTests", SubtreeTests.Run, 1, Rest),
+        new("OwnSizeTests", OwnSizeTests.Run, 1, Rest),
         new("HandTests", HandTests.Run, 2, Rest),
         new("HandLookTests", HandLookTests.Run, 2, Rest),
         new("HoldSeatedTests", HoldSeatedTests.Run, 2, Rest),
@@ -120,6 +121,7 @@ internal static class Suites
         new("EnteringTests.RunTails", EnteringTests.RunTails, 13, Rest),
         new("EnteringTests.RunPick", EnteringTests.RunPick, 13, Rest),
         new("PickTests", PickTests.Run, 13, Rest),
+        new("AnimHoldTests", AnimHoldTests.Run, 13, Rest),
         new("FinishTests", FinishTests.Run, 13, Rest),
         new("EnteringTests.RunOutside", EnteringTests.RunOutside, 13, Rest),
         new("PairLiveTests.RunPick", PairLiveTests.RunPick, 13, Waiting),
@@ -151,6 +153,14 @@ internal static class Suites
         new("CumSkeletonTests", CumSkeletonTests.Run, 14, Rest),
         new("CumModelTests", CumModelTests.Run, 13, Rest),
         new("CumStandInTests", CumStandInTests.Run, 15, Rest),
+        new("AnimsFindTests", AnimsFindTests.Run, 16, Rest),
+        new("AnimsFormatsTests", AnimsFormatsTests.Run, 16, Rest),
+        new("AnimsClipTests", AnimsClipTests.Run, 16, Rest),
+        new("AnimsLibraryTests", AnimsLibraryTests.Run, 16, Rest),
+        new("AnimsMakesTests", AnimsMakesTests.Run, 16, Rest),
+        new("AnimsKindTests", AnimsKindTests.Run, 16, Rest),
+        new("AnimsPlayTests", AnimsPlayTests.Run, 16, Rest),
+        new("AnimsServiceTests", AnimsServiceTests.Run, 16, Rest),
         new("PartTests", PartTests.Run, 1, Rest),
         new("SoloTests", SoloTests.Run, 3, Rest),
         new("SoloHandTests", SoloHandTests.Run, 4, Rest),

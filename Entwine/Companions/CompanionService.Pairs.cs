@@ -175,6 +175,9 @@ internal sealed unsafe partial class CompanionService
 
         var anchored = companion.Mode == CompanionMode.Staying || companion.Loop is { Holds: true };
         var back = companion.StandIn.Active || companion.Returning;
+
+        // Pairs do not see an animation of the Animations tab yet: to them it stays where it stood.
+        var with = companion.With;
         var loop = companion.LoopPicked && companion.Loop is { } playing ? playing.Id : companion.WaitingPicked && companion.Waiting is { } waiting ? waiting.Id : 0u;
 
         var rest = !anchored && companion.Rest.Known;
@@ -188,8 +191,8 @@ internal sealed unsafe partial class CompanionService
             Mode = companion.Mode switch { CompanionMode.Staying => SharedMode.Staying, CompanionMode.Coming => SharedMode.Coming, _ => SharedMode.Following },
             Spot = (byte)Math.Clamp(companion.Spot, 0, FollowSpots.Count - 1),
             Anchored = anchored,
-            At = anchored ? (back ? companion.StoodAt : steer.Position) : Vector3.Zero,
-            Facing = anchored ? steer.Facing : 0f,
+            At = anchored ? (back ? companion.StoodAt : with.Away ? with.Home : steer.Position) : Vector3.Zero,
+            Facing = anchored ? (with.Away ? with.HomeFacing : steer.Facing) : 0f,
             Mirrors = config.Mirrors,
             StandsIn = config.StandsInMe,
             Emote = config.Emote,

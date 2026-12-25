@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Entwine.Cum;
@@ -92,16 +93,19 @@ internal sealed class HkArray
     public int Count;
     public Array Items = Array.Empty<object>();
 
+    /// <summary> A long array of bytes or floats of a file read with <see cref="HkTagfile.ReadShared"/>: its bytes where they lie in the file, and no items. </summary>
+    public ReadOnlyMemory<byte> Raw;
+
     /// <summary> The width the file gives int arrays (4 or 8); kept so the file writes back the same. Int members of an array of structs are written as 4. </summary>
     public int IntWidth = 4;
 }
 
-/// <summary> Reads and writes Havok's binary tagfile (version 3), the format inside the game's .sklb skeletons.
-/// Reading a file and writing it back gives the same bytes. </summary>
+/// <summary> Reads and writes Havok's binary tagfile, the format inside the game's skeletons (.sklb) and animations (.pap): version 3, and
+/// version 5 as the tools of 2014 write it, which most animation mods have. Reading a file and writing it back gives the same bytes. </summary>
 internal sealed class HkTagfile
 {
     public const int Void = 0, Byte = 1, Int = 2, Real = 3, Vec4 = 4, Vec8 = 5, Vec12 = 6, Vec16 = 7, Object = 8, Struct = 9, CString = 10;
-    // No skeleton of the game has a tuple member; tuples are read as their items one after another.
+    // A tuple is an array of a known length, written as one but without the count. No skeleton of the game has one, some animations do.
     public const int KindMask = 0xF, ArrayFlag = 0x10, TupleFlag = 0x20;
 
     private const int TagFileInfo = 1, TagMetadata = 2, TagObject = 3, TagObjectRemember = 4, TagFileEnd = 7;
@@ -114,6 +118,11 @@ internal sealed class HkTagfile
 
     public int Version;
 
+    /// <summary> Only in version 5: which Havok wrote the file ("hk_2014.1.0-r1"), and the two numbers and the list after it. </summary>
+    public string? Sdk;
+    public ushort MaxPredicate;
+    public ushort[] Predicates = [];
+
     /// <summary> Classes by number, 1 first (Classes[0] is class 1). </summary>
     public readonly List<HkClass> Classes = new();
 
@@ -125,6 +134,9 @@ internal sealed class HkTagfile
 
     /// <summary> How many bytes the tagfile took, up to and with its end mark. </summary>
     public int Length;
+
+    /// <summary> About how much memory it takes beside its arrays of bytes and floats, which are as large as they are in the file. </summary>
+    public long Memory;
 
     public HkClass? ClassNamed(string name)
     {
@@ -142,22 +154,44 @@ internal sealed class HkTagfile
 
     public static HkTagfile Read(ReadOnlySpan<byte> data)
     {
-        var reader = new Reader(data);
+        var reader = new Reader(data, default);
+        return reader.ReadFile();
+    }
+
+    /// <summary> Reads a file without copying its long arrays of bytes and floats: those stay where they are (<see cref="HkArray.Raw"/>), so the bytes must stay as they
+    /// are for as long as the file is used. For animations, which are almost all one such array. Such a file is not for writing back. </summary>
+    public static HkTagfile ReadShared(ReadOnlyMemory<byte> data)
+    {
+        var reader = new Reader(data.Span, data);
         return reader.ReadFile();
     }
 
     private ref struct Reader
     {
+        /// <summary> Arrays of fewer bytes than this are copied, also from a shared file. </summary>
+        private const int LeastShared = 1024;
+
         private readonly ReadOnlySpan<byte> data;
+        private readonly ReadOnlyMemory<byte> shared;
         private int at;
         private readonly List<string?> strings = ["", null];
         private readonly HkTagfile file = new();
         private readonly Dictionary<string, HkClass> byName = new(StringComparer.Ordinal);
 
-        // Objects and structs made so far: a struct of no members takes no bytes, so a broken file could ask for very many.
-        private int made;
+        /// <summary> Classes in one file: the game's have some dozens. A parent is looked through for each, so very many would take very long. </summary>
+        private const int MaxClasses = 4096;
 
-        public Reader(ReadOnlySpan<byte> data) => this.data = data;
+        /// <summary> About what one object, struct or tuple takes in memory before it holds anything, and what a value of it takes. </summary>
+        private const int EachObject = 100, EachValue = 32;
+
+        /// <summary> The most memory a file is read into beside its arrays of numbers, however large it is. The largest skeleton on this computer takes 1.5 MB, and an animation hardly any. </summary>
+        private const long MostMemory = 32L << 20;
+
+        public Reader(ReadOnlySpan<byte> data, ReadOnlyMemory<byte> shared)
+        {
+            this.data = data;
+            this.shared = shared;
+        }
 
         private static InvalidDataException Bad(string what) => new($"not a readable Havok tagfile: {what}");
 
@@ -174,8 +208,10 @@ internal sealed class HkTagfile
                 {
                     case TagFileInfo:
                         file.Version = ReadInt();
-                        if (file.Version != 3)
-                            throw Bad($"version {file.Version}, only 3 is known");
+                        if (file.Version is not (3 or 5))
+                            throw Bad($"version {file.Version}, only 3 and 5 are known");
+                        if (file.Version == 5)
+                            ReadWriter();
                         break;
                     case TagMetadata:
                         ReadClass();
@@ -197,6 +233,21 @@ internal sealed class HkTagfile
                         throw Bad($"unknown record {tag} at {at}");
                 }
             }
+        }
+
+        /// <summary> What version 5 has after its number: who wrote it and a list of what it wants of who reads it, both of which are only kept. </summary>
+        private void ReadWriter()
+        {
+            file.Sdk = ReadString();
+            Need(4);
+            file.MaxPredicate = BinaryPrimitives.ReadUInt16LittleEndian(data[at..]);
+            int count = BinaryPrimitives.ReadUInt16LittleEndian(data[(at + 2)..]);
+            at += 4;
+            Need(2L * count);
+            file.Predicates = new ushort[count];
+            for (var i = 0; i < count; i++)
+                file.Predicates[i] = BinaryPrimitives.ReadUInt16LittleEndian(data[(at + 2 * i)..]);
+            at += 2 * count;
         }
 
         private void CheckRefs()
@@ -274,6 +325,8 @@ internal sealed class HkTagfile
                 type.Members.Add(new HkMember(member, kind, tuple, className));
             }
 
+            if (file.Classes.Count == MaxClasses)
+                throw Bad($"more than {MaxClasses} classes");
             file.Classes.Add(type);
             byName[name] = type;
             file.Order.Add(file.Classes.Count);
@@ -284,7 +337,7 @@ internal sealed class HkTagfile
             if (depth > MaxDepth)
                 throw Bad("structs nested too deep");
 
-            Made(1);
+            Made(1, type.All.Length);
             var obj = new HkObject(type);
             var members = type.All;
             Span<bool> has = members.Length <= 256 ? stackalloc bool[members.Length] : new bool[members.Length];
@@ -319,16 +372,10 @@ internal sealed class HkTagfile
                 return ReadItems(member, count, depth);
             }
 
-            if (member.IsTuple)
-            {
-                var items = new object?[member.Tuple];
-                for (var i = 0; i < items.Length; i++)
-                    items[i] = ReadOne(member, depth);
-                return items;
-            }
-
-            return ReadOne(member, depth);
+            return member.IsTuple ? ReadTuple(member, depth) : ReadOne(member, depth);
         }
+
+        private HkArray ReadTuple(HkMember member, int depth) => ReadItems(member with { Type = member.Kind, Tuple = 0 }, member.Tuple, depth);
 
         private object? ReadOne(HkMember member, int depth)
         {
@@ -359,19 +406,15 @@ internal sealed class HkTagfile
         }
 
         /// <summary> The items of an array, or one column of an array of structs. </summary>
-        private HkArray ReadItems(HkMember member, int count, int depth)
+        private HkArray ReadItems(HkMember member, int count, int depth, bool column = false)
         {
             var array = new HkArray { Count = count };
             if (member.IsTuple)
             {
+                Made(count, 1);
                 var tuples = new object?[count];
                 for (var i = 0; i < count; i++)
-                {
-                    var items = new object?[member.Tuple];
-                    for (var k = 0; k < items.Length; k++)
-                        items[k] = ReadOne(member, depth);
-                    tuples[i] = items;
-                }
+                    tuples[i] = ReadTuple(member, depth);
 
                 array.Items = tuples;
                 return array;
@@ -382,7 +425,10 @@ internal sealed class HkTagfile
                 case Byte:
                 {
                     Need(count);
-                    array.Items = data.Slice(at, count).ToArray();
+                    if (!column && Shares(count))
+                        array.Raw = shared.Slice(at, count);
+                    else
+                        array.Items = data.Slice(at, count).ToArray();
                     at += count;
                     break;
                 }
@@ -391,6 +437,7 @@ internal sealed class HkTagfile
                     array.IntWidth = ReadInt();
                     if (array.IntWidth is not (4 or 8))
                         throw Bad($"int array of width {array.IntWidth}");
+                    Takes(8L * count);
                     var ints = new long[count];
                     for (var i = 0; i < count; i++)
                         ints[i] = ReadLong();
@@ -401,6 +448,13 @@ internal sealed class HkTagfile
                 {
                     var width = Math.Max(VecLength(member.Kind), 1);
                     Need(4L * width * count);
+                    if (!column && Shares(4 * width * count))
+                    {
+                        array.Raw = shared.Slice(at, 4 * width * count);
+                        at += 4 * width * count;
+                        break;
+                    }
+
                     var floats = new float[width * count];
                     ReadFloats(floats);
                     array.Items = floats;
@@ -419,6 +473,7 @@ internal sealed class HkTagfile
                     break;
                 case CString:
                 {
+                    Takes(8L * count);
                     var texts = new string?[count];
                     for (var i = 0; i < count; i++)
                         texts[i] = ReadString();
@@ -438,7 +493,7 @@ internal sealed class HkTagfile
             if (depth > MaxDepth)
                 throw Bad("structs nested too deep");
 
-            Made(count);
+            Made(count, type.All.Length);
             var structs = new HkObject[count];
             for (var i = 0; i < count; i++)
                 structs[i] = new HkObject(type);
@@ -460,7 +515,7 @@ internal sealed class HkTagfile
                     continue;
                 }
 
-                var column = ReadItems(members[m], count, depth);
+                var column = ReadItems(members[m], count, depth, column: true);
                 for (var i = 0; i < count; i++)
                     SetColumn(structs[i], m, ItemAt(column, members[m].Kind, i));
             }
@@ -473,6 +528,8 @@ internal sealed class HkTagfile
             obj.Values[member] = value;
             obj.Has[member] = true;
         }
+
+        private readonly bool Shares(int bytes) => bytes >= LeastShared && !shared.IsEmpty;
 
         private static object? ItemAt(HkArray column, int kind, int i)
         {
@@ -491,10 +548,13 @@ internal sealed class HkTagfile
             }
         }
 
-        private void Made(int count)
+        /// <summary> Counts what is made in bytes of memory, before it is made: an object without values takes hardly a byte in the file, so a broken file could ask for very many. </summary>
+        private readonly void Made(int count, int values) => Takes(count * (EachObject + (long)EachValue * values));
+
+        private readonly void Takes(long bytes)
         {
-            made += count;
-            if (made > 4 * data.Length + 4096)
+            file.Memory += bytes;
+            if (file.Memory > Math.Min(16L * data.Length + (1 << 20), MostMemory))
                 throw Bad("more objects than the file could hold");
         }
 
@@ -551,9 +611,9 @@ internal sealed class HkTagfile
 
         private void ReadFloats(Span<float> into)
         {
-            Need(into.Length * 4);
-            for (var i = 0; i < into.Length; i++)
-                into[i] = BinaryPrimitives.ReadSingleLittleEndian(data[(at + 4 * i)..]);
+            Need(into.Length * 4L);
+            // The game runs on little-endian computers only, as the file is.
+            data.Slice(at, into.Length * 4).CopyTo(MemoryMarshal.AsBytes(into));
             at += into.Length * 4;
         }
 
@@ -601,6 +661,8 @@ internal sealed class HkTagfile
             output.Write(Magic);
             WriteInt(TagFileInfo);
             WriteInt(file.Version);
+            if (file.Version == 5)
+                WriteWriter();
             for (var i = 0; i < file.Classes.Count; i++)
                 classes[file.Classes[i]] = i + 1;
 
@@ -620,6 +682,21 @@ internal sealed class HkTagfile
 
             WriteInt(TagFileEnd);
             return output.ToArray();
+        }
+
+        private void WriteWriter()
+        {
+            WriteString(file.Sdk);
+            WriteShort(file.MaxPredicate);
+            WriteShort((ushort)file.Predicates.Length);
+            foreach (var predicate in file.Predicates)
+                WriteShort(predicate);
+        }
+
+        private void WriteShort(ushort value)
+        {
+            output.WriteByte((byte)value);
+            output.WriteByte((byte)(value >> 8));
         }
 
         private void WriteClass(HkClass type)
@@ -673,9 +750,8 @@ internal sealed class HkTagfile
 
             if (member.IsTuple)
             {
-                var items = value as object?[] ?? new object?[member.Tuple];
-                for (var i = 0; i < member.Tuple; i++)
-                    WriteOne(member, i < items.Length ? items[i] : null);
+                var items = value as HkArray ?? new HkArray();
+                WriteItems(member with { Type = member.Kind, Tuple = 0 }, new HkArray { Count = member.Tuple, Items = items.Items, IntWidth = items.IntWidth });
                 return;
             }
 
@@ -717,6 +793,8 @@ internal sealed class HkTagfile
         private void WriteItems(HkMember member, HkArray array)
         {
             var count = array.Count;
+            if (!array.Raw.IsEmpty)
+                throw new InvalidDataException($"{member.Name} was left in the file it came from");
             if (member.IsTuple)
             {
                 for (var i = 0; i < count; i++)

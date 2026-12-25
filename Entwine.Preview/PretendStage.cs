@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using Entwine.Anims;
+using Entwine.Tests;
+
+namespace Entwine.Preview;
+
+/// <summary> The Animations tab's stage without the game: a list that is given, people who are made up, and playing that only remembers what was asked. </summary>
+internal sealed class PretendStage : IAnimStage
+{
+    public static readonly AnimPerson Lina = new("Lina Faye", AnimJoins.AtOnce), Mira = new("Mira Sol", AnimJoins.SaysYes), Tali = new("Tali Moon", AnimJoins.Summoned);
+
+    private readonly Dictionary<string, IReadOnlyList<PreviewClip>> clips;
+    private readonly HashSet<string> hearts, swapped = new(StringComparer.Ordinal);
+    private readonly AnimTile[] given;
+    private IReadOnlyList<AnimTile> tiles = [];
+    private readonly List<AnimTile> played = new();
+    private Func<AnimTile, bool> shows = _ => true;
+
+    /// <summary> Names that can not be played now, and why. </summary>
+    public readonly Dictionary<string, string> Not = new(StringComparer.Ordinal);
+
+    /// <summary> What the tab asked for, in order: "play Long hug", "stop", "swap", "love Long hug", "pick Mira Sol". </summary>
+    public readonly List<string> Asked = new();
+
+    /// <summary> Gives a preview in another list each time it is asked for, with the same clips in it. </summary>
+    public bool NewLists;
+
+    /// <summary> The tiles whose previews were asked for since it was last emptied, and which previews do not come. </summary>
+    public readonly HashSet<string> Looked = new(StringComparer.Ordinal);
+    public Func<AnimTile, bool> Bare { get; set; } = _ => false;
+
+    public PretendStage(IEnumerable<(AnimTile Tile, IReadOnlyList<PreviewClip> Clips)> anims, params string[] loved)
+    {
+        var all = anims.ToArray();
+        given = [.. all.Select(a => a.Tile.Kind.Folder != AnimFolder.None ? a.Tile : a.Tile with { Kind = AnimKind.Of(a.Tile.Anim.Place, a.Tile.OwnSpots, a.Clips) })];
+        clips = all.ToDictionary(a => a.Tile.Id, a => a.Clips, StringComparer.Ordinal);
+        hearts = new HashSet<string>(loved, StringComparer.Ordinal);
+        Sort();
+    }
+
+    private void Sort()
+    {
+        tiles = [.. given.Where(shows).OrderBy(tile => hearts.Contains(tile.Name) ? 0 : 1)];
+        SortPlayed();
+    }
+
+    private void SortPlayed()
+    {
+        var now = played.Where(shows).Take(IAnimStage.MostLately).ToList();
+        if (!now.SequenceEqual(Lately, ReferenceEqualityComparer.Instance))
+            Lately = now;
+    }
+
+    /// <summary> Which of its tiles there are now: as when a mod is gone, or adult content is off. </summary>
+    public Func<AnimTile, bool> Shows
+    {
+        set
+        {
+            shows = value;
+            Sort();
+        }
+    }
+
+    /// <summary> These were played before, the last one first. </summary>
+    public void Played(IEnumerable<string> names)
+    {
+        played.Clear();
+        played.AddRange(names.Select(name => given.First(t => t.Name == name)));
+        SortPlayed();
+    }
+
+    /// <summary> This one plays now: only that makes it the last played. </summary>
+    private void Plays(AnimTile tile)
+    {
+        played.RemoveAll(t => t.Id == tile.Id);
+        played.Insert(0, tile);
+        SortPlayed();
+    }
+
+    public bool Ready { get; set; } = true;
+    public float Progress { get; set; } = 1f;
+    public string Problem { get; set; } = string.Empty;
+    public IReadOnlyList<AnimTile> Tiles => tiles;
+
+    public IReadOnlyList<PreviewClip>? Preview(AnimTile tile)
+    {
+        Looked.Add(tile.Name);
+        if (Bare(tile))
+            return null;
+        return clips.GetValueOrDefault(tile.Id) is { } own ? NewLists ? [.. own] : own : null;
+    }
+
+    public IReadOnlyList<AnimTile> Lately { get; private set; } = [];
+
+    public int Mine(AnimTile tile) => swapped.Contains(tile.Id) ? 1 : 0;
+
+    public IReadOnlyList<AnimPerson> People { get; set; } = [Lina, Mira, Tali, AnimPerson.Nobody];
+    public AnimPerson With { get; private set; } = Lina;
+
+    public void Pick(AnimPerson person)
+    {
+        Asked.Add($"pick {person.Name}");
+        (With, Now, State) = (person, null, AnimState.Nothing);
+        Say();
+    }
+
+    public AnimTile? Now { get; private set; }
+    public AnimState State { get; private set; }
+    public string WhyNot(AnimTile tile) => Not.GetValueOrDefault(tile.Name, string.Empty);
+
+    public void Play(AnimTile tile)
+    {
+        Asked.Add($"play {tile.Name}");
+        State = With.Joins is AnimJoins.SaysYes or AnimJoins.Summoned && State != AnimState.Playing ? AnimState.Waiting : AnimState.Playing;
+        Now = tile;
+        if (State == AnimState.Playing)
+            Plays(tile);
+        Say();
+    }
+
+    /// <summary> Whoever was waited for is there, or said yes. </summary>
+    public void Comes()
+    {
+        State = AnimState.Playing;
+        Plays(Now!);
+        Say();
+    }
+
+    /// <summary> Whoever was waited for does not come, and why. </summary>
+    public void Fails(string why) => (State, Words) = (AnimState.Nothing, why);
+
+    public void Stop()
+    {
+        Asked.Add("stop");
+        (Now, State) = (null, AnimState.Nothing);
+        Say();
+    }
+
+    public void Swap()
+    {
+        Asked.Add("swap");
+        if (Now != null && !swapped.Remove(Now.Id))
+            swapped.Add(Now.Id);
+    }
+
+    public bool Loved(AnimTile tile) => hearts.Contains(tile.Name);
+
+    public void Love(AnimTile tile, bool loved)
+    {
+        Asked.Add($"{(loved ? "love" : "unlove")} {tile.Name}");
+        if (loved)
+            hearts.Add(tile.Name);
+        else
+            hearts.Remove(tile.Name);
+        Sort();
+    }
+
+    public string Words { get; private set; } = string.Empty;
+
+    private void Say() => Words = Now is not { } now ? string.Empty
+        : State == AnimState.Waiting ? $"Waiting for {With.First}"
+        : With.Joins == AnimJoins.Alone ? now.Name : $"{now.Name} with {With.Name}";
+
+    /// <summary>
+    /// The animations out of the mods on this computer that may be seen in a picture: everyday ones by their names, and whose clips leave alone what an everyday one does. Nothing else is
+    /// drawn, whatever it is called. Reads the mods, and keeps the previews next to the program. Empty where there are no mods.
+    /// </summary>
+    public static (AnimTile Tile, IReadOnlyList<PreviewClip> Clips)[] Everyday(string mods)
+    {
+        if (!Directory.Exists(mods))
+            return [];
+
+        AnimsBodies.Dressed(101);
+        using var library = new AnimLibrary(mods, Path.Combine(AppContext.BaseDirectory, "anims-cache"), AnimsBodies.Dressed);
+        library.Refresh().Wait();
+        if (library.Failed is { } bad)
+            Console.WriteLine(bad);
+        var made = new List<(AnimTile, IReadOnlyList<PreviewClip>)>();
+        foreach (var tile in library.Tiles.Where(t => !t.Adult && t.People == 2 && t.Sure >= 0.8f && t.Clips.All(c => !c.Lewd)))
+        {
+            var clips = library.Preview(tile);
+            for (var i = 0; clips == null && i < 200; i++)
+            {
+                Thread.Sleep(5);
+                clips = library.Preview(tile);
+            }
+
+            if (clips != null)
+                made.Add((tile, clips));
+        }
+
+        return [.. made];
+    }
+}

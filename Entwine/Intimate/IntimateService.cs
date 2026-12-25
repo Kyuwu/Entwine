@@ -96,6 +96,12 @@ internal sealed class IntimateService : IDisposable
     public bool OwnTakesNoPart { get; set; }
     private bool anyLoop, busy, paced;
 
+    /// <summary> Another plugin plays the animation of one of the two (see <see cref="AnimHold"/>): the pace leaves it alone, or that plugin follows it. </summary>
+    private bool heldStill, heldPaced;
+
+    /// <summary> An animation of Entwine's own is laid on the user (see Anims.AnimLayer): the pace goes to its clock, which both bodies go by. </summary>
+    private bool ours;
+
     /// <summary> Alone, the pace has had the user's loop at another speed than everybody else's: it is out of step with them. </summary>
     private bool drifted, stepAgain;
     private int starts;
@@ -431,6 +437,11 @@ internal sealed class IntimateService : IDisposable
         }
 
         (anyLoop, ownLoop) = (loop, own.LoopsNow);
+        var keeps = plugin.Tools?.Held is { On: true } keeper && (keeper.Has(own) || keeper.Has(with)) ? keeper : null;
+        // Another plugin took over or let go: the loops seen until now were not the game's own, so the pace looks at the two anew.
+        if ((heldStill || heldPaced) != (keeps != null) || ours != own.Ours)
+            hold.Reset();
+        (heldStill, heldPaced, ours) = (keeps is { Follows: false }, keeps is { Follows: true }, own.Ours);
         busy = on || State.Shown > 0f;
 
         // Alone the pace is the user's hand's while that goes on, and their loop goes back to its own speed.
@@ -440,7 +451,9 @@ internal sealed class IntimateService : IDisposable
         else if (on)
             setShare = DeformMath.Ease(setShare, solo ? 1f : 0f, ref setVelocity, dt, IntimatePace.EaseFor);
         loopShare = DeformMath.Ease(loopShare, solo && HandAt ? 0f : 1f, ref loopVelocity, dt, IntimatePace.EaseFor);
-        var change = hold.Step(on, joined || solo, own, solo ? PaceTarget.None : with, dt);
+        var held = plugin.Tools?.Held;
+        var (seenOwn, seenWith) = (held?.Seen(own) ?? own, held?.Seen(with) ?? with);
+        var change = hold.Step(on, joined || solo, seenOwn, solo ? PaceTarget.None : seenWith, dt);
         var works = busy && Pace is { Works: true };
         if (change == PaceHoldChange.LetGo && works && (pacing || own.Paced || with.Paced))
         {
@@ -456,7 +469,16 @@ internal sealed class IntimateService : IDisposable
         if (!on)
             toldOff = false;
 
-        pacing = works && (hold.Apply(own).Paced || hold.Apply(with).Paced);
+        var ownSpeed = (1f + (State.Speed - 1f) * loopShare) * (1f + (OwnSet - 1f) * setShare);
+        plugin.Deformer.Anims.Pace(busy && ours && hold.Held, ownSpeed, dt);
+        var (ownAsk, withAsk) = (new PaceAsk(hold.Apply(own), ownSpeed), new PaceAsk(hold.Apply(with), State.PartnerSpeed));
+        if (held is { On: true })
+        {
+            held.Pace(works && hold.Held, ownSpeed, dt);
+            (ownAsk, withAsk) = (held.Ask(own, ownAsk.Target, ownAsk.Speed), held.Ask(with, withAsk.Target, withAsk.Speed));
+        }
+
+        pacing = works && (ownAsk.Target.Paced || withAsk.Target.Paced);
         if (stepAgain && now != null && MathF.Abs(State.Flow.Over) < 0.005f && setShare < 0.005f)
         {
             stepAgain = false;
@@ -464,19 +486,19 @@ internal sealed class IntimateService : IDisposable
         }
 
         stepAgain &= now != null;
-        var ownSpeed = (1f + (State.Speed - 1f) * loopShare) * (1f + (OwnSet - 1f) * setShare);
         drifted = on && (drifted || (solo && pacing && MathF.Abs(ownSpeed - 1f) > 0.02f));
         if (busy)
         {
             if (Pace is { Works: true } pace)
             {
-                pace.Write(hold.Apply(own), hold.Apply(with), ownSpeed, State.PartnerSpeed, dt);
+                pace.Write(ownAsk.Target, withAsk.Target, ownAsk.Speed, withAsk.Speed, dt);
                 paced = true;
             }
         }
         else if (paced)
         {
             paced = false;
+            held?.NoPace();
             Pace?.GiveBack("intimate mode is over");
         }
     }
@@ -514,7 +536,7 @@ internal sealed class IntimateService : IDisposable
         if (!allowed && !View.Active && !lookOn && startsSeen == starts)
             return;
 
-        bool on, loop, solo;
+        bool on, loop, solo, kept, own;
         int started;
         string with;
         lock (gate)
@@ -523,14 +545,20 @@ internal sealed class IntimateService : IDisposable
             solo = State.Solo;
             IntimateBridge.Fill(View, State, solo ? string.Empty : partnerName, State.InStep(now), now, ownLoop);
             (on, loop, started, with) = (State.Active, anyLoop, starts, partnerName);
+            kept = heldStill;
+            loop |= heldPaced;
+            own = ours;
         }
+
+        // Entwine's own animation needs nothing of the game's to go faster or slower.
+        var works = own || Pace is { Works: true };
 
         View.MaySlower |= Plan.Rising;
         if (on)
             View.Tools = solo ? noTools : plugin.Tools.ViewOf(plugin.Tools.Who(with));
 
-        View.Note = solo ? on && View.Moves == SoloMoves.Emote && Pace is not { Works: true } ? IntimateBridge.NoSpeedNote : string.Empty
-            : IntimateBridge.NoteFor(on, loop, Pace is { Works: true });
+        View.Note = solo ? on && View.Moves == SoloMoves.Emote && !works ? IntimateBridge.NoSpeedNote : string.Empty
+            : on && kept ? AnimHold.Words : IntimateBridge.NoteFor(on, loop, works);
         View.OnlyHere = !(config.PairingEnabled && plugin.Cum is { On: true });
         plugin.Cum?.FillView(View.Cum);
 

@@ -34,6 +34,61 @@ internal sealed partial class PartnerTools : IDisposable
         Plugin.ClientState.Logout += OnLogout;
     }
 
+    /// <summary> The characters another plugin plays an animation on: neither Sync, Line up nor a set speed touches those. With the gate held, but for its speed. </summary>
+    public AnimHold Held { get; } = new();
+
+    private readonly HashSet<string> heldNames = new(StringComparer.Ordinal);
+    private bool ownHeld, heldByUs;
+
+    /// <summary> What the tools say while they leave somebody alone: whose animation it is. </summary>
+    private string heldWords = AnimHold.Words;
+
+    /// <summary> This one or the user is held by another plugin, or an animation of Entwine's own is laid on one of them (Anims.AnimLayer). </summary>
+    private bool IsHeld(string name) => ownHeld || heldNames.Contains(name);
+
+    /// <summary> Another plugin holds these characters, or with nobody lets go (Entwine.Anim.Hold, Entwine.Anim.Stop). </summary>
+    public void HoldAnimation(ReadOnlySpan<HeldActor> who, bool follows)
+    {
+        lock (gate)
+        {
+            if (Held.Hold(who, follows, Environment.TickCount64))
+                FileLog.Write(Held.On ? $"animation: another plugin plays it on {Math.Min(who.Length, AnimHold.MostActors)} character(s){(follows ? " and follows the pace" : string.Empty)}" : "animation: the other plugin let go");
+        }
+    }
+
+    /// <summary> Another plugin says whose penis its animation has where (Entwine.Anim.Link). Why not, or empty. </summary>
+    public string LinkAnimation(int giver, int receiver, int spot)
+    {
+        lock (gate)
+        {
+            var (socket, why) = AnimHold.SocketOf(spot);
+            if (socket == null)
+                return why;
+            if (giver != receiver && Held.Find(giver) is { } gives && Held.Find(receiver) is { } takes && plugin.Deformer.WhyNoLink(gives.Address, takes.Address, socket) is { Length: > 0 } no)
+                return no;
+
+            // Asked for again while it lasts, it is no news.
+            var known = false;
+            foreach (var link in Held.Links)
+                known |= link.Giver.Index == giver && link.Receiver.Index == receiver && link.Socket == socket;
+
+            why = Held.Link(giver, receiver, socket);
+            if (why.Length == 0 && !known)
+                FileLog.Write($"animation: another plugin links #{giver} to #{receiver} ({socket})");
+            return why;
+        }
+    }
+
+    /// <summary> On the game's main thread, every frame. </summary>
+    private void LetHeldRunOut()
+    {
+        lock (gate)
+        {
+            if (Held.RunOut(Environment.TickCount64))
+                FileLog.Write("animation: the other plugin no longer asks for it");
+        }
+    }
+
     /// <summary> The partner to act on: see <see cref="ToolsWho.Pick"/>. </summary>
     public ToolPartner Who(string? card = null, string? asked = null)
     {
@@ -262,6 +317,22 @@ internal sealed partial class PartnerTools : IDisposable
     /// <summary> Once a frame in the render hook with the gate held, after intimate mode's step and before the engine's: who is drawn and where, then each partner's Sync and Line up. </summary>
     public void Frame(IReadOnlyList<SceneMember> scene, SceneMember? own, string intimatePartner, bool live, float dt)
     {
+        heldNames.Clear();
+        ownHeld = heldByUs = false;
+        for (var i = 0; i < scene.Count; i++)
+        {
+            var member = scene[i];
+            heldByUs |= member.Runtime.Animated;
+            if (!member.Runtime.Animated && !(Held.On && Held.Has(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1)))
+                continue;
+
+            if (ReferenceEquals(member, own))
+                ownHeld = true;
+            else
+                heldNames.Add(member.Name);
+        }
+
+        heldWords = heldByUs ? Anims.AnimLayer.Words : AnimHold.Words;
         around.Clear();
         var ownEditor = live ? own?.Runtime.Editor : null;
         ownPlace = ownEditor?.RootPosition;
@@ -293,6 +364,7 @@ internal sealed partial class PartnerTools : IDisposable
     {
         around.Clear();
         ownPlace = null;
+        Held.NoPace();
         StopSync("Entwine stopped");
         StopLineUp("Entwine stopped");
     }
@@ -313,6 +385,7 @@ internal sealed partial class PartnerTools : IDisposable
                 around.Clear();
                 ownPlace = null;
                 intimate = string.Empty;
+                Held.Stop();
                 StopSync(why);
                 StopLineUp(why);
             }

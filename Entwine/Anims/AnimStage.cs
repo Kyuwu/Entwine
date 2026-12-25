@@ -1,0 +1,92 @@
+using System;
+using System.Collections.Generic;
+
+namespace Entwine.Anims;
+
+/// <summary> How somebody comes to play along. </summary>
+internal enum AnimJoins : byte
+{
+    /// <summary> Is there and starts at once: a companion that is out. </summary>
+    AtOnce,
+
+    /// <summary> Has to be summoned first: a companion that is not out. </summary>
+    Summoned,
+
+    /// <summary> Another player, who has to say yes. </summary>
+    SaysYes,
+
+    /// <summary> Nobody: the user plays their part alone. </summary>
+    Alone,
+}
+
+/// <summary> Somebody an animation may be played with. Name is empty for nobody. </summary>
+internal readonly record struct AnimPerson(string Name, AnimJoins Joins)
+{
+    public static readonly AnimPerson Nobody = new(string.Empty, AnimJoins.Alone);
+
+    public string First => Name.Split(' ')[0];
+}
+
+/// <summary> What goes on in the tab. </summary>
+internal enum AnimState : byte
+{
+    Nothing,
+
+    /// <summary> Chosen, and waiting for the other one, to be summoned, drawn, or to say yes; or for the user to stand still. </summary>
+    Waiting,
+
+    Playing,
+}
+
+/// <summary> What the Animations tab needs of whoever finds and plays the animations: the plugin's own service, or a made-up one for the pictures. On the game's main thread. </summary>
+internal interface IAnimStage
+{
+    /// <summary> The list is there; until then how far it is, 0 to 1. </summary>
+    bool Ready { get; }
+    float Progress { get; }
+
+    /// <summary> Why there is no list at all, in one short line for the tab; empty while there may be one. </summary>
+    string Problem { get; }
+
+    /// <summary> What may be shown now, in the order of the wall: hearts first. The same list object until it changes. </summary>
+    IReadOnlyList<AnimTile> Tiles { get; }
+
+    /// <summary> What was played last, the last one first. Only what really came to play, and only what is in <see cref="Tiles"/> now. The same list object until it changes. </summary>
+    IReadOnlyList<AnimTile> Lately { get; }
+
+    /// <summary> So many of those at the most. </summary>
+    const int MostLately = 12;
+
+    /// <summary> The moving figures of a tile, always in the order of its parts: which of them the user is says <see cref="Mine"/>. Null while they are being made. Asked every frame for what is on
+    /// the screen. </summary>
+    IReadOnlyList<PreviewClip>? Preview(AnimTile tile);
+
+    /// <summary> Which person of the animation the user plays: 0 for the first of the parts. As Entwine decides, or as the user swapped it. </summary>
+    int Mine(AnimTile tile);
+
+    /// <summary> Who it may be played with, the likeliest first, nobody last; and who is picked. </summary>
+    IReadOnlyList<AnimPerson> People { get; }
+    AnimPerson With { get; }
+    void Pick(AnimPerson person);
+
+    /// <summary> What is chosen or plays, and how far it is. For a moment also one that came to nothing, with <see cref="AnimState.Nothing"/>: <see cref="Words"/> then say why. </summary>
+    AnimTile? Now { get; }
+    AnimState State { get; }
+
+    /// <summary> Why this one cannot be played right now with who is picked, in a few words for a tooltip; empty when it can. </summary>
+    string WhyNot(AnimTile tile);
+
+    /// <summary> A click on a tile: plays it, in place of what plays. On the one that plays already it does nothing. </summary>
+    void Play(AnimTile tile);
+
+    void Stop();
+
+    /// <summary> The two change parts, while it plays; kept for this animation. </summary>
+    void Swap();
+
+    bool Loved(AnimTile tile);
+    void Love(AnimTile tile, bool loved);
+
+    /// <summary> The line under "Entwine is on" for <see cref="Now"/>: what plays and with whom, what is waited for, or why it came to nothing. Empty without one. </summary>
+    string Words { get; }
+}
