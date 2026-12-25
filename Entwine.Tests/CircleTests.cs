@@ -105,7 +105,8 @@ internal static class CircleTests
     private static readonly MethodInfo? SitsM = typeof(LinkEngine).GetMethod("Sits", BindingFlags.NonPublic | BindingFlags.Static);
     private static readonly MethodInfo? PairedM = typeof(LinkEngine).GetMethod("Paired", BindingFlags.NonPublic | BindingFlags.Static);
     private static readonly MethodInfo? CrossesM = typeof(LinkEngine).GetMethod("CrossesTheOther", BindingFlags.NonPublic | BindingFlags.Static);
-    private static readonly MethodInfo? CrossingM = typeof(LinkEngine).GetMethod("Crossing", BindingFlags.NonPublic | BindingFlags.Static);
+    private static readonly MethodInfo? CrossingM = typeof(LinkEngine).GetMethod("Crossing", BindingFlags.NonPublic | BindingFlags.Static,
+        [typeof(HandState), typeof(HandState), typeof(HandState), typeof(HandState)]);
     private static readonly FieldInfo? NearF = typeof(LinkEngine).GetField("handsNear", BindingFlags.NonPublic | BindingFlags.Instance);
     private static readonly FieldInfo? StepF = typeof(LinkEngine).GetField("stepCount", BindingFlags.NonPublic | BindingFlags.Instance);
 

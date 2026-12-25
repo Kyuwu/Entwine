@@ -246,7 +246,7 @@ internal sealed partial class LinkEngine
             foreach (var socket in member.Sockets)
             {
                 var e = socket.Enter;
-                var apart = e.PoseSeen && e.Plug is { } plug ? Vector3.Dot(member.AlongGone - plug.Owner.AlongGone, e.PoseWay) : 0f;
+                var apart = e.PoseSeen && e.Plug is { Friend: false } plug ? Vector3.Dot(member.AlongGone - plug.Owner.AlongGone, e.PoseWay) : 0f;
                 e.AlongApart = float.IsFinite(apart) ? MathF.Max(apart, 0f) : 0f;
             }
         }

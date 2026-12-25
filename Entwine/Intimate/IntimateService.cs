@@ -142,6 +142,37 @@ internal sealed class IntimateService : IDisposable
             plugin.Sounds.Refresh();
             FileLog.Write($"sounds: switched {(on ? "on" : "off")} in the menu");
         };
+        View.PickFriend = which =>
+        {
+            var friend = plugin.Configuration.Orbiter ??= new Companions.OrbiterConfig();
+            friend.Goes = which switch { 0 => Companions.OrbiterPlace.Vagina, 1 => Companions.OrbiterPlace.Anus, 2 => Companions.OrbiterPlace.Mouth, _ => Companions.OrbiterPlace.Round };
+            plugin.Configuration.Save();
+            FileLog.Write($"intimate menu: the floating friend goes {(which is >= 0 and < 3 ? $"into the {IntimateView.FriendNames[which].ToLowerInvariant()}" : "round you again")}");
+        };
+        View.PickFriendAim = aim =>
+        {
+            var friend = plugin.Configuration.Orbiter ??= new Companions.OrbiterConfig();
+            friend.Aim = Math.Clamp(aim, 0, (int)FinishAim.Back);
+            plugin.Configuration.Save();
+            FileLog.Write($"intimate menu: the floating friend pulls out aimed {IntimateBridge.AimNames[friend.Aim].ToLowerInvariant()}");
+        };
+        View.SetFriendDepth = (share, done) =>
+        {
+            var friend = plugin.Configuration.Orbiter ??= new Companions.OrbiterConfig();
+            friend.Depth = Math.Clamp(share, Companions.OrbiterConfig.DepthLeast, Companions.OrbiterConfig.DepthMost);
+            if (!done)
+                return;
+
+            plugin.Configuration.Save();
+            FileLog.Write($"intimate menu: the floating friend goes {friend.Depth * 100f:F0} % of the way in");
+        };
+        View.PickFriendFinish = pull =>
+        {
+            var friend = plugin.Configuration.Orbiter ??= new Companions.OrbiterConfig();
+            friend.PullOut = pull;
+            plugin.Configuration.Save();
+            FileLog.Write($"intimate menu: the floating friend {(pull ? "pulls out to cum" : "cums inside")}");
+        };
         View.SetStay = on =>
         {
             FileLog.Write($"intimate menu: stay in place {(on ? "on" : "off")}");
@@ -528,6 +559,25 @@ internal sealed class IntimateService : IDisposable
     }
 
     /// <summary> Once a frame before the windows are drawn: fills the menu's view, opens the menu as intimate mode begins, changes the look, and listens for the menu's key. </summary>
+    /// <summary> The menu's row for the floating friend, in a round alone with it out and a model that goes in: which of the user's openings are on, and where it goes. Under the gate. </summary>
+    private void FillFriend(bool alone)
+    {
+        var friend = plugin.Configuration.Orbiter;
+        View.ShowFriend = alone && friend != null && plugin.Orbiter is { } orbiter && orbiter.View().Out && orbiter.GoesIn;
+        View.FriendCums = View.ShowFriend && plugin.Orbiter is { Cums: true };
+        View.FriendPullOut = friend?.PullOut == true;
+        View.FriendDepth = friend?.Depth ?? Companions.OrbiterConfig.DepthMost;
+        View.FriendAim = Math.Clamp(friend?.Aim ?? 0, 0, (int)FinishAim.Back);
+        if (!View.ShowFriend)
+            return;
+
+        var me = plugin.Deformer.LocalName.Length > 0 ? plugin.Deformer.Find(plugin.Deformer.LocalName)?.Runtime : null;
+        string[] templates = [Deform.PartTemplates.Vagina, Deform.PartTemplates.Anus, Deform.PartTemplates.Mouth];
+        for (var i = 0; i < templates.Length; i++)
+            View.FriendReach[i] = me?.Sockets.Exists(socket => socket.Setup.Template == templates[i] && socket.Setup.Enabled && socket.Found) == true;
+        View.FriendPicked = friend!.Goes switch { Companions.OrbiterPlace.Vagina => 0, Companions.OrbiterPlace.Anus => 1, Companions.OrbiterPlace.Mouth => 2, _ => -1 };
+    }
+
     public void Draw()
     {
         var config = plugin.Configuration;
@@ -536,7 +586,7 @@ internal sealed class IntimateService : IDisposable
         if (!allowed && !View.Active && !lookOn && startsSeen == starts)
             return;
 
-        bool on, loop, solo, kept, own;
+        bool on, loop, solo, kept, own, friendMoves;
         int started;
         string with;
         lock (gate)
@@ -544,6 +594,8 @@ internal sealed class IntimateService : IDisposable
             var now = Clock();
             solo = State.Solo;
             IntimateBridge.Fill(View, State, solo ? string.Empty : partnerName, State.InStep(now), now, ownLoop);
+            FillFriend(solo && State.Active);
+            friendMoves = solo && (State.Touch.Does == Deform.SoloHand.Friend || plugin.Cum is { FriendBrings: true });
             (on, loop, started, with) = (State.Active, anyLoop, starts, partnerName);
             kept = heldStill;
             loop |= heldPaced;
@@ -559,7 +611,8 @@ internal sealed class IntimateService : IDisposable
 
         View.Note = solo ? on && View.Moves == SoloMoves.Emote && !works ? IntimateBridge.NoSpeedNote : string.Empty
             : on && kept ? AnimHold.Words : IntimateBridge.NoteFor(on, loop, works);
-        View.OnlyHere = !(config.PairingEnabled && plugin.Cum is { On: true });
+        // A climax the floating friend brings on is told to nobody: pairs see nothing of it then.
+        View.OnlyHere = !(config.PairingEnabled && plugin.Cum is { On: true }) || friendMoves;
         plugin.Cum?.FillView(View.Cum);
 
         if (started != startsSeen)

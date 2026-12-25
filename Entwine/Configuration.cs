@@ -285,6 +285,9 @@ public class Configuration : IPluginConfiguration
     /// <summary> Companions walk round walls and take the stairs, by the paths of the vnavmesh plugin when it is installed. </summary>
     public bool CompanionPaths { get; set; } = true;
 
+    /// <summary> The little thing that circles the user. On this screen alone, never sent to pairs. </summary>
+    public Companions.OrbiterConfig? Orbiter { get; set; }
+
     /// <summary> Before 1.1: the key that opened the companions' emote wheel, one of <see cref="Companions.CompanionWheel.KeyNames"/> by its place. </summary>
     public int WheelKey { get; set; } = 0;
 
@@ -459,6 +462,8 @@ public class Configuration : IPluginConfiguration
         AnimHearts?.RemoveAll(string.IsNullOrWhiteSpace);
         AnimLately?.RemoveAll(string.IsNullOrWhiteSpace);
         AnimWith ??= string.Empty;
+        Orbiter ??= new Entwine.Companions.OrbiterConfig();
+        Orbiter.Sanitize();
         PairsCompanionsMost = Math.Clamp(PairsCompanionsMost, 1, Entwine.Companions.MirrorPlan.MostAllowed);
         Setups ??= [];
         SceneNames ??= [];

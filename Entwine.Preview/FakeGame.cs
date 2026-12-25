@@ -86,6 +86,7 @@ internal sealed unsafe class FakeGame
     public readonly Deformer Deformer;
     public readonly List<Body> Bodies = new();
     public readonly Entwine.Companions.CompanionService Companions;
+    public readonly Entwine.Companions.OrbiterService Orbiter;
 
     /// <summary> The name of the character the user plays, or empty for "not logged in". </summary>
     public string LocalName = string.Empty;
@@ -184,6 +185,8 @@ internal sealed unsafe class FakeGame
         var standIns = new Entwine.Cum.CumStandIns(new FakeStandInWorld(), new FakePenumbra(),
             new Entwine.Cum.CumFiles(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "entwine-preview-cum"), _ => null), Deformer.Gate, _ => { });
         Part(nameof(Plugin.StandIns), standIns);
+        Orbiter = new Entwine.Companions.OrbiterService(Plugin, new Entwine.Cum.StandInTurns());
+        Part(nameof(Plugin.Orbiter), Orbiter);
         Part(nameof(Plugin.Cum), new Entwine.Cum.CumService(Plugin, standIns, _ => 0f, () => new Vector3(float.NaN)));
 
         Pairing = new PairService(Config, Deformer, "preview")

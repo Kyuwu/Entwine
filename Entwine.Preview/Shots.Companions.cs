@@ -100,6 +100,24 @@ internal static partial class Shots
         foreach (var width in Widths)
             Shoot($"companions-none-{width.X:F0}", CompanionsTab(none), new Vector2(width.X, 440));
 
+        // The floating friend's card: out, with everything unfolded, and when it cannot be shown.
+        none.Orbiter.Pretend = new OrbiterView(true, true, string.Empty);
+        Ui.AllMoreOpen = true;
+        Shoot("companions-orbiter", CompanionsTab(none), new Vector2(470, 900));
+        Ui.AllMoreOpen = false;
+        none.Orbiter.Pretend = new OrbiterView(true, false, OrbiterBody.NeedsPenumbra);
+        Shoot("companions-orbiter-problem", CompanionsTab(none), new Vector2(470, 700));
+
+        // A model of the user's own, with adult content and intimate mode on: it may go into an opening in a round alone, and says so while no round is on.
+        var (adult, intimate, orbiter) = (none.Config.AdultContent, none.Config.IntimateMode, none.Config.Orbiter);
+        (none.Config.AdultContent, none.Config.IntimateMode) = (true, true);
+        none.Config.Orbiter = new OrbiterConfig { Model = OwnModels.Id, OwnModel = @"C:\Models\toy.obj", Goes = OrbiterPlace.Vagina };
+        (none.Orbiter.Pretend, none.Orbiter.PretendGoesIn) = (new OrbiterView(true, true, string.Empty), true);
+        Shoot("companions-orbiter-own", CompanionsTab(none), new Vector2(470, 700));
+        none.Config.AdultContent = false;
+        Shoot("companions-orbiter-own-everyday", CompanionsTab(none), new Vector2(470, 700));
+        (none.Config.AdultContent, none.Config.IntimateMode, none.Config.Orbiter, none.Orbiter.PretendGoesIn) = (adult, intimate, orbiter, false);
+
         var one = CompanionGame(("Lina Faye", Following));
         foreach (var width in Widths)
             Shoot($"companions-one-{width.X:F0}", CompanionsTab(one), new Vector2(width.X, 900));

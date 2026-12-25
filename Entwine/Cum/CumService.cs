@@ -630,6 +630,12 @@ internal sealed class CumService : IDisposable
 
     /// <summary> Pairs were told of the climax of a round alone. </summary>
     private bool soloTold;
+
+    /// <summary> What moved last on the way to the climax of a round alone was the floating friend. One that pulls out for it is out before its first pulse, and brought it on all the same. </summary>
+    private bool byFriend;
+
+    /// <summary> For the menu, under the gate: the climax that is on, or on its way, is the floating friend's, so pairs hear nothing of it. </summary>
+    internal bool FriendBrings => climaxOn && byFriend;
     private ulong heardSeedKey;
     private byte heardSeed;
     private double heardSeedAt = double.MinValue;
@@ -651,7 +657,7 @@ internal sealed class CumService : IDisposable
         var climax = times.Phase is IntimatePhase.Build or IntimatePhase.Climax or IntimatePhase.After || (times.Phase == IntimatePhase.Flow && times.Leading);
         if (climax && !climaxOn)
         {
-            (climaxSeed, soloTold) = ((byte)random.Next(), false);
+            (climaxSeed, soloTold, byFriend) = ((byte)random.Next(), false, false);
             if (state is { Gives: true, Solo: false })
             {
                 Tell(CumWhat.ClimaxSeed, climaxSeed);
@@ -660,6 +666,8 @@ internal sealed class CumService : IDisposable
         }
 
         climaxOn = climax;
+        if (!soloTold && state.Touch.Moves)
+            byFriend = state.Touch.Does == SoloHand.Friend;
         Span<PulseCue> due = stackalloc PulseCue[8];
         var count = cues.Step(times, due);
         // Alone it is the user's own, from either side; pairs see it as they see a press of Cum, from the moment the first pulse sets off, so in step.
@@ -667,7 +675,9 @@ internal sealed class CumService : IDisposable
         if (state.Solo && !soloTold && times.Phase == IntimatePhase.Climax && times.StageTime >= Climax.PulseAt[0])
         {
             soloTold = true;
-            if (ownSquirts || ownHasPenis)
+
+            // Pairs see nothing of the floating friend: a climax it brought on is kept off their screens, or it would come from nothing there.
+            if ((ownSquirts || ownHasPenis) && !byFriend)
                 Tell(ownSquirts ? CumWhat.Squirt : CumWhat.Shot, climaxSeed);
             FileLog.Write($"cum: your climax alone, seed {climaxSeed}");
         }
@@ -691,7 +701,41 @@ internal sealed class CumService : IDisposable
                 Pulse(b, strength, due[k].Pulse, pulseSeed, false);
             if (r >= 0 && squirts[r])
                 SquirtPulse(r, strength, due[k].Pulse, pulseSeed ^ OtherSeed, gush);
+
+            // Alone, a floating friend that cums comes with the user.
+            if (state.Solo)
+                FriendPulse(strength, due[k].Pulse, pulseSeed ^ FriendSeed);
         }
+    }
+
+    /// <summary> Makes the floating friend's shots differ from the user's own, from the same climax seed. </summary>
+    private const uint FriendSeed = 0x85EBCA6Bu;
+
+    /// <summary> One pulse of a floating friend that cums, in a round alone: a fill where it is in one of the user's openings, else a shot from its tip, which is out before the
+    /// opening when it pulled out. The scene's climax sound is the pulse's. It is the user's own: nobody else is told, as nobody else sees the friend. </summary>
+    private void FriendPulse(float strength, int pulse, uint seed)
+    {
+        if (ownKey == 0 || plugin.Orbiter is not { } friend || !friend.Shoots(out var tip, out var way, out var inside, out var aimed))
+            return;
+
+        var own = World.IndexOf(ownKey);
+        if (own < 0 || World.MemberAt(own) is { NoAdult: true } or { KeptOut: not KeptOut.No })
+            return;
+
+        if (inside is { } socket)
+        {
+            var into = socket.Setup.Template == PartTemplates.Vagina ? 0 : socket.Setup.Template == PartTemplates.Anus ? 1 : socket.Setup.Template == PartTemplates.Mouth ? CumSim.Mouth : -1;
+            if (into >= 0)
+                Sim.Fill(ownKey, into, strength, ownKey, (int)seed);
+            FileLog.Write($"cum: the floating friend fills your {socket.Setup.Name.ToLowerInvariant()}, pulse {pulse}/{Climax.Pulses}");
+            return;
+        }
+
+        // Flown to an aimed place: an arc from its tip onto it, as a person's aimed pull-out shoots.
+        if (aimed is { } onto)
+            way = CumSim.AimAt(tip, onto, Sim.ShotSpeed(ownKey, strength), way);
+        var shot = Sim.Shoot(ownKey, tip, way, strength, seed);
+        FileLog.Write($"cum: the floating friend shoots{(aimed != null ? ", aimed" : string.Empty)}, pulse {pulse}/{Climax.Pulses}: {shot.Ropes} ropes, {shot.Drops} drops");
     }
 
     /// <summary> In intimate mode a gush has a sound of its own only from the sound pack: else the scene's climax sound is the pulse's, and a spurt on the way is still. </summary>

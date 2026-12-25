@@ -11,8 +11,10 @@ using FFXIVClientStructs.FFXIV.Client.System.Resource.Handle;
 
 namespace Entwine.Cum;
 
-/// <summary> The game itself, for the cum stand-ins: the client object table, the characters made there, and their bodies. </summary>
-internal sealed unsafe class GameStandInWorld : IStandInWorld
+/// <summary> The game itself, for the cum stand-ins and the thing that circles the user: the client object table, the characters made there, and their bodies. </summary>
+/// <param name="name"> What the characters are named, before their slot: no real player can have it, as a number follows. </param>
+/// <param name="log"> What the log lines begin with. </param>
+internal sealed unsafe class GameStandInWorld(string name = "Entwine Cum", string log = "cum") : IStandInWorld
 {
     /// <summary> Object 200: the first client slot. Posing tools leave it alone in GPose, so a stand-in made there is moved on. </summary>
     private const int SkippedInGPose = 200;
@@ -64,7 +66,7 @@ internal sealed unsafe class GameStandInWorld : IStandInWorld
         {
             var next = manager->CreateBattleCharacter();
             manager->DeleteObjectByIndex((ushort)id, 0);
-            FileLog.Write($"cum: in GPose the game gave object #{SkippedInGPose}, which posing tools skip; made the stand-in in slot {(next == MadeStandIn.NoSlot ? "none" : next.ToString())} instead");
+            FileLog.Write($"{log}: in GPose the game gave object #{SkippedInGPose}, which posing tools skip; made the stand-in in slot {(next == MadeStandIn.NoSlot ? "none" : next.ToString())} instead");
             id = next;
             if (id == MadeStandIn.NoSlot)
                 return new MadeStandIn(MadeStandIn.NoSlot, 0, 0);
@@ -110,7 +112,7 @@ internal sealed unsafe class GameStandInWorld : IStandInWorld
     }
 
     /// <summary> A stand-in's own name: what Penumbra knows it by. </summary>
-    private static string NameOf(uint slot) => $"Entwine Cum {slot}";
+    private string NameOf(uint slot) => $"{name} {slot}";
 
     /// <summary> Nobody's: no name ids, not targetable. The name itself stays, for Penumbra. </summary>
     private static void Nameless(Character* chara)
@@ -271,7 +273,7 @@ internal sealed unsafe class GameStandInWorld : IStandInWorld
         if (!written && Now - standIn.NoPoseToldAt > TellEveryMs)
         {
             standIn.NoPoseToldAt = Now;
-            FileLog.Write($"cum: stand-in #{standIn.Index} is hidden with {shown} pieces on it: its skeleton has no pose in step");
+            FileLog.Write($"{log}: stand-in #{standIn.Index} is hidden with {shown} pieces on it: its skeleton has no pose in step");
         }
 
         return written;
@@ -297,7 +299,7 @@ internal sealed unsafe class GameStandInWorld : IStandInWorld
         standIn.CullToldAt = Now;
         var (middle, scale, shown) = StandInBones.Placement(pose);
         var off = centre - middle;
-        FileLog.Write($"cum: stand-in #{standIn.Index}: {outside} of {shown} pieces are outside the sphere the game culls it by (radius {sphere.Radius:F2} m, "
+        FileLog.Write($"{log}: stand-in #{standIn.Index}: {outside} of {shown} pieces are outside the sphere the game culls it by (radius {sphere.Radius:F2} m, "
                       + $"{off.Length():F2} m off their middle: {off.X:F2} {off.Y:F2} {off.Z:F2}, floated {floated:F2}; scale {scale:F2}, the model's own {own:F2}; zone {Territory})");
     }
 

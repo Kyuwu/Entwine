@@ -147,14 +147,14 @@ internal sealed class CumFiles
         return result;
     }
 
-    private static bool Missing(string path)
+    internal static bool Missing(string path)
     {
         var file = new FileInfo(path);
         return !file.Exists || file.Length == 0;
     }
 
     /// <summary> Writes a file whole or not at all, unless it holds these very bytes already: to a new name first, then moved into place. 1 when written. </summary>
-    private static int Put(string path, byte[] bytes)
+    internal static int Put(string path, byte[] bytes)
     {
         var file = new FileInfo(path);
         if (file.Exists && file.Length == bytes.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes))

@@ -57,6 +57,9 @@ internal enum SoloMoves
     RightHand,
     LeftHand,
     Emote,
+
+    /// <summary> The floating friend, in one of the user's openings. </summary>
+    Friend,
 }
 
 /// <summary> What the intimate menu shows, and what its buttons do. </summary>
@@ -82,6 +85,7 @@ internal sealed class IntimateView
         SoloMoves.RightHand => "The pace moves your right hand.",
         SoloMoves.LeftHand => "The pace moves your left hand.",
         SoloMoves.Emote => "The pace moves your emote.",
+        SoloMoves.Friend => "The pace moves your floating friend.",
         _ => "Touch yourself, or play a looping emote.",
     };
 
@@ -192,6 +196,36 @@ internal sealed class IntimateView
 
     /// <summary> Which of them the plug can go over to right now. </summary>
     public bool[] SocketReach { get; } = [false, false, false];
+
+    /// <summary> Alone, with the floating friend out and a model of it that goes in: the row that sends it into one of the user's own openings, or back round them. </summary>
+    public bool ShowFriend { get; set; }
+
+    /// <summary> That row's names: the user's own vagina, anus and mouth. </summary>
+    public static readonly string[] FriendNames = ["Vagina", "Anus", "Mouth"];
+
+    /// <summary> Which of them the user's body has on now. </summary>
+    public bool[] FriendReach { get; } = [false, false, false];
+
+    /// <summary> Where it goes: 0, 1, 2, or -1 for round the user. </summary>
+    public int FriendPicked { get; set; } = -1;
+
+    /// <summary> Sends it into one of them, or back round the user with -1. </summary>
+    public Action<int>? PickFriend { get; set; }
+
+    /// <summary> Its model cums: the row also has its finish, in the opening or pulled out over it; and which is picked. </summary>
+    public bool FriendCums { get; set; }
+    public bool FriendPullOut { get; set; }
+
+    /// <summary> Picks its finish: pulled out (true) or in. </summary>
+    public Action<bool>? PickFriendFinish { get; set; }
+
+    /// <summary> Pulled out, where it cums: as <see cref="Aim"/>, every place in reach, for it flies there; and picks that. </summary>
+    public int FriendAim { get; set; }
+    public Action<int>? PickFriendAim { get; set; }
+
+    /// <summary> How deep it goes, as a share of how far it can; and sets that, true once the slider is let go. </summary>
+    public float FriendDepth { get; set; } = 1f;
+    public Action<float, bool>? SetFriendDepth { get; set; }
 
     /// <summary> The Finish row shows: a penis is with the other body, so there is a way for the climax to end. </summary>
     public bool ShowFinish { get; set; }

@@ -4,20 +4,22 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary> What a hand does at somebody's own private places: nothing, resting there, stroking, or two fingers playing: rubbing in front or in. </summary>
+/// <summary> What a hand does at somebody's own private places: nothing, resting there, stroking, or two fingers playing: rubbing in front or in.
+/// Or no hand at all: the user's floating friend is in one of their openings, which only they see. </summary>
 internal enum SoloHand : byte
 {
     None,
     Rests,
     Strokes,
     Fingers,
+    Friend,
 }
 
 /// <summary> What goes on at a body's own places right now. Penis: at that, else at the other side. Own: by the body's own hand; and which of its two. Along: how far up the shaft it is, in metres. Pet: it is a pet, no hold. </summary>
 internal readonly record struct SoloTouch(SoloHand Does, bool Penis, bool Own, bool Right = true, float Along = 0f, bool Pet = false)
 {
-    /// <summary> It goes on: a hand strokes or fingers play. </summary>
-    public bool Moves => Does is SoloHand.Strokes or SoloHand.Fingers;
+    /// <summary> It goes on: a hand strokes, fingers play, or the floating friend goes in and out. </summary>
+    public bool Moves => Does is SoloHand.Strokes or SoloHand.Fingers or SoloHand.Friend;
 
     /// <summary> The user's own held hand is at it: no pet, which is over by itself. </summary>
     public bool Holds => Moves && Own && !Pet;

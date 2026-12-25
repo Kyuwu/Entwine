@@ -76,7 +76,7 @@ internal static class CumTex
 
     private static byte Unit(float v) => (byte)MathF.Round(Math.Clamp(v * 0.5f + 0.5f, 0f, 1f) * 255f);
 
-    private static void Put(byte[] pixels, int at, byte r, byte g, byte b, byte a)
+    internal static void Put(byte[] pixels, int at, byte r, byte g, byte b, byte a)
     {
         pixels[at * 4] = b;
         pixels[at * 4 + 1] = g;

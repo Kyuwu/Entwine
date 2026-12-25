@@ -170,6 +170,7 @@ internal sealed partial class MainWindow
         {
             DrawCompanionList(service, list);
             DrawCompanionDetails(service, picked, service.View(picked));
+            DrawOrbiter();
             DrawPairsCompanions(service);
             DrawCompanionOptions(service);
             return;
@@ -182,6 +183,7 @@ internal sealed partial class MainWindow
         if (shown)
         {
             DrawCompanionList(service, list);
+            DrawOrbiter();
             DrawPairsCompanions(service);
             DrawCompanionOptions(service);
             Ui.SeePage("companions-list");
@@ -234,6 +236,7 @@ internal sealed partial class MainWindow
 
         Ui.Help(CompanionsHelp);
         ImGui.Dummy(new Vector2(0f, 14f * scale));
+        DrawOrbiter();
         DrawPairsCompanions(service);
         DrawCompanionOptions(service);
     }

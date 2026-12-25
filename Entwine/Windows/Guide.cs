@@ -164,6 +164,12 @@ internal sealed class GuideWindow : Window
             GuideMarks.ScrollTo("companions-edit");
         }
 
+        void ShowFriend()
+        {
+            showMain(MainWindow.Tab.Companions);
+            GuideMarks.ScrollTo("friend-summon");
+        }
+
         void ShowBody()
         {
             showMain(MainWindow.Tab.Body);
@@ -228,6 +234,12 @@ internal sealed class GuideWindow : Window
                 ["animations-with"], () => showMain(MainWindow.Tab.Animations), AnimationChecks,
                 "Walk away or press Stop and it is over. Only you see it."),
 
+            new(Chapter.More, FontAwesomeIcon.Meteor, "A floating friend",
+                () => "Summon, on the Floating friend card on Companions, brings a little heart that floats round you. Set Where to In your hand and it goes to a hand that is free. "
+                      + "Under Model, Your own takes an .obj file of yours.",
+                ["friend-summon"], ShowFriend, FriendChecks,
+                "Only you see it. It needs Penumbra."),
+
             new(Chapter.More, FontAwesomeIcon.Bars, "Make it yours",
                 () => "Body sets how your character jiggles, the face it keeps and how fast its emotes play. Settings, General, Main window tabs picks the tabs: one you switch off is a page of the settings instead.",
                 ["mine-body"], ShowBody, null,
@@ -247,6 +259,7 @@ internal sealed class GuideWindow : Window
             new(Chapter.Adult, FontAwesomeIcon.Fire, "The intimate menu",
                 () => "It opens by itself once something goes in, or on your own with Start. Slower and Faster set the pace for you both. Climax brings you there together. "
                       + "Into picks where, when there is a choice, or Outside to stay out. Finish, for a penis, is Inside or Pull out. "
+                      + "On your own, a floating friend that goes in has a row of its own. "
                       + "The lock keeps you in place, so a key does not walk you out of it. "
                       + "The arrows make the menu one slim strip. The cross ends the round; it asks once first.",
                 ["intimate-mode", "menu-climax", "menu-into", "menu-stay", "menu-end"], ShowMenu, MenuChecks,
@@ -835,6 +848,8 @@ internal sealed class GuideWindow : Window
     }
 
     private Check[] AnimationChecks() => One(new("You played one", "None played yet", Config.AnimLately is { Count: > 0 }));
+
+    private Check[] FriendChecks() => One(new("It is out", "Not out yet", plugin.Orbiter?.View().Out == true));
 
     /// <summary> Intimate mode's switch, and whether a round goes on right now. </summary>
     private Check[] MenuChecks()

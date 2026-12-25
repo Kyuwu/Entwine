@@ -85,6 +85,13 @@ internal static partial class Shots
                 new Placed(new IntimateWindow(view, () => true) { WindowName = $"Entwine intimate###solo-strip-{file}" }, menuAt, Look: Palette.Intimate, Before: () => view.Compact = true));
         }
 
+        // The floating friend out and in the vagina: its row under the menu moves it to the anus or the mouth, and the one it is in takes it out.
+        var friend = SoloRun(new SoloTouch(SoloHand.Friend, false, true), loops: false, ring: 0.4f).View;
+        (friend.ShowFriend, friend.FriendPicked, friend.FriendReach[0], friend.FriendReach[1], friend.FriendReach[2]) = (true, 0, true, true, true);
+        (friend.FriendCums, friend.FriendPullOut, friend.FriendDepth, friend.FriendAim) = (true, true, 0.8f, 1);
+        Compose("solo-full-friend", new Vector2(376, 510), 1f, null,
+            new Placed(new IntimateWindow(friend, () => true) { WindowName = "Entwine intimate###solo-full-friend" }, menuAt, Look: Palette.Intimate, Before: () => friend.Compact = false));
+
         var cell = new Vector2(400, 340);
         var stripTop = 44 + cell.Y + 30;
         var sheet = new Placed[stages.Length * 2];
