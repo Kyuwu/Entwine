@@ -177,10 +177,42 @@ internal sealed partial class LinkEngine
     /// <summary> How near a body that takes no part in anything for adults may stand to one that is at it alone, in metres: a companion that follows keeps 1.15 off and counts as with it. </summary>
     public const float KeptOutRoom = 1.3f;
 
-    /// <summary> How a body that takes no part in anything for adults is with another: they hug, kiss, hold or touch, either way round; or it stands right there; or not at all. </summary>
+    /// <summary> How a body that takes no part in anything for adults is with another: they hug, kiss, hold or touch, either way round; or it stands right there, itself or its character; or not at all. </summary>
     public static KeptOut KeptOutBy(Member other, Member body)
         => AreTogether(other, body) ? KeptOut.With
-            : other.Editor is { } one && body.Editor is { } two && Vector3.Distance(one.RootPosition, two.RootPosition) < KeptOutRoom ? KeptOut.Near : KeptOut.No;
+            : other.Editor is { } one && body.Editor is { } two && MathF.Min(Vector3.Distance(one.RootPosition, two.RootPosition), Vector3.Distance(one.StandsAt, two.StandsAt)) < KeptOutRoom ? KeptOut.Near : KeptOut.No;
+
+    /// <summary> A body that takes no part in anything for adults from this step on, as after a redraw: nothing is in it or along it any more, its own is as the animation has it, and no hand
+    /// is on a place for adults, its own nor another's. All else lets go softly; this is over in the very frame. </summary>
+    private void OutAtOnce(List<Member> members)
+    {
+        foreach (var member in members)
+        {
+            // What such a hand has pressed in or pulled along does not swing back on it either.
+            if (member.NoAdult && !member.WasNoAdult)
+                member.Give.Clear();
+            member.WasNoAdult = member.NoAdult;
+            foreach (var hand in member.Limbs)
+            {
+                if ((hand.Act?.Spot ?? hand.Spot ?? hand.PinOwner) is not { Adult: true } spot || !member.NoAdult && !spot.Owner.NoAdult)
+                    continue;
+
+                if (hand.Act is { } act)
+                    EndAct(hand, act, "adults only");
+                (hand.Act, hand.Spot, hand.PinOwner) = (null, null, null);
+                (hand.Weight, hand.WeightVelocity, hand.FingerStep, hand.FingerShare) = (0f, 0f, -10, 0f);
+            }
+
+            foreach (var plug in member.Plugs)
+            {
+                if (!member.NoAdult && plug.Target is not { Owner.NoAdult: true } && plug.OutLast is not { Owner.NoAdult: true })
+                    continue;
+
+                Take(plug, null);
+                ComeOff(plug);
+            }
+        }
+    }
 
     private static bool Holds(Member body, Member other)
     {

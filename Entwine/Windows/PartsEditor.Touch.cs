@@ -246,7 +246,7 @@ internal sealed partial class PartsEditor
     {
         reachChecks.Clear();
         reachWith = string.Empty;
-        if (member is not { Present: true } || member.Runtime.Editor is not { } mine)
+        if (member is not { Present: true })
             return;
 
         var deformer = plugin.Deformer;
@@ -255,13 +255,13 @@ internal sealed partial class PartsEditor
         var nearest = 6f;
         foreach (var candidate in deformer.Scene)
         {
-            if (ReferenceEquals(candidate, member) || !candidate.Present || candidate.Runtime.Editor is not { } editor)
+            if (ReferenceEquals(candidate, member) || !candidate.Present)
                 continue;
 
-            var distance = System.Numerics.Vector3.Distance(editor.RootPosition, mine.RootPosition);
-            if (candidate.Name == targetName)
+            var distance = Together.Apart(member.Runtime, candidate.Runtime);
+            if (candidate.Name == targetName && float.IsFinite(distance))
             {
-                other = candidate;
+                (other, nearest) = (candidate, distance);
                 break;
             }
 
@@ -269,7 +269,7 @@ internal sealed partial class PartsEditor
                 (other, nearest) = (candidate, distance);
         }
 
-        if (other?.Runtime.Editor is not { } theirs)
+        if (other == null)
             return;
 
         reachWith = other.Name;
@@ -284,7 +284,7 @@ internal sealed partial class PartsEditor
         reachChecks.Add((paired
             ? $"{other.Name} allows no places yet. They pick them under How close others may get."
             : $"{other.Name} allows no places yet. Pair with them, or set them up by hand (Settings, Help and fixes, Developer tools).", offers));
-        reachChecks.Add(($"Stand closer to {other.Name}.", System.Numerics.Vector3.Distance(theirs.RootPosition, mine.RootPosition) < 1.2f));
+        reachChecks.Add(($"Stand closer to {other.Name}.", nearest < 1.2f));
         reachBad = reachChecks.FindAll(check => !check.Ok).Count;
         reachAllSet = $"All set with {reachWith}: your free hands rest on them when you stand close.";
         reachWhy = $"Why your hands don't rest on {reachWith}:";

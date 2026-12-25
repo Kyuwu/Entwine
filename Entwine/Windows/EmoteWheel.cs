@@ -44,6 +44,9 @@ internal sealed class EmoteWheel : Window
 
     private static float Span => 2f * (Outer + Margin) * S;
 
+    /// <summary> What its key and /entwine wheel say when there is nobody to open it for. </summary>
+    internal const string NobodyOut = "No companion is out.";
+
     /// <summary> /entwine wheel: opens it at the mouse, or closes it when it is open. </summary>
     public bool Flip()
     {
@@ -93,8 +96,8 @@ internal sealed class EmoteWheel : Window
     public void PollKey()
     {
         var down = plugin.Hotkeys.Held(Hotkeys.Wheel);
-        if (down && !keyWasDown && !IsOpen && plugin.Configuration.Companions is { Count: > 0 })
-            Open(ImGui.GetMousePos(), true);
+        if (down && !keyWasDown && !IsOpen && plugin.Configuration.Companions is { Count: > 0 } && !Open(ImGui.GetMousePos(), true))
+            plugin.Toasts.Say("Emote wheel", NobodyOut, ToastKind.Info, TimeSpan.FromSeconds(3));
         keyWasDown = down;
     }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Entwine.Deform;
 
@@ -20,6 +21,7 @@ internal static partial class EnteringTests
         BackInAgain(t);
         CountsAsWith(t);
         OutsideNeverWithoutAdult(t);
+        NotForOneFrame(t);
         AimedAtAPlace(t);
         StraightBesideAMouth(t);
     }
@@ -645,6 +647,34 @@ internal static partial class EnteringTests
         b.NoAdult = true;
         world.Run(120);
         t.Check("outside: a body that takes no part in adult content has nothing lie along it", plug.OutWeight == 0f && plug.OutOf == null && plugBody.PoseIsUntouched(out _));
+    }
+
+    /// <summary> One of the two is drawn as a body that takes no part from one frame to the next: in that very frame nothing is in it or along it any more, and it is as the animation has it. </summary>
+    private static void NotForOneFrame(T t)
+    {
+        var said = new List<string>();
+        foreach (var (lies, its) in new[] { (false, false), (false, true), (true, false), (true, true) })
+        {
+            var (world, a, b, plugBody, body) = BentScene(60f);
+            using var ownedPlug = plugBody;
+            using var ownedBody = body;
+            var plug = a.Plugs[0];
+            a.KeepOut = lies ? b : null;
+            world.Run(90);
+            var was = lies ? plug.OutWeight : plug.Weight;
+            (its ? a : b).NoAdult = true;
+            world.Frame();
+
+            // Against the hips: those of the one that still takes part may be on their way back from a stroke.
+            Vector3 Against(Xform bone, Xform hips) => Vector3.Transform(bone.Pos - hips.Pos, Quaternion.Conjugate(hips.Rot));
+            var (now, rest) = (plugBody.Now("j_kosi"), plugBody.Rest("j_kosi"));
+            var off = plug.Names.Max(name => Vector3.Distance(Against(plugBody.Now(name), now), Against(new Xform(plugBody.Rest(name).Pos, plugBody.Rest(name).Rot, Vector3.One), new Xform(rest.Pos, rest.Rot, Vector3.One))));
+            var small = (its ? plugBody : body).PoseIsUntouched(out var first);
+            if (!(was > 0.98f) || off > 1e-5f || !small || plug.Weight > 0f || plug.OutWeight > 0f)
+                said.Add($"{(lies ? "along it" : "in it")}, {(its ? "the one whose it is" : "the other")}: {off * 1000f:F1} mm off{(small ? string.Empty : $", {first}")}");
+        }
+
+        t.Check($"outside: a body that takes no part from now on has nothing in it or along it from that very frame on, and its own is as the animation has it ({(said.Count == 0 ? "either way round" : string.Join("; ", said))})", said.Count == 0);
     }
 
     private static void AimedAtAPlace(T t)

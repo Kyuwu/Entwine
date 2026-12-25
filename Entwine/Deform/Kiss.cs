@@ -476,7 +476,7 @@ internal sealed partial class LinkEngine
         KissMiss.Turned => "not turned to each other",
         KissMiss.Lying => "one of them lies down",
         KissMiss.Busy => "a mouth is busy",
-        KissMiss.High => "too far apart in height",
+        KissMiss.High => "their lips do not reach each other",
         _ => string.Empty,
     };
 

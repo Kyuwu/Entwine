@@ -571,6 +571,12 @@ public sealed class Plugin : IDalamudPlugin
 
         if (first is "climax" or "faster" or "slower" or "again" && words.Length == 1 && Configuration.AdultContent && Configuration.IntimateMode)
         {
+            if (!Intimate.Status.Running)
+            {
+                Chat.Print("[Entwine] Intimate mode isn't going on right now.");
+                return;
+            }
+
             Intimate.Press(first switch
             {
                 "climax" => Deform.IntimateButton.Climax,
@@ -639,7 +645,7 @@ public sealed class Plugin : IDalamudPlugin
                 break;
             case "wheel":
                 if (!Wheel.Flip())
-                    Chat.Print("[Entwine] No companion is out.");
+                    Chat.Print($"[Entwine] {EmoteWheel.NobodyOut}");
                 break;
             case "toys stop":
             case "stop toys":
@@ -666,7 +672,7 @@ public sealed class Plugin : IDalamudPlugin
                 Chat.Print(Intimate.Leave() ? "[Entwine] Left intimate mode." : "[Entwine] Intimate mode isn't going on right now.");
                 break;
 
-            case "intimate" or "intimate off" when Configuration.AdultContent:
+            case "intimate" or "intimate off" or "climax" or "faster" or "slower" or "again" when Configuration.AdultContent:
                 Chat.Print("[Entwine] Intimate mode is off. Switch it on in the Intimate tab.");
                 break;
             default:
