@@ -1,4 +1,4 @@
-# Opening a pull request from dev to main builds and checks Entwine. Merging it tags the version and publishes the release.
+# Opening a pull request from dev or a release/ branch to main builds and checks Entwine. Merging it tags the version and publishes the release.
 # First set <Version> in Entwine/Entwine.csproj and add the same version at the top of Entwine/changelog.json.
 
 name: Release
@@ -30,10 +30,10 @@ concurrency:
 jobs:
   release:
     name: ${{ github.event_name == 'pull_request' && !github.event.pull_request.merged && 'Build and check' || 'Release' }}
-    # Only pull requests from this repository's own dev branch, and not ones closed without merging.
+    # Only pull requests from this repository's own dev branch or a release/ branch, and not ones closed without merging.
     if: >-
       github.event_name != 'pull_request' ||
-      (github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository &&
+      ((github.head_ref == 'dev' || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.action != 'closed' || github.event.pull_request.merged))
     runs-on: windows-latest
     env:
