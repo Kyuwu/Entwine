@@ -1,5 +1,7 @@
 # Opening a pull request from dev or a release/ branch to main builds and checks Entwine. Merging it tags the version and publishes the release.
 # First set <Version> in Entwine/Entwine.csproj and add the same version at the top of Entwine/changelog.json.
+# A testing build, only for those who opted in to testing versions in Dalamud: run this by hand on the branch, with testing on and no tag.
+# It goes out as a pre-release with a tag of its own (testing-1.2.0.0), so merging the same version later still releases it to everyone.
 
 name: Release
 
@@ -12,8 +14,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to release (it must exist), e.g. v1.2.0.0'
-        required: true
+        description: 'Tag to release (it must exist), e.g. v1.2.0.0; empty for a testing build'
+        required: false
+      testing:
+        description: 'A testing build of the branch picked above, only for those who opted in'
+        type: boolean
+        default: false
       publish:
         description: 'Publish the release and update repo.json (off: only build and check)'
         type: boolean
@@ -40,6 +46,7 @@ jobs:
       # Empty for a pull request: its version comes from Entwine.csproj.
       ASKED_TAG: ${{ github.event.inputs.tag || (github.event_name == 'push' && github.ref_name) || '' }}
       MAY_PUBLISH: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' || github.event.pull_request.merged == true }}
+      TESTING: ${{ github.event.inputs.testing == 'true' }}
       DOTNET_NOLOGO: '1'
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
     steps:
@@ -60,6 +67,10 @@ jobs:
           csproj = open("Entwine/Entwine.csproj", encoding="utf-8-sig").read()
           found = re.search(r"<Version>([^<]+)</Version>", csproj)
           asked = os.environ["ASKED_TAG"]
+          testing = os.environ["TESTING"] == "true"
+          if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch" and testing == bool(asked):
+              print("::error::Give a tag to release, or switch testing on without one.")
+              sys.exit(1)
           tag = asked or "v" + (found.group(1) if found else "")
           version = tag[1:] if tag.startswith("v") else tag
           changelog = json.load(open("Entwine/changelog.json", encoding="utf-8-sig"))
@@ -86,6 +97,8 @@ jobs:
               if not asked and subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}"], capture_output=True).returncode == 0:
                   print(f"::notice::{tag} is released already. Raise the version to release something new.")
                   publish = False
+              if testing:
+                  tag = "testing-" + version
               out.write(f"version={version}\ntag={tag}\npublish={str(publish).lower()}\n")
           # Release notes from the newest changelog entry.
           lines = [f"**{top['tagline']}**", ""]
@@ -141,13 +154,16 @@ jobs:
         run: |
           $notes = Join-Path $env:RUNNER_TEMP 'notes.md'
           $title = "Entwine ${{ steps.version.outputs.version }}"
+          # A pre-release is never the latest one, which is what everybody else downloads.
+          $kind = @()
+          if ($env:TESTING -eq 'true') { $title += ' (testing)'; $kind = @('--prerelease') }
           gh release view $env:TAG *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:TAG Entwine/bin/Release/Entwine/latest.zip --clobber
           } else {
             # Makes the tag too, on the commit that was built, when there is none yet.
             $commit = git rev-parse HEAD
-            gh release create $env:TAG Entwine/bin/Release/Entwine/latest.zip --title $title --notes-file $notes --target $commit
+            gh release create $env:TAG Entwine/bin/Release/Entwine/latest.zip --title $title --notes-file $notes --target $commit @kind
           }
           if ($LASTEXITCODE -ne 0) { throw "publishing failed" }
 
@@ -162,23 +178,31 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         shell: python
         run: |
-          import json, re, time
+          import json, os, re, time
           version = "${{ steps.version.outputs.version }}"
           text = open("repo.json", encoding="utf-8-sig").read()
           entry = json.loads(text)[0]
           number = lambda v: tuple(int(part) for part in v.split("."))
-          if entry["AssemblyVersion"] == version and entry["TestingAssemblyVersion"] == version:
-              print("repo.json already says " + version)
-          elif number(entry["AssemblyVersion"]) > number(version):
+          releases = "https://github.com/Kyuwu/Entwine/releases/"
+          said = {}
+          if os.environ["TESTING"] == "true":
+              if number(version) > max(number(entry["AssemblyVersion"]), number(entry["TestingAssemblyVersion"])):
+                  said = {"TestingAssemblyVersion": version, "DownloadLinkTesting": f"{releases}download/testing-{version}/latest.zip"}
+          elif number(version) > number(entry["AssemblyVersion"]):
+              said = {"AssemblyVersion": version}
+              # A newer testing build goes on for those who have it.
+              if number(version) >= number(entry["TestingAssemblyVersion"]):
+                  said |= {"TestingAssemblyVersion": version, "DownloadLinkTesting": releases + "latest/download/latest.zip"}
+          if not said:
               # An older tag run again: repo.json never goes back.
-              print("repo.json says " + entry["AssemblyVersion"] + ", newer than " + version + ": left as it is")
+              print(f"repo.json says {entry['AssemblyVersion']}, testing {entry['TestingAssemblyVersion']}: left as it is")
           else:
-              text = re.sub(r'("AssemblyVersion":\s*)"[^"]*"', r'\g<1>"' + version + '"', text, count=1)
-              text = re.sub(r'("TestingAssemblyVersion":\s*)"[^"]*"', r'\g<1>"' + version + '"', text, count=1)
+              for name, value in said.items():
+                  text = re.sub(rf'("{name}":\s*)"[^"]*"', rf'\g<1>"{value}"', text, count=1)
               text = re.sub(r'("LastUpdate":\s*)\d+', r'\g<1>' + str(int(time.time())), text, count=1)
-              json.loads(text)
+              assert all(json.loads(text)[0][name] == value for name, value in said.items())
               open("repo.json", "w", encoding="utf-8", newline="").write(text)
-              print("repo.json now says " + version)
+              print("repo.json now says " + ", ".join(f"{name} {value}" for name, value in said.items()))
 
       - name: repo.json says how many downloads
         if: steps.version.outputs.publish == 'true'
@@ -197,7 +221,8 @@ jobs:
           if ($LASTEXITCODE -eq 0) { exit 0 }
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "repo.json: ${{ steps.version.outputs.version }}" -- repo.json
+          $word = if ($env:TESTING -eq 'true') { ' (testing)' } else { '' }
+          git commit -m "repo.json: ${{ steps.version.outputs.version }}$word" -- repo.json
           if ($LASTEXITCODE -ne 0) { throw "committing repo.json failed" }
           # Main may have moved meanwhile: onto its tip and again, a few times.
           foreach ($try in 1..3) {
