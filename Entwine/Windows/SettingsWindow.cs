@@ -954,8 +954,9 @@ internal sealed partial class SettingsWindow : Window
             Ui.RowLine();
             Ui.Section("With someone");
             Command("/entwine sync", "puts their animation in step with yours");
-            Command("/entwine lineup", "draws them on your spot, or lets go");
-            Command("/entwine lineup reset", "clears the nudges");
+            Command("/entwine adjust", "moves and turns one of you from where you are, or lets go");
+            Command("/entwine adjust reset", "back to where you both really are");
+            Command("/entwine lineup", "puts one of you exactly on the other's spot, or lets go");
             ImGui.SetCursorPosX(CommandColumn * S);
             ImGui.PushTextWrapPos(0f);
             ImGui.TextColored(Theme.Faint, $"{Entwine.Intimate.ToolsWho.Whom} Add a name for someone else.");

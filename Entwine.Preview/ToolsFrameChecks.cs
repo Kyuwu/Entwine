@@ -154,7 +154,7 @@ internal static unsafe partial class ToolsFrameChecks
             idle == 0);
 
         var tools = screen.Game.Plugin.Tools;
-        var lined = tools.ToggleLineUp(tools.Who()).Took;
+        var lined = tools.LineUp(tools.Who(), orLetGo: false).Took;
         var synced = tools.PressSync(tools.Who()).Took;
         Settle(screen);
         var held = screen.Frames(600);
@@ -178,7 +178,7 @@ internal static unsafe partial class ToolsFrameChecks
         var (syncLines, lineUpLines) = (Count(SyncOff), Count(LineUpOff));
 
         if (part == "lineup")
-            tools.ToggleLineUp(tools.Who());
+            tools.LineUp(tools.Who(), orLetGo: false);
 
         tools.FrameProbe = what =>
         {
@@ -204,7 +204,7 @@ internal static unsafe partial class ToolsFrameChecks
         var view = tools.ViewOf(tools.Who());
         if (part == "sync")
         {
-            var lined = tools.ToggleLineUp(tools.Who()).Took;
+            var lined = tools.LineUp(tools.Who(), orLetGo: false).Took;
             screen.Frames(60);
             var pressed = tools.PressSync(tools.Who());
             screen.Frames(2);
@@ -221,7 +221,7 @@ internal static unsafe partial class ToolsFrameChecks
             var mira = screen.Loops.Bodies[screen.Mira.Member.Address];
             Check($"an error in Line up's part: nothing escapes the frame ({escaped} of 120), Line up is off for the session with one line ({Count(LineUpOff) - lineUpLines}), and its button says \"{view.LineUp.WhyNot}\"",
                 escaped == 0 && tools.LineUpFailure != null && Count(LineUpOff) - lineUpLines == 1 && tools.LineUpWith("Mira Sol") is { On: false, Showing: false }
-                && !view.LineUp.May && view.LineUp.WhyNot == "Line up stopped working. The log says why.");
+                && !view.LineUp.May && view.LineUp.WhyNot == "Adjust stopped working. The log says why.");
             Check($"and Sync goes on: a press after the error moves Mira's loop to the user's ({pressed.Words})",
                 pressed.Took && tools.SyncFailure == null && mira.Writes == 1 && screen.Loops.Apart(screen.Aria.Member.Address, screen.Mira.Member.Address) < 1e-3f
                 && Count(SyncOff) == syncLines);

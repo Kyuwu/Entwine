@@ -52,11 +52,14 @@ internal enum IntimateDid
     /// <summary> Sync: the other's looping animation was put in step with the user's. </summary>
     Synced,
 
-    /// <summary> Line up: turned on. </summary>
+    /// <summary> Line up: one of the two put exactly on the other's spot. </summary>
     LinedUp,
 
-    /// <summary> Line up: turned off by a press, or it let go by itself. </summary>
+    /// <summary> Adjust: turned off by a press, or it let go by itself. </summary>
     LetGo,
+
+    /// <summary> Adjust: turned on, from where both are. </summary>
+    Adjusts,
 }
 
 /// <summary> The seven paces, slowest first, as a speed of the animation the two play: 1 is the animation as it was made. </summary>

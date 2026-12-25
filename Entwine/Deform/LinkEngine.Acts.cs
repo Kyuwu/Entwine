@@ -24,8 +24,11 @@ internal sealed partial class LinkEngine
     /// <summary> The acts that began in the last step, each with the hand that does it. </summary>
     public readonly List<(HandState Hand, ActRun Act)> Began = new();
 
-    /// <summary> True for an act pairs may hear of: one of the user's own hands or feet on somebody else; one on a thing goes by <see cref="ThingForPairs"/>. </summary>
-    public static bool ForPairs(HandState hand, ActRun act) => hand.Owner.IsLocal && (hand.Standard || hand.Foot) && act.World == null && !ReferenceEquals(act.Target, hand.Owner);
+    /// <summary> True for an act pairs may hear of: one of the user's own hands or feet on somebody else, or on the user's own body at a place that goes to pairs with the setup, never at a private one
+    /// (<see cref="Member.IsClosed"/>). One on a thing goes by <see cref="ThingForPairs"/>. </summary>
+    public static bool ForPairs(HandState hand, ActRun act)
+        => hand.Owner.IsLocal && (hand.Standard || hand.Foot) && act.World == null
+           && (!ReferenceEquals(act.Target, hand.Owner) || (act.Spot.Setup.IsOffered() && !hand.Owner.IsClosed(act.Spot.Setup)));
 
     /// <summary> How long a hold goes on without a word from whoever asked for it, in seconds. </summary>
     public const float HoldQuietMost = 3f;
@@ -96,7 +99,8 @@ internal sealed partial class LinkEngine
         var own = ReferenceEquals(target, owner);
         if (hand.Foot && (own || !target.Setup.FeetToo))
             return own ? "no such place" : "no feet there";
-        if ((own && !(owner.Played && AllowSelfActs)) || !Contains(members, target) || !target.Spots.Contains(spot) || (own && !owner.OwnPlaces && owner.IsClosed(spot.Setup)))
+        // On itself: the bodies played here by this computer's own switch. A pair's is only ever asked for by their own Entwine, where theirs is.
+        if ((own && !(owner.Played ? AllowSelfActs : owner.Kin == Kin.Pair)) || !Contains(members, target) || !target.Spots.Contains(spot) || (own && !owner.OwnPlaces && owner.IsClosed(spot.Setup)))
             return "no such place";
         if (!target.Ready || !spot.Found)
             return going ? null : "not here";

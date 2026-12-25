@@ -94,7 +94,7 @@ internal static partial class Shots
         Check($"the partner picks: the line under the buttons says so for 3 s (\"{told.SocketNote}\", then \"{toldLater.SocketNote}\")",
             told is { SocketNote: "Mira picked anus.", SocketNoteFresh: true, SocketPicked: 1 } && toldLater is { SocketNoteFresh: false, SocketPicked: 1 } && toldLater.SocketNote != "Mira picked anus.");
         Check("a pick in reach is lit at once, and the plug is in it once it has gone over", going.SocketPicked == 1 && going.SocketIn == 0 && picked is { SocketPicked: 1, SocketIn: 1, SocketNote.Length: 0 });
-        Check($"a pick out of reach changes nothing and says so (\"{far.SocketNote}\")", far is { SocketPicked: -1, SocketIn: 0, SocketNoteFresh: true, SocketNote: "Anus is out of reach. Try another emote, or Line up." });
+        Check($"a pick out of reach changes nothing and says so (\"{far.SocketNote}\")", far is { SocketPicked: -1, SocketIn: 0, SocketNoteFresh: true, SocketNote: "Anus is out of reach. Try another emote, or Adjust." });
         Check("during the climax the row is there but does nothing", climax is { ShowSockets: true, MayPickSocket: false });
         Check($"with the plug in the mouth there is no row and no line about it, and a press does nothing ({mouthPress}); the pick stays ({mouthPick})",
             mouth is { ShowSockets: false, MayPickSocket: false, SocketNote.Length: 0, SocketUsed.Length: 0 } && mouthPress == PickResult.NotNow && mouthPicks == 1 && mouthPick == SocketPick.Anus
@@ -221,7 +221,7 @@ internal static partial class Shots
         Frames(80);
         Click(0);
         check($"a click on one out of reach changes nothing, and the line under the buttons says so (\"{menu.StatusShown}\")",
-            run.Picks.Count == 2 && run.Picks[1] == (SocketPick.Vagina, PickResult.OutOfReach) && run.State.Socket.Pick == SocketPick.Anus && menu.StatusShown == "Vagina is out of reach. Try another emote, or Line up.");
+            run.Picks.Count == 2 && run.Picks[1] == (SocketPick.Vagina, PickResult.OutOfReach) && run.State.Socket.Pick == SocketPick.Anus && menu.StatusShown == "Vagina is out of reach. Try another emote, or Adjust.");
 
         run.Sockets = run.Sockets with { VaginaInReach = true };
         run.To(IntimatePhase.Climax);

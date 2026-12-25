@@ -5,10 +5,10 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary> How fast a character's looping animations play, and the hooks the offline checks use to draw the Overview cards' Sync and Line up row. </summary>
+/// <summary> How fast a character's looping animations play, and the hooks the offline checks use to draw the Overview cards' Sync and Adjust row. </summary>
 internal sealed partial class PartsEditor
 {
-    /// <summary> For the preview's pictures only: while not null, the Sync and Line up row of an Overview card draws the view this gives for that character instead of asking the plugin. </summary>
+    /// <summary> For the preview's pictures only: while not null, the Sync and Adjust row of an Overview card draws the view this gives for that character instead of asking the plugin. </summary>
     internal static Func<string?, ToolsView>? ToolsFor { get; set; }
 
     /// <summary> For the preview's checks only: while not null, the row writes here what it showed. </summary>
@@ -27,7 +27,8 @@ internal sealed partial class PartsEditor
         public bool SyncLit, LineUpLit, SyncPressable, LineUpPressable;
         public bool NudgesShown;
         public Vector2[] NudgeAt = new Vector2[8];
-        public Vector2 ResetAt;
+        public Vector2 HalfTurnAt, ExactAt, ResetAt;
+        public float MoverEnds, ExactBegins;
     }
 
     /// <summary> How fast this character's looping animations play, on Body: set here for the user and their own companions, out or not. </summary>

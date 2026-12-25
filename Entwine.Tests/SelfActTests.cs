@@ -31,7 +31,8 @@ internal static class SelfActTests
         TwoMaps(t, pairFirst: false);
         TwoMaps(t, pairFirst: true);
         NothingByItself(t);
-        NothingForPairs(t);
+        ForPairs(t);
+        APairOnThemself(t);
     }
 
     /// <summary> One alone, the user's own character, with every ready-made place made for resting only. </summary>
@@ -721,7 +722,8 @@ internal static class SelfActTests
             busy.Length == 0 && me.HugPartner == null && body.PoseIsUntouched(out _));
     }
 
-    private static void NothingForPairs(T t)
+    /// <summary> What pairs hear of: touches at places that go to them with the setup; not at one switched off there, nor at the private ones of a round alone. </summary>
+    private static void ForPairs(T t)
     {
         using var one = FakeCharacter.Soft(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
@@ -752,8 +754,15 @@ internal static class SelfActTests
         me.Hands[Left].Asked = Ask(me, "Left side of the waist", ActKind.Hold);
         Watch(20);
         var selfBegan = began.Count == 2 && began.All(b => ReferenceEquals(b.Act.Target, me));
-        t.Check("self: what the user's own hands do to the user's own body is never for pairs, a pet or a hold",
-            selfBegan && began.TrueForAll(b => !LinkEngine.ForPairs(b.Hand, b.Act)) && me.Hands[Left].Act is { Kind: ActKind.Hold } held && !LinkEngine.ForPairs(me.Hands[Left], held));
+        t.Check("self: what the user's own hands do to the user's own body is for pairs too, a pet and a hold",
+            selfBegan && began.TrueForAll(b => LinkEngine.ForPairs(b.Hand, b.Act)) && me.Hands[Left].Act is { Kind: ActKind.Hold } held && LinkEngine.ForPairs(me.Hands[Left], held));
+
+        var waist = me.Hands[Left].Act!;
+        var place = waist.Spot.Setup;
+        var was = (place.Enabled, place.Grab, place.Pet);
+        (place.Enabled, place.Grab, place.Pet) = (false, false, false);
+        t.Check("self: not at a place that is switched off, which pairs do not have", !LinkEngine.ForPairs(me.Hands[Left], waist));
+        (place.Enabled, place.Grab, place.Pet) = was;
         me.Hands[Left].Asked = null;
         Finish(world, me.Hands[Right]);
         Finish(world, me.Hands[Left]);
@@ -762,5 +771,33 @@ internal static class SelfActTests
         me.Hands[Right].Asked = Ask(pair, "Left side of the chest", ActKind.Tap);
         Watch(10);
         t.Check("self: what they do to somebody else still is", began.Count == 1 && LinkEngine.ForPairs(began[0].Hand, began[0].Act));
+
+        // A round alone opens the user's own private places to their own hands, and to nobody's eyes but theirs.
+        PartTemplates.Set(me.Setup, PartTemplates.Crotch, false);
+        me.Setup.Spots!.RemoveAll(spot => spot.Template == PartTemplates.Crotch);
+        me.OwnPlaces = true;
+        world.Run(2);
+        var closed = me.Spots.First(spot => me.IsClosed(spot.Setup));
+        t.Check($"self: nor at a private place that is there for a round alone (\"{closed.Setup.Name}\")",
+            !LinkEngine.ForPairs(me.Hands[Right], new ActRun { Kind = ActKind.Hold, Target = me, Spot = closed }));
+    }
+
+    /// <summary> A pair's hand on that pair's own body goes there as their Entwine says, whatever the user's own Touch myself is; one played here still needs it. </summary>
+    private static void APairOnThemself(T t)
+    {
+        using var body = FakeCharacter.Soft(Vector3.Zero, 0f);
+        var (world, them) = Alone(body, on: false);
+        them.IsLocal = false;
+        them.Kin = Kin.Pair;
+        them.Hands[Left].Asked = Ask(them, "Belly", ActKind.Hold);
+        var held = false;
+        for (var frame = 0; frame < 90; frame++)
+        {
+            them.Hands[Left].Asked!.Quiet = 0f;
+            world.Frame();
+            held |= them.Hands[Left].Act is { Kind: ActKind.Hold, Phase: ActPhase.Held };
+        }
+
+        t.Check($"self: a pair's hand holds that pair's own body here, with the user's own Touch myself off ({held}), and is not told on", held && !LinkEngine.ForPairs(them.Hands[Left], them.Hands[Left].Act!));
     }
 }

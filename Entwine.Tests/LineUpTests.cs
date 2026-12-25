@@ -16,9 +16,15 @@ internal static unsafe partial class LineUpTests
     public static void Run(T t)
     {
         Offsets(t);
+        FromWhereTheyAre(t);
+        HowFar(t);
+        WhoMoves(t);
+        Swapping(t);
         Targets(t);
         Mirror(t);
         Easing(t);
+        Gliding(t);
+        LinedStays(t);
         Ending(t);
         Wire(t);
         TwoScreens(t);
@@ -56,26 +62,29 @@ internal static unsafe partial class LineUpTests
 
         var zero = LineUpOffset.Zero;
         t.Check("line-up: a click moves 1 cm forward, back, right, left, up and down",
-            zero.Nudged(LineUpAxis.Forward, 1, false).Forward == 0.01f && zero.Nudged(LineUpAxis.Forward, -1, false).Forward == -0.01f
-            && zero.Nudged(LineUpAxis.Right, 1, false).Right == 0.01f && zero.Nudged(LineUpAxis.Right, -1, false).Right == -0.01f
-            && zero.Nudged(LineUpAxis.Up, 1, false).Up == 0.01f && zero.Nudged(LineUpAxis.Up, -1, false).Up == -0.01f);
+            zero.Nudged(LineUpAxis.Forward, 1, LineUpStep.Small).Forward == 0.01f && zero.Nudged(LineUpAxis.Forward, -1, LineUpStep.Small).Forward == -0.01f
+            && zero.Nudged(LineUpAxis.Right, 1, LineUpStep.Small).Right == 0.01f && zero.Nudged(LineUpAxis.Right, -1, LineUpStep.Small).Right == -0.01f
+            && zero.Nudged(LineUpAxis.Up, 1, LineUpStep.Small).Up == 0.01f && zero.Nudged(LineUpAxis.Up, -1, LineUpStep.Small).Up == -0.01f);
         t.Check("line-up: Shift moves 10 cm (5 cm up or down) and turns 15 degrees; a click turns 1 degree",
-            zero.Nudged(LineUpAxis.Forward, 1, true).Forward == 0.1f && zero.Nudged(LineUpAxis.Up, 1, true).Up == 0.05f
-            && zero.Nudged(LineUpAxis.Turn, 1, true).Turn == 15f && zero.Nudged(LineUpAxis.Turn, -1, false).Turn == -1f);
+            zero.Nudged(LineUpAxis.Forward, 1, LineUpStep.Big).Forward == 0.1f && zero.Nudged(LineUpAxis.Up, 1, LineUpStep.Big).Up == 0.05f
+            && zero.Nudged(LineUpAxis.Turn, 1, LineUpStep.Big).Turn == 15f && zero.Nudged(LineUpAxis.Turn, -1, LineUpStep.Small).Turn == -1f);
 
         var walked = zero;
         for (var i = 0; i < 100; i++)
-            walked = walked.Nudged(LineUpAxis.Forward, 1, false).Nudged(LineUpAxis.Turn, 1, false);
+            walked = walked.Nudged(LineUpAxis.Forward, 1, LineUpStep.Small).Nudged(LineUpAxis.Turn, 1, LineUpStep.Small);
         for (var i = 0; i < 100; i++)
-            walked = walked.Nudged(LineUpAxis.Forward, -1, false).Nudged(LineUpAxis.Turn, -1, false);
+            walked = walked.Nudged(LineUpAxis.Forward, -1, LineUpStep.Small).Nudged(LineUpAxis.Turn, -1, LineUpStep.Small);
         t.Check($"line-up: 100 clicks forward and left and 100 back land on zero exactly ({walked})", walked == LineUpOffset.Zero);
+
+        t.Check("line-up: Ctrl moves 1 mm and turns a tenth of a degree",
+            zero.Nudged(LineUpAxis.Forward, 1, LineUpStep.Fine).Forward == 0.001f && zero.Nudged(LineUpAxis.Up, -1, LineUpStep.Fine).Up == -0.001f && zero.Nudged(LineUpAxis.Turn, 1, LineUpStep.Fine).Turn == 0.1f);
 
         var far = zero;
         for (var i = 0; i < 40; i++)
-            far = far.Nudged(LineUpAxis.Forward, 1, true).Nudged(LineUpAxis.Right, -1, true).Nudged(LineUpAxis.Up, 1, true);
-        t.Check($"line-up: nudges stop at 1.5 m ahead, 1.5 m to the left and 0.5 m up ({far.Forward:F3}, {far.Right:F3}, {far.Up:F3})",
-            far.Forward == 1.5f && far.Right == -1.5f && far.Up == 0.5f);
-        var round = new LineUpOffset(0f, 0f, 0f, 175f).Nudged(LineUpAxis.Turn, 1, true);
+            far = far.Nudged(LineUpAxis.Forward, 1, LineUpStep.Big).Nudged(LineUpAxis.Right, -1, LineUpStep.Big).Nudged(LineUpAxis.Up, 1, LineUpStep.Big);
+        t.Check($"line-up: 40 big nudges go all the way, past the old 1.5 m and 0.5 m ({far.Forward:F3}, {far.Right:F3}, {far.Up:F3})",
+            far.Forward == 4f && far.Right == -4f && far.Up == 2f);
+        var round = new LineUpOffset(0f, 0f, 0f, 175f).Nudged(LineUpAxis.Turn, 1, LineUpStep.Big);
         t.Check($"line-up: 175 degrees and 15 more is 170 degrees the other way ({round.Turn})", round.Turn == -170f);
         t.Check("line-up: -180 degrees is 180", new LineUpOffset(0f, 0f, 0f, -180f).Clamped().Turn == 180f);
         t.Check("line-up: what is no number is nothing", new LineUpOffset(float.NaN, float.PositiveInfinity, float.NaN, float.NaN).Clamped() == LineUpOffset.Zero);
@@ -83,6 +92,244 @@ internal static unsafe partial class LineUpTests
         var q = new LineUpOffset(0.123456f, -0.98765f, 0.0004f, 33.333f).Quantized();
         t.Check($"line-up: on the record's steps: millimetres and hundredths of a degree ({q})",
             q.Forward == 123f / 1000f && q.Right == -988f / 1000f && q.Up == 0f && q.Turn == 3333f / 100f && q.Quantized() == q);
+    }
+
+    /// <summary> Adjust begins where the two are: the offset between them draws the partner right where the game has it. </summary>
+    private static void FromWhereTheyAre(T t)
+    {
+        var random = new Random(20261224);
+        float worst = 0f, worstTurn = 0f, worstSelf = 0f;
+        for (var i = 0; i < 2000; i++)
+        {
+            var (userRoot, userTurn, userGround) = RandomBody(random);
+            var (partnerRoot, partnerTurn, partnerGround) = RandomBody(random);
+            var user = LineUpMath.AnchorOf(userRoot, userTurn, userGround);
+            var partner = LineUpMath.AnchorOf(partnerRoot, partnerTurn, partnerGround);
+            var state = new LineUpState();
+            state.Begin(LineUpMath.Between(user, partner));
+            var (at, turn) = LineUpMath.Target(user, state.View, partner, partnerRoot, partnerTurn);
+            worst = MathF.Max(worst, Vector3.Distance(at, partnerRoot));
+            worstTurn = MathF.Max(worstTurn, MathF.Abs(LineUpOffset.Wrap((LineUpMath.Yaw(turn) - LineUpMath.Yaw(partnerTurn)) / Deg)));
+            state.SetMover(true);
+            var (me, _) = LineUpMath.Target(partner, state.Rows, user, userRoot, userTurn);
+            worstSelf = MathF.Max(worstSelf, Vector3.Distance(me, userRoot));
+        }
+
+        t.Check(FormattableString.Invariant($"adjust: turned on, nobody jumps: 2000 couples, the partner drawn at most {worst * 1000f:F2} mm and {worstTurn:F3} degrees from where the game has them, or the user {worstSelf * 1000f:F2} mm"),
+            worst < 0.001f && worstTurn < 0.01f && worstSelf < 0.002f);
+
+        // On a lap: 22 cm ahead of the one who sits, 12 cm up, facing them.
+        var lap = LineUpMath.Between(new LineUpAnchor(new Vector3(2f, 0f, 5f), 90f * Deg), new LineUpAnchor(new Vector3(2.22f, 0.12f, 5f), -90f * Deg));
+        Near(t, "adjust: on someone's lap, face to face, it starts there and turned round, not on one spot", lap, new LineUpOffset(0.22f, 0f, 0.12f, 180f));
+
+        var state2 = new LineUpState();
+        state2.Begin(lap);
+        var began = state2 is { On: true, Exact: false } && state2.View.Near(lap);
+        var exact = state2.LineUp() && state2 is { On: true, Exact: true } && !state2.LineUp();
+        var back = state2.Place(lap) && state2.View.Near(lap) && !state2.Exact;
+        var anew = new LineUpState();
+        anew.Begin(lap);
+        anew.Step(new LineUpSeen(true, Vector3.Zero, Vector3.UnitX), 1f / 60f);
+        t.Check($"adjust: the first frame already shows the spot it begins at, not one on its way there ({anew.Shown})", anew.Showing && anew.Shown == anew.Rows);
+        t.Check("adjust: on keeps the lap, Line up puts them exactly on one spot and has nothing to do twice, Reset takes them back to the lap", began && exact && back);
+    }
+
+    /// <summary> How far the rows go: the one who moves stays where the game can draw them, wherever the two really are. </summary>
+    private static void HowFar(T t)
+    {
+        var random = new Random(24);
+        float worst = 0f, least = float.MaxValue;
+        for (var i = 0; i < 2000; i++)
+        {
+            var real = RandomOffset(random);
+            var at = real;
+            foreach (var axis in new[] { LineUpAxis.Forward, LineUpAxis.Right, LineUpAxis.Up })
+            {
+                var (from, to) = LineUpMath.Range(axis, at, real);
+                var edge = at.With(axis, random.Next(2) == 0 ? from : to);
+                worst = MathF.Max(worst, Vector3.Distance(edge.Local, real.Local));
+                least = MathF.Min(least, Vector3.Distance(edge.Local, real.Local));
+                at = at.With(axis, at.Of(axis) + (float)(random.NextDouble() - 0.5) * 4f);
+            }
+        }
+
+        t.Check(FormattableString.Invariant($"adjust: at the end of any row the one who moves is {least:F3} to {worst:F3} m from where they really are, less than the {PoseEditor.MaxDrawnAway:F0} m a body can be drawn away"),
+            MathF.Abs(least - LineUpMath.MostAway) < 1e-3f && MathF.Abs(worst - LineUpMath.MostAway) < 1e-3f && LineUpMath.MostAway + LineUpSteps.Big < PoseEditor.MaxDrawnAway);
+
+        var (behind, ahead) = LineUpMath.Range(LineUpAxis.Forward, new LineUpOffset(2f, 0f, 0f, 0f), new LineUpOffset(2f, 0f, 0f, 0f));
+        t.Check($"adjust: with the partner really 2 m ahead the row goes from {behind:F1} to {ahead:F1} m, and a turn never ends",
+            behind == -3.5f && ahead == 7.5f && !LineUpMath.AtEdge(LineUpAxis.Turn, 1, new LineUpOffset(0f, 0f, 0f, 180f), default)
+            && LineUpMath.AtEdge(LineUpAxis.Up, 1, new LineUpOffset(0f, 0f, LineUpMath.MostAway, 0f), default) && !LineUpMath.AtEdge(LineUpAxis.Up, -1, new LineUpOffset(0f, 0f, LineUpMath.MostAway, 0f), default));
+    }
+
+    /// <summary> The rows move the one who is picked: turned, that one turns in place, and forward is forward. </summary>
+    private static void WhoMoves(T t)
+    {
+        var lap = new LineUpOffset(0.22f, 0.05f, 0.1f, 143f);
+        var user = new LineUpAnchor(new Vector3(1f, 0f, 2f), 37f * Deg);
+        var partner = new LineUpAnchor(user.Spot + Vector3.Transform(lap.Local, LineUpMath.YawTurn(user.Yaw)), user.Yaw + lap.Turn * Deg);
+        var state = new LineUpState();
+        state.Begin(lap);
+        state.SetMover(true);
+
+        (Vector3 At, float Yaw) Me()
+        {
+            var (at, turn) = LineUpMath.Target(partner, state.Rows, user, user.Spot, LineUpMath.YawTurn(user.Yaw));
+            return (at, LineUpMath.Yaw(turn) / Deg);
+        }
+
+        var (before, faced) = Me();
+        state.Place(state.Rows.With(LineUpAxis.Turn, state.Rows.Turn + 180f));
+        var (after, faces) = Me();
+        t.Check(FormattableString.Invariant($"adjust, Moves: Me: the half turn turns me in place ({Vector3.Distance(before, after) * 1000f:F2} mm off, {LineUpOffset.Wrap(faces - faced):F1} degrees)"),
+            Vector3.Distance(before, after) < 0.002f && MathF.Abs(MathF.Abs(LineUpOffset.Wrap(faces - faced)) - 180f) < 0.02f);
+
+        state.Place(state.Rows.With(LineUpAxis.Turn, state.Rows.Turn + 180f));
+        var start = Me().At;
+        state.Nudge(LineUpAxis.Forward, 1, LineUpStep.Big);
+        var ahead = Vector3.Dot(Me().At - start, Vector3.Transform(Vector3.UnitZ, LineUpMath.YawTurn(partner.Yaw)));
+        t.Check($"adjust, Moves: Me: forward takes me 10 cm the way the other faces ({ahead * 100f:F2} cm)", MathF.Abs(ahead - 0.1f) < 0.0015f);
+
+        var from = state.Rows;
+        for (var i = 0; i < 500; i++)
+            state.Nudge(LineUpAxis.Forward, 1, LineUpStep.Fine);
+        for (var i = 0; i < 500; i++)
+            state.Nudge(LineUpAxis.Forward, -1, LineUpStep.Fine);
+        t.Check($"adjust, Moves: Me: 500 fine steps there and 500 back, and no row drifted ({from} / {state.Rows})", state.Rows.Near(from));
+
+        var (a, b) = (new LineUpState(), new LineUpState());
+        a.Begin(lap);
+        var same = b.Hear(a.Share(), false) && a.Rows == b.Rows && !a.MoveSelf && b.MoveSelf;
+        b.Nudge(LineUpAxis.Right, 1, LineUpStep.Small);
+        a.Hear(b.Share(), true);
+        t.Check($"adjust: both screens show the same numbers, whoever presses ({a.Rows} / {b.Rows})", same && a.Rows == b.Rows && MathF.Abs(a.Rows.Right - 0.06f) < 1e-5f);
+
+        // From one to the other while it shows: what is drawn is the same arrangement, seen from the other one.
+        var still = new LineUpSeen(true, Vector3.Zero, Vector3.UnitX);
+        for (var k = 0; k < 60; k++)
+            a.Step(still, 1f / 60f);
+        var shown = a.Shown;
+        a.SetMover(true);
+        a.Step(still, 1f / 60f);
+        t.Check("adjust: picking who moves keeps the two as they are against each other", Distance(a.Shown, shown.Inverse()) < 1e-3f);
+    }
+
+    /// <summary> Who moves swapped, over and over, with both bodies really drawn: nobody goes anywhere, on either screen. </summary>
+    private static void Swapping(T t)
+    {
+        var random = new Random(1224);
+        var worst = 0f;
+        for (var i = 0; i < 2000; i++)
+        {
+            var (a, b) = (RandomOffset(random), RandomOffset(random));
+            worst = MathF.Max(worst, MathF.Max(Distance(a.Then(a.Inverse()), LineUpOffset.Zero), Distance(a.Then(b).Then(b.Inverse()), a)));
+        }
+
+        t.Check($"line-up: one offset after another and back again is nothing (worst {worst * 1000f:F4} mm)", worst < 1e-3f);
+
+        // As in the game: on a lap, 33 cm behind and turned round, moved 10 cm closer.
+        using var mine = FakeCharacter.WithPlug(new Vector3(2f, 0.1f, 3f), 40f);
+        using var hers = FakeCharacter.WithSockets(new Vector3(1.8f, 0.14f, 2.74f), 218.8f);
+        var (mineAt, hersAt) = (new Vector3(2f, 0.06f, 3f), new Vector3(1.8f, 0.1f, 2.74f));
+        const float dt = 1f / 60f;
+
+        (Vector3 Me, Vector3 Them) Frames(LineUpState state, LineUpDriver driver, PoseEditor own, PoseEditor partner, bool mirrored, int count, ref float jump, (Vector3 Me, Vector3 Them)? from)
+        {
+            var last = from;
+            for (var k = 0; k < count; k++)
+            {
+                mine.ResetPose();
+                hers.ResetPose();
+                own.Begin(mirrored ? hers.Skel : mine.Skel);
+                partner.Begin(mirrored ? mine.Skel : hers.Skel);
+                driver.Place(state, own, mirrored ? hersAt : mineAt, partner, mirrored ? mineAt : hersAt, false, false, dt, out _);
+                driver.Bake();
+                own.End();
+                partner.End();
+                var now = (mine.WorldNow("n_root"), hers.WorldNow("n_root"));
+                if (last is { } was)
+                    jump = MathF.Max(jump, MathF.Max(Vector3.Distance(now.Item1, was.Me), Vector3.Distance(now.Item2, was.Them)));
+                last = now;
+            }
+
+            return last!.Value;
+        }
+
+        var (state, driver) = (new LineUpState(), new LineUpDriver());
+        var (ea, eb) = (new PoseEditor(0, 1), new PoseEditor(1, 2));
+        var real = LineUpMath.Between(LineUpMath.AnchorOf(mine.Skel->Transform.Position, mine.Skel->Transform.Rotation, mineAt.Y), LineUpMath.AnchorOf(hers.Skel->Transform.Position, hers.Skel->Transform.Rotation, hersAt.Y));
+        var home = ((Vector3)mine.Skel->Transform.Position, (Vector3)hers.Skel->Transform.Position);
+        state.Begin(real);
+        var ignored = 0f;
+        Frames(state, driver, ea, eb, false, 30, ref ignored, null);
+        state.Nudge(LineUpAxis.Forward, 1, LineUpStep.Big);
+        var put = Frames(state, driver, ea, eb, false, 60, ref ignored, null);
+        var moved = Vector3.Distance(put.Them, home.Item2);
+
+        var jumped = 0f;
+        var now2 = put;
+        for (var k = 0; k < 30; k++)
+        {
+            state.SetMover(k % 2 == 0);
+            now2 = Frames(state, driver, ea, eb, false, 1 + k % 7, ref jumped, now2);
+        }
+
+        var drift = MathF.Max(Vector3.Distance(now2.Me, put.Me), Vector3.Distance(now2.Them, put.Them));
+        t.Check(FormattableString.Invariant($"adjust: moved {moved * 100f:F1} cm, then who moves swapped 30 times: nobody goes more than {jumped * 1000f:F2} mm in a frame, {drift * 1000f:F2} mm in all"),
+            moved is > 0.09f and < 0.11f && jumped < 0.0015f && drift < 0.004f);
+
+        // Swapped, the arrows move me from where I am, and the partner stays where they were put.
+        state.SetMover(true);
+        now2 = Frames(state, driver, ea, eb, false, 30, ref ignored, null);
+        state.Nudge(LineUpAxis.Up, 1, LineUpStep.Big);
+        var up = Frames(state, driver, ea, eb, false, 60, ref ignored, null);
+        t.Check(FormattableString.Invariant($"adjust: after the swap 5 cm up takes me up {(up.Me - now2.Me).Y * 100f:F1} cm, and the partner stays ({Vector3.Distance(up.Them, now2.Them) * 1000f:F2} mm)"),
+            MathF.Abs((up.Me - now2.Me).Y - 0.05f) < 0.0015f && Vector3.Distance(up.Them, now2.Them) < 0.0005f && state.Still != LineUpOffset.Zero);
+
+        // The partner's own screen, told of all this, draws the two at the very same places.
+        var (theirs, theirDriver) = (new LineUpState(), new LineUpDriver());
+        var record = new byte[LineUpWire.Bytes];
+        LineUpWire.Write(record, state.Share());
+        var heard = LineUpWire.TryRead(record, out var word) && theirs.Hear(word, false);
+        var there = Frames(theirs, theirDriver, new PoseEditor(1, 2), new PoseEditor(0, 1), true, 60, ref ignored, null);
+        t.Check(FormattableString.Invariant($"adjust: with both moved, the partner's screen shows both where this one does ({Vector3.Distance(there.Me, up.Me) * 1000f:F2} and {Vector3.Distance(there.Them, up.Them) * 1000f:F2} mm apart)"),
+            heard && theirs is { MoveSelf: false } && Vector3.Distance(there.Me, up.Me) < 0.0015f && Vector3.Distance(there.Them, up.Them) < 0.0015f);
+        var swapThere = 0f;
+        theirs.SetMover(true);
+        state.Hear(theirs.Share(), true);
+        var here = Frames(state, driver, ea, eb, false, 30, ref swapThere, up);
+        t.Check(FormattableString.Invariant($"adjust: swapped on the partner's screen, nobody moves on this one ({swapThere * 1000f:F2} mm in a frame, {Vector3.Distance(here.Me, up.Me) * 1000f:F2} mm in all)"),
+            swapThere < 0.0015f && Vector3.Distance(here.Me, up.Me) < 0.002f && !state.MoveSelf);
+
+        // An Entwine from before swaps: it says nothing of the one who does not move, and here nobody moves all the same.
+        var oldWord = state.Share() with { Rev = (ushort)(state.Rev + 1), InSenderFrame = !state.Mine, SenderMoves = state.MoveSelf, Still = null };
+        swapThere = 0f;
+        var took = state.Hear(oldWord, true);
+        var after = Frames(state, driver, ea, eb, false, 30, ref swapThere, here);
+        t.Check(FormattableString.Invariant($"adjust: swapped by an older Entwine, nobody moves here either ({swapThere * 1000f:F2} mm in a frame)"),
+            took && state.MoveSelf && swapThere < 0.0015f && Vector3.Distance(after.Me, here.Me) < 0.002f && Vector3.Distance(after.Them, here.Them) < 0.002f);
+        var rev = state.Rev;
+        t.Check("adjust: an older Entwine saying the same back changes nothing", !state.Hear(oldWord with { Rev = rev }, true) && state.Still != LineUpOffset.Zero);
+
+        var back = state.Back(real);
+        var reset = Frames(state, driver, ea, eb, false, 90, ref ignored, null);
+        t.Check(FormattableString.Invariant($"adjust: Reset takes both back to where they really are ({Vector3.Distance(reset.Me, home.Item1) * 1000f:F2} and {Vector3.Distance(reset.Them, home.Item2) * 1000f:F2} mm off), and has nothing to do twice"),
+            back && !state.Back(real) && state.Still == LineUpOffset.Zero && Vector3.Distance(reset.Me, home.Item1) < 0.0015f && Vector3.Distance(reset.Them, home.Item2) < 0.0015f);
+
+        // Let go with both moved: both ease back, and the game's own pose is left.
+        state.SetMover(!state.MoveSelf);
+        state.Nudge(LineUpAxis.Forward, 1, LineUpStep.Big);
+        Frames(state, driver, ea, eb, false, 60, ref ignored, null);
+        state.SetMover(!state.MoveSelf);
+        var on = Frames(state, driver, ea, eb, false, 30, ref ignored, null);
+        var bothOut = state.Still != LineUpOffset.Zero;
+        state.Toggle();
+        var ease = 0f;
+        var gone = Frames(state, driver, ea, eb, false, 60, ref ease, on);
+        t.Check(FormattableString.Invariant($"adjust: let go after a swap, both ease back (at most {ease * 100f:F1} cm in a frame) and nothing is written any more"),
+            bothOut && !state.Showing && ease < 0.012f && Vector3.Distance(gone.Me, home.Item1) < 1e-4f && Vector3.Distance(gone.Them, home.Item2) < 1e-4f && mine.PoseIsUntouched(out _) && hers.PoseIsUntouched(out _));
+        state.Begin(real);
+        t.Check("adjust: on again it starts with neither moved", state.Still == LineUpOffset.Zero);
     }
 
     private static void Targets(T t)
@@ -195,7 +442,7 @@ internal static unsafe partial class LineUpTests
         var still = new LineUpSeen(true, Vector3.Zero, Vector3.UnitX);
         for (var k = 0; k < 30; k++)
             nudged.Step(still, 1f / 60f);
-        nudged.Nudge(LineUpAxis.Forward, 1, true);
+        nudged.Nudge(LineUpAxis.Forward, 1, LineUpStep.Big);
         nudged.Step(still, 1f / 60f);
         var first = nudged.Shown.Forward;
         var took = 0f;
@@ -210,10 +457,10 @@ internal static unsafe partial class LineUpTests
         var across = new LineUpState();
         across.Toggle();
         for (var k = 0; k < 12; k++)
-            across.Nudge(LineUpAxis.Turn, 1, true);
+            across.Nudge(LineUpAxis.Turn, 1, LineUpStep.Big);
         for (var k = 0; k < 60; k++)
             across.Step(still, 1f / 60f);
-        across.Nudge(LineUpAxis.Turn, 1, true);
+        across.Nudge(LineUpAxis.Turn, 1, LineUpStep.Big);
         var worst = 0f;
         for (var k = 0; k < 60; k++)
         {
@@ -223,6 +470,134 @@ internal static unsafe partial class LineUpTests
         }
 
         t.Check($"line-up: a turn nudged from 180 to -165 degrees goes the short way (at most {worst:F2} degrees a frame)", across.Shown.Turn == -165f && worst < 15.01f);
+    }
+
+    /// <summary> Line up and Reset from 2 m off: as soft as Line up is when it is turned on, whatever is nudged on the way; on the partner's screen too. </summary>
+    private static void Gliding(T t)
+    {
+        var real = new LineUpOffset(2f, 0f, 0f, 180f);
+        var seen = new LineUpSeen(true, Vector3.Zero, new Vector3(0f, 0f, 2f));
+        foreach (var fps in new[] { 60f, 144f })
+        {
+            var (dt, soft) = (1f / fps, 1.6f * 2f / LineUpState.EaseTime / fps);
+            var (here, there) = (new LineUpState(), new LineUpState());
+            here.Begin(real);
+            there.Hear(here.Share() with { From = 7 }, true);
+            for (var k = 0; k < fps; k++)
+            {
+                here.Step(seen, dt);
+                there.Step(seen, dt);
+            }
+
+            (float Most, float Took, float Back) Goes(LineUpState state, float to, Action<int>? each = null)
+            {
+                var (most, took, back, last) = (0f, 0f, 0f, state.Shown.Forward);
+                for (var k = 0; k < fps; k++)
+                {
+                    each?.Invoke(k);
+                    state.Step(seen, dt);
+                    var now = state.Shown.Forward;
+                    (most, back) = (MathF.Max(most, MathF.Abs(now - last)), MathF.Max(back, (now - last) * MathF.Sign(last - to)));
+                    took = now == state.Rows.Forward && last == now ? took : (k + 1) * dt;
+                    last = now;
+                }
+
+                return (most, took, back);
+            }
+
+            here.LineUp();
+            there.Hear(here.Share() with { From = 7, HeardYou = true }, true);
+            var (up, upThere) = (Goes(here, 0f), Goes(there, 0f));
+            here.Back(real);
+            there.Hear(here.Share() with { From = 7, HeardYou = true }, true);
+            var (back, backThere) = (Goes(here, 2f), Goes(there, 2f));
+            t.Check(FormattableString.Invariant($"line-up at {fps:F0} fps: Line up from 2 m off goes at most {up.Most * 100f:F0} cm in a frame and takes {up.Took:F2} s, Reset {back.Most * 100f:F0} cm and {back.Took:F2} s; on the partner's screen {upThere.Most * 100f:F0} and {backThere.Most * 100f:F0} cm"),
+                MathF.Max(MathF.Max(up.Most, back.Most), MathF.Max(upThere.Most, backThere.Most)) < soft && MathF.Abs(up.Took - LineUpState.EaseTime) < 2f * dt && MathF.Abs(back.Took - LineUpState.EaseTime) < 2f * dt
+                && here.Shown == here.Rows && there.Shown == there.Rows);
+
+            // Nudged ahead on the way, and pressed again before it is there: still soft, and it ends where it was last asked to.
+            here.LineUp();
+            var busy = Goes(here, 0.1f, k =>
+            {
+                if (k == (int)(0.1f * fps))
+                    here.Nudge(LineUpAxis.Forward, 1, LineUpStep.Big);
+                if (k == (int)(0.2f * fps))
+                    here.Back(real);
+                if (k == (int)(0.3f * fps))
+                    here.LineUp();
+            });
+            t.Check(FormattableString.Invariant($"line-up at {fps:F0} fps: nudged, Reset and Line up again before it is there, no frame goes further than {busy.Most * 100f:F0} cm"), busy.Most < soft && here.Shown == LineUpOffset.Zero);
+
+            // Let go and pressed again before it was back: it begins somewhere else than it still shows.
+            here.Back(real);
+            Goes(here, 2f);
+            here.Toggle();
+            for (var k = 0; k < 0.1f * fps; k++)
+                here.Step(seen, dt);
+            here.Begin(LineUpOffset.Zero);
+            var again = Goes(here, 0f);
+            t.Check(FormattableString.Invariant($"line-up at {fps:F0} fps: let go and lined up again at once, at most {again.Most * 100f:F0} cm in a frame"), again.Most < soft && here.Shown == LineUpOffset.Zero);
+
+            // Who moves swapped on the way: the one who went stays where they got to, and the other takes the rest of the way.
+            here.Back(real);
+            Goes(here, 2f);
+            here.See(real);
+            here.LineUp();
+            (Vector3 Me, Vector3 Them) At() => here.MoveSelf ? (real.Then(here.StillShown).Then(here.Shown).Local, real.Then(here.StillShown).Local) : (here.StillShown.Local, here.StillShown.Then(here.Shown).Local);
+            var (jump, was) = (0f, At());
+            for (var k = 0; k < fps; k++)
+            {
+                if (k == (int)(0.15f * fps))
+                    here.SetMover(true);
+                here.Step(seen, dt);
+                var now = At();
+                (jump, was) = (MathF.Max(jump, MathF.Max(Vector3.Distance(now.Me, was.Me), Vector3.Distance(now.Them, was.Them))), now);
+            }
+
+            t.Check(FormattableString.Invariant($"line-up at {fps:F0} fps: who moves swapped half way there, neither goes further than {jump * 100f:F0} cm in a frame, and they end on one spot"), jump < soft && Vector3.Distance(was.Me, was.Them) < 0.002f);
+
+            // Dragged on the partner's screen and heard here four times a second, in steps now over a nudge's size and now under: a small one near the end of a big one's way is no snap.
+            here.SetMover(false);
+            here.LineUp();
+            there.Hear(here.Share() with { From = 7, HeardYou = true }, true);
+            Goes(there, 0f);
+            var dragged = Goes(there, 0f, k =>
+            {
+                if (k % (int)(0.25f * fps) != 0)
+                    return;
+                here.Place(here.Rows with { Forward = here.Rows.Forward + (k % (int)(0.5f * fps) == 0 ? 0.3f : 0.24f) });
+                there.Hear(here.Share() with { From = 7, HeardYou = true }, true);
+            });
+            t.Check(FormattableString.Invariant($"line-up at {fps:F0} fps: dragged on the partner's screen in steps of 30 and 24 cm, no frame here goes further than {dragged.Most * 100f:F1} cm, as a nudge that size would"),
+                dragged.Most > 0.01f && dragged.Most < 0.3f * (1f - MathF.Exp(-dt / LineUpState.NudgeEase)));
+        }
+    }
+
+    /// <summary> The key that lined two up lets go of them, also once nudged; Adjust alone, or Reset, is no line-up. </summary>
+    private static void LinedStays(T t)
+    {
+        var real = new LineUpOffset(0.6f, 0f, 0f, 180f);
+        var (here, there) = (new LineUpState(), new LineUpState());
+        void Told() => there.Hear(here.Share() with { From = 7, HeardYou = there.Touched }, true);
+
+        here.Begin(LineUpOffset.Zero);
+        var begun = here.Lined;
+        here.Nudge(LineUpAxis.Right, 1, LineUpStep.Big);
+        var nudged = here is { Lined: true, Exact: false };
+        here.Back(real);
+        var reset = here.Lined;
+        here.Nudge(LineUpAxis.Right, 1, LineUpStep.Big);
+        here.LineUp();
+        Told();
+        here.Nudge(LineUpAxis.Right, 1, LineUpStep.Big);
+        Told();
+        var both = here.Lined && there is { Lined: true, Exact: false };
+        here.Toggle();
+        Told();
+        here.Begin(real);
+        Told();
+        t.Check("line-up: lined up it stays that when nudged, on both screens; not after Reset, nor when Adjust begins anew from where both are",
+            begun && nudged && !reset && both && !here.Lined && !there.Lined && there.On);
     }
 
     private static void Ending(T t)
@@ -241,21 +616,32 @@ internal static unsafe partial class LineUpTests
             endedAny |= mode.Step(new LineUpSeen(true, Vector3.Zero, Vector3.UnitX), 1f / 60f);
         t.Check("line-up: 10 s standing still it stays on, whatever intimate mode does", !endedAny && mode.On && mode.Weight == 1f);
 
-        var far = On(new Vector3(2.5f, 0f, 0f));
+        var far = On(new Vector3(2.8f, 0f, 0f));
         far.Step(new LineUpSeen(true, Vector3.Zero, new Vector3(2.9f, 0f, 0f)), 1f / 60f);
         var stays = far.On;
-        far.Step(new LineUpSeen(true, Vector3.Zero, new Vector3(2.9f, 0f, 0.9f)), 1f / 60f);
+        far.Step(new LineUpSeen(true, Vector3.Zero, new Vector3(3.02f, 0f, 0f)), 1f / 60f);
         t.Check($"line-up: stays at 2.9 m apart, ends past 3 m (\"{far.Ended}\")", stays && !far.On && far.Ended == "you are too far apart");
 
         var walked = On();
-        walked.Step(new LineUpSeen(true, new Vector3(0.9f, 5f, 0f), new Vector3(1f, 0f, 0f)), 1f / 60f);
+        walked.Step(new LineUpSeen(true, new Vector3(0.04f, 5f, 0f), new Vector3(1f, 0f, 0f)), 1f / 60f);
         var heightIsNoWalk = walked.On;
-        walked.Step(new LineUpSeen(true, new Vector3(-1.05f, 0f, 0f), new Vector3(1f, 0f, 0f)), 1f / 60f);
-        t.Check($"line-up: 0.9 m across or 5 m up is no walk; ends once the user moved past 1 m (\"{walked.Ended}\")", heightIsNoWalk && !walked.On && walked.Ended == "you moved");
+        var (frames, at) = (0, 0.04f);
+        while (walked.On && frames < 60)
+            (frames, _) = (frames + 1, walked.Step(new LineUpSeen(true, new Vector3(-(at += 2.4f / 60f), 0f, 0f), new Vector3(1f, 0f, 0f)), 1f / 60f));
+        var stuck = 0;
+        while (walked.Showing && stuck < 60)
+            (stuck, _) = (stuck + 1, walked.Step(new LineUpSeen(true, new Vector3(-(at += 2.4f / 60f), 0f, 0f), new Vector3(1f, 0f, 0f)), 1f / 60f));
+        t.Check($"line-up: 4 cm across or 5 m up is no step; it ends with the first step of the user (\"{walked.Ended}\" after {frames} frame), who is where they walk {stuck / 60f:F2} s later, and only a step off is not away",
+            heightIsNoWalk && !walked.On && walked.Ended == "you moved" && frames == 1 && stuck / 60f < LineUpState.EaseTime + 0.05f && !walked.Moved);
+        var ran = On();
+        ran.Step(new LineUpSeen(true, new Vector3(-1.05f, 0f, 0f), new Vector3(1f, 0f, 0f)), 1f / 60f);
+        t.Check("line-up: more than a metre off at once is away, and what goes with the line-up lets go too", !ran.On && ran.Ended == "you moved" && ran.Moved);
 
         var theyWalked = On();
-        theyWalked.Step(new LineUpSeen(true, Vector3.Zero, new Vector3(1f, 0f, 1.1f)), 1f / 60f);
-        t.Check($"line-up: ends once the partner moved past 1 m (\"{theyWalked.Ended}\")", !theyWalked.On && theyWalked.Ended == "they moved");
+        theyWalked.Step(new LineUpSeen(true, Vector3.Zero, new Vector3(1f, 0f, 0.25f)), 1f / 60f);
+        var shifts = theyWalked.On;
+        theyWalked.Step(new LineUpSeen(true, Vector3.Zero, new Vector3(1f, 0f, 0.35f)), 1f / 60f);
+        t.Check($"line-up: ends once the partner is seen 30 cm off (\"{theyWalked.Ended}\")", shifts && !theyWalked.On && theyWalked.Ended == "they moved");
 
         var companion = On();
         companion.Step(new LineUpSeen(true, Vector3.Zero, new Vector3(0f, 0f, 0f), PartnerMoves: false), 1f / 60f);
@@ -290,7 +676,7 @@ internal static unsafe partial class LineUpTests
         var again = new LineUpState();
         var fresh = !again.Touched;
         again.Toggle();
-        again.Nudge(LineUpAxis.Forward, 1, true);
+        again.Nudge(LineUpAxis.Forward, 1, LineUpStep.Big);
         again.Toggle();
         for (var k = 0; k < 30; k++)
             again.Step(new LineUpSeen(true, Vector3.Zero, Vector3.UnitX), 1f / 60f);
@@ -303,7 +689,7 @@ internal static unsafe partial class LineUpTests
     private static void Wire(T t)
     {
         var record = new byte[LineUpWire.Bytes];
-        var said = new LineUpShared(65530, true, new LineUpOffset(0.123f, -1.5f, 0.5f, 180f), true);
+        var said = new LineUpShared(65530, true, new LineUpOffset(0.123f, -5.5f, 2.5f, 180f), true);
         LineUpWire.Write(record, said);
         var read = LineUpWire.TryRead(record, out var back);
         t.Check($"line-up record: read back exactly ({back})", read && back == said);
@@ -332,16 +718,31 @@ internal static unsafe partial class LineUpTests
         var pet = (byte[])record.Clone();
         pet[0] = 1;
         var tooFar = (byte[])record.Clone();
-        tooFar[8] = 0xDD;
-        tooFar[9] = 0x05; // 1501 mm
+        tooFar[8] = 0x31;
+        tooFar[9] = 0x75; // 30001 mm
         var tooHigh = (byte[])record.Clone();
-        tooHigh[12] = 0xF5;
-        tooHigh[13] = 0x01; // 501 mm
+        tooHigh[12] = 0x31;
+        tooHigh[13] = 0x75; // 30001 mm
         var tooRound = (byte[])record.Clone();
         tooRound[14] = 0xB0;
         tooRound[15] = 0xB9; // -18000
-        t.Check("line-up record: refuses another kind, a pet's number, 1501 mm ahead, 501 mm up and -180.00 degrees",
+        t.Check("line-up record: refuses another kind, a pet's number, 30.001 m ahead, 30.001 m up and -180.00 degrees",
             !LineUpWire.TryRead(wrongKind, out _) && !LineUpWire.TryRead(pet, out _) && !LineUpWire.TryRead(tooFar, out _) && !LineUpWire.TryRead(tooHigh, out _) && !LineUpWire.TryRead(tooRound, out _));
+
+        t.Check("line-up record: from an Entwine that says nothing of the one who does not move, nothing is read of it", back.Still == null);
+        for (var i = 0; i < 2000; i++)
+        {
+            var o = RandomOffset(random).Clamped().Quantized();
+            var both = new LineUpShared((ushort)i, true, RandomOffset(random).Clamped().Quantized(), i % 2 == 0, Heard: 7, SenderMoves: i % 3 == 0, Still: o);
+            LineUpWire.Write(record, both);
+            exact += LineUpWire.TryRead(record, out var r) && r == both && record[27] == 0 && record[28] == 0 && record[0] == 0 ? 1 : 0;
+        }
+
+        t.Check($"line-up record: with the one who does not move moved too, all of it comes back bit for bit, and bytes 27 and 28 stay 0 ({exact - 5000} of 2000)", exact == 7000);
+        var badStill = (byte[])record.Clone();
+        (badStill[26], badStill[29]) = (0xB0, 0xB9); // -18000
+        t.Check("line-up record: refuses a place of the other that nobody writes", !LineUpWire.TryRead(badStill, out _));
+        LineUpWire.Write(record, said);
 
         var later = (byte[])record.Clone();
         later[5] |= 0x80;
@@ -390,20 +791,20 @@ internal static unsafe partial class LineUpTests
         b.Hear(a.Say());
         t.Check("line-up, two screens: A lines up, B's screen lines up too", b.State.On && Same(a, b, out _));
 
-        b.State.Nudge(LineUpAxis.Forward, 1, true);
-        b.State.Nudge(LineUpAxis.Turn, 1, true);
+        b.State.Nudge(LineUpAxis.Forward, 1, LineUpStep.Big);
+        b.State.Nudge(LineUpAxis.Turn, 1, LineUpStep.Big);
         a.Hear(b.Say());
-        t.Check($"line-up, two screens: B nudges A 10 cm forward and 15 degrees left on B's screen; A's screen draws B the mirror way ({a.State.View})",
-            Same(a, b, out var why1) && Distance(a.State.View, new LineUpOffset(0.1f, 0f, 0f, 15f).Inverse()) < 1e-4f);
+        t.Check($"line-up, two screens: B, the one who moves, goes 10 cm forward and 15 degrees left on B's screen; A's screen draws B there ({a.State.View})",
+            Same(a, b, out var why1) && Distance(a.State.View, new LineUpOffset(0.1f, 0f, 0f, 15f)) < 1e-4f);
         if (!Same(a, b, out _))
             Console.WriteLine("      " + why1);
 
-        a.State.Nudge(LineUpAxis.Right, -1, false);
+        a.State.Nudge(LineUpAxis.Right, -1, LineUpStep.Small);
         b.Hear(a.Say());
         t.Check("line-up, two screens: A then nudges on top of what B set: both still hold the very same numbers", Same(a, b, out _));
 
-        a.State.Nudge(LineUpAxis.Up, 1, false);
-        b.State.Nudge(LineUpAxis.Up, -1, false);
+        a.State.Nudge(LineUpAxis.Up, 1, LineUpStep.Small);
+        b.State.Nudge(LineUpAxis.Up, -1, LineUpStep.Small);
         var fromA = a.Say();
         var fromB = b.Say();
         a.Hear(fromB);
@@ -413,7 +814,7 @@ internal static unsafe partial class LineUpTests
             Console.WriteLine("      " + why2);
 
         var old = b.Say();
-        a.State.Nudge(LineUpAxis.Forward, -1, false);
+        a.State.Nudge(LineUpAxis.Forward, -1, LineUpStep.Small);
         b.Hear(a.Say());
         var before = a.State.Share();
         a.Hear(old);
@@ -423,9 +824,9 @@ internal static unsafe partial class LineUpTests
         a.Hear(b.Say());
         t.Check("line-up, two screens: B lets go, A's screen lets go, the offset kept", !a.State.On && Same(a, b, out _) && a.State.Offset != LineUpOffset.Zero);
 
-        b.State.Reset();
+        b.State.LineUp();
         a.Hear(b.Say());
-        t.Check("line-up, two screens: reset on one screen is reset on both", a.State.View == LineUpOffset.Zero && Same(a, b, out _));
+        t.Check("line-up, two screens: lined up exactly on one screen is so on both", a.State.View == LineUpOffset.Zero && Same(a, b, out _));
 
         t.Check("line-up: change number 2 comes after 65535", LineUpState.Newer(2, 65535) && !LineUpState.Newer(65535, 2));
     }
@@ -448,8 +849,9 @@ internal static unsafe partial class LineUpTests
                 switch (random.Next(6))
                 {
                     case 0: screen.State.Toggle(); break;
-                    case 1: screen.State.Reset(); break;
-                    default: screen.State.Nudge((LineUpAxis)random.Next(4), random.Next(2) == 0 ? 1 : -1, random.Next(3) == 0); break;
+                    case 1: screen.State.LineUp(); break;
+                    case 2: screen.State.SetMover(random.Next(2) == 0); break;
+                    default: screen.State.Nudge((LineUpAxis)random.Next(4), random.Next(2) == 0 ? 1 : -1, (LineUpStep)random.Next(3)); break;
                 }
 
                 (screen == a ? toB : toA).Add(screen.Say());
@@ -500,7 +902,7 @@ internal static unsafe partial class LineUpTests
         aria.Hear(From(new LineUpShared(1, false, LineUpOffset.Zero, true), 7, 3), false);
         aria.Toggle();
         for (var i = 0; i < 30; i++)
-            aria.Nudge(LineUpAxis.Forward, 1, false);
+            aria.Nudge(LineUpAxis.Forward, 1, LineUpStep.Small);
         aria.Toggle();
         aria.Dirty = false;
         var ariaRev = aria.Rev;
@@ -533,10 +935,10 @@ internal static unsafe partial class LineUpTests
 
         var same = new LineUpState();
         same.Hear(From(new LineUpShared(10, true, LineUpOffset.Zero, true), 4, 2), false);
-        same.Reset();
-        same.Nudge(LineUpAxis.Up, 1, false);
+        same.LineUp();
+        same.Nudge(LineUpAxis.Up, 1, LineUpStep.Small);
         t.Check($"line-up: the same run of the partner, its word older than this screen's: nothing changes ({same.Rev})",
-            !same.Hear(From(new LineUpShared(10, false, LineUpOffset.Zero, true), 4, 2), true) && same.On && same.View.Up == 0.01f);
+            !same.Hear(From(new LineUpShared(10, false, LineUpOffset.Zero, true), 4, 2), true) && same.On && same.Rows.Up == 0.01f);
     }
 
     /// <summary> Both screens press at random and either plugin starts anew now and then, its line-up made anew and its run new. </summary>
@@ -688,8 +1090,8 @@ internal static unsafe partial class LineUpTests
             switch (random.Next(6))
             {
                 case 0: screen.Toggle(); break;
-                case 1: screen.Reset(); break;
-                default: screen.Nudge((LineUpAxis)random.Next(4), random.Next(2) == 0 ? 1 : -1, random.Next(3) == 0); break;
+                case 1: screen.LineUp(); break;
+                default: screen.Nudge((LineUpAxis)random.Next(4), random.Next(2) == 0 ? 1 : -1, (LineUpStep)random.Next(3)); break;
             }
         }
 
@@ -877,10 +1279,10 @@ internal static unsafe partial class LineUpTests
 
             on = true;
             for (var k = 0; k < 4; k++)
-                state.Nudge(LineUpAxis.Forward, 1, false);
-            state.Nudge(LineUpAxis.Forward, 1, true);
+                state.Nudge(LineUpAxis.Forward, 1, LineUpStep.Small);
+            state.Nudge(LineUpAxis.Forward, 1, LineUpStep.Big);
             for (var k = 0; k < 12; k++)
-                state.Nudge(LineUpAxis.Turn, 1, true);
+                state.Nudge(LineUpAxis.Turn, 1, LineUpStep.Big);
             state.Toggle();
             world.Run((int)(2f * fps), dt);
             var link = LinkEngine.IntimateLinkOf(own);
@@ -971,9 +1373,9 @@ internal static unsafe partial class LineUpTests
 
     private static void Menu(T t)
     {
-        t.Check("line-up words: 3 cm ahead, 12.5 cm left, 0 cm, level, 15 degrees right, turned round, straight",
+        t.Check("line-up words: 3 cm ahead, 12.5 cm left, 0 cm, level, 15 and 14.5 degrees right, turned round, straight",
             LineUpView.Words(LineUpAxis.Forward, 0.03f) == "3 cm ahead" && LineUpView.Words(LineUpAxis.Right, -0.125f) == "12.5 cm left" && LineUpView.Words(LineUpAxis.Right, 0.0004f) == "0 cm"
-            && LineUpView.Words(LineUpAxis.Up, 0f) == "level" && LineUpView.Words(LineUpAxis.Turn, -15f) == "15° right"
+            && LineUpView.Words(LineUpAxis.Up, 0f) == "level" && LineUpView.Words(LineUpAxis.Turn, -15f) == "15° right" && LineUpView.Words(LineUpAxis.Turn, -14.5f) == "14.5° right"
             && LineUpView.Words(LineUpAxis.Turn, 180f) == "turned round" && LineUpView.Words(LineUpAxis.Turn, 0f) == "straight");
 
         var view = new LineUpView { Partner = "Mira", May = true, Alone = true };
@@ -993,10 +1395,17 @@ internal static unsafe partial class LineUpTests
         view.WhyNot = "Not during the climax.";
         t.Check($"line-up words: the button's tooltip off, with a pair whose screen said nothing yet, with Entwine on both, on, on with a pair not heard yet, and dim: \"{off}\" / \"{maybe}\" / \"{both}\" / \"{onBoth}\" / \"{onMaybe}\" / \"{view.ButtonTip()}\"",
             off.EndsWith("\nOnly on your screen.", StringComparison.Ordinal) && alone == "Only your screen"
-            && maybe == "Draws Mira on your spot, facing your way. Nobody really moves.\nTheir screen too, with Entwine 1.0 or newer." && maybeReach.Length == 0
-            && both.EndsWith("\nTheir screen draws you on theirs.", StringComparison.Ordinal)
-            && onBoth == "Lined up on both screens. Click to let go." && onMaybe == "Lined up. Click to let go.\nTheir screen too, with Entwine 1.0 or newer." && onMaybeReach.Length == 0
-            && view.ButtonTip() == "Not during the climax.");
+            && maybe == "Moves and turns Mira or you, from where you both are now. Nobody really moves.\nTheir screen too, with Entwine 1.0 or newer." && maybeReach.Length == 0
+            && both.EndsWith("\nTheir screen shows the same.", StringComparison.Ordinal)
+            && onBoth == "On, on both screens. Click to let go." && onMaybe == "On. Click to let go.\nTheir screen too, with Entwine 1.0 or newer." && onMaybeReach.Length == 0
+            && view.ButtonTip() == "Not during the climax." && view.LineUpTip() == "Not during the climax." && view.ResetTip() == "Not during the climax.");
+
+        (view.May, view.WhyNot, view.Offset, view.Real) = (true, string.Empty, new LineUpOffset(0.22f, 0f, 0f, 180f), new LineUpOffset(0.22f, 0f, 0f, 180f));
+        var (lineUp, reset) = (view.LineUpTip(), view.ResetTip());
+        (view.Offset, view.MoveMe) = (LineUpOffset.Zero, true);
+        t.Check($"line-up words: Line up and Reset say what they do and when there is nothing to do: \"{lineUp}\" / \"{reset}\" / \"{view.LineUpTip()}\" / \"{view.ResetTip()}\"",
+            lineUp == "Puts Mira exactly on your spot, facing your way." && reset == "You are both where you really are."
+            && view.LineUpTip() == "You are exactly on Mira's spot, facing the same way already." && view.ResetTip() == "Back to where you both really are.");
     }
 
     private static LineUpOffset RandomOffset(Random random) => new(

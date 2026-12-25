@@ -104,7 +104,7 @@ internal static class PickTests
         var fresh = run.View.SocketNoteFresh;
         t.Check($"sockets: the anus pressed while out of reach: nothing is picked and the partner is told nothing, and the menu says \"{said}\"",
             run.Picks.SequenceEqual([(SocketPick.Anus, PickResult.OutOfReach)]) && run.State.Socket is { Pick: SocketPick.None, Rev: 0 } && !run.State.Dirty
-            && said == "Anus is out of reach. Try another emote, or Line up." && fresh && run.View.SocketPicked == -1 && run.View.SocketIn == 0);
+            && said == "Anus is out of reach. Try another emote, or Adjust." && fresh && run.View.SocketPicked == -1 && run.View.SocketIn == 0);
 
         var gone = run.Until(() => run.View.SocketNote.Length == 0, 10f);
         t.Check($"sockets: it says so for {gone:F1} s, then the usual line again", MathF.Abs(gone - IntimateState.OutOfReachFor) < 0.05f);
@@ -114,7 +114,7 @@ internal static class PickTests
         later.Sockets = later.Sockets with { AnusInReach = false };
         later.Wait(5f);
         t.Check($"sockets: picked, then out of reach before it got there: still picked, still in the vagina, and the menu says so as long as that lasts (\"{later.View.SocketNote}\")",
-            later.View is { SocketPicked: 1, SocketIn: 0, SocketNote: "Anus is out of reach. Try another emote, or Line up.", SocketNoteFresh: false });
+            later.View is { SocketPicked: 1, SocketIn: 0, SocketNote: "Anus is out of reach. Try another emote, or Adjust.", SocketNoteFresh: false });
         later.Sockets = later.Sockets with { AnusInReach = true };
         var back = later.Until(() => later.View.SocketIn == 1, 3f);
         t.Check($"sockets: back in reach, the plug goes over by itself ({back:F1} s) and the line is gone", back > 0f && later.View.SocketNote.Length == 0);

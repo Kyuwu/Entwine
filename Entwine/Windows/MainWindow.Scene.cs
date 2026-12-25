@@ -575,7 +575,7 @@ internal sealed partial class MainWindow
     /// <summary> What Edit and Edit body say on a companion: what its pairs see, and what stays on the user's screen. </summary>
     internal const string CompanionEditTip = "Its body, touch and parts. Its parts work only on your screen.";
 
-    /// <summary> The rows of a card: Hold hands, Hug, Sex, what is free, and Sync and Line up while one of the two loops. </summary>
+    /// <summary> The rows of a card: Hold hands, Hug, Sex, what is free, and Sync and Adjust while one of the two loops. </summary>
     private void DrawPersonRows(SceneMember member, SceneMember? own, bool pair, bool mirror, bool iAdult, bool theyAdult, OverviewSeen.CardSeen? card)
     {
         if (!member.Present)
@@ -591,7 +591,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        // Off: nothing moves, so no live rows; the Emotes row stays, dim, as it says who Sync and Line up are for.
+        // Off: nothing moves, so no live rows; the Emotes row stays, dim, as it says who Sync and Adjust are for.
         if (!Config.Enabled)
         {
             PersonRow(card, string.Empty, EntwineOff, Theme.Muted);
@@ -864,7 +864,7 @@ internal sealed partial class MainWindow
         plugin.Deformer.Refresh();
     }
 
-    /// <summary> The Sync and Line up row for this character, shown while either plays a looping animation or they are lined up.
+    /// <summary> The Sync and Adjust row for this character, shown while either plays a looping animation or Adjust is on.
     /// The same row as on the intimate menu. </summary>
     private void DrawToolsRow(SceneMember member, SceneMember own, OverviewSeen.CardSeen? card)
     {
@@ -879,8 +879,8 @@ internal sealed partial class MainWindow
         var scale = Theme.Scale;
         var start = ImGui.GetCursorPosX() + RowIndent;
         var right = ImGui.GetContentRegionMax().X;
-        // Lit, they say what is on, as the intimate menu does: Synced, Lined up. As wide either way, so nothing moves.
-        var lineWidth = MathF.Max(Ui.ButtonWidth("Line up", FontAwesomeIcon.Crosshairs), Ui.ButtonWidth("Lined up", FontAwesomeIcon.Check));
+        // Lit, they say what is on, as the intimate menu does: Synced, Adjusting. As wide either way, so nothing moves.
+        var lineWidth = MathF.Max(Ui.ButtonWidth("Adjust", FontAwesomeIcon.ArrowsAlt), Ui.ButtonWidth("Adjusting", FontAwesomeIcon.Check));
         var syncWidth = MathF.Max(Ui.ButtonWidth("Sync", FontAwesomeIcon.SyncAlt), Ui.ButtonWidth("Synced", FontAwesomeIcon.Check));
         var buttonsX = right - lineWidth - 4f * scale - syncWidth;
 
@@ -892,7 +892,8 @@ internal sealed partial class MainWindow
         var with = First(tools.Partner.Length > 0 && live ? tools.Partner : member.Name);
         var status = !live ? phrases.Get(23, with, string.Empty, static (a, _) => $"with {a}")
             : tools.ToolNote.Length > 0 ? tools.ToolNote
-            : line.On ? phrases.Get(25, with, string.Empty, static (a, _) => $"lined up with {a}")
+            : line is { On: true, Exact: true } ? phrases.Get(25, with, string.Empty, static (a, _) => $"lined up with {a}")
+            : line.On ? phrases.Get(27, with, string.Empty, static (a, _) => $"adjusting with {a}")
             : tools.SyncLit ? phrases.Get(26, with, string.Empty, static (a, _) => $"synced with {a}")
             : phrases.Get(23, with, string.Empty, static (a, _) => $"with {a}");
         ImGui.PushTextWrapPos(buttonsX - 8f * scale);
@@ -903,7 +904,7 @@ internal sealed partial class MainWindow
             (seen.Drawn, seen.Status) = (true, status);
         if (card != null)
             card.Tools = true;
-        card?.Rows.Add(("Emotes", status, "Sync, Line up"));
+        card?.Rows.Add(("Emotes", status, "Sync, Adjust"));
 
         var maySync = live && tools.MaySync;
         ImGui.SameLine(buttonsX);
@@ -919,7 +920,7 @@ internal sealed partial class MainWindow
         var mayLineUp = live && line.May;
         ImGui.SameLine(0f, 4f * scale);
         ImGui.BeginDisabled(!mayLineUp);
-        var lined = Ui.Button(line.On ? "Lined up###card-lineup" : "Line up###card-lineup", line.On ? FontAwesomeIcon.Check : FontAwesomeIcon.Crosshairs, primary: line.On && mayLineUp, width: lineWidth, tooltip: live ? line.ButtonTip() : "Entwine is off.");
+        var lined = Ui.Button(line.On ? "Adjusting###card-lineup" : "Adjust###card-lineup", line.On ? FontAwesomeIcon.Check : FontAwesomeIcon.ArrowsAlt, primary: line.On && mayLineUp, width: lineWidth, tooltip: live ? line.ButtonTip() : "Entwine is off.");
         ImGui.EndDisabled();
         if (seen != null)
             (seen.LineUpX, seen.LineUpAt, seen.LineUpLit, seen.LineUpPressable) = (ImGui.GetItemRectMin().X, (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f, line.On, mayLineUp);
@@ -946,13 +947,16 @@ internal sealed partial class MainWindow
             nudges.Draw(line, width);
             foldAt = nudges.LastRowAt + new Vector2(width + 4f * scale, (nudges.RowHeight - frame) * 0.5f);
             if (seen != null)
-                (seen.NudgeAt, seen.ResetAt) = ((Vector2[])nudges.NudgeAt.Clone(), nudges.ResetAt);
+            {
+                (seen.NudgeAt, seen.HalfTurnAt, seen.ExactAt, seen.ResetAt) = ((Vector2[])nudges.NudgeAt.Clone(), nudges.HalfTurnAt, nudges.ExactAt, nudges.ResetAt);
+                (seen.MoverEnds, seen.ExactBegins) = (nudges.MoverEnds, nudges.ExactBegins);
+            }
         }
         else
         {
             var at = ImGui.GetCursorScreenPos();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, Ui.Fit(line.MoveMe ? phrases.Get(24, LineUpNudges.Summary(line.Offset), string.Empty, static (a, _) => $"you move; {a}") : LineUpNudges.Summary(line.Offset), width));
+            ImGui.TextColored(Theme.Muted, Ui.Fit(line.MoveMe ? phrases.Get(24, LineUpNudges.Summary(line.Offset, me: true), string.Empty, static (a, _) => $"you move; {a}") : LineUpNudges.Summary(line.Offset), width));
             foldAt = new Vector2(at.X + width + 4f * scale, at.Y);
         }
 

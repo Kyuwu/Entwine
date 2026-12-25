@@ -9,7 +9,7 @@ namespace Entwine.Windows;
 internal sealed partial class IntimateWindow
 {
     /// <summary> What the button to the strip says, and the one back to the full menu. </summary>
-    internal const string CompactTip = "Compact menu: one slim strip with the pace and Climax.", FullTip = "Full menu: Into, Sync and Line up.", FullTipSolo = "Full menu.";
+    internal const string CompactTip = "Compact menu: one slim strip with the pace and Climax.", FullTip = "Full menu: Into, Sync and Adjust.", FullTipSolo = "Full menu.";
 
     /// <summary> What Push out says when hovered. </summary>
     private const string PushOutTip = "Push out: lets out what fills you. Pairs see it too.";
