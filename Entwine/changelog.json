@@ -1,6 +1,99 @@
 {
   "versions": [
     {
+      "number": "1.9.0.0",
+      "date": "December 24th 2026",
+      "tagline": "Animations, and a heart that floats along",
+      "sections": [
+        {
+          "title": "Animations",
+          "picture": "1.9-animations",
+          "items": [
+            "New: an Animations tab. It finds the animations for two in your Penumbra mods and shows each as a small moving preview.",
+            "Click one and it plays on you and a companion, right where you stand or sit. The mod does not have to be on, and there is nothing to set up.",
+            "Each part goes to whoever it fits. The two arrows on a preview swap you round.",
+            "They lie in folders: Loved, Last played, Cuddles, Standing, Sitting, One lying down, Both lying down, Chair or bench, In bed. A large folder narrows to Face to face, From behind, Calm or Lively.",
+            "Give the ones you like a heart. The search finds them by name or by who made them.",
+            "It is fitted to both your bodies, so you still meet when one of you is taller. On a chair or a bench your companion comes to where you sit.",
+            "Walk away, begin an emote or press Stop and it is over. Your companion goes back to where it stood.",
+            "Your mods are only read, never changed. For now only you see it: your pairs do not yet. It needs Penumbra."
+          ]
+        },
+        {
+          "title": "Floating friend",
+          "items": [
+            "New: a little beating heart that floats round you. Summon it from its own card on the Companions tab, under your companions.",
+            "Set Where to In your hand, and it flies to a hand of yours that is free. The heart floats just over it; your fingers close round a model you can hold.",
+            "It makes way for everything else: when that hand holds, pets, hugs or plays an emote, it flies off and comes back after.",
+            "It leans into its bends, bobs, and hangs back a bit when you run. On a mount it goes round wider, and in GPose it hangs still for your picture.",
+            "Under More you set its size, how far out and how high it goes, and how fast.",
+            "Or make it one of your own: pick Your own... under Model and choose an .obj file on your computer, in metres, standing on its base. It then stays in the list by its name. It is read from where it lies; nothing of it is copied or sent anywhere.",
+            "Only you see it, also in your hand. It is never sent to your pairs. It needs Penumbra."
+          ],
+          "picture": "1.9-friend"
+        },
+        {
+          "title": "Floating friend in a round alone",
+          "adult": true,
+          "items": [
+            "New: a dildo among the models, with adult content on: pink silicone on a lilac base, made by Entwine. It floats round you, lies in your hand, and can go into you.",
+            "Set Where to In your vagina, In your anus or In your mouth, and start a round alone in intimate mode. A model of your own goes in the same way.",
+            "While it is out, the menu has a Friend row: switch it between your vagina, anus and mouth there, or press the one it is in to take it out. Its Depth slider says how deep it goes, all the way in at 100 %.",
+            "It flies to you, goes in tip first and slowly, then in and out with the pace, faster and slower with it. When the round ends it comes out and floats round you again.",
+            "It goes in just as a person's penis does: it bends along the way inside you, down your throat too, the opening opens as wide as it is, your belly or throat bulges at its tip, and you react to it. Its strokes are heard and fill the ring, and a toy you have linked feels it.",
+            "Toward your climax its last stroke is slow and long: from where a thrust turns, back to just inside. Then it rams in deep as the climax begins, pressing in with each pulse.",
+            "Its shaft is measured where it really lies, a little bent or not, so it goes in through the middle and as thick as it is. A .json file beside the model can say how far in it goes and what it looks like, also in glowing colours of your own by its materials.",
+            "And that it cums: then it pumps with each pulse of your climax, a swelling running up its shaft, and fills you, or pulls out just before and cums over you. The menu's Finish row picks which.",
+            "Pulled out, aim it as a person's pull-out: straight ahead, or at your face, chest, belly or back. It flies there in time for the climax and its shots land there.",
+            "And that it has balls: they hang under its shaft and swing with every thrust.",
+            "Only you see it. Your pairs see nothing of it, and not a climax it brings on either."
+          ],
+          "picture": "1.9-friend-menu"
+        },
+        {
+          "title": "Adjust, and an exact Line up",
+          "items": [
+            "Line up is now called Adjust, and it starts from where you both are. Sit on someone's lap, press it, and you stay on their lap and move on from there.",
+            "New: a Line up button beside Reset. It puts one of you exactly on the other's spot, facing the same way, as Line up did before. Reset takes you both back to where you really are.",
+            "The old limits are gone: move someone up to 5.5 m from where they really are, up and down too. It lets go with the first step one of you takes, instead of after a whole metre.",
+            "Hold Ctrl for fine steps: 1 mm, or a tenth of a degree. A new small button on the Turn row turns the one who moves half round.",
+            "Swap who moves as often as you like: you both stay where you are, and the arrows move the one you picked, the right way round. Both screens show the same numbers.",
+            "Adjust has a key of its own, and /entwine adjust. The Line up key and /entwine lineup still line you up exactly.",
+            "In GPose a companion stands still for your posing tool, so Adjust does not move one there, and says so.",
+            "A pair on an older version sees it only up to 1.5 m, and 0.5 m up or down. Past that they see you both where you really are, and the row says Only your screen. On their screen you both still shift when you swap."
+          ],
+          "picture": "1.9-adjust"
+        },
+        {
+          "title": "Companions come and go nicely",
+          "items": [
+            "New: a companion you summon fades in with the sparkle and the sound of the game's own minions, and a burst of small hearts. Dismissed, it goes the same way instead of being gone at once.",
+            "Your floating friend spirals in and out, twirling.",
+            "Coming back by itself, as after a teleport, a companion only fades in quietly.",
+            "Your pairs see your companions come and go like this too, once they have this version."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            "Many animation mods turn your body right round on its spot. Kisses, hugs, holding hands and touches went by where your character faces and not your body, so they did not come or went the wrong way. They go by your body now.",
+            "With Rest a hand on, Touch says why your hands don't rest on someone, such as too far away. It never showed before.",
+            "The emote wheel's key says so when no companion is out."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "adult": true,
+          "items": [
+            "Overview and the Intimate tab say why nothing goes in, such as turned away or a bit too far. Those words never showed before.",
+            "Someone who turns into a body that takes no part, as after a redraw, is out of everything adult in that same moment.",
+            "A squirt goes out in front of you, also when your character faces the other way.",
+            "/entwine climax, faster, slower and again say so when no round is going on."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.8.0.0",
       "date": "December 23rd 2026",
       "tagline": "Touch the world, solo, thrusts that land",

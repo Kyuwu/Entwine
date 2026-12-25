@@ -98,7 +98,7 @@ internal static partial class Shots
         string[] Named(bool adult) => all[0].Sections!.Where(section => section.Picture is { Length: > 0 } && (adult || !section.Adult)).Select(section => section.Picture!).ToArray();
         var (on, off) = (Drawn("changelog-pictures", true), Drawn("changelog-pictures-adult-off", false));
         Check($"with adult content on every picture of the newest version shows ({string.Join(", ", on.Select(picture => picture.Name))})", on.Select(picture => picture.Name).SequenceEqual(Named(true)) && on.All(picture => picture.Loaded));
-        Check($"with it off only those of what still shows ({string.Join(", ", off.Select(picture => picture.Name))})", off.Select(picture => picture.Name).SequenceEqual(Named(false)) && off.Count < on.Count);
+        Check($"with it off only those of what still shows ({string.Join(", ", off.Select(picture => picture.Name))})", off.Select(picture => picture.Name).SequenceEqual(Named(false)) && (off.Count < on.Count || !all[0].Sections!.Any(section => section.Adult && section.Picture is { Length: > 0 })));
         Check("each lies inside the window, none over another", on.All(picture => picture.Min.X >= 20f && picture.Max.X <= 20f + 680f) && on.Zip(on.Skip(1)).All(pair => pair.First.Max.Y < pair.Second.Min.Y));
 
         ChangelogWindow.PictureSource = static _ => null;
