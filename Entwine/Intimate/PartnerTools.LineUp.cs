@@ -5,7 +5,7 @@ using Entwine.Windows;
 
 namespace Entwine.Intimate;
 
-/// <summary> Line up: one per partner, the partner drawn on the user's spot at an offset, with nudges kept for the session. </summary>
+/// <summary> Adjust and its Line up: one per partner, one of the two drawn somewhere else against the other than the game has them. Adjust begins where both are; Line up puts the one who moves exactly on the other's spot. </summary>
 internal sealed partial class PartnerTools
 {
     /// <summary> One partner's line-up. </summary>
@@ -13,12 +13,18 @@ internal sealed partial class PartnerTools
     {
         public readonly LineUpState State = new();
 
+        /// <summary> For a companion, which really stands where it is put: where it stood against the user before. </summary>
+        public LineUpOffset Home;
+
         public bool Shown;
 
         public bool Companion;
 
         public ushort SeenRev;
         public long BusyAt = long.MinValue;
+
+        /// <summary> Their Entwine reads it from as far off as it goes here: one that also says where the one who does not move is. Null before their screen said anything of it. </summary>
+        public bool? ReadsFar;
     }
 
     private readonly Dictionary<string, LineUpOf> lineUps = new(StringComparer.Ordinal);
@@ -29,48 +35,106 @@ internal sealed partial class PartnerTools
 
     private readonly List<(string Name, int Index, ulong Id, bool Companion)> seated = new();
 
-    /// <summary> The user turned the line-up with this partner on or off, with the gate held. </summary>
+    /// <summary> The user turned Adjust with this partner on or off, with the gate held. On, it begins right where the two are, so nobody jumps. </summary>
     private ToolSaid LineUpToggled(in ToolPartner partner)
     {
-        var first = ToolsView.FirstName(partner.Name);
-        if (IsOwn(partner.Name))
-            return new ToolSaid(false, "That is you.");
+        if (lineUps.TryGetValue(partner.Name, out var line) && line.State.On)
+            return LetGoOf(line, partner);
 
-        var line = LineUpFor(partner.Name);
-        var state = line.State;
-        if (!state.On)
-        {
-            var why = WhyNoLineUp(partner);
-            if (why.Length > 0)
-                return new ToolSaid(false, why);
-        }
-
-        state.Toggle();
-        line.Companion = partner.Companion;
-        Told(partner.Name, state.On ? IntimateDid.LinedUp : IntimateDid.LetGo, IntimateWho.Me);
-        FileLog.Write($"line-up: {(state.On ? "on" : "off")} with {partner.Name} (pressed here; {LineUpMath.Describe(state.View)})");
-        return new ToolSaid(true, state.On ? $"Lined up with {first}." : $"Let go of {first}.");
+        var why = Begun(partner, exact: false);
+        return why.Length > 0 ? new ToolSaid(false, why) : new ToolSaid(true, $"Adjust is on with {ToolsView.FirstName(partner.Name)}.");
     }
 
-    /// <summary> One nudge of the line-up with this partner, in the user's own frame, with the gate held. </summary>
-    private bool LineUpNudged(in ToolPartner partner, LineUpAxis axis, int direction, bool big)
+    /// <summary> Line up, with the gate held: the one who moves exactly on the other's spot, facing the same way. Off, it goes on with that. With <paramref name="orLetGo"/> a line-up that is on lets go instead, nudged since or not. </summary>
+    private ToolSaid LinedUpExactly(in ToolPartner partner, bool orLetGo)
     {
-        if (!lineUps.TryGetValue(partner.Name, out var line) || !line.State.On || !line.State.Nudge(axis, direction, big))
+        var first = ToolsView.FirstName(partner.Name);
+        if (!lineUps.TryGetValue(partner.Name, out var line) || !line.State.On)
+        {
+            var why = Begun(partner, exact: true);
+            return why.Length > 0 ? new ToolSaid(false, why) : new ToolSaid(true, $"Lined up with {first}.");
+        }
+
+        if (orLetGo && (line.State.Exact || line.State.Lined))
+            return LetGoOf(line, partner);
+        if (line.State.Exact)
+            return new ToolSaid(false, $"Lined up with {first} already.");
+
+        var dim = WhyDim(partner.Name);
+        if (dim.Length > 0)
+            return new ToolSaid(false, dim);
+
+        line.State.LineUp();
+        Told(partner.Name, IntimateDid.LinedUp, IntimateWho.Me);
+        FileLog.Write($"line-up: exactly on one spot with {partner.Name} (pressed here)");
+        return new ToolSaid(true, $"Lined up with {first}.");
+    }
+
+    /// <summary> On with this partner: exactly on one spot, or as the two are right now. Why not, or empty. </summary>
+    private string Begun(in ToolPartner partner, bool exact)
+    {
+        if (IsOwn(partner.Name))
+            return "That is you.";
+
+        var why = WhyNoLineUp(partner);
+        if (why.Length > 0)
+            return why;
+
+        var line = LineUpFor(partner.Name);
+        if (!partner.Companion || !line.State.Showing)
+            line.Home = partner.Real;
+        line.Companion = partner.Companion;
+        line.State.Begin(exact ? LineUpOffset.Zero : RealOf(line, partner));
+        Told(partner.Name, DidOf(line.State), IntimateWho.Me);
+        FileLog.Write($"line-up: on with {partner.Name} ({(exact ? "exactly on one spot" : "from where both are")}, pressed here; {LineUpMath.Describe(line.State.View)})");
+        return string.Empty;
+    }
+
+    private ToolSaid LetGoOf(LineUpOf line, in ToolPartner partner)
+    {
+        line.State.Toggle();
+        Told(partner.Name, IntimateDid.LetGo, IntimateWho.Me);
+        FileLog.Write($"line-up: off with {partner.Name} (pressed here; {LineUpMath.Describe(line.State.View)})");
+        return new ToolSaid(true, $"Let go of {ToolsView.FirstName(partner.Name)}.");
+    }
+
+    /// <summary> Where the partner really is against the user: where the game has them, or for a companion that was put somewhere, where it stood before. </summary>
+    private static LineUpOffset RealOf(LineUpOf? line, in ToolPartner partner)
+        => partner.Companion && line is { State: { On: true } or { Showing: true } } ? line.Home : partner.Real;
+
+    /// <summary> What the line-up came to, for the status line. </summary>
+    private static IntimateDid DidOf(LineUpState state) => !state.On ? IntimateDid.LetGo : state.Exact ? IntimateDid.LinedUp : IntimateDid.Adjusts;
+
+    /// <summary> One nudge of the one who moves, in the other's frame, with the gate held: not past where they can still be drawn. </summary>
+    private bool LineUpNudged(in ToolPartner partner, LineUpAxis axis, int direction, LineUpStep step)
+    {
+        if (!lineUps.TryGetValue(partner.Name, out var line) || !line.State.On || !partner.Here)
             return false;
 
-        FileLog.Write($"line-up: nudge {axis} {(direction > 0 ? "+" : "-")}{(big ? " (big)" : string.Empty)} for {partner.Name}: {LineUpMath.Describe(line.State.View)}");
+        var state = line.State;
+        if (LineUpMath.AtEdge(axis, direction, state.Rows, state.RealRows(RealOf(line, partner))) || !state.Nudge(axis, direction, step))
+            return false;
+
+        FileLog.Write($"line-up: nudge {axis} {(direction > 0 ? "+" : "-")}{(step == LineUpStep.Small ? string.Empty : $" ({step})")} for {partner.Name}: {LineUpMath.Describe(state.View)}");
         return true;
     }
 
-    /// <summary> The line-up with this partner back to the same spot, facing the same way, with the gate held. </summary>
-    private ToolSaid LineUpReset(in ToolPartner partner)
+    /// <summary> Reset, with the gate held, with Adjust still on: both where they really are, or for <paramref name="exact"/> on one spot again. </summary>
+    private ToolSaid LineUpReset(in ToolPartner partner, bool exact)
     {
         var first = ToolsView.FirstName(partner.Name);
-        if (!lineUps.TryGetValue(partner.Name, out var line) || !line.State.Reset())
-            return new ToolSaid(false, $"Nudges for {first} are at zero already.");
+        if (!lineUps.TryGetValue(partner.Name, out var line) || !line.State.On)
+            return new ToolSaid(false, $"Adjust is not on with {first}.");
+        if (exact)
+            return LinedUpExactly(partner, orLetGo: false);
+        if (!partner.Here)
+            return new ToolSaid(false, "Both of you need to be drawn.");
 
-        FileLog.Write($"line-up: nudges reset for {partner.Name}");
-        return new ToolSaid(true, $"Nudges for {first} reset.");
+        if (!line.State.Back(RealOf(line, partner)))
+            return new ToolSaid(false, $"You and {first} are where you really are already.");
+
+        FileLog.Write($"line-up: back to where both really are, with {partner.Name} ({LineUpMath.Describe(line.State.View)})");
+        return new ToolSaid(true, $"You and {first} are where you really are again.");
     }
 
     /// <summary> The line-up part of the partner's view, with the gate held. </summary>
@@ -84,14 +148,23 @@ internal sealed partial class PartnerTools
         view.May = why.Length == 0;
         view.WhyNot = why;
 
+        var real = RealOf(line, partner);
         var reach = partner.Companion ? Reach.Here : ReachOf(partner.Name, ToolsWire.Knows.LineUp);
+        view.Far = !partner.Companion && !LineUpWire.OlderReads(on ? state!.Offset : real);
+        if (view.Far && reach == Reach.Both)
+            reach = line?.ReadsFar switch { true => Reach.Both, false => Reach.Here, _ => Reach.Maybe };
         view.Both = reach == Reach.Both;
         view.Alone = reach == Reach.Here;
         view.Companion = partner.Companion;
         view.MoveMe = state is { MoveSelf: true } && !partner.Companion;
-        view.Offset = state?.View ?? LineUpOffset.Zero;
+        view.Offset = state?.Rows ?? LineUpOffset.Zero;
+        view.Real = state?.RealRows(real) ?? real;
+        view.BothMoved = state != null && state.Still != LineUpOffset.Zero;
         view.Ended = state is { On: false } ? state.Ended : string.Empty;
     }
+
+    /// <summary> Why not with a companion in group pose: it is made anew there and stands still for posing tools, so where Adjust puts it nobody moves it. </summary>
+    internal const string StandsForPosing = "In GPose a companion stands still. A posing tool moves it.";
 
     /// <summary> Why the line-up with this partner cannot be turned on right now, in a few words; empty when it can. </summary>
     private string WhyNoLineUp(in ToolPartner partner)
@@ -99,9 +172,11 @@ internal sealed partial class PartnerTools
         var dim = WhyDim(partner.Name);
         if (dim.Length > 0)
             return dim;
+        if (partner.Companion && Plugin.ClientState.IsGPosing)
+            return StandsForPosing;
         if (ownPlace == null)
             return "You need to be drawn.";
-        if (!partner.Here)
+        if (!partner.Here || !partner.Real.IsFinite)
             return "Both of you need to be drawn.";
         if (float.IsFinite(partner.Distance) && partner.Distance > LineUpState.FarEnd)
             return FormattableString.Invariant($"{ToolsView.FirstName(partner.Name)} is {partner.Distance:F1} m away. Stand within 3 m.");
@@ -112,7 +187,7 @@ internal sealed partial class PartnerTools
     private string WhyDim(string name)
     {
         if (!lineUpDriver.Works)
-            return "Line up stopped working. The log says why.";
+            return "Adjust stopped working. The log says why.";
         return InClimax(name) ? "Not during the climax." : string.Empty;
     }
 
@@ -135,7 +210,7 @@ internal sealed partial class PartnerTools
         FileLog.Write($"line-up: switched off for this session ({lineUpDriver.Failure})");
         try
         {
-            StopLineUp("Line up stopped working");
+            StopLineUp("Adjust stopped working");
         }
         catch (Exception)
         {
@@ -193,6 +268,13 @@ internal sealed partial class PartnerTools
             if (member != null)
                 line.Companion = member.FromCompanion;
 
+            if (state.On && line.Companion && Plugin.ClientState.IsGPosing)
+            {
+                state.EndBy("GPose began");
+                FileLog.Write($"line-up: switched off (GPose began, a companion stands still there), with {name}");
+                Told(name, IntimateDid.LetGo, IntimateWho.Nobody, "GPose began");
+            }
+
             var wasOn = state.On;
             var ended = lineUpDriver.Place(state, ownEditor, ownAt, member?.Runtime.Editor, plugin.Deformer.GamePlaceOf(member), line.Companion, member == null, dt, out var ask, holdOut);
             if (ended && wasOn)
@@ -208,10 +290,10 @@ internal sealed partial class PartnerTools
             if (showing && !line.Shown)
             {
                 FileLog.Write(ask != null
-                    ? $"line-up: {name} (a companion) stands on your spot"
+                    ? $"line-up: {name} (a companion) stands where you put it ({LineUpMath.Describe(state.View)})"
                     : state.MoveSelf && !line.Companion
-                    ? FormattableString.Invariant($"line-up: you are drawn on {name}'s spot ({LineUpMath.Describe(state.View.Inverse())} from them); where the game has you is {LineUpMath.Across(ownAt, plugin.Deformer.GamePlaceOf(member)):F2} m from them")
-                    : FormattableString.Invariant($"line-up: {name} is drawn on your spot ({LineUpMath.Describe(state.View)}); where the game has them is {LineUpMath.Across(ownAt, plugin.Deformer.GamePlaceOf(member)):F2} m from you"));
+                    ? FormattableString.Invariant($"line-up: you are drawn against {name} ({LineUpMath.Describe(state.Rows)} from them); where the game has you is {LineUpMath.Across(ownAt, plugin.Deformer.GamePlaceOf(member)):F2} m from them")
+                    : FormattableString.Invariant($"line-up: {name} is drawn against you ({LineUpMath.Describe(state.View)}); where the game has them is {LineUpMath.Across(ownAt, plugin.Deformer.GamePlaceOf(member)):F2} m from you"));
             }
 
             line.Shown = showing;
@@ -237,7 +319,7 @@ internal sealed partial class PartnerTools
         }
     }
 
-    /// <summary> This one is drawn on the user's own spot: lined up with them, or standing in them for an emote. With the gate held. </summary>
+    /// <summary> This one is drawn with the user, where the user put it: adjusted or lined up, or standing in them for an emote. With the gate held. </summary>
     public bool OnOneSpot(string name) => standingIn.Contains(name) || (lineUps.TryGetValue(name, out var line) && line.State.Showing);
 
     /// <summary> True while any line-up still shows: on, easing out, or waiting to (see <see cref="FrameLineUp"/>). </summary>
@@ -365,7 +447,8 @@ internal sealed partial class PartnerTools
                 return false;
 
             var line = LineUpFor(name);
-            var wasOn = line.State.On;
+            line.ReadsFar = theirs.Still != null;
+            var (wasOn, wasExact) = (line.State.On, line.State.Exact);
             var (apart, touched, heardBefore) = (line.State.CountedApart(theirs), line.State.Touched, line.State.Heard);
             var changed = line.State.Hear(theirs, theirsWinsTies);
 
@@ -379,8 +462,8 @@ internal sealed partial class PartnerTools
             if (!changed)
                 return false;
 
-            if (line.State.On != wasOn)
-                Told(name, line.State.On ? IntimateDid.LinedUp : IntimateDid.LetGo, IntimateWho.Partner);
+            if (line.State.On != wasOn || (line.State is { On: true, Exact: true } && !wasExact))
+                Told(name, DidOf(line.State), IntimateWho.Partner);
             return true;
         }
     }

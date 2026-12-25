@@ -96,12 +96,12 @@ internal static unsafe partial class PairingChecks
         else
         {
             var card = scene.Card();
-            card.LineUp.Toggle!();
+            LineUpScene.LineUpOn(card);
             for (var k = 0; k < 12; k++)
-                card.LineUp.Nudge!(LineUpAxis.Forward, 1, false);
+                card.LineUp.Nudge!(LineUpAxis.Forward, 1, LineUpStep.Small);
             for (var k = 0; k < 12; k++)
-                card.LineUp.Nudge!(LineUpAxis.Turn, 1, true);
-            card.LineUp.Nudge!(LineUpAxis.Up, 1, true);
+                card.LineUp.Nudge!(LineUpAxis.Turn, 1, LineUpStep.Big);
+            card.LineUp.Nudge!(LineUpAxis.Up, 1, LineUpStep.Big);
         }
 
         scene.Frames(240);

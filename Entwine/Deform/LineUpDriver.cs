@@ -40,41 +40,43 @@ internal sealed class LineUpDriver
         }
 
         var self = state.MoveSelf && !companion;
+        var bothMoved = !companion && (state.Still != LineUpOffset.Zero || state.StillShown != LineUpOffset.Zero);
         var ready = own is { Ready: true } && partner is { Ready: true } && !ReferenceEquals(own, partner) && !drawn.Contains(self ? own : partner)
-                    && Finite(ownPlace) && Finite(partnerPlace);
+                    && !(bothMoved && drawn.Contains(self ? partner : own)) && Finite(ownPlace) && Finite(partnerPlace);
         Ready = ready;
+        LineUpAnchor user = default, them = default;
+        if (ready)
+        {
+            user = LineUpMath.AnchorOf(own!.GameRootPosition, own.GameRootRotation, ownPlace.Y);
+            them = LineUpMath.AnchorOf(partner!.GameRootPosition, partner.GameRootRotation, partnerPlace.Y);
+            state.See(LineUpMath.Between(user, them));
+        }
+
         var ended = state.Step(new LineUpSeen(ready, ownPlace, partnerPlace, !companion, gone), dt, holdOut && ready);
         if (!state.Showing || !ready)
             return ended;
 
         try
         {
-            var user = LineUpMath.AnchorOf(own!.GameRootPosition, own.GameRootRotation, ownPlace.Y);
+            var shown = state.MoveSelf == self ? state.Shown : state.Shown.Inverse();
             if (companion)
             {
-                var (spot, facing) = LineUpMath.CompanionSpot(user, state.Shown);
+                var (spot, facing) = LineUpMath.CompanionSpot(user, shown);
                 ask = new CompanionLineUp(spot, facing, state.Weight, state.View);
                 return ended;
             }
 
-            var mover = self ? own : partner!;
-            var anchor = self ? LineUpMath.AnchorOf(partner!.GameRootPosition, partner.GameRootRotation, partnerPlace.Y) : user;
-            var offset = self ? state.Shown.Inverse() : state.Shown;
-            var from = mover.GameRootPosition;
-            var fromTurn = mover.GameRootRotation;
-            var them = LineUpMath.AnchorOf(from, fromTurn, self ? ownPlace.Y : partnerPlace.Y);
-            var (to, toTurn) = LineUpMath.Target(anchor, offset, them, from, fromTurn);
-            var (at, turn) = LineUpMath.Blend(from, fromTurn, to, toTurn, state.Weight);
-
-            if (!mover.DrawAt(at, turn))
+            // The one who does not move may stand somewhere else too, from when that one was moved; the other goes by where they are drawn.
+            var (mover, moverAt, other, otherAt) = self ? (own!, user, partner!, them) : (partner!, them, own!, user);
+            if ((state.StillShown != LineUpOffset.Zero && !Draw(other, otherAt, otherAt, state.StillShown, state.Weight))
+                || !Draw(mover, moverAt, LineUpMath.Moved(otherAt, state.StillShown), shown, state.Weight))
             {
                 state.EndBy("too far to draw");
                 return true;
             }
 
-            drawn.Add(mover);
             DrewThisFrame = true;
-            DrawnAway = Vector3.Distance(at, from);
+            DrawnAway = Vector3.Distance(mover.RootPosition, mover.GameRootPosition);
         }
         catch (Exception e)
         {
@@ -82,6 +84,19 @@ internal sealed class LineUpDriver
         }
 
         return ended;
+    }
+
+    /// <summary> Draws one of the two at an offset from a place, so far on the way there; false when that is too far off. </summary>
+    private bool Draw(PoseEditor body, in LineUpAnchor bodyAt, in LineUpAnchor from, in LineUpOffset offset, float weight)
+    {
+        var (root, rootTurn) = (body.GameRootPosition, body.GameRootRotation);
+        var (to, toTurn) = LineUpMath.Target(from, offset, bodyAt, root, rootTurn);
+        var (at, turn) = LineUpMath.Blend(root, rootTurn, to, toTurn, weight);
+        if (!body.DrawAt(at, turn))
+            return false;
+
+        drawn.Add(body);
+        return true;
     }
 
     /// <summary> After the engine's step, before the editors end: the partners' bones are moved to where they are drawn. </summary>
