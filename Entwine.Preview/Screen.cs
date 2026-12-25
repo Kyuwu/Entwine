@@ -44,6 +44,9 @@ internal sealed unsafe class Screen
         io.DisplaySize = new Vector2(width, height);
         io.DeltaTime = 1f / 60f;
 
+        // As Dalamud's own renderer says of itself: a list with more corners than its numbers reach goes on in a new part.
+        io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset;
+
         Entwine.Windows.Theme.ScaleSource = () => scale;
 
         TextFont = AddFont(io, Path.Combine(fontFolder, "NotoSansCJKjp-Medium.otf"), FontSize * scale, [0x0020, 0x00FF, 0x2010, 0x2027, 0x2190, 0x2193, 0]);

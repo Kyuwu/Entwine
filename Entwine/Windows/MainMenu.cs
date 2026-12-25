@@ -10,6 +10,7 @@ public enum MainItem
     Touch,
     Body,
     Intimate,
+    Animations,
     Companions,
     Pairs,
     Toys,
@@ -28,6 +29,7 @@ internal static class MainMenu
         (MainItem.Touch, "Touch", "Hands, hugs, and where others may touch you.", true),
         (MainItem.Body, "Body", "What you do, your parts, jiggle, face and speed.", true),
         (MainItem.Intimate, "Intimate", "Intimate mode, cum and sounds.", true),
+        (MainItem.Animations, "Animations", "Animations for two from your mods, with one click.", true),
         (MainItem.Companions, "Companions", "Characters of your own, summoned beside you.", true),
         (MainItem.Pairs, "Pairs", "Pair with friends; who you are paired with.", false),
         (MainItem.Toys, "Toys", "Toys through Intiface Central.", false),
@@ -38,6 +40,9 @@ internal static class MainMenu
 
     /// <summary> Names saved before the tabs were renamed, and the tab each became. </summary>
     private static readonly (string Old, MainItem Item)[] OldNames = [("Scene", MainItem.Overview), ("Mine", MainItem.Body)];
+
+    /// <summary> Tabs that came later, and the one each belongs behind in an order saved without it. </summary>
+    private static readonly (MainItem Item, MainItem After)[] Newer = [(MainItem.Animations, MainItem.Intimate)];
 
     public static string Label(MainItem item) => All[(int)item].Label;
 
@@ -59,7 +64,7 @@ internal static class MainMenu
         return Enum.TryParse(name, out item) && Enum.IsDefined(item) && !int.TryParse(name, out _);
     }
 
-    /// <summary> Every item in the user's order: the saved order first, then any item it does not name, in the default order. </summary>
+    /// <summary> Every item in the user's order: the saved order first, then any item it does not name, in the default order. A tab that came later goes behind its neighbour instead, wherever the user has that one. </summary>
     public static List<MainItem> Order(IReadOnlyList<string>? saved)
     {
         var order = new List<MainItem>(All.Length);
@@ -75,7 +80,27 @@ internal static class MainMenu
                 order.Add(entry.Item);
         }
 
+        foreach (var (item, after) in Newer)
+        {
+            if (Names(saved, item) || !Names(saved, after))
+                continue;
+
+            order.Remove(item);
+            order.Insert(order.IndexOf(after) + 1, item);
+        }
+
         return order;
+    }
+
+    private static bool Names(IReadOnlyList<string>? saved, MainItem item)
+    {
+        foreach (var name in saved ?? [])
+        {
+            if (Parse(name, out var named) && named == item)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary> Whether the user has an item on: their choice (under its name now, or the one it had before), or the default when they made none. </summary>
@@ -126,7 +151,7 @@ internal static class MainMenu
     public static readonly MainItem[] SettingsOrder =
     [
         MainItem.General, MainItem.Pairs, MainItem.Keys, MainItem.Toys, MainItem.Tools,
-        MainItem.Overview, MainItem.Touch, MainItem.Body, MainItem.Intimate, MainItem.Companions,
+        MainItem.Overview, MainItem.Touch, MainItem.Body, MainItem.Intimate, MainItem.Animations, MainItem.Companions,
     ];
 
     /// <summary> Whether an item is a tab of the main window right now. </summary>

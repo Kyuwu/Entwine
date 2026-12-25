@@ -64,6 +64,7 @@ internal static partial class Shots
         game.Config.AdultContent = adult;
         game.Config.IntimateMode = adult;
         game.Config.DeveloperTools = developer;
+        game.Animations = new PretendStage(MadeUpAnims.Tiles());
 
         // What the user does is picked: asked the first time, Body shows only that question.
         var mine = game.Config.SetupFor("Aria Vale");

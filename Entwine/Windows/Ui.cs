@@ -23,7 +23,17 @@ internal static class Ui
     private static Vector2 IconSize(FontAwesomeIcon icon)
     {
         using var font = IconFont();
-        return ImGui.CalcTextSize(icon is Peg or Ring ? OwnSizeGlyph : icon.ToIconString());
+        return ImGui.CalcTextSize(icon is Peg or Ring ? OwnSizeGlyph : Glyph(icon));
+    }
+
+    private static readonly Dictionary<FontAwesomeIcon, string> Glyphs = new();
+
+    /// <summary> An icon as the letter the icon font has for it: made once and then kept, for icons are drawn in every frame. </summary>
+    private static string Glyph(FontAwesomeIcon icon)
+    {
+        if (!Glyphs.TryGetValue(icon, out var glyph))
+            Glyphs[icon] = glyph = icon.ToIconString();
+        return glyph;
     }
 
     /// <summary> Draws the peg or the ring on a field 24 wide with its middle on a point; <paramref name="side"/> is how large that field is on screen. </summary>
@@ -61,7 +71,7 @@ internal static class Ui
             return;
         }
 
-        var glyph = icon.ToIconString();
+        var glyph = Glyph(icon);
         var size = ImGui.CalcTextSize(glyph) * times;
         list.AddText(ImGui.GetFont(), ImGui.GetFontSize() * times, new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y - size.Y * 0.5f)), colour, glyph);
     }
@@ -77,7 +87,7 @@ internal static class Ui
             return own;
         }
 
-        var glyph = icon.ToIconString();
+        var glyph = Glyph(icon);
         var size = ImGui.CalcTextSize(glyph);
         list.AddText(new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y - size.Y * 0.5f)), colour, glyph);
         return size;
@@ -1361,6 +1371,32 @@ internal static class Ui
         var step = 1.5f * S;
         for (var k = 1; k <= reach; k++)
             list.AddCircle(centre, radius + k * step, Theme.U32(tint, 0.2f * glow * (reach + 1 - k) / reach), 64, step);
+    }
+
+    /// <summary> A round-cornered line round a place that goes from one colour at its left to another at its right. </summary>
+    public static unsafe void GradientFrame(ImDrawListPtr list, Vector2 min, Vector2 max, float rounding, float thickness, Vector4 left, Vector4 right)
+    {
+        // Each end keeps its own colour for a while: the line has a corner where the change begins and where it is done.
+        var first = list.VtxBuffer.Size;
+        var width = max.X - min.X;
+        var (from, to) = (min.X + width * 0.19f, max.X - width * 0.19f);
+        var (low, high) = (min + new Vector2(thickness * 0.5f), max - new Vector2(thickness * 0.5f));
+        list.PathArcToFast(low + new Vector2(rounding), rounding, 6, 9);
+        list.PathLineTo(new Vector2(from, low.Y));
+        list.PathLineTo(new Vector2(to, low.Y));
+        list.PathArcToFast(new Vector2(high.X - rounding, low.Y + rounding), rounding, 9, 12);
+        list.PathArcToFast(high - new Vector2(rounding), rounding, 0, 3);
+        list.PathLineTo(new Vector2(to, high.Y));
+        list.PathLineTo(new Vector2(from, high.Y));
+        list.PathArcToFast(new Vector2(low.X + rounding, high.Y - rounding), rounding, 3, 6);
+        list.PathStroke(Theme.U32(Vector4.One), ImDrawFlags.Closed, thickness);
+        for (var i = first; i < list.VtxBuffer.Size; i++)
+        {
+            ref var corner = ref list.VtxBuffer.Data[i];
+            var share = Math.Clamp((corner.Pos.X - from) / MathF.Max(to - from, 1f), 0f, 1f);
+            var (colour, solid) = (Vector4.Lerp(left, right, share), corner.Col >> 24);
+            corner.Col = ImGui.ColorConvertFloat4ToU32(colour with { W = 0f }) & 0x00FFFFFF | (uint)(solid * colour.W) << 24;
+        }
     }
 
     /// <summary> A bar that fills from pink toward blue: how far along a link is. </summary>

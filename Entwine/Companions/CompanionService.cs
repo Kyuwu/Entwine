@@ -119,6 +119,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
         public float LineFromFacing;
         public CompanionLineUp LineLast;
 
+        /// <summary> Something else had it while a line-up began without it: how much of the way there it has gone by itself since, as a ramp from 0 to 1. 1 when it goes as the line-up does. </summary>
+        public float LineRamp = 1f;
+
         public long RiseUntil;
 
         public int Spot;
@@ -155,6 +158,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
         public long LookReadAt;
 
         public readonly RestSpot Rest = new();
+
+        /// <summary> Where it is while an animation plays on it and the user. </summary>
+        public readonly WithYou With = new();
 
         public string? SharedState;
         public ulong SharedStateHash, PendingStateHash;
@@ -225,6 +231,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
             return count;
         }
     }
+
+    /// <summary> As many of them are out as can be at once. </summary>
+    public bool Full => OwnOut >= CompanionConfig.MaxOut;
 
     /// <summary> For the offline preview, which has no game to summon into: what the window is to show for a companion. </summary>
     internal Dictionary<string, CompanionView>? Pretend = null;
@@ -748,6 +757,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
             if (companion.Posed)
             {
+                PosedWithYou(companion, chara, dt);
                 if (companion.Member is { } held)
                     (held.Runtime.GazeAtLocal, held.Runtime.LeansIntoPets, held.Runtime.HandInHand, held.Runtime.HandInHandSide) = (false, false, false, 0);
                 if (there)
@@ -805,7 +815,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
             TellWalks(companion);
             Extras(companion, chara, there, tick);
 
-            if (companion.Pair == null)
+            // While an animation has it, its pairs still see it where it came to rest before.
+            if (companion.Pair == null && !companion.With.Away)
             {
                 var following = companion.Mode != CompanionMode.Staying && companion.Loop is not { Holds: true } && companion.RiseUntil == 0
                                 && !companion.StandIn.Active && !companion.Returning;
@@ -814,7 +825,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
             if (companion.Member is { } member)
             {
-                member.Runtime.GazeAtLocal = there && !companion.StandIn.Active && companion.Loop?.Pose != PoseKind.Sleep
+                member.Runtime.GazeAtLocal = there && !companion.StandIn.Active && !companion.With.On && companion.Loop?.Pose != PoseKind.Sleep
                                              && config.LooksAtMe != CompanionGaze.Never;
             }
         }
@@ -1085,7 +1096,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
         var tick = Environment.TickCount64;
         (companion.LeftAt, companion.LeftWhy) = (tick, why);
 
-        companion.Fade.Goes(tick);
+        // An animation has it: in the scene no more it would stand in the user as it fades, so it goes at once.
+        companion.Fade.Goes(companion.With.On ? tick - Appearing.GoneAt : tick);
         leaving.Add(companion);
 
         var feet = companion.Steer.Position;
@@ -1761,7 +1773,10 @@ internal sealed unsafe partial class CompanionService : IDisposable
         {
             lineUpAsks.Remove(companion.Name);
             if (!companion.LinedUp)
+            {
+                companion.LineRamp = 1f;
                 return false;
+            }
 
             var back = LineUpMath.CompanionBack(companion.LineLast.Weight, dt);
             companion.LineLast = companion.LineLast with { Weight = back };
@@ -1787,8 +1802,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
             FileLog.Write(FormattableString.Invariant($"companions: {companion.Name} is lined up with you (from {steer.Position.X:F2} {steer.Position.Y:F2} {steer.Position.Z:F2})"));
         }
 
-        companion.LineLast = said.Ask;
-        var (spot, facing) = LineUpMath.CompanionStep(companion.LineFrom, companion.LineFromFacing, said.Ask.Spot, said.Ask.Facing, said.Ask.Weight);
+        companion.LineRamp = MathF.Min(1f, companion.LineRamp + dt / LineUpState.EaseTime);
+        companion.LineLast = said.Ask with { Weight = MathF.Min(said.Ask.Weight, LineUpMath.Ease(companion.LineRamp)) };
+        var (spot, facing) = LineUpMath.CompanionStep(companion.LineFrom, companion.LineFromFacing, said.Ask.Spot, said.Ask.Facing, companion.LineLast.Weight);
         if (steer.Position != spot || steer.Facing != Steering.Wrap(facing) || !companion.Written)
         {
             steer.Place(spot, facing);
@@ -1798,9 +1814,139 @@ internal sealed unsafe partial class CompanionService : IDisposable
         return true;
     }
 
+    /// <summary> An animation plays on the user and this companion: it stands where they stand until nobody is asked for (empty), and then goes back where it stood. Not timed: one long frame,
+    /// as of a redraw, would take it off that spot in the middle. </summary>
+    public void AskWithYou(string name) => WithYouNow = name;
+
+    /// <summary> The companion that is asked to stand with the user now; empty for none. </summary>
+    internal string WithYouNow { get; private set; } = string.Empty;
+
+    private bool AskedWithYou(Summoned companion) => companion.Pair == null && companion.Name == WithYouNow;
+
+    /// <summary> How far off its place somebody is drawn, in metres: by shoes, for one. </summary>
+    private static Vector3 DrawnOff(GameObject* actor) => actor != null && (Vector3)actor->DrawOffset is var off && float.IsFinite(off.X + off.Y + off.Z) ? off : Vector3.Zero;
+
+    /// <summary> Further than this from their place, in metres, nobody is drawn who is only sat down by the game. </summary>
+    private const float DrawnOffMost = 3f;
+
+    /// <summary> Where the game draws the user, given their place: shoes raise them, and one who sits on a chair or a bench has their place on the seat but is drawn before it, on the floor. </summary>
+    private static Vector3 DrawnAt(GameObject* actor, Vector3 place)
+        => actor != null && actor->DrawObject != null && (Vector3)actor->DrawObject->Object.Position is var at && Vector3.Distance(at, place) < DrawnOffMost ? at : place;
+
+    /// <summary> By the animation that plays it stands on its own feet. </summary>
+    private bool OnFeet(Summoned companion)
+    {
+        lock (plugin.Deformer.Gate)
+            return plugin.Deformer.Anims.OnFeet(companion.Name);
+    }
+
+    /// <summary> While an animation plays on the two: the companion eased onto the user's spot, or back from it, and true. </summary>
+    private bool StandsWithYou(Summoned companion, Character* chara, Vector3 user, float userFacing, float dt)
+    {
+        var (with, steer) = (companion.With, companion.Steer);
+        var asked = AskedWithYou(companion);
+        if (!asked && !with.Away)
+            return false;
+
+        if (asked)
+        {
+            // The animation is laid on both as they are drawn, so that is where the two have to meet; the ground is as far under the user as their shoes raise them.
+            var me = (GameObject*)(Plugin.ObjectTable.LocalPlayer?.Address ?? 0);
+            var (drawn, own) = (DrawnAt(me, user), DrawnOff(&chara->GameObject));
+            var shoes = Math.Clamp(DrawnOff(me).Y, 0f, LinkEngine.LiftMost);
+            user = new Vector3(drawn.X - own.X, with.Height(drawn.Y - shoes, drawn.Y, own.Y, OnFeet(companion), dt), drawn.Z - own.Z);
+        }
+
+        if (asked && !with.Away && companion.LinedUp)
+        {
+            // It was lined up: from here on its own place is where it stood before that.
+            var (at, turn) = (steer.Position, steer.Facing);
+            steer.Place(companion.LineFrom, companion.LineFromFacing);
+            with.Step(true, steer, user, userFacing, 0f);
+            steer.Place(at, turn);
+            with.Rejoin(steer);
+            companion.LinedUp = false;
+        }
+
+        // The user began an emote of their own, for which it stands in them: that has it now.
+        if (!asked && companion.StandIn.Active)
+        {
+            if (Vector3.Distance(with.Home, user) > 0.05f)
+                companion.StoodAt = with.Home;
+            with.Forget();
+            return false;
+        }
+
+        // A line-up that begins meanwhile does not wait for it: that is gone to once this lets go of it.
+        companion.LineRamp = 0f;
+        var (was, before, facingBefore) = (with.On, steer.Position, steer.Facing);
+        with.Step(asked, steer, user, userFacing, dt);
+        if (with.On != was)
+        {
+            FileLog.Write(with.On
+                ? FormattableString.Invariant($"companions: {companion.Name} is put where you stand, for an animation (from {with.Home.X:F2} {with.Home.Y:F2} {with.Home.Z:F2})")
+                : $"companions: {companion.Name} goes back to where it stood");
+        }
+
+        if (steer.Position != before || steer.Facing != facingBefore || !companion.Written)
+            Write(companion, chara);
+        return true;
+    }
+
+    /// <summary> The same in group pose, where a companion stands still for posing tools: it is put there once, and after that they may move it. It goes back only if none of them did. </summary>
+    private void PosedWithYou(Summoned companion, Character* chara, float dt)
+    {
+        var (with, steer) = (companion.With, companion.Steer);
+        if (AskedWithYou(companion))
+        {
+            var (at, facing) = plugin.Deformer.Anims.Spot;
+            if (!float.IsFinite(at.X) || plugin.Deformer.Find(plugin.Deformer.LocalName) is not { Present: true } me)
+                return;
+
+            // That is where the user's copy is drawn, and the ground is as far under it as their shoes raise it. Its place says nothing: a tool that moves it leaves that behind.
+            var first = !with.On;
+            if (!with.Pose(steer, at, facing, me.Runtime.Lift, DrawnOff(&chara->GameObject).Y, OnFeet(companion), MovedByTool(companion, chara), dt))
+                return;
+
+            Write(companion, chara);
+            if (first)
+                FileLog.Write($"companions: {companion.Name} is put where you stand in GPose, for an animation; posing tools may move it from there");
+        }
+        else if (with.On)
+        {
+            Vector3 now = chara->GameObject.Position;
+            var moved = Vector3.Distance(now, steer.Position) > 0.02f;
+            with.Forget();
+            if (moved)
+            {
+                // Its place is where a tool put it: the next animation brings it back there, and not onto the user's spot.
+                steer.Place(now, chara->GameObject.Rotation);
+                return;
+            }
+
+            steer.Place(with.Home, with.HomeFacing);
+            Write(companion, chara);
+        }
+    }
+
+    /// <summary> A posing tool has put it somewhere else: its place, or only what is drawn of it. </summary>
+    private static bool MovedByTool(Summoned companion, Character* chara)
+    {
+        Vector3 now = chara->GameObject.Position;
+        if (Vector3.Distance(now, companion.Steer.Position) > 0.02f)
+            return true;
+
+        // Where the last step saw it: no body has its editor between steps. Its height is left out: that is drawn a frame later than it is written.
+        now += (Vector3)chara->GameObject.DrawOffset;
+        return companion.Member is { Present: true, Runtime: { LastSize: > 0f, LastGameRoot: var drawn } } && Vector2.Distance(new(drawn.X, drawn.Z), new(now.X, now.Z)) > 0.02f;
+    }
+
     private void Move(Summoned companion, Character* chara, Vector3 user, float userFacing, Heading heading, float dt, long tick)
     {
         var steer = companion.Steer;
+
+        if (StandsWithYou(companion, chara, user, userFacing, dt))
+            return;
 
         if (LinedUp(companion, chara, dt))
             return;

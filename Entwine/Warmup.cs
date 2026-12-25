@@ -169,6 +169,10 @@ internal static class Warmup
         if (outer == typeof(Deformer) || outer == typeof(SkinReader) || outer == typeof(Configuration) || outer == typeof(Changelog) || outer == typeof(ShareCode))
             return 0;
 
+        // Of the animations only what lays them on a body: the rest works beside the game.
+        if (outer == typeof(Anims.AnimPlay) || outer == typeof(Anims.AnimPose) || outer == typeof(Anims.FittedMotion) || outer == typeof(Anims.BoneMotion) || outer == typeof(Anims.CurveFit) || outer == typeof(Anims.ArmHelpers))
+            return 3;
+
         return outer.Namespace switch
         {
             "Entwine.Pairing" or "Entwine.Pairs" => 0,

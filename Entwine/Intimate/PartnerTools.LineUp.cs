@@ -188,6 +188,8 @@ internal sealed partial class PartnerTools
     {
         if (!lineUpDriver.Works)
             return "Adjust stopped working. The log says why.";
+        if (IsHeld(name))
+            return heldWords;
         return InClimax(name) ? "Not during the climax." : string.Empty;
     }
 
@@ -267,6 +269,14 @@ internal sealed partial class PartnerTools
             var member = MemberNamed(scene, name, own);
             if (member != null)
                 line.Companion = member.FromCompanion;
+
+            if (state.On && IsHeld(name))
+            {
+                var by = heldByUs ? "an animation plays" : "another plugin places you";
+                state.EndBy(by);
+                FileLog.Write($"line-up: switched off ({(heldByUs ? by : "another plugin places one of the two")}), with {name}");
+                Told(name, IntimateDid.LetGo, IntimateWho.Nobody, by);
+            }
 
             if (state.On && line.Companion && Plugin.ClientState.IsGPosing)
             {

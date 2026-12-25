@@ -81,12 +81,12 @@ internal static partial class Shots
         var none = List();
         check($"every one a tab: the settings are left with About ({Said(none)})", none.SequenceEqual(["About"]) && (SettingsWindow.Page)pageOf.GetValue(settings)! == SettingsWindow.Page.About);
 
-        // The main window's own five off but one, and Body opened on someone else from the settings.
+        // The main window's own six off but one, and Body opened on someone else from the settings.
         game.Config.MainShown = MainMenu.All.ToDictionary(entry => entry.Item.ToString(), entry => entry.Item == MainItem.Overview);
         settings.Show(SettingsWindow.Page.General);
         var most = List();
-        check($"only Overview left as a tab: the other four are pages of the settings, in their usual order ({Said(most)})",
-            most.SequenceEqual(["General", "Pairs", "Keys", "Toys", "Help and fixes", "Touch", "Body", "Intimate", "Companions", "About"]));
+        check($"only Overview left as a tab: the other five are pages of the settings, in their usual order ({Said(most)})",
+            most.SequenceEqual(["General", "Pairs", "Keys", "Toys", "Help and fixes", "Touch", "Body", "Intimate", "Animations", "Companions", "About"]));
         Shoot("settings-tabs-as-pages", settings, new Vector2(800, 580));
         Shoot("settings-tabs-as-pages-low", settings, new Vector2(800, 420));
 

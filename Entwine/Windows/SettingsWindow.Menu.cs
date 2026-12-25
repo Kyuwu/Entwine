@@ -24,7 +24,7 @@ internal sealed partial class SettingsWindow
             Ui.RowLine();
             const string reset = "Back to the defaults";
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Faint, "The five usual tabs, in the usual order.");
+            ImGui.TextColored(Theme.Faint, "The six usual tabs, in the usual order.");
             ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(reset, FontAwesomeIcon.Undo));
             var custom = Config.MainOrder != null || Config.MainShown != null;
             ImGui.BeginDisabled(!custom);

@@ -476,6 +476,8 @@ internal sealed partial class MainWindow
 
         if (adult && plugin.Intimate is { Status: { Running: true, With.Length: 0 } })
             return "Solo.";
+        if (plugin.Animations?.Words is { Length: > 0 } animation)
+            return phrases.Get(82, animation, string.Empty, static (a, _) => a.EndsWith('.') ? a : $"{a}.");
         return NothingGoingOn;
     }
 
@@ -673,10 +675,8 @@ internal sealed partial class MainWindow
         var into = Possible(me, them, mine: true, first);
         var from = Possible(them, me, mine: false, first);
 
-        // Standing apart or turned away is only worth a word while one of the two plays a looping emote: two who just stand and talk are not trying.
-        // In GPose the bodies stand where they were put, often by a posing tool that plays no emote: there it is always worth a word.
         var geometry = why is WhyNotIn.TurnedAway or WhyNotIn.TooFar;
-        if (geometry && !own.Looping && !member.Looping && !InGPose)
+        if (geometry && !AreTrying(own, member))
             why = WhyNotIn.None;
         if (why != WhyNotIn.None && (close || into.Length + from.Length == 0) && !(geometry && !close))
         {
@@ -696,6 +696,10 @@ internal sealed partial class MainWindow
             card?.Rows.Add((string.Empty, from, string.Empty));
         }
     }
+
+    /// <summary> Standing apart or turned away is only worth a word while one of the two plays a looping emote: two who just stand and talk are not trying. In GPose the bodies stand where they were put,
+    /// often by a posing tool that plays no emote: there it is always worth a word. Never in an everyday animation of Entwine's own: nothing goes in then, however they stand. </summary>
+    private static bool AreTrying(SceneMember own, SceneMember other) => !own.Runtime.Everyday && !other.Runtime.Everyday && (own.Loops || other.Loops || InGPose);
 
     /// <summary> True in the game's group pose; offline, where there is no game, never. </summary>
     private static bool InGPose => Plugin.ClientState?.IsGPosing == true;
@@ -871,7 +875,7 @@ internal sealed partial class MainWindow
         var tools = PartsEditor.ToolsFor?.Invoke(member.Name) ?? plugin.Tools.ViewOf(plugin.Tools.Who(member.Name));
         var line = tools.LineUp;
         var live = Config.Enabled;
-        var shows = line.On || tools.SyncLit || tools.MaySync || tools.ToolNote.Length > 0 || own.Looping || member.Looping;
+        var shows = line.On || tools.SyncLit || tools.MaySync || tools.ToolNote.Length > 0 || own.Loops || member.Loops;
         var seen = PartsEditor.InStepSeenFor is null || PartsEditor.InStepSeenFor == member.Name ? PartsEditor.InStepSeen : null;
         if (!shows)
             return;
@@ -1007,7 +1011,7 @@ internal sealed partial class MainWindow
             var pair = nearest.Source == SetupSource.Pair;
             var theyAdult = pair ? nearest.Runtime.Setup.Adult : Config.AdultContent;
             var why = Together.WhyNot(own.Runtime, nearest.Runtime, theyAdult, pair, deformer.MayLink(own, nearest), least);
-            if (why is WhyNotIn.TurnedAway or WhyNotIn.TooFar && !own.Looping && !nearest.Looping && !InGPose)
+            if (why is WhyNotIn.TurnedAway or WhyNotIn.TooFar && !AreTrying(own, nearest))
                 why = WhyNotIn.None;
             return why == WhyNotIn.None ? (string.Empty, why) : (WhyWords(why, nearest, First(nearest.Name)), why);
         }
@@ -1022,11 +1026,13 @@ internal sealed partial class MainWindow
         _ => phrases.Get(41, name, after, static (a, b) => $"Hugging {a}{b}"),
     };
 
-    /// <summary> The header's line, in words, in the same order as the user's own card: "With Mira Sol" while one is in the other, then "Holding hands with Juno", "Hugging Juno", "With Mira Sol", "Nobody close". Players not using Entwine are not counted. </summary>
+    /// <summary> The header's line, in words: the animation that plays or is waited for, or else in the same order as the user's own card: "With Mira Sol" while one is in the other, then "Holding hands with Juno", "Hugging Juno", "With Mira Sol", "Nobody close". Players not using Entwine are not counted. </summary>
     private string HeaderStatus()
     {
         if (!Config.Enabled)
             return "Switched off. Nothing moves.";
+        if (plugin.Animations?.Words is { Length: > 0 } playing)
+            return playing;
 
         var deformer = plugin.Deformer;
         lock (deformer.Gate)

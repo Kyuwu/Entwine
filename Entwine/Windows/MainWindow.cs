@@ -7,7 +7,7 @@ using Dalamud.Interface.Windowing;
 
 namespace Entwine.Windows;
 
-/// <summary> The window people live in: who is here and what you do together, how you touch, your body, intimate mode, and your companions. </summary>
+/// <summary> The window people live in: who is here and what you do together, how you touch, your body, intimate mode, animations for two, and your companions. </summary>
 internal sealed partial class MainWindow : Window
 {
     /// <summary> The tabs, as <see cref="MainItem"/> numbers them; the last ones are pages of the settings, shown here when the user adds them. </summary>
@@ -20,6 +20,9 @@ internal sealed partial class MainWindow : Window
 
         /// <summary> Intimate mode, cum and sounds. </summary>
         Intimate = MainItem.Intimate,
+
+        /// <summary> The animations for two in the user's mods, played with one click. </summary>
+        Animations = MainItem.Animations,
         Companions = MainItem.Companions,
         Pairs = MainItem.Pairs,
         Toys = MainItem.Toys,
@@ -31,7 +34,7 @@ internal sealed partial class MainWindow : Window
     /// <summary> Each tab's icon, one per <see cref="MainItem"/> in its order; the settings window's list of pages uses the same ones. </summary>
     internal static readonly FontAwesomeIcon[] TabIcons =
     [
-        FontAwesomeIcon.Users, FontAwesomeIcon.HandHoldingHeart, FontAwesomeIcon.User, FontAwesomeIcon.Fire, FontAwesomeIcon.Walking,
+        FontAwesomeIcon.Users, FontAwesomeIcon.HandHoldingHeart, FontAwesomeIcon.User, FontAwesomeIcon.Fire, FontAwesomeIcon.Film, FontAwesomeIcon.Walking,
         FontAwesomeIcon.Handshake, FontAwesomeIcon.Bolt, FontAwesomeIcon.Keyboard, FontAwesomeIcon.Wrench, FontAwesomeIcon.SlidersH,
     ];
 
@@ -171,6 +174,9 @@ internal sealed partial class MainWindow : Window
                 break;
             case Tab.Intimate:
                 DrawIntimateTab();
+                break;
+            case Tab.Animations:
+                DrawAnimationsTab();
                 break;
             case Tab.Pairs or Tab.Toys or Tab.Keys or Tab.Tools or Tab.General:
                 DrawSettingsTab();
@@ -369,12 +375,16 @@ internal sealed partial class MainWindow : Window
         var title = on ? "Entwine is on" : "Entwine is off";
         list.AddText(new Vector2(textX, min.Y), Theme.U32(on ? Theme.Text : Theme.Muted), title);
         HeaderSeen = HeaderStatus();
-        list.AddText(new Vector2(textX, min.Y + line + 4f * scale), Theme.U32(Theme.Muted), HeaderSeen);
 
         var frame = ImGui.GetFrameHeight();
         var controls = Ui.SwitchSize.X + 6f * scale + frame;
 
         var right = min.X + width - controls - 8f * scale;
+        var statusAt = new Vector2(textX, min.Y + line + 4f * scale);
+        var status = Ui.Fit(HeaderSeen, right - textX);
+        list.AddText(statusAt, Theme.U32(Theme.Muted), status);
+        if (status.Length != HeaderSeen.Length && ImGui.IsMouseHoveringRect(statusAt, statusAt + new Vector2(right - textX, line)))
+            Ui.Tooltip(HeaderSeen);
         var titleEnd = textX + ImGui.CalcTextSize(title).X + 10f * scale;
         if (OnlineText() is { } online)
         {

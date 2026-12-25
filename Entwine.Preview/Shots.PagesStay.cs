@@ -32,6 +32,7 @@ internal static partial class Shots
         game.Config.AdultContent = true;
         game.Config.IntimateMode = true;
         game.Config.DeveloperTools = true;
+        game.Animations = new PretendStage(MadeUpAnims.Tiles());
         var companions = CompanionGame(("Lina Faye", Following), ("Tali Moon", Staying), ("Companion Three", Away));
         companions.Config.AdultContent = true;
 
@@ -144,7 +145,7 @@ internal static partial class Shots
         Page("settings, Help and fixes on someone else", others, settingsSize, "settings", settingsMouse);
 
         // The main window's own tabs as pages of the settings, as when the user took them out of the row.
-        foreach (var item in new[] { MainItem.Overview, MainItem.Touch, MainItem.Body, MainItem.Intimate, MainItem.Companions })
+        foreach (var item in new[] { MainItem.Overview, MainItem.Touch, MainItem.Body, MainItem.Intimate, MainItem.Animations, MainItem.Companions })
         {
             var scene = item == MainItem.Companions ? companions : game;
             var asPage = new SettingsWindow(scene.Plugin);

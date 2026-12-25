@@ -40,6 +40,23 @@ internal sealed partial class Member
     /// <summary> The socket this body's plug is to go into, as picked in intimate mode's menu, and the body that socket is on. </summary>
     public SocketPick Pick;
     public Member? PickIn;
+
+    /// <summary> The body and the ready-made socket another plugin's animation is made for (see Intimate.AnimHold): what this body's plug goes for while the menu has no pick. </summary>
+    public Member? AskIn;
+    public string AskAt = string.Empty;
+
+    /// <summary> Whose body it is drawn with, by the game's number for it (801 for c0801); 0 while that is not known. </summary>
+    public int Race;
+
+    /// <summary> An animation of the Animations tab is laid on it this frame (see Anims.AnimLayer): to everything here the game animates it so, as with a looping emote. </summary>
+    public bool Animated;
+
+    /// <summary> It is shown in one at all, if only on the way back from it: its hands stay where that has them and take nothing by themselves, neither a hand nor a body nor somebody in a hug.
+    /// What the user has them do they still do. </summary>
+    public bool Laid;
+
+    /// <summary> That one is an everyday one: none of this body's plugs goes into a socket by itself, only into one that is picked. </summary>
+    public bool Everyday;
 }
 
 internal sealed partial class PlugState
@@ -93,11 +110,14 @@ internal sealed partial class LinkEngine
         return template == PartTemplates.Vagina ? SocketPick.Vagina : template == PartTemplates.Anus ? SocketPick.Anus : SocketPick.None;
     }
 
-    /// <summary> True for the socket this plug's body was handed as picked. </summary>
+    /// <summary> True for the socket this plug's body was handed as picked: in the menu, or failing that by the animation it plays. </summary>
     private static bool IsPicked(PlugState plug, SocketState socket)
     {
         var owner = plug.Owner;
-        return owner.Pick != SocketPick.None && ReferenceEquals(socket.Owner, owner.PickIn) && !IsTongue(plug) && PickOf(socket) == owner.Pick;
+        if (owner.Pick != SocketPick.None)
+            return ReferenceEquals(socket.Owner, owner.PickIn) && !IsTongue(plug) && PickOf(socket) == owner.Pick;
+
+        return owner.AskIn != null && ReferenceEquals(socket.Owner, owner.AskIn) && !IsTongue(plug) && TemplateOf(socket) == owner.AskAt;
     }
 
     private static bool IsTongue(PlugState plug) => plug.IsTongue;
@@ -180,7 +200,7 @@ internal sealed partial class LinkEngine
         if (picked != null)
             return picked;
 
-        if (best == null || plug.Target is not { } target || !ReferenceEquals(target.Owner, plug.Owner.PickIn))
+        if (best == null || plug.Target is not { } target || !ReferenceEquals(target.Owner, plug.Owner.Pick != SocketPick.None ? plug.Owner.PickIn : plug.Owner.AskIn))
             return best;
 
         foreach (var (socket, _) in plug.Lately)

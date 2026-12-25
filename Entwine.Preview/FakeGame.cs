@@ -94,6 +94,14 @@ internal sealed unsafe class FakeGame
     public FakeCharacter? OwnBody;
     public bool OwnSmall;
 
+    /// <summary> What the made-up game says of the user: what they do, and whether they are in group pose or in PvP. </summary>
+    public readonly HashSet<Dalamud.Game.ClientState.Conditions.ConditionFlag> Conditions = new();
+    public bool GPosing, InPvp;
+
+    /// <summary> What laying an animation took of memory and time, all frames together. </summary>
+    public long LayBytes;
+    public double LayMs;
+
     /// <summary> A made-up camera: where on the picture a point in the world is, or null for "not in view". </summary>
     public Func<Vector3, Vector2?>? Camera;
 
@@ -115,7 +123,12 @@ internal sealed unsafe class FakeGame
 
     public FakeGame()
     {
-        Service(nameof(Plugin.ClientState), Stand.Make<IClientState>());
+        Service(nameof(Plugin.ClientState), Stand.Make<IClientState>((method, _) => method.Name switch
+        {
+            "get_IsGPosing" => GPosing,
+            "get_IsPvPExcludingDen" => InPvp,
+            _ => null,
+        }));
         Service(nameof(Plugin.Targets), Stand.Make<ITargetManager>());
         Service(nameof(Plugin.GameGui), Stand.Make<IGameGui>((method, args) =>
         {
@@ -137,7 +150,7 @@ internal sealed unsafe class FakeGame
             return null;
         }));
         Service(nameof(Plugin.Party), Stand.Make<IPartyList>());
-        Service(nameof(Plugin.Condition), Stand.Make<ICondition>());
+        Service(nameof(Plugin.Condition), Stand.Make<ICondition>((method, args) => method.Name == "get_Item" && args is [Dalamud.Game.ClientState.Conditions.ConditionFlag flag] ? Conditions.Contains(flag) : null));
         Service(nameof(Plugin.PluginInterface), Stand.Make<IDalamudPluginInterface>());
         Service(nameof(Plugin.ObjectTable), Stand.Make<IObjectTable>((method, _) =>
             method.Name == "get_LocalPlayer" && LocalName.Length > 0 ? LocalPlayer() : null));
@@ -218,11 +231,18 @@ internal sealed unsafe class FakeGame
 
     private MethodInfo? intimatePartnerName;
 
+    /// <summary> Who finds and plays animations for the Animations tab; nobody unless a scene gives one. </summary>
+    public Entwine.Anims.IAnimStage? Animations { set => Part(nameof(Plugin.Animations), value!); }
+
     private IPlayerCharacter LocalPlayer() => Stand.Make<IPlayerCharacter>((method, _) => method.Name switch
     {
         "get_Name" => (SeString)LocalName,
+        "get_Address" => OwnAddress,
         _ => null,
     });
+
+    /// <summary> Where the user's own character lies in memory, for what reads it there; 0 for nowhere. </summary>
+    public nint OwnAddress;
 
     private static void Service(string name, object value)
         => typeof(Plugin).GetProperty(name, BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, value);
@@ -412,6 +432,10 @@ internal sealed unsafe class FakeGame
             engine.SelfPaced = Plugin.Intimate is { State.Solo: true };
             engine.KeepsGoing = Config.KeepsGoing;
 
+            var (bytes, began) = (GC.GetAllocatedBytesForCurrentThread(), System.Diagnostics.Stopwatch.GetTimestamp());
+            Deformer.LayAnimation(members, dt);
+            LayBytes += GC.GetAllocatedBytesForCurrentThread() - bytes;
+            LayMs += System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
             Deformer.StepIntimate(Config, Config.Enabled, true, dt);
 
             if (Plugin.Tools is { } tools)

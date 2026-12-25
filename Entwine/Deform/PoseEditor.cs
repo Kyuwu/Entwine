@@ -18,6 +18,14 @@ internal readonly record struct BoneRef(int Partial, int Index)
     public bool Valid => Partial >= 0 && Index >= 0;
 }
 
+/// <summary> One bone of the main skeleton as an animation has it: how it is turned and where it is against the bone it hangs on, and its size, which nothing below it takes over. </summary>
+internal struct LaidBone
+{
+    public int Index;
+    public Quaternion Turn;
+    public Vector3 At, Size;
+}
+
 /// <summary> A body's model space as it stood when it was read. </summary>
 internal readonly record struct ModelSpace(Vector3 Root, Quaternion Back, Vector3 Scale, float WorldPerModel)
 {
@@ -54,11 +62,15 @@ internal sealed unsafe class PoseEditor
     private readonly int[]?[] ledgerSlots = new int[MaxPartials][];
     private nint ledgerSkeleton;
 
+    /// <summary> The bones an animation of Entwine's own was laid on this frame, as it left them: the first entries of the ledger, in the same order. </summary>
+    private hkQsTransformf[] laid = [];
+    private int laidCount;
+
     private void ClearLedger()
     {
         for (var k = 0; k < ledgerCount; k++)
             ledgerSlots[ledger[k].Partial]![ledger[k].Index] = 0;
-        ledgerCount = 0;
+        ledgerCount = laidCount = 0;
     }
 
     /// <summary> Which entry a bone has, counted from 1, or 0 when it was not written. </summary>
@@ -365,6 +377,7 @@ internal sealed unsafe class PoseEditor
 
         if (ledgerSkeleton == (nint)skel)
         {
+            var held = LaidIsHeld();
             for (var k = 0; k < ledgerCount; k++)
             {
                 ref var entry = ref ledger[k];
@@ -379,7 +392,7 @@ internal sealed unsafe class PoseEditor
 
                 var current = pose->ModelPose.Data + index;
                 var written = entry.Written;
-                if (new ReadOnlySpan<byte>(current, sizeof(hkQsTransformf)).SequenceEqual(new ReadOnlySpan<byte>(&written, sizeof(hkQsTransformf))))
+                if (held && k < laidCount || new ReadOnlySpan<byte>(current, sizeof(hkQsTransformf)).SequenceEqual(new ReadOnlySpan<byte>(&written, sizeof(hkQsTransformf))))
                 {
                     *current = entry.Original;
                     RestoredTotal++;
@@ -388,6 +401,40 @@ internal sealed unsafe class PoseEditor
         }
 
         ClearLedger();
+    }
+
+    /// <summary> True while a posing tool holds the pose that an animation was laid on. Then all of it goes back, also what the tool moved since: the game's pose is somewhere else altogether, and
+    /// a hand that stayed would be metres from its arm. Told by how the bones are turned against those they hang on, for a tool that moves the chest moves all that hangs on it: the pose is held
+    /// when most that the animation has otherwise than the game are as the animation has them. </summary>
+    private bool LaidIsHeld()
+    {
+        if (laidCount == 0 || poses[0] == null || TreeOf(0) is not { } tree)
+            return false;
+
+        var data = poses[0]->ModelPose.Data;
+        var count = Math.Min(poses[0]->ModelPose.Length, tree.Parents.Length);
+        var (held, anew) = (0, 0);
+        for (var k = 0; k < laidCount; k++)
+        {
+            ref var entry = ref ledger[k];
+            if (entry.Partial != 0 || entry.Index >= count || tree.Parents[entry.Index] is not (>= 0 and var above) || above >= count || SlotOf(new BoneRef(0, above)) is not (> 0 and var slot))
+                continue;
+
+            ref var on = ref ledger[slot - 1];
+            var written = Against(on.Written, entry.Written);
+            if (MathF.Abs(Quaternion.Dot(written, Against(on.Original, entry.Original))) > 0.9999f)
+                continue;
+
+            if (MathF.Abs(Quaternion.Dot(written, Against(data[above], data[entry.Index]))) > 0.99999f)
+                held++;
+            else
+                anew++;
+        }
+
+        return held > anew;
+
+        static Quaternion Against(in hkQsTransformf on, in hkQsTransformf bone)
+            => Quaternion.Conjugate(new Quaternion(on.Rotation.X, on.Rotation.Y, on.Rotation.Z, on.Rotation.W)) * new Quaternion(bone.Rotation.X, bone.Rotation.Y, bone.Rotation.Z, bone.Rotation.W);
     }
 
     /// <summary> The character's skeleton, or null while it has no model with one (not drawn, or still loading). </summary>
@@ -654,13 +701,14 @@ internal sealed unsafe class PoseEditor
         return value.IsFinite;
     }
 
-    /// <summary> The bone as it was before this plugin first wrote it in this frame, which is the bone as it is now when nothing has written it yet. </summary>
+    /// <summary> The bone as the animation has it: as it was before this plugin first wrote it in this frame, which is the bone as it is now when nothing has written it yet.
+    /// An animation <see cref="Lay">laid</see> on the body counts as the animation, whatever the game plays under it. </summary>
     public bool TryGetUnwritten(BoneRef bone, out Xform value)
     {
         if (!InRange(bone) || SlotOf(bone) is not (> 0 and var slot))
             return TryGet(bone, out value);
 
-        var t = ledger[slot - 1].Original;
+        var t = slot <= laidCount ? laid[slot - 1] : ledger[slot - 1].Original;
         value = new Xform(
             new Vector3(t.Translation.X, t.Translation.Y, t.Translation.Z),
             new Quaternion(t.Rotation.X, t.Rotation.Y, t.Rotation.Z, t.Rotation.W),
@@ -788,6 +836,115 @@ internal sealed unsafe class PoseEditor
 
         ledger[slot - 1].Written = after;
         *target = after;
+    }
+
+    /// <summary> A bone against the bone it hangs on, as the two are now: how it is turned, how far off it is, and its own size. </summary>
+    public bool TryGetLocal(BoneRef bone, out Xform value)
+    {
+        if (!TryGet(bone, out value))
+            return false;
+        if (ParentOf(bone) is not { Valid: true } above)
+            return true;
+        if (!TryGet(above, out var on))
+            return false;
+
+        var back = Quaternion.Conjugate(on.Rot);
+        value.Pos = Vector3.Transform(value.Pos - on.Pos, back);
+        value.Rot = Quaternion.Normalize(back * value.Rot);
+        return value.IsFinite;
+    }
+
+    /// <summary> An animation was laid on the body this frame: what the game plays under it is not seen. </summary>
+    public bool Laid => laidCount > 0;
+
+    /// <summary> For <see cref="Lay"/>: which of the bones it was given a bone of the main skeleton is, counted from 1; and for each bone the one that carries it, how that one was turned
+    /// on the way, and where it was and is. </summary>
+    private int[] laidAs = [], carriers = [];
+    private Quaternion[] carryTurn = [];
+    private Vector3[] carryFrom = [], carryTo = [];
+
+    /// <summary> Lays an animation of Entwine's own on the body, before anything else is written in this frame: the bones given take the turn and the place they are given against the bone
+    /// they hang on, and all that hangs on them goes along as it hung in the game's pose: the other bones of the main skeleton, the face, hair and gear. From then on the laid pose
+    /// is what the animation has (<see cref="TryGetUnwritten"/>); the ledger puts the game's own back. False, with nothing changed, when the body cannot take it now. </summary>
+    public bool Lay(ReadOnlySpan<LaidBone> bones)
+    {
+        if (skel == null || ledgerCount > 0 || bones.IsEmpty || poses[0] == null || TreeOf(0) is not { } tree)
+            return false;
+
+        var pose = poses[0];
+        var count = Math.Min(pose->ModelPose.Length, tree.Order.Length);
+        if (laidAs.Length < count)
+        {
+            (laidAs, carriers) = (new int[count], new int[count]);
+            (carryTurn, carryFrom, carryTo) = (new Quaternion[count], new Vector3[count], new Vector3[count]);
+        }
+
+        for (var k = 0; k < bones.Length; k++)
+        {
+            if ((uint)bones[k].Index < (uint)count)
+                laidAs[bones[k].Index] = k + 1;
+        }
+
+        // Down from the roots: a bone meets the one it hangs on where that has gone already.
+        for (var k = 0; k < tree.Order.Length; k++)
+        {
+            var index = tree.Order[k];
+            if (index >= count)
+                continue;
+
+            int above = tree.Parents[index];
+            var carrier = above >= 0 && above < count ? carriers[above] : -1;
+            carriers[index] = carrier;
+            var given = laidAs[index];
+            if (given == 0 && carrier < 0)
+                continue;
+
+            var bone = new BoneRef(0, index);
+            if (!TryGet(bone, out var was))
+                continue;
+
+            var now = was;
+            if (given > 0)
+            {
+                ref readonly var laying = ref bones[given - 1];
+                var on = above >= 0 && above < count && TryGet(new BoneRef(0, above), out var parent) ? parent : new Xform(Vector3.Zero, Quaternion.Identity, Vector3.One);
+                now = new Xform(on.Pos + Vector3.Transform(laying.At, on.Rot), Quaternion.Normalize(on.Rot * laying.Turn), laying.Size);
+                if (Sane(now))
+                    (carriers[index], carryTurn[index], carryFrom[index], carryTo[index]) = (index, Quaternion.Normalize(now.Rot * Quaternion.Conjugate(was.Rot)), was.Pos, now.Pos);
+                else
+                    given = 0;
+            }
+
+            if (given == 0)
+            {
+                if (carrier < 0)
+                    continue;
+                now.Pos = carryTo[carrier] + Vector3.Transform(was.Pos - carryFrom[carrier], carryTurn[carrier]);
+                now.Rot = Quaternion.Normalize(carryTurn[carrier] * was.Rot);
+            }
+
+            Set(bone, now);
+        }
+
+        for (var k = 0; k < bones.Length; k++)
+        {
+            if ((uint)bones[k].Index < (uint)count)
+                laidAs[bones[k].Index] = 0;
+        }
+
+        BuildAnchors();
+        foreach (var (partial, root, anchor) in anchors)
+        {
+            if ((uint)anchor < (uint)count && carriers[anchor] is >= 0 and var carrier)
+                MoveHung(partial, root, carryFrom[carrier], carryTo[carrier], carryTurn[carrier]);
+        }
+
+        if (laid.Length < ledgerCount)
+            laid = new hkQsTransformf[ledger.Length];
+        for (var k = 0; k < ledgerCount; k++)
+            laid[k] = ledger[k].Written;
+        laidCount = ledgerCount;
+        return laidCount > 0;
     }
 
     /// <summary> Moves everything that hangs below a bone as one rigid piece: each bone turns by <paramref name="turn"/> around <paramref name="oldPivot"/> and lands relative to <paramref name="newPivot"/>. </summary>

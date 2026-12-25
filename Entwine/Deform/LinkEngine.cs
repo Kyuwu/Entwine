@@ -1198,6 +1198,7 @@ internal sealed partial class LinkEngine
                 StayPut(member, members, stays);
         }
 
+        KeepSizes(members, enabled, dt);
         OutAtOnce(members);
         EaseSurfaces(members, dt);
         ReadTouchSkins(members);
@@ -2362,6 +2363,9 @@ internal sealed partial class LinkEngine
 
                         continue;
                     }
+
+                    if (owner.Everyday && !IsPicked(plug, socket))
+                        continue;
 
                     if (ReferenceEquals(socket, plug.Target)
                         && scratch.Distance <= settings.RangeFactor * scratch.Length * StayFactor
@@ -4819,7 +4823,7 @@ internal sealed partial class LinkEngine
     /// <summary> The one rule for handing out hands. </summary>
     public static bool MayTake(HandState hand, HandUse use)
     {
-        if (TakenAway(hand))
+        if (TakenAway(hand) || (use > HandUse.Placed && hand.Owner.Laid))
             return false;
 
         var owner = Owner(hand);
@@ -5524,6 +5528,8 @@ internal sealed partial class LinkEngine
     {
         if (!allowed)
             return "hands or Entwine switched off";
+        if (member.Laid || partner.Laid)
+            return "an animation has their hands";
         if (!WayOn(member, partner, member.HugWay))
             return $"{(member.HugWay == HugWay.Front ? "hugs" : member.HugWay == HugWay.Side ? "side by side" : "from behind")} switched off for {(WayOn(member, member, member.HugWay) ? partner.Label : member.Label)}";
         if (!MayLink(member, partner))

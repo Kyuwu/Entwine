@@ -54,6 +54,7 @@ internal static partial class EnteringTests
             GoesOverAndStays(t, fps);
         OutOfReachMovesNothing(t);
         NeverWithoutAdultOrForATongue(t);
+        AskedByAnAnimation(t);
         WhatTheMenuIsTold(t);
         PickAtTheEdge(t);
         PickGoesAway(t);
@@ -131,7 +132,7 @@ internal static partial class EnteringTests
     }
 
     /// <summary> Aria's plug and Brio bent over in front of it, the plug settled in the vagina. </summary>
-    private static (World World, Member A, Member B, FakeCharacter PlugBody, FakeCharacter Body) BentScene(float fps)
+    internal static (World World, Member A, Member B, FakeCharacter PlugBody, FakeCharacter Body) BentScene(float fps)
     {
         var plugBody = PlugBody(Vector3.Zero, 0f);
         var body = Bent(Body(BehindAt(0.04f), 0f), 80f);
@@ -246,6 +247,37 @@ internal static partial class EnteringTests
         var most = without.Zip(with, (x, y) => MathF.Abs(x - y)).Max();
         t.Check($"pick: the anus picked while it is out of reach: nothing moves (the plug {most * 1000f:F3} mm from where it is without the pick, still in the vagina), and the menu is told it is out of reach",
             most < 1e-6f && !changing && ReferenceEquals(a.Plugs[0].Target, b.Sockets[0]) && LinkEngine.SocketsFor(a, b) is { Both: true, In: SocketPick.Vagina, VaginaInReach: true, AnusInReach: false });
+    }
+
+    /// <summary> Another plugin's animation says which opening it is made for (Entwine.Anim.Link): the plug goes there as for a pick, and a pick in the menu goes over it. </summary>
+    private static void AskedByAnAnimation(T t)
+    {
+        var (world, a, b, plugBody, body) = BentScene(60f);
+        using var ownedPlug = plugBody;
+        using var ownedBody = body;
+        var plug = a.Plugs[0];
+        var (vagina, anus) = (b.Sockets[0], b.Sockets[1]);
+        var before = ReferenceEquals(plug.Target, vagina);
+        (a.AskIn, a.AskAt) = (b, PartTemplates.Anus);
+        world.Run(180);
+        var over = ReferenceEquals(plug.Target, anus) && plug.Weight > 0.98f;
+        (a.Pick, a.PickIn) = (SocketPick.Vagina, b);
+        world.Run(180);
+        var menu = ReferenceEquals(plug.Target, vagina) && plug.Weight > 0.98f;
+        (a.Pick, a.PickIn) = (SocketPick.None, null);
+        world.Run(180);
+        var back = ReferenceEquals(plug.Target, anus) && plug.Weight > 0.98f;
+        t.Check($"asked by an animation: from the vagina ({before}) the plug goes over to the anus it is made for ({over}), a pick in the menu goes over that ({menu}), and without one it is the animation's again ({back})",
+            before && over && menu && back);
+
+        (a.AskIn, a.AskAt) = (b, PartTemplates.Mouth);
+        world.Run(180);
+        t.Check($"asked by an animation for the mouth, which is far off: the plug stays in what it is in ({plug.Target?.Setup.Name ?? "nothing"})", ReferenceEquals(plug.Target, anus));
+
+        b.NoAdult = true;
+        (a.AskIn, a.AskAt) = (b, PartTemplates.Anus);
+        world.Run(180);
+        t.Check("asked by an animation with a body that takes no part in adult content: the plug lets go and takes nothing", plug.Target == null || plug.Weight == 0f);
     }
 
     private static void NeverWithoutAdultOrForATongue(T t)
