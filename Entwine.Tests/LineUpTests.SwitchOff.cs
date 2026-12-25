@@ -76,7 +76,7 @@ internal static unsafe partial class LineUpTests
         var state = new LineUpState();
         var driver = new LineUpDriver();
         for (var k = 0; k < 6; k++)
-            state.Nudge(LineUpAxis.Right, 1, true);
+            state.Nudge(LineUpAxis.Right, 1, LineUpStep.Big);
         state.Toggle();
         var offFor = 0f;
         world.BeforeStep = () => PlaceOnSwitchOff(world, state, driver, way, ref offFor, place, dt);
@@ -117,10 +117,10 @@ internal static unsafe partial class LineUpTests
         var state = new LineUpState();
         var driver = new LineUpDriver();
         for (var k = 0; k < 4; k++)
-            state.Nudge(LineUpAxis.Forward, 1, false);
-        state.Nudge(LineUpAxis.Forward, 1, true);
+            state.Nudge(LineUpAxis.Forward, 1, LineUpStep.Small);
+        state.Nudge(LineUpAxis.Forward, 1, LineUpStep.Big);
         for (var k = 0; k < 12; k++)
-            state.Nudge(LineUpAxis.Turn, 1, true);
+            state.Nudge(LineUpAxis.Turn, 1, LineUpStep.Big);
         state.Toggle();
         var offFor = 0f;
         world.BeforeStep = () => PlaceOnSwitchOff(world, state, driver, way, ref offFor, place, dt);

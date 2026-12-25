@@ -112,7 +112,7 @@ internal static partial class PairingChecks
 
         var before = Read();
         var ariaCard = ta.ViewOf(ta.Who());
-        ariaCard.LineUp.Toggle!();
+        LineUpScene.LineUpOn(ariaCard);
         ariaCard.Sync!();
         var both = two.Until(() => tm.LineUpWith("Aria Vale") is { On: true, Weight: 1f } && loopsM.Bodies[miraSeesAria].Writes > 0 && loopsA.Bodies[ariaSeesMira].Writes > 0, 6000);
         two.Live(200);
@@ -125,11 +125,11 @@ internal static partial class PairingChecks
 
         for (var k = 0; k < 12; k++)
         {
-            ariaCard.LineUp.Nudge!(LineUpAxis.Forward, 1, false);
-            ariaCard.LineUp.Nudge!(LineUpAxis.Turn, 1, true);
+            ariaCard.LineUp.Nudge!(LineUpAxis.Forward, 1, LineUpStep.Small);
+            ariaCard.LineUp.Nudge!(LineUpAxis.Turn, 1, LineUpStep.Big);
         }
 
-        ariaCard.LineUp.Nudge!(LineUpAxis.Up, 1, true);
+        ariaCard.LineUp.Nudge!(LineUpAxis.Up, 1, LineUpStep.Big);
         var heard = two.Until(() => tm.LineUpWith("Aria Vale") is { View: var v } && MathF.Abs(MathF.Abs(v.Turn) - 180f) < 0.01f && MathF.Abs(v.Up + 0.05f) < 1e-4f && MathF.Abs(v.Forward - 0.12f) < 1e-4f, 6000);
         Check($"together, two screens: Aria's nudges reach Mira's screen the mirror way ({LineUpMath.Describe(tm.LineUpWith("Aria Vale")?.View ?? default)})", heard);
 

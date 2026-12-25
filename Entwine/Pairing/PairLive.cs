@@ -698,9 +698,12 @@ internal sealed class PairLive
             var pressed = pressesOut.TryGetValue(state.Identity, out var press);
             var pressRecord = pressed && !intimate && now - press.At <= ToolsWire.PressFresh;
 
+            // Further off than an Entwine before 1.9 reads, a second word for that one goes behind it.
             var lineUp = state.LineUpSays;
+            var lineUpOlder = lineUp ? LineUpWire.ForOlder(state.LineUpSaid) : null;
+            var lineUps = lineUp ? lineUpOlder != null ? 2 : 1 : 0;
             var cumRecord = now - cumChangedAt <= Cum.CumWire.Fresh;
-            var room = MaxRecords - (intimate ? 1 : 0) - (lineUp ? 1 : 0) - (pressRecord ? 1 : 0) - (cumRecord ? 1 : 0) - Math.Min(things.Count, 4);
+            var room = MaxRecords - (intimate ? 1 : 0) - lineUps - (pressRecord ? 1 : 0) - (cumRecord ? 1 : 0) - Math.Min(things.Count, 4);
             var tooMany = -room;
             foreach (var list in (ReadOnlySpan<List<Sent>>)[shots, holds])
             {
@@ -748,7 +751,7 @@ internal sealed class PairLive
             // Limbs on things go to every pair in sight and never give way to pets: one left out would come off there.
             foreach (var thing in things)
             {
-                if (count >= MaxRecords - (intimate ? 1 : 0) - (lineUp ? 1 : 0) - (pressRecord ? 1 : 0) - (cumRecord ? 1 : 0))
+                if (count >= MaxRecords - (intimate ? 1 : 0) - lineUps - (pressRecord ? 1 : 0) - (cumRecord ? 1 : 0))
                     break;
 
                 ThingWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), thing.Thing with { Serial = thing.Serial });
@@ -771,6 +774,12 @@ internal sealed class PairLive
             if (lineUp)
             {
                 LineUpWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), state.LineUpSaid);
+                count++;
+            }
+
+            if (lineUpOlder is { } older)
+            {
+                LineUpWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), older);
                 count++;
             }
 
