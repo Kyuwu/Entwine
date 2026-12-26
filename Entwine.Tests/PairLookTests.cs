@@ -392,7 +392,10 @@ internal static class PairLookTests
         public readonly Queue<int> Answers = new();
         public readonly List<bool> Forced = new();
 
-        public (bool, bool, (Guid, string)) CollectionFor(int index) => index == OwnerIndex ? Owner : Companion;
+        /// <summary> The place after the owner's: their minion or mount, when one is out. </summary>
+        public (bool, bool, (Guid, string)) Beside = (false, false, (Guid.Empty, "Default"));
+
+        public (bool, bool, (Guid, string)) CollectionFor(int index) => index == OwnerIndex ? Owner : index == OwnerIndex + 1 ? Beside : Companion;
 
         public int Assign(Guid collection, int index, bool force)
         {
@@ -453,6 +456,34 @@ internal static class PairLookTests
         penumbra = new Penumbra { Owner = (true, true, (new Guid("6d6f6f6e-0000-4000-8000-000000000009"), "My Friends")) };
         lend = penumbra.Lend();
         t.Check($"lending: the user gives the owner a collection by name: not lent, never asked, and said why ({lend.Words})", !lend.Done && penumbra.Forced.Count == 0 && lend.Words.Contains("by name"));
+
+        t.Check($"lending: and the window says what to do about it ({lend.Why})", lend.Why.Contains("\"My Friends\"") && lend.Why.Contains("Individual Assignments"));
+
+        var none = (true, true, (Guid.Empty, "None"));
+        penumbra = new Penumbra { Owner = none };
+        lend = penumbra.Lend();
+        t.Check($"lending: the user gives the owner \"None\" by name: that is said, not that Penumbra does not see them ({lend.Words})",
+            !lend.Done && !lend.Again && penumbra.Forced.Count == 0 && lend.Words.Contains("\"None\" by name") && !lend.Words.Contains("does not see") && lend.Why.Contains("set to \"None\""));
+
+        penumbra = new Penumbra { Owner = none, Beside = (true, false, (Sync, "Lightless_ABC123")) };
+        lend = penumbra.Lend();
+        t.Check($"lending: the same, with their minion out: the sync plugin's collection is found by that, and lent ({lend.Words})",
+            lend.Done && lend.Collection == Sync && lend.Why.Length == 0 && penumbra.Forced.SequenceEqual([false]));
+
+        penumbra = new Penumbra { Owner = none, Beside = (true, false, (new Guid("6d6f6f6e-0000-4000-8000-000000000005"), "Default")) };
+        penumbra.Answers.Enqueue(2);
+        lend = penumbra.Lend();
+        t.Check($"lending: the same, but the minion has only the user's own collection: the name is still what is said ({lend.Words})", !lend.Done && lend.Words.Contains("\"None\" by name"));
+
+        penumbra = new Penumbra { Owner = none, Beside = (true, true, (Guid.Empty, "None")) };
+        t.Check("lending: the same, and the minion has one by name too: nothing is lent", !penumbra.Lend().Done && penumbra.Forced.Count == 0);
+
+        penumbra = new Penumbra { Beside = (true, false, (new Guid("6d6f6f6e-0000-4000-8000-000000000007"), "Another")) };
+        t.Check("lending: with none by name the minion is not asked: the owner's own counts", penumbra.Lend().Collection == Sync);
+
+        penumbra = new Penumbra { Owner = (true, false, (Guid.Empty, "None")) };
+        lend = penumbra.Lend();
+        t.Check($"lending: the owner has no mods here yet: asked again in a moment ({lend.Words})", !lend.Done && lend.Again && penumbra.Forced.Count == 0 && lend.Words.Contains("no mods here yet"));
 
         penumbra = new Penumbra { Owner = (false, false, (Guid.Empty, string.Empty)) };
         lend = penumbra.Lend();

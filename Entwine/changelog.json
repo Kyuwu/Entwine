@@ -1,6 +1,22 @@
 {
   "versions": [
     {
+      "number": "1.9.0.1",
+      "date": "December 26th 2026",
+      "tagline": "Companions look right again",
+      "sections": [
+        {
+          "title": "Fixes",
+          "items": [
+            "On the Chinese game companions get their look and body shape now. Names there are one word of up to six characters, so a companion gets such a name too. Rename the ones you have before you summon them.",
+            "A pair's companion that is a copy of them keeps looking for their mods, also when those come late. Before, it gave up after 20 seconds.",
+            "When your Penumbra is what keeps those mods away, Entwine says so: the companion shows No mods on the Companions tab, with what to do about it. What pairs get, under Developer tools, says it too.",
+            "Your pairs need this version as well to see a companion with a name of one word."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.9.0.0",
       "date": "December 26th 2026",
       "tagline": "Animations together, and a floating heart",

@@ -146,7 +146,7 @@ internal static class PairCompanionTests
     {
         var names = new[] { "Wilhelmina Featherton", "Bartholomew Stirlings", "Seraphina Brookfields", "Maximilianna Stoneway" };
         var four = names.Select(name => Lina(name)).ToList();
-        t.Check("pairs' companions, sizes: the four longest names are names of twenty letters", names.All(CompanionNames.IsValid) && names.All(name => name.Replace(" ", string.Empty).Length == CompanionNames.MostLetters));
+        t.Check("pairs' companions, sizes: the four longest names are names of twenty letters", names.All(name => CompanionNames.IsValid(name)) && names.All(name => name.Replace(" ", string.Empty).Length == CompanionNames.MostLetters));
         var text = CompanionShare.Encode(four, Now);
         var secret = RandomNumberGenerator.GetBytes(32);
         var address = PairCrypto.CompanionAddress(secret, Aria);
@@ -198,7 +198,7 @@ internal static class PairCompanionTests
         var odd = Convert.FromBase64String(CompanionShare.Encode(
         [
             Lina("Tali Moon") with { Look = null },
-            Lina("x") with { Name = "x" },
+            Lina("X Y") with { Name = "X Y" },
             Lina() with { Look = Look(race: 9) },
             Lina("lina faye"),
         ], Now)[CompanionShare.Prefix.Length..]);
@@ -230,6 +230,16 @@ internal static class PairCompanionTests
         t.Check("pairs' companions, names: an owner's long name is cut to fit twenty letters",
             MirrorNames.Pick("Companion One", "Bartholomewxyz Stone", name => name == "Companion One") is { } cut && CompanionNames.IsValid(cut) && cut.StartsWith("Companion Bartho", StringComparison.Ordinal));
         t.Check("pairs' companions, names: with every name taken, none", MirrorNames.Pick("Lina Faye", "Brio Two", _ => true) == string.Empty);
+
+        const NameRule one = NameRule.OneWord;
+        t.Check("pairs' companions, Chinese game: its own name when nothing here has it", MirrorNames.Pick("\u5C0F\u6708", "\u5C0Fmoon\u661F", none, one) == "\u5C0F\u6708");
+        t.Check("pairs' companions, Chinese game: a name of two words is shown as one of them", MirrorNames.Pick("Lina Faye", "\u5C0Fmoon\u661F", none, one) == "Lina"
+            && MirrorNames.Pick("Lina Faye", "\u5C0Fmoon\u661F", name => name == "Lina", one) == "Faye" && MirrorNames.Pick("Companion One", "\u5C0Fmoon\u661F", none, one) == "Compan");
+        t.Check("pairs' companions, Chinese game: taken, another that is a name", MirrorNames.Pick("\u5C0F\u6708", "\u5C0Fmoon\u661F", name => name == "\u5C0F\u6708", one) is var second
+            && second != "\u5C0F\u6708" && CompanionNames.IsValid(second, one) && MirrorNames.Pick("Abcdef", "Luna", name => name == "Abcdef", one) is var third && third != "Abcdef" && CompanionNames.IsValid(third, one));
+        t.Check("pairs' companions, Chinese game: with every name taken, none", MirrorNames.Pick("\u5C0F\u6708", "Luna", _ => true, one) == string.Empty);
+        foreach (var name in new[] { "Luna", "\u5C0F\u6708", "\u5C0Fmoon\u661F", "\u5C0F\u6708\u5C0F\u96EA\u5C0F\u661F" })
+            t.Check($"pairs' companions, Chinese game: {name} comes over as it is", CompanionShare.TryDecode(CompanionShare.Encode([new SharedCompanion { Name = name }], Now), out var over, out _) && over.Companions.Count == 1 && over.Companions[0].Name == name);
     }
 
     private static OwnerInSight Owner(string identity, float distance, string companions, bool synced = false, string? setup = null, int index = 12)

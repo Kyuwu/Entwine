@@ -180,7 +180,7 @@ public class CompanionConfig
                 continue;
 
             entry.Sanitize();
-            if (!CompanionNames.IsValid(entry.Name) || kept.Exists(other => CompanionNames.Same(other.Name, entry.Name)))
+            if (!CompanionNames.IsAny(entry.Name) || kept.Exists(other => CompanionNames.Same(other.Name, entry.Name)))
                 continue;
 
             kept.Add(entry);
@@ -190,9 +190,22 @@ public class CompanionConfig
     }
 }
 
+/// <summary> What a player's name looks like in the user's game. Glamourer and Customize+ only take a companion whose name is one. </summary>
+public enum NameRule
+{
+    /// <summary> A first and a last name in plain letters: Mira Sol. </summary>
+    TwoWords,
+
+    /// <summary> The Chinese game: one word of up to six characters, Chinese ones or plain letters. </summary>
+    OneWord,
+}
+
 /// <summary> Names for companions. </summary>
 public static class CompanionNames
 {
+    /// <summary> The most characters of a name of one word. </summary>
+    public const int OneWordMost = 6;
+
     /// <summary> The game's own limits for a player's name. </summary>
     public const int MostLetters = 20;
 
@@ -202,9 +215,19 @@ public static class CompanionNames
     private static readonly string[] Ready = ["Companion One", "Companion Two", "Companion Three", "Companion Four", "Companion Five", "Companion Six",
         "Companion Seven", "Companion Eight", "Companion Nine", "Companion Ten", "Companion Eleven", "Companion Twelve"];
 
+    /// <summary> The same for a game whose names are one word. The last ones are Chinese, should a game take no plain letters alone. </summary>
+    private static readonly string[] ReadyOneWord = ["Luna", "Mira", "Aria", "Nova", "Lina", "Rosa", "Vera", "Nina", "Iris", "Juno", "Mina", "Yuna",
+        "\u5C0F\u6708", "\u5C0F\u96EA", "\u5C0F\u661F", "\u5C0F\u82B1", "\u5C0F\u96E8", "\u5C0F\u4E91", "\u5C0F\u96C5", "\u5C0F\u6674", "\u5C0F\u590F", "\u5C0F\u79CB", "\u5C0F\u51AC", "\u5C0F\u6625"];
+
+    /// <summary> Which names a game has, by asking it about a few; null when it takes none of them, so nothing can be told. </summary>
+    public static NameRule? RuleOf(Func<string, bool> takes)
+        => takes(Ready[0]) ? NameRule.TwoWords : Array.Exists(ReadyOneWord, name => takes(name)) ? NameRule.OneWord : null;
+
+    private static bool IsChinese(char letter) => letter is >= '\u4E00' and <= '\u9FFF' or '\u00B7';
+
     public static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary> What was typed, made into a name as far as that goes: only letters, apostrophes and hyphens, single spaces, and a capital at the start of each word. </summary>
+    /// <summary> What was typed, made into a name as far as that goes: only letters, Chinese characters, apostrophes and hyphens, single spaces, and a capital at the start of each word. </summary>
     public static string Tidy(string? typed)
     {
         var text = new StringBuilder();
@@ -219,7 +242,7 @@ public static class CompanionNames
                 continue;
             }
 
-            var plain = letter is >= 'a' and <= 'z' or >= 'A' and <= 'Z';
+            var plain = letter is >= 'a' and <= 'z' or >= 'A' and <= 'Z' || IsChinese(letter);
             if (!plain && (letter is not ('\'' or '-') || startOfWord))
                 continue;
 
@@ -232,13 +255,23 @@ public static class CompanionNames
         return text.ToString().TrimEnd();
     }
 
-    /// <summary> True for a name the game would give a player: two words of 2 to 15 letters, 20 letters at most without the space. </summary>
-    public static bool IsValid(string name) => Problem(name).Length == 0;
+    /// <summary> True for a name the game would give a player: two words of 2 to 15 letters, 20 letters at most without the space, or one word by the other rule. </summary>
+    public static bool IsValid(string name, NameRule rule = NameRule.TwoWords) => Problem(name, rule).Length == 0;
+
+    /// <summary> True for a name of either kind: what is saved or comes from a pair is kept, whichever game it was made in. </summary>
+    public static bool IsAny(string name) => IsValid(name) || IsValid(name, NameRule.OneWord);
 
     /// <summary> What keeps a name from being one, in words for the window; empty when it is fine. </summary>
-    public static string Problem(string name)
+    public static string Problem(string name, NameRule rule = NameRule.TwoWords)
     {
-        if (name != Tidy(name))
+        if (rule == NameRule.OneWord)
+        {
+            return name.Length is 0 or > OneWordMost || name != Tidy(name) || name.AsSpan().ContainsAny(' ', '\'', '-')
+                ? "One word of up to six characters, like names in your game: Luna."
+                : string.Empty;
+        }
+
+        if (name != Tidy(name) || name.AsSpan().ContainsAnyExceptInRange(' ', 'z'))
             return "Only letters, with a capital at the start of each word.";
 
         var words = name.Split(' ');
@@ -256,16 +289,17 @@ public static class CompanionNames
         return words[0].Length + words[1].Length > MostLetters ? "Twenty letters at most." : string.Empty;
     }
 
-    /// <summary> A ready-made name none of these has yet. </summary>
-    public static string Suggest(IEnumerable<string> taken)
+    /// <summary> A ready-made name none of these has yet, and that the game takes where it is asked. </summary>
+    public static string Suggest(IEnumerable<string> taken, NameRule rule = NameRule.TwoWords, Func<string, bool>? takes = null)
     {
         var used = new List<string>(taken);
-        foreach (var name in Ready)
+        var ready = rule == NameRule.OneWord ? ReadyOneWord : Ready;
+        foreach (var name in ready)
         {
-            if (!used.Exists(other => Same(other, name)))
+            if (!used.Exists(other => Same(other, name)) && takes?.Invoke(name) != false)
                 return name;
         }
 
-        return Ready[0];
+        return ready[0];
     }
 }

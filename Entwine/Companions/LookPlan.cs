@@ -61,6 +61,7 @@ internal static class LookCodes
         1 => new LookResult(LookOutcome.NotReady, "Customize+ does not see it yet."),
         2 => new LookResult(LookOutcome.Failed, "Customize+ could not read that profile."),
         3 => new LookResult(LookOutcome.Failed, "That profile is gone from Customize+. Pick another."),
+        255 => new LookResult(LookOutcome.Failed, "Customize+ had an error (255). Its name may be the reason: try another."),
         _ => new LookResult(LookOutcome.Failed, $"Customize+ did not take the profile (it answered {code})."),
     };
 

@@ -269,7 +269,12 @@ internal sealed partial class PairService
 
         foreach (var view in service.PairCompanions())
         {
-            if (view.Row.Owner == card.Identity && view.Row.Status != MirrorStatus.Shown)
+            if (view.Row.Owner != card.Identity)
+                continue;
+
+            if (view.NoMods.Length > 0 && line.From.State == WayState.Went)
+                line.From = Stays(InPartWord, $"{view.Row.Original} has no mods here. {view.NoMods}");
+            if (view.Row.Status != MirrorStatus.Shown)
                 line.From = Stays(NotShownWord, view.Row.Status == MirrorStatus.Hidden ? "You hid one of theirs." : $"{view.Row.Original}: {view.Row.Why}.");
         }
     }

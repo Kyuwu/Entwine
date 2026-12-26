@@ -112,6 +112,7 @@ internal static partial class PairingChecks
 
         var lightless = new Guid("6d6f6f6e-0000-4000-8000-0000000000a1");
         var assignAnswer = 0;
+        var ariaHas = (true, false, (lightless, "Lightless_Aria"));
         var miraGlamourer = true;
         object? given = null;
         mira.Companions.Looks.PretendIpc = (name, args) =>
@@ -119,7 +120,7 @@ internal static partial class PairingChecks
             switch (name)
             {
                 case "Penumbra.GetCollectionForObject.V5":
-                    return (int)args[0]! == AriaAt ? (true, false, (lightless, "Lightless_Aria")) : (false, false, (Guid.Empty, string.Empty));
+                    return (int)args[0]! == AriaAt ? ariaHas : (false, false, (Guid.Empty, string.Empty));
                 case "Penumbra.AssignTemporaryCollection.V5":
                     return assignAnswer;
                 case "Glamourer.ApplyState" when miraGlamourer:
@@ -143,6 +144,17 @@ internal static partial class PairingChecks
         Check("pairs' companions, mods: Penumbra refusing, Mira's log says why",
             Run(() => Heard("Aria Vale uses your own collection \"Lightless_Aria\" here, not a sync plugin's, so Lina Faye has no mods (in the preview)")));
         assignAnswer = 0;
+
+        ariaHas = (true, true, (Guid.Empty, "None"));
+        mira.Companions.AskHideMirror(lina.Row.Key, true);
+        Run(() => mira.Companions.PairCompanionsOut == 0);
+        mira.Companions.AskHideMirror(lina.Row.Key, false);
+        Check("pairs' companions, mods: Aria set to None in Mira's Penumbra: the log and the window say that, and what to do",
+            Run(() => mira.Companions.PairCompanions() is [{ Out: true, NoMods: var why }] && why.Contains("set to \"None\"", StringComparison.Ordinal))
+            && Heard("your Penumbra gives Aria Vale the collection \"None\" by name"));
+        PairLine Line() => mira.Pairing.Report().Pairs.Single()[PairThing.Companions];
+        Check("pairs' companions, mods: and What pairs get says it arrived only in part, with the same reason",
+            Run(() => Line().From is { State: WayState.Not, Word: "in part", Why: var why } && why.Contains("set to \"None\"", StringComparison.Ordinal)));
         mira.SyncPlugins.Clear();
         Run(() => mira.Companions.PairCompanions() is [{ Row.Modded: false }]);
         Check("pairs' companions, mods: a copy of its owner whom no sync plugin dresses here says so",
