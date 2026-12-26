@@ -86,7 +86,9 @@ internal sealed class AnimEffects
             if (over)
                 Over(layer, effects);
             turn = layer.Turn;
-            (went, clock) = (over ? 0f : (float)Math.Clamp(layer.Clock - clock, 0.0, 1.0), layer.Clock);
+            // Only what the animation had not shown before: toward a climax its clock is turned back and rocks about one moment (LastThrust), and that is no time gone by for what lasts as long as it.
+            var till = over ? layer.Clock : Math.Max(clock, layer.Clock);
+            (went, clock) = (over ? 0f : (float)Math.Min(till - clock, 1.0), till);
             if (effects == null || !shows)
                 return;
 

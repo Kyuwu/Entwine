@@ -5,17 +5,20 @@ using Dalamud.Interface;
 
 namespace Entwine.Windows;
 
-/// <summary> The button at the end of the line above the animations, left of Stop and the search, and the menu it opens: whether pairs see what one plays alone, the sounds and the effects. </summary>
+/// <summary> The button at the end of the line above the animations, left of Stop and the search, and the menu it opens: whether it goes on while one walks, the sounds, the effects, and with
+/// adult content on the last thrust toward a climax. </summary>
 internal sealed partial class MainWindow
 {
-    internal const string PairsSee = "Pairs see solos and dances", AnimSounds = "Animation sounds", AnimEffectsName = "Animation effects";
-    private const string PairsSeeTip = "Pairs near you see your solos and dances, on your character. Those for adults only if they have adult content on too.",
+    internal const string PlaysOn = "Keep playing while walking", AnimSounds = "Animation sounds", AnimEffectsName = "Animation effects", FinalThrust = "Final thrust";
+    private const string PlaysOnTip = "An animation goes on when you walk, and you glide along in it. With a pair both of you need this on, and to walk together.",
         AnimSoundsTip = "The sounds an animation brings with it, music and steps too. Emotes and everything else keep their sound.",
-        AnimEffectsTip = "What an animation shows besides the two of you, such as lights, smoke or something in a hand.";
+        AnimEffectsTip = "What an animation shows besides the two of you, such as lights, smoke or something in a hand.",
+        FinalThrustTip = "Toward a climax an animation for two lets a stroke end in deep just as it begins, and stays there. With Pull out it stays just outside.";
 
     private const string ToolsPopup = "anim-tools";
 
-    private const int AnimToolCount = 3;
+    /// <summary> How many switches the menu has: the last one is for adults. </summary>
+    private int AnimToolCount => Config.AdultContent ? 4 : 3;
 
     /// <summary> How wide the button is. None while something is typed into the search, which needs the room. </summary>
     private float AnimToolsWidth(float frame, float scale) => animSearching ? 0f : frame + 4f * scale;
@@ -26,7 +29,7 @@ internal sealed partial class MainWindow
             return;
 
         ImGui.SetCursorScreenPos(at);
-        if (Ui.IconButton("tools", FontAwesomeIcon.SlidersH, "Who sees it, sounds and effects"))
+        if (Ui.IconButton("tools", FontAwesomeIcon.SlidersH, "Walking, sounds and effects"))
             ImGui.OpenPopup(ToolsPopup);
         for (var i = 0; i < AnimToolCount; i++)
             Search.Named(AnimTool(i).Name, AnimTool(i).Tip);
@@ -40,8 +43,6 @@ internal sealed partial class MainWindow
             var (name, tip, on) = AnimTool(i);
             if (Ui.SwitchRow(name, tip, ref on))
                 SetAnimTool(i, on);
-            if (i == 0 && on && (!Config.PairingEnabled ? "Pairing is off, so only you see them." : now.Stage.ShareNote) is { Length: > 0 } says)
-                Ui.Wrapped(says, Theme.Faint);
         }
 
         ImGui.EndPopup();
@@ -49,18 +50,20 @@ internal sealed partial class MainWindow
 
     private (string Name, string Tip, bool On) AnimTool(int which) => which switch
     {
-        0 => (PairsSee, PairsSeeTip, Config.PairsSeeSolo),
+        0 => (PlaysOn, PlaysOnTip, Config.AnimWalks),
         1 => (AnimSounds, AnimSoundsTip, Config.AnimSounds),
-        _ => (AnimEffectsName, AnimEffectsTip, Config.AnimEffects),
+        2 => (AnimEffectsName, AnimEffectsTip, Config.AnimEffects),
+        _ => (FinalThrust, FinalThrustTip, Config.AnimLastThrust),
     };
 
     private void SetAnimTool(int which, bool on)
     {
         switch (which)
         {
-            case 0: Config.PairsSeeSolo = on; break;
+            case 0: Config.AnimWalks = on; break;
             case 1: Config.AnimSounds = on; break;
-            default: Config.AnimEffects = on; break;
+            case 2: Config.AnimEffects = on; break;
+            default: Config.AnimLastThrust = on; break;
         }
 
         Config.Save();

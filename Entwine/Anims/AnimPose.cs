@@ -85,6 +85,18 @@ internal sealed class AnimPose
     private bool ownKnown;
     private float passed;
 
+    /// <summary> What a posing tool (LivePose, Brio) has otherwise on the body, against the bone each hangs on: it goes on top of the movement, as it does on top of the game's own animations. </summary>
+    private readonly Quaternion[] editTurn = new Quaternion[Names.Length];
+    private readonly Vector3[] editShift = new Vector3[Names.Length];
+    private readonly bool[] edited = new bool[Names.Length];
+    private int unseenEdits;
+
+    /// <summary> For how many frames what a tool changed stays when it was not seen in them. </summary>
+    private const int EditsKeep = 10;
+
+    /// <summary> How many bones a posing tool has otherwise on this body, and the furthest turned of them with how far, in degrees; for the log. </summary>
+    public (int Count, string Most, float Degrees) Edits { get; private set; }
+
     // This frame.
     private readonly Xform[] game = new Xform[Names.Length], target = new Xform[Names.Length];
     private readonly bool[] here = new bool[Names.Length], named = new bool[Names.Length], unsaid = new bool[Names.Length];
@@ -123,7 +135,8 @@ internal sealed class AnimPose
     /// round is over and begins again. </summary>
     public void Play(FittedMotion? next, float blend = BlendSeconds)
     {
-        if (next == null && !Shows)
+        // Said again while it is on its way back, or there: it goes on with that.
+        if (next == null && motion == null)
             return;
 
         if (next != null && !ReferenceEquals(next, motion))
@@ -188,13 +201,15 @@ internal sealed class AnimPose
 
     /// <summary> Lays the movement on the body as it is at a moment of it, in its own seconds. Right after the editor began, before anything else reads or writes the pose. False when
     /// nothing was laid: the game's own pose is shown. <paramref name="apart"/>: how far off the user set all of the body by hand (<see cref="AnimApart"/>).
+    /// <paramref name="slide"/>: how much further off all of the body is drawn for now, in the world, in metres.
     /// <paramref name="was"/>: where this movement would have been a frame ago, for one that goes on from another without a stop: only what the two differ by goes away then, and neither stands still for a frame. </summary>
-    public bool Lay(PoseEditor editor, float time, in LineUpOffset apart = default, float was = float.NaN)
+    public bool Lay(PoseEditor editor, float time, in LineUpOffset apart = default, Vector3 slide = default, float was = float.NaN)
     {
         if (!Shows || !editor.Ready || !Bind(editor))
             return false;
 
         ReadGame(editor);
+        SeeEdits(editor);
         SeeOwn();
         var flows = changes && gone <= Away && motion != null && float.IsFinite(was);
         if (flows)
@@ -205,6 +220,10 @@ internal sealed class AnimPose
         }
 
         Aim(time, apart, editor.RootScale.Y);
+
+        // In the world it is said, and the hips are in the body's own space: turned back by how the body is drawn, and as many times smaller as that is large.
+        if (motion != null && slide != Vector3.Zero && editor.RootScale.Y > 0.01f)
+            target[Hips].Pos += Vector3.Transform(slide, Quaternion.Conjugate(editor.RootRotation)) / editor.RootScale.Y;
 
         // One that was away while something changed is drawn anew: nobody saw where it was before.
         if (changes && gone > Away && wasShown[Hips])
@@ -252,6 +271,7 @@ internal sealed class AnimPose
 
         seatAtRest = here[Hips] && here[Seat] ? Quaternion.Normalize(rest[Hips].Rot * rest[Seat].Rot) : Quaternion.Identity;
         (boundTo, boundRig, ownKnown) = (editor, editor.Rigs, false);
+        ForgetEdits();
         Rise();
         return here[Hips] || Unbind();
     }
@@ -292,6 +312,40 @@ internal sealed class AnimPose
         }
     }
 
+    /// <summary> Takes in what a posing tool changed on the body this frame. Of the body alone: what hangs on it and what only bodies for adults have is moved by the game in the same step, and that is no
+    /// tool's doing. </summary>
+    private void SeeEdits(PoseEditor editor)
+    {
+        if (!editor.KnowsEdits)
+        {
+            if (++unseenEdits > EditsKeep && Edits.Count > 0)
+                ForgetEdits();
+            return;
+        }
+
+        unseenEdits = 0;
+        var (count, most, degrees) = (0, -1, 0f);
+        for (var i = 0; i < BoneMotion.FirstAdult; i++)
+        {
+            edited[i] = here[i] && editor.TryGetEdit(bones[i], out editTurn[i], out editShift[i]);
+            if (!edited[i])
+                continue;
+
+            count++;
+            var turned = 2f * MathF.Acos(Math.Clamp(MathF.Abs(editTurn[i].W), 0f, 1f)) * 180f / MathF.PI;
+            if (most < 0 || turned > degrees)
+                (most, degrees) = (i, turned);
+        }
+
+        Edits = (count, most >= 0 ? Names[most] : string.Empty, degrees);
+    }
+
+    private void ForgetEdits()
+    {
+        Array.Clear(edited);
+        (Edits, unseenEdits) = ((0, string.Empty, 0f), 0);
+    }
+
     /// <summary> Where every bone is to be, once it is there: as the movement has it, or for the rest and without a movement as the game has it. </summary>
     private void Aim(float time, in LineUpOffset apart, float large)
     {
@@ -327,6 +381,13 @@ internal sealed class AnimPose
         }
 
         (target[Hips].Pos, target[Hips].Rot) = fitted.Put(time, target[Hips].Pos, target[Hips].Rot, apart, large);
+
+        // Before what follows from them: the skirt goes with the thighs, and the helpers with the elbows and hands. A bone the movement says nothing of has it already, from the game's pose.
+        for (var i = 0; i < BoneMotion.FirstAdult; i++)
+        {
+            if (edited[i] && named[i])
+                (target[i].Pos, target[i].Rot) = (target[i].Pos + editShift[i], Quaternion.Normalize(target[i].Rot * editTurn[i]));
+        }
 
         // A skirt that rests all of it goes with the legs then.
         skirtSaid = false;
@@ -374,7 +435,7 @@ internal sealed class AnimPose
             if (!here[i] || !KeepsOwn[i])
                 continue;
 
-            var now = game[i].Pos - rest[i].Pos;
+            var now = game[i].Pos - (edited[i] ? editShift[i] : Vector3.Zero) - rest[i].Pos;
             var length = now.Length();
             own[i] += ((length > MostOwn ? now * (MostOwn / length) : now) - own[i]) * share;
         }

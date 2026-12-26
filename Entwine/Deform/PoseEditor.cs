@@ -35,7 +35,7 @@ internal readonly record struct ModelSpace(Vector3 Root, Quaternion Back, Vector
 }
 
 /// <summary> Reads and writes the model-space pose of one character for one frame. </summary>
-internal sealed unsafe class PoseEditor
+internal sealed unsafe partial class PoseEditor
 {
     private const int LivePose = 0;
     private const int MaxPartials = 32;
@@ -198,6 +198,7 @@ internal sealed unsafe class PoseEditor
         drawnElsewhere = false;
         SettleSpaces();
 
+        TakeEdits();
         RestoreKeptPose();
         return true;
     }

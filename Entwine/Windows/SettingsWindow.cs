@@ -1008,7 +1008,7 @@ internal sealed partial class SettingsWindow : Window
         ("Penumbra", ["Penumbra"], "Mods on companions. Real body shapes for touch."),
         ("Glamourer", ["Glamourer"], "Companion looks."),
         ("Customize+", ["CustomizePlus"], "Companion body shapes."),
-        ("vnavmesh", ["vnavmesh"], "Companions walk round walls."),
+        ("MappingTheRealm", ["MappingTheRealm", "vnavmesh"], "Companions walk round walls. Until you switch, vnavmesh works too."),
         ("Lightless", ["LightlessSync", "Snowcloak", "PlayerSync"], "Pair with people you already sync with. Snowcloak and PlayerSync work too."),
     ];
 

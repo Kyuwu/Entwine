@@ -198,7 +198,7 @@ internal sealed unsafe class Deformer
     public object Gate { get; } = new();
 
     /// <summary> The animation of the Animations tab, as it is laid on the bodies it plays on. </summary>
-    public Anims.AnimLayer Anims { get; } = new();
+    public Anims.AnimLayer Anims { get; } = new() { Log = FileLog.Write };
 
     /// <summary> What pairs near the user play alone, each on their own body. With the gate held. </summary>
     public List<Anims.AnimLayer> Others { get; } = new();
@@ -1067,6 +1067,24 @@ internal sealed unsafe class Deformer
 
     private readonly FreezeWatch watch = new(FileLog.Write);
 
+    /// <summary> Called just before and just after posing tools put their changes on the bones: what they change on a body is to stay on it when an animation of ours is laid there. Every frame, so it is known in the first one of an animation too. Never waits. </summary>
+    public void SeeEdits(bool after)
+    {
+        if (Fault != null || !System.Threading.Monitor.TryEnter(Gate))
+            return;
+
+        try
+        {
+            var manager = GameObjectManager.Instance();
+            foreach (var editor in editors.Values)
+                editor.SeeEdits(PoseEditor.FindSkeleton(Lookup(manager, editor)), after);
+        }
+        finally
+        {
+            System.Threading.Monitor.Exit(Gate);
+        }
+    }
+
     /// <summary> Called from the render hook. </summary>
     public void Run()
     {
@@ -1393,8 +1411,7 @@ internal sealed unsafe class Deformer
             catch (Exception e)
             {
                 // Only that pair's ends.
-                other.Fail($"{e.GetType().Name}: {e.Message}");
-                FileLog.Write($"animations: what a pair plays alone went wrong here and is no longer shown: {e.GetType().Name}: {e.Message}");
+                OtherFailed(other, e);
             }
         }
 
@@ -1411,17 +1428,51 @@ internal sealed unsafe class Deformer
     internal void PlaceAnimation(float dt)
     {
         var guest = Anims.Guest;
-        if (guest.Name.Length == 0)
-            return;
-
         try
         {
-            Anims.Place(Find(guest.Host)?.Runtime, Find(guest.Name)?.Runtime, dt);
+            if (guest.Name.Length > 0)
+                Anims.Place(Find(guest.Host)?.Runtime, Find(guest.Name)?.Runtime, dt);
         }
         catch (Exception e)
         {
             AnimationFailed(e);
         }
+
+        // The same for two pairs who play together and whom the user only watches.
+        foreach (var other in Others)
+        {
+            var theirs = other.Guest;
+            if (theirs.Name.Length == 0)
+                continue;
+
+            try
+            {
+                other.Place(Find(theirs.Host)?.Runtime, Find(theirs.Name)?.Runtime, dt);
+            }
+            catch (Exception e)
+            {
+                OtherFailed(other, e);
+            }
+        }
+    }
+
+    /// <summary> This one is in something two pairs play together, for which one of the two is drawn at the other's spot. With the gate held. </summary>
+    internal bool PlacedForOthers(string name)
+    {
+        foreach (var other in Others)
+        {
+            if (other.Guest.Shows && (other.Guest.Name == name || other.Guest.Host == name))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary> Only what that pair plays ends. </summary>
+    private static void OtherFailed(Anims.AnimLayer other, Exception e)
+    {
+        other.Fail($"{e.GetType().Name}: {e.Message}");
+        FileLog.Write($"animations: what a pair plays went wrong here and is no longer shown: {e.GetType().Name}: {e.Message}");
     }
 
     /// <summary> And after the engine's step their bones go there. </summary>
@@ -1434,6 +1485,18 @@ internal sealed unsafe class Deformer
         catch (Exception e)
         {
             AnimationFailed(e);
+        }
+
+        foreach (var other in Others)
+        {
+            try
+            {
+                other.Guest.Bake();
+            }
+            catch (Exception e)
+            {
+                OtherFailed(other, e);
+            }
         }
     }
 
@@ -1633,6 +1696,7 @@ internal sealed unsafe class Deformer
         var switches = enabled && stepped && config.AdultContent && config.IntimateMode;
         if (!switches && !service.Busy)
         {
+            Anims.Coming = default;
             Anims.Pace(false, 1f, dt);
             plugin.Tools?.Held.NoPace();
             DropPicks();
@@ -1954,7 +2018,7 @@ internal sealed unsafe class Deformer
     /// The same for the two of Entwine's own animation, where its name says which opening it is made for. </summary>
     private void HandOutLinks(bool enabled)
     {
-        var meant = Anims.Opening.Length > 0;
+        var meant = Anims.Opening.Length > 0 || Others.Exists(static other => other.Opening.Length > 0);
         if (plugin.Tools?.Held is not { } held || (!held.On && !meant && !linksOut))
             return;
 
@@ -1975,8 +2039,18 @@ internal sealed unsafe class Deformer
                 (giver.Runtime.AskIn, giver.Runtime.AskAt) = (receiver.Runtime, link.Socket);
         }
 
-        if (meant && plugin.Configuration.AdultContent && Anims.Playing(Anims.Gives) is { NoAdult: false } gives && Anims.Playing(Anims.Takes) is { NoAdult: false } takes)
-            (gives.AskIn, gives.AskAt) = (takes, Anims.Opening);
+        if (!meant || !plugin.Configuration.AdultContent)
+            return;
+
+        Ask(Anims);
+        foreach (var other in Others)
+            Ask(other);
+
+        static void Ask(Anims.AnimLayer of)
+        {
+            if (of.Opening.Length > 0 && of.Playing(of.Gives) is { NoAdult: false } gives && of.Playing(of.Takes) is { NoAdult: false } takes)
+                (gives.AskIn, gives.AskAt) = (takes, of.Opening);
+        }
     }
 
     /// <summary> The scene's character drawn at this place in memory; null for none. </summary>

@@ -47,6 +47,9 @@ internal sealed class PairMirror
     public Guid Lent;
     public bool LendAgain;
     public int LendTries;
+
+    /// <summary> Why it has no mods of its owner's, for the window; empty while it has them or Penumbra is only not ready yet. </summary>
+    public string NoMods = string.Empty;
     public long LendCheckAt;
 
     public ulong StateWorn;
@@ -60,8 +63,8 @@ internal sealed class PairMirror
     public LineUpOffset LineShown;
 }
 
-/// <summary> A pair's companion as the window shows it: its row, and when it is out, what it does. </summary>
-internal readonly record struct PairCompanionView(MirrorRow Row, string Shown, bool Out, bool Drawn, CompanionMode Mode, bool Seated, bool StandingIn);
+/// <summary> A pair's companion as the window shows it: its row, and when it is out, what it does, and why a copy of its owner has not their mods, if so. </summary>
+internal readonly record struct PairCompanionView(MirrorRow Row, string Shown, bool Out, bool Drawn, CompanionMode Mode, bool Seated, bool StandingIn, string NoMods = "");
 
 /// <summary> The companions of the user's pairs, and what the user's own companions tell them. </summary>
 internal sealed unsafe partial class CompanionService
@@ -399,13 +402,15 @@ internal sealed unsafe partial class CompanionService
             if (PretendWorld && pretendOut.TryGetValue(row.Key, out var pretended))
             {
                 var state = pretended.State;
-                views.Add(new PairCompanionView(row, pretended.Shown, true, true, MirrorMode(state), state.Anchored && state.Mode != SharedMode.Staying, false));
+                views.Add(new PairCompanionView(row, pretended.Shown, true, true, MirrorMode(state), state.Anchored && state.Mode != SharedMode.Staying, false,
+                    row.Modded && pretendLent.TryGetValue(row.Key, out var why) ? why : string.Empty));
                 continue;
             }
 
             var found = MirrorOf(row.Key);
             views.Add(found is { } mirror
-                ? new PairCompanionView(row, mirror.Name, true, mirror.Drawn, mirror.Mode, mirror.Loop is { Holds: true }, mirror.StandIn.Active)
+                ? new PairCompanionView(row, mirror.Name, true, mirror.Drawn, mirror.Mode, mirror.Loop is { Holds: true }, mirror.StandIn.Active,
+                    mirror.Pair is { Modded: true } pair ? pair.NoMods : string.Empty)
                 : new PairCompanionView(row, shown, false, false, CompanionMode.Following, false, false));
         }
 
@@ -605,7 +610,7 @@ internal sealed unsafe partial class CompanionService
     private void Plan(IReadOnlyList<OwnerInSight> owners)
     {
         var plan = MirrorPlan.Decide(owners, Config.PairsCompanionsMost, hiddenMirrors, Taken, mirrorNames,
-            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), SceneOf);
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), SceneOf, ClientNames.Rule);
         foreach (var row in mirrorRows)
         {
             if (row.Status == MirrorStatus.NotShown)
@@ -852,7 +857,8 @@ internal sealed unsafe partial class CompanionService
             var lead = LeadOf(pair, 0f)!;
             pair.OwnerDrawnAt = lead.BodyNewAt;
             var (spot, facing) = wish.State.Anchored ? (wish.State.At, wish.State.Facing) : (FollowSpots.Spot(lead.Position, lead.Heading.Angle, wish.State.Spot), lead.Facing);
-            if (GroundUnder(spot, wish.State.Anchored ? spot.Y : lead.Position.Y, out var ground))
+            var level = wish.State.Anchored ? spot.Y : lead.Position.Y;
+            if (GroundUnder(spot, level, level, lead.Position.Y, out var ground))
                 spot.Y = ground;
             companion.Steer.Place(spot, facing);
             Write(companion, chara);
@@ -986,7 +992,10 @@ internal sealed unsafe partial class CompanionService
     /// <summary> How often the collection a pair's character has here is looked at again, for a companion that wears their mods, in milliseconds. </summary>
     private const long LendCheckEvery = 2000;
 
-    /// <summary> How many times lending is tried again after Penumbra said "not yet". </summary>
+    /// <summary> And while it has none, once Penumbra had its time: a sync plugin's mods may come late, and the user may put right in Penumbra what is in the way. </summary>
+    private const long LendRetryEvery = 10_000;
+
+    /// <summary> How many times lending is tried again that soon after Penumbra said "not yet". </summary>
     private const int LendTriesMost = 10;
 
     /// <summary> Notes what lending came to. </summary>
@@ -995,7 +1004,9 @@ internal sealed unsafe partial class CompanionService
         if (lend.Done)
             (pair.Lent, pair.LendTries) = (lend.Collection, 0);
         pair.LendAgain = !lend.Done && lend.Again && pair.LendTries++ < LendTriesMost;
-        pair.LendCheckAt = tick + LendCheckEvery;
+        pair.LendCheckAt = tick + (lend.Done || pair.LendAgain ? LendCheckEvery : LendRetryEvery);
+        if (lend.Done || !pair.LendAgain)
+            pair.NoMods = lend.Done || pair.Lent != Guid.Empty ? string.Empty : lend.Why;
     }
 
     /// <summary> Each frame a pair's companion is there: once, its owner's body profile when it is a copy of them. </summary>
@@ -1029,7 +1040,7 @@ internal sealed unsafe partial class CompanionService
         }
     }
 
-    /// <summary> Every few seconds for a pair's companion that wears its owner's mods: is the collection its owner has here still the one it was lent? </summary>
+    /// <summary> Every few seconds for a pair's companion that is to wear its owner's mods: is the collection its owner has here still the one it was lent, and is there one by now? </summary>
     private void KeepLent(Summoned companion, PairMirror pair, long tick)
     {
         pair.LendCheckAt = tick + LendCheckEvery;
@@ -1037,9 +1048,6 @@ internal sealed unsafe partial class CompanionService
             return;
 
         var owner = pair.OwnerName;
-        if (pair.Lent == Guid.Empty && !pair.LendAgain)
-            return;
-
         if (pair.Lent != Guid.Empty)
         {
             if (Looks.OwnerCollection(pair.OwnerIndex) is not { Valid: true, Individual: false } now || now.Id == Guid.Empty || now.Id == pair.Lent)
@@ -1110,14 +1118,19 @@ internal sealed unsafe partial class CompanionService
         }
     }
 
-    private readonly HashSet<string> pretendLent = new(StringComparer.Ordinal);
+    /// <summary> Those it was tried for, with why they have no mods. </summary>
+    private readonly Dictionary<string, string> pretendLent = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ulong> pretendWorn = new(StringComparer.Ordinal);
 
     /// <summary> For the offline preview, which has no game: a pair's companion noted as out gets its owner's mods and exact look as far as the plugins that make looks answer (CompanionLooks.PretendIpc), by the very same steps and words. </summary>
     private void PretendLook(MirrorWish wish)
     {
-        if (wish.Modded && pretendLent.Add(wish.Key))
-            FileLog.Write($"companions: {Looks.LendCollection(wish.Shown, wish.OwnerName, PretendIndex, wish.OwnerIndex, Guid.Empty).Words} (in the preview)");
+        if (wish.Modded && !pretendLent.ContainsKey(wish.Key))
+        {
+            var lend = Looks.LendCollection(wish.Shown, wish.OwnerName, PretendIndex, wish.OwnerIndex, Guid.Empty);
+            pretendLent[wish.Key] = lend.Done ? string.Empty : lend.Why;
+            FileLog.Write($"companions: {lend.Words} (in the preview)");
+        }
 
         var hash = wish.State.LookHash;
         if (hash == 0 || (pretendWorn.TryGetValue(wish.Key, out var worn) && worn == hash))

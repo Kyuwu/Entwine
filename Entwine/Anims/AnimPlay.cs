@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using Entwine.Deform;
 
 namespace Entwine.Anims;
@@ -32,6 +33,9 @@ internal sealed class AnimPlay
     /// <summary> Where the movement somebody just came into from the way in would have been a frame ago; not a number in any other frame. </summary>
     private readonly float?[] before = new float?[Most];
     private readonly float[] heard = new float[Most];
+
+    /// <summary> The furthest its clock was when something was last listened for: back of that nothing comes up (<see cref="Go"/>). </summary>
+    private double heardTill = double.NegativeInfinity;
     private readonly List<(int Person, SoundCue Cue)> due = new();
     private readonly List<(int Person, EffectCue Cue)> dueEffects = new();
     private readonly bool[] everyday = new bool[Most];
@@ -96,6 +100,18 @@ internal sealed class AnimPlay
         due.Clear();
         dueEffects.Clear();
         Array.Fill(heard, float.NaN);
+        heardTill = double.NegativeInfinity;
+    }
+
+    /// <summary> What comes up from this moment on is heard and shown, also where the clock was there before: for whoever let it go back and now has it go that way once more (the last thrust, where a pull-out is taken back: <see cref="LastThrust.WayInBegins"/>). </summary>
+    public void HearAgain()
+    {
+        if (!(clock < heardTill))
+            return;
+
+        heardTill = clock;
+        for (var i = 0; i < people; i++)
+            heard[i] = poses[i].Motion != null ? Now(i) : float.NaN;
     }
 
     /// <summary> The effects that came up since they were last asked for, and who makes them. </summary>
@@ -221,12 +237,18 @@ internal sealed class AnimPlay
         Go(clock + dt * (float.IsFinite(speed) ? Math.Clamp(speed, 0f, Fastest) : 1f), dt);
     }
 
-    /// <summary> The same, to this moment of it. </summary>
+    /// <summary> The same, to this moment of it, which may be back of where it is (<see cref="LastThrust"/>). </summary>
     public void Go(double to, float dt)
     {
         var was = clock;
         if (double.IsFinite(to))
             clock = to;
+
+        // Back on its clock nothing sounds or begins: not on the way back, and not once more on the way to where it was. Gone by what somebody is in, it would look like a round begun
+        // anew where the way back goes over its end, and all of it would come up at once.
+        var back = clock < heardTill;
+        if (!back)
+            heardTill = clock;
         for (var i = 0; i < Most; i++)
         {
             poses[i].Pass(dt);
@@ -238,7 +260,7 @@ internal sealed class AnimPlay
                 (heard[i], rounds[i]) = (float.NaN, Math.Floor(clock / RoundOf(wanted.Motion, seconds, out _)));
             }
 
-            if (i < people && poses[i].Motion is { } sounding)
+            if (!back && i < people && poses[i].Motion is { } sounding)
                 Hear(i, sounding.Motion);
             if (i >= people || !ReferenceEquals(poses[i].Motion, mains[i]) || poses[i].Motion is not { Motion: { Loops: false } motion } fitted)
                 continue;
@@ -253,14 +275,17 @@ internal sealed class AnimPlay
     }
 
     /// <summary> Lays somebody's part on their body, right after its editor began. False when nothing was laid: then the game's own pose is shown. <paramref name="apart"/>: how far off the user set them by
-    /// hand. </summary>
-    public bool Lay(int person, PoseEditor editor, in LineUpOffset apart = default)
+    /// hand. <paramref name="slide"/>: how much further off all of the body is drawn for now, in the world, in metres (<see cref="LastThrust.Slide"/>). </summary>
+    public bool Lay(int person, PoseEditor editor, in LineUpOffset apart = default, Vector3 slide = default)
     {
         var pose = poses[person];
         var flowsFrom = before[person] ?? float.NaN;
         before[person] = null;
-        return pose.Lay(editor, Now(person), apart, flowsFrom);
+        return pose.Lay(editor, Now(person), apart, slide, flowsFrom);
     }
+
+    /// <summary> What a posing tool has otherwise on somebody's body (<see cref="AnimPose.Edits"/>). </summary>
+    public (int Count, string Most, float Degrees) EditsOn(int person) => poses[person].Edits;
 
     /// <summary> Tells the engine what a body is shown in this frame, after it was laid or was not. </summary>
     public void Tell(int person, Member member, bool laid)

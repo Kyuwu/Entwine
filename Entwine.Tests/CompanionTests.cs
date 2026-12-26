@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Entwine.Companions;
 using Entwine.Deform;
@@ -550,6 +551,36 @@ internal static class CompanionTests
 
         t.Near("companions: the ground a little lower is eased onto", Ground.Ease(1f, 0.9f, Frame), 0.974f, 0.01f);
         t.Near("companions: a drop of metres is taken at once", Ground.Ease(10f, 2f, Frame), 2f, 0f);
+        // A room: the floor at 0, a bed of 0.6 m, a table of 0.8 m over it further on, a rug of 0.1 m and an unseen wall's top. The last four only stop a body.
+        static WorldProbe.Met? Room(Vector3 start, Vector3 way, float reach)
+        {
+            (float X, float Height, ulong Material, Vector3 Normal)[] tops =
+            [
+                (1f, 0.6f, WorldProbe.BodyBit, Vector3.UnitY), (2f, 0.8f, WorldProbe.BodyBit, Vector3.UnitY), (3f, 0.1f, WorldProbe.BodyBit, Vector3.UnitY),
+                (4f, 0.6f, WorldProbe.BodyBit | 0x11, Vector3.UnitY), (5f, 0.6f, WorldProbe.BodyBit, Vector3.Normalize(new Vector3(1f, 0.2f, 0f))), (6f, 0.6f, WorldProbe.CursorBit, Vector3.UnitY),
+            ];
+            var best = float.NegativeInfinity;
+            var (material, normal) = ((ulong)WorldProbe.CursorBit, Vector3.UnitY);
+            foreach (var one in tops)
+            {
+                if (MathF.Abs(start.X - one.X) < 0.4f && one.Height <= start.Y && one.Height > best)
+                    (best, material, normal) = (one.Height, one.Material, one.Normal);
+            }
+
+            if (best < 0f && start.Y >= 0f)
+                (best, material, normal) = (0f, WorldProbe.CursorBit, Vector3.UnitY);
+            return best >= 0f && start.Y - best <= reach ? new WorldProbe.Met(start with { Y = best }, normal, default, default, default, material) : null;
+        }
+
+        static float? Stands(float x, float feet, float user) => Ground.Under(Room, new Vector3(x, 0f, 0f), feet, feet, user);
+        t.Check("companions, furniture: with the user up on the bed it stands on the bed, not in it", Stands(1f, 0f, 0.6f) == 0.6f);
+        t.Check("companions, furniture: with the user on the floor it does not climb a bed or a table it passes", Stands(1f, 0f, 0f) == 0f && Stands(2f, 0f, 0f) == 0f);
+        t.Check("companions, furniture: up on the bed it stays up when the user steps down, and steps off onto the floor beside it", Stands(1f, 0.6f, 0f) == 0.6f && Stands(0f, 0.6f, 0f) == 0f);
+        t.Check("companions, furniture: from the bed it does step onto what is as high as a step from there", Stands(2f, 0.6f, 0f) == 0.8f);
+        t.Check("companions, furniture: a rug or a low step is stepped onto by itself", Stands(3f, 0f, 0f) == 0.1f);
+        t.Check("companions, furniture: neither an unseen wall nor the side of a thing is stood on", Stands(4f, 0f, 0.6f) == 0f && Stands(5f, 0f, 0.6f) == 0f);
+        t.Check("companions, furniture: what the game takes for ground counts whatever its height, as before", Stands(6f, 0f, 0f) == 0.6f);
+        t.Check("companions, furniture: with nothing below there is no ground", Ground.Under((_, _, _) => null, Vector3.Zero, 0f, 0f, 0f) == null);
         t.Near("companions: ground that is no number is ignored", Ground.Ease(1f, float.NaN, Frame), 1f, 0f);
     }
 
@@ -617,6 +648,28 @@ internal static class CompanionTests
         t.Check("companions: a very long text is cut", CompanionNames.Tidy(new string('a', 500)).Length <= 32);
         t.Check("companions: every problem is said in words", CompanionNames.Problem("Mira").Length > 0 && CompanionNames.Problem("Mira Sol").Length == 0);
 
+        const NameRule one = NameRule.OneWord;
+        t.Check("companions, Chinese game: one word is a name, in plain letters, Chinese or both",
+            CompanionNames.IsValid("Luna", one) && CompanionNames.IsValid("\u5C0F\u6708", one) && CompanionNames.IsValid("\u5C0Fmoon\u661F", one) && CompanionNames.IsValid("Abcdef", one));
+        t.Check("companions, Chinese game: two words, seven characters, a hyphen, a small first letter, a number or nothing are not",
+            new[] { "Choco Choco", "Companion One", "Abcdefg", "Lu-na", "Lu'na", "luna", "Luna1", "" }.All(name => CompanionNames.Problem(name, one).Length > 0));
+        t.Check("companions, Chinese game: what is typed is made into a name", CompanionNames.Tidy(" luna ") == "Luna" && CompanionNames.Tidy("\u5C0Fmoon\u661F!") == "\u5C0Fmoon\u661F");
+        t.Check("companions: Chinese characters are no name in the other games", !CompanionNames.IsValid("\u5C0F\u6708 \u5C0F\u96EA") && !CompanionNames.IsValid("Mira So\u6708"));
+        t.Check("companions: the game is asked which names it has", CompanionNames.RuleOf(name => CompanionNames.IsValid(name)) == NameRule.TwoWords
+            && CompanionNames.RuleOf(name => CompanionNames.IsValid(name, one)) == one && CompanionNames.RuleOf(name => name[0] > 'z' && name.Length == 2) == one
+            && CompanionNames.RuleOf(_ => false) == null);
+        foreach (var onlyChinese in new[] { false, true })
+        {
+            bool Takes(string name) => CompanionNames.IsValid(name, one) && (!onlyChinese || name[0] > 'z');
+            var had = new List<string>();
+            for (var i = 0; i < CompanionConfig.MaxSaved; i++)
+                had.Add(CompanionNames.Suggest(had, one, Takes));
+            t.Check($"companions, Chinese game: twelve ready-made names it takes{(onlyChinese ? ", also where it takes no plain letters" : string.Empty)}", had.All(Takes) && had.Distinct().Count() == had.Count);
+        }
+
+        t.Check("companions: a saved list keeps names of either kind",
+            CompanionConfig.SanitizeAll([new CompanionConfig { Name = "Mira Sol" }, new CompanionConfig { Name = "Luna" }, new CompanionConfig { Name = "\u5C0F\u6708" }]).Count == 3);
+
         var taken = new List<string>();
         var all = true;
         for (var i = 0; i < CompanionConfig.MaxSaved; i++)
@@ -639,7 +692,7 @@ internal static class CompanionTests
             new() { Name = "Mira Sol" },
             null!,
             new() { Name = "mira sol" },
-            new() { Name = "Nobody" },
+            new() { Name = "Nobody Of Note" },
             new() { Name = "  nym   tavi ", Look = (CompanionLook)77, Collection = (CompanionCollection)(-1), Profile = (CompanionProfile)9, DesignName = new string('x', 500) },
             new() { Name = "Brio Two", Look = CompanionLook.Design, Collection = CompanionCollection.Chosen, Profile = CompanionProfile.Chosen },
             new() { Name = "Lina Faye", Look = CompanionLook.Design, Design = Guid.NewGuid(), DesignName = null!, CollectionName = null!, ProfileName = null! },

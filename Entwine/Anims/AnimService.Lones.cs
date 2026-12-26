@@ -33,8 +33,8 @@ internal sealed partial class AnimService
 
     private void ShareLone(ILonePairs pairs)
     {
-        // Without a pair in sight nothing is packed, and the switch keeps it to the user.
-        var now = Config.PairsSeeSolo && pairs.AnySees && round is { Plays: true, Tile: { Solo: true } tile } ? tile : null;
+        // Without a pair in sight nothing is packed.
+        var now = pairs.AnySees && round is { Plays: true, Tile: { Solo: true } tile } ? tile : null;
         if (!ReferenceEquals(now, loneOf))
         {
             lonePacks?.Cancel();
@@ -60,14 +60,25 @@ internal sealed partial class AnimService
         {
             // Held still in group pose it is where it is, on this screen alone; on the pairs' it goes on.
             var held = Plugin.ClientState.IsGPosing && deformer.Find(deformer.LocalName) is { GameTime: <= 0f };
-            var shares = now != null ? loneSent : null;
+            // With a pair each of the two shows their own pairs that they are in it, and those who hear it of both see it (AnimService.Watched).
+            var two = now == null && duo is { Plays: true } on && layer.Plays && pairs.AnySeesWith(on.With.Pair) ? on.Duet : null;
+            object? shares = two != null ? two.Parcel : now != null ? loneSent : null;
+            pairs.MayWalk = Config.AnimWalks;
             if (!held || !ReferenceEquals(shares, loneShared))
-                pairs.Plays(shares, layer.Soon, layer.Speed);
+            {
+                if (two != null)
+                    pairs.PlaysWith(two.Pal.Identity, two.Number, two.Parcel, two.Mine == 1, two.AtMine, layer.Apart.Kept, layer.Soon, layer.Speed);
+                else
+                    pairs.Plays(shares as LoneParcel, layer.Soon, layer.Speed);
+            }
+
+            if (two != null && !ReferenceEquals(shares, loneShared))
+                FileLog.Write($"animations: the pairs near you who are paired with both of you see it too ({two.Parcel.Bytes.Length} bytes in {two.Parcel.Boxes})");
             loneShared = shares;
         }
     }
 
-    private LoneParcel? loneShared;
+    private object? loneShared;
 
     // ---- those of pairs ----
 
@@ -162,7 +173,7 @@ internal sealed partial class AnimService
             }
 
             // Not with Entwine off, nor without a body that takes part, nor on one that walks or that something else moves; and what is for adults only with adult content on, at any moment.
-            var may = on && Config.Works && lone.OverAt == 0 && them is { Present: true, Walks: false } && AnimLayer.TakesPart(them.Runtime) && !lone.Refused && !IsHeld(them) && !InDuoWith(lone.Heard.Pal.Identity)
+            var may = on && Config.Works && lone.OverAt == 0 && them is { Present: true } && (!them.Walks || lone.Heard.MayWalk) && AnimLayer.TakesPart(them.Runtime) && !lone.Refused && !IsHeld(them) && !InDuoWith(lone.Heard.Pal.Identity)
                       && !((lone.Adult || lone.ShowsAdult) && !Config.AdultContent);
             if (!may)
             {
@@ -240,7 +251,7 @@ internal sealed partial class AnimService
         }
 
         var where = lone.Heard.Beat.Where(now);
-        if (lone.Fitted is not { } cast || where < -LeadOf(lone.Heard.Parcel))
+        if (lone.Fitted is not { } cast || where < -LeadOf(lone.Heard.Parcel) || ShownElsewhere([them.Name], layer))
             return;
 
         layer.Begin([cast], [them.Name], [lone.Body.Value], at: where - dt);
@@ -294,12 +305,19 @@ internal sealed partial class AnimService
 
         ShareLone(pairs);
         ShowLones(pairs, now, dt);
+        ShowWatched(pairs, now, dt);
         lock (deformer.Gate)
         {
             foreach (var lone in lones.Values)
             {
                 if (!deformer.Others.Contains(lone.Layer))
                     deformer.Others.Add(lone.Layer);
+            }
+
+            foreach (var one in watched.Values)
+            {
+                if (!deformer.Others.Contains(one.Layer))
+                    deformer.Others.Add(one.Layer);
             }
         }
     }
@@ -309,6 +327,9 @@ internal sealed partial class AnimService
     {
         foreach (var identity in new List<string>(lones.Keys))
             LetGo(identity);
+        foreach (var one in watched.Values)
+            LetGo(one);
+        watched.Clear();
         lonePacks?.Cancel();
         (loneOf, lonePack, lonePacks, loneSent, loneShared, LoneNote) = (null, null, null, null, null, string.Empty);
         Lones?.Plays(null, 0.0, 1f);

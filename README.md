@@ -23,8 +23,10 @@ Nothing, until you turn on pairing. Then it leaves locked boxes for your pairs i
 setup, the companions you have out, what your hands do, on others and on yourself, and in intimate mode the pace and
 the climax timing, for that partner only. Sync and Adjust go to the one you use them with. So does an animation you play
 together: its title, how the two of you move, and which faces, sounds and effects belong to it, but never the mod or a
-file of it. A solo or a dance goes to the pairs near you in the same way, without its title; one switch turns that off.
-Only you and that pair can read all this. With pair requests on, it also
+file of it. A solo or a dance goes to the pairs near you in the same way, without its title. What you play
+with a pair also goes to the pairs near you, title and all, but it takes a piece from each of you to open: only who is paired
+with both of you can, and sees it.
+Nobody else can read any of this. With pair requests on, it also
 looks up the players near you by a hash of their names. The mailbox is never told names, but it does see your IP
 address. Toys talk only to Intiface Central on your own computer. Details: [docs/RELAY.md](docs/RELAY.md).
 

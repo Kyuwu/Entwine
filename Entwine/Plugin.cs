@@ -43,6 +43,8 @@ public sealed class Plugin : IDalamudPlugin
     internal LinkTracker Tracker { get; }
     internal Deformer Deformer { get; }
     internal RenderHook RenderHook { get; }
+
+    private readonly PosingHook posingHook;
     internal Overlay Overlay { get; }
     internal BonePicker Picker { get; }
 
@@ -226,6 +228,8 @@ public sealed class Plugin : IDalamudPlugin
         RenderHook = new RenderHook();
         RenderHook.BeforeOriginal += OnBeforeOriginal;
         RenderHook.AfterPoseEdits += OnAfterPoseEdits;
+        posingHook = new PosingHook();
+        posingHook.Step += Deformer.SeeEdits;
         Framework.Update += OnFrameworkUpdate;
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
@@ -336,6 +340,7 @@ public sealed class Plugin : IDalamudPlugin
         Pairing.Dispose();
 
         Framework.Update -= OnFrameworkUpdate;
+        posingHook.Dispose();
         RenderHook.Dispose();
 
         try
@@ -409,6 +414,7 @@ public sealed class Plugin : IDalamudPlugin
 
         WatchBusy();
         Tracker.OnFrameworkUpdate();
+        posingHook.Tick();
         Companions.Tick();
         StandIns.Tick(Cum.On, Entwine.Cum.CumStandIns.TestAllowed(Configuration.Works, Configuration.AdultContent));
         Orbiters.Tick();

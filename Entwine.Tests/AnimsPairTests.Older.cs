@@ -67,7 +67,7 @@ internal static partial class AnimsPairTests
         var address = PairCrypto.BoxAddress(secret, Aria);
         var text = Encoding.UTF8.GetString(Plain(secret, Aria, address, box.Peek(MailKind.Box, address)!));
         var read = JsonSerializer.Deserialize<Sealed18>(text)!;
-        t.Check($"older: 1.8 reads the setup out of it as ever ({text.Length} letters, 7 of them for this)", read is { V: 1, From: Aria, Setup: "ENT1:hers", K: 0 } && text.Contains("\"N\":15"));
+        t.Check($"older: 1.8 reads the setup out of it as ever ({text.Length} letters, 7 of them for this)", read is { V: 1, From: Aria, Setup: "ENT1:hers", K: 0 } && text.Contains("\"N\":31"));
         var his = PairCrypto.BoxAddress(secret, Mira);
         t.Check("older: and a box that has nothing to say of it has not a letter more than before", !Encoding.UTF8.GetString(Plain(secret, Mira, his, box.Peek(MailKind.Box, his)!)).Contains("\"N\""));
 

@@ -31,6 +31,15 @@ internal static partial class EnteringTests
         public long Bytes;
         public Action? AfterLay = null;
 
+        /// <summary> The last thrust toward a climax, as the plugin has it: which comes how near. </summary>
+        public LastThrust? Thrust;
+        public Entwine.Companions.StrokeCue Cue;
+        public float Deep = float.NaN, Plugged = float.NaN;
+        public bool ByPose;
+        private int otherFor;
+        public Vector3 Inward;
+        public bool FirstGives;
+
         private readonly int[] who;
         private readonly float length;
         private float clock;
@@ -65,9 +74,55 @@ internal static partial class EnteringTests
                 {
                     var before = GC.GetAllocatedBytesForCurrentThread();
                     var began = Stopwatch.GetTimestamp();
-                    Play.Step(dt, Speed);
+                    // As the layer reads it (AnimLayer.SeeDepth): which way in is only while the last thrust is not on, and read another way only once it has stayed that.
+                    var (way, gives, posed) = (Inward, FirstGives, false);
+                    Deep = Thrust != null ? LastThrust.DepthOf(World.Members[0], World.Members[1], ref way, ref gives, out posed) : float.NaN;
+                    if (Thrust != null && float.IsFinite(Deep))
+                    {
+                        if (!Thrust.On)
+                            (Inward, FirstGives) = (way, gives);
+                        if (posed == ByPose)
+                        {
+                            otherFor = 0;
+                        }
+                        else if (++otherFor < 3)
+                        {
+                            Deep = float.NaN;
+                        }
+                        else
+                        {
+                            (ByPose, otherFor) = (posed, 0);
+                            if (!Thrust.On)
+                                Thrust.Reset();
+                        }
+                    }
+
+                    // How deep the plug itself is, whatever the last thrust goes by.
+                    Plugged = float.NaN;
+                    if (Thrust != null)
+                    {
+                        foreach (var plug in World.Members.Take(2).SelectMany(m => m.Plugs))
+                        {
+                            if (!plug.IsTongue && plug.Solved && plug.Weight >= 0.4f && plug.Target != null && float.IsFinite(plug.Depth) && !(plug.Depth <= Plugged))
+                                Plugged = plug.Depth;
+                        }
+                    }
+
+                    if (Thrust?.Step(Play.Clock, Deep, Cue, Speed, dt, Play.Round) is { } moment)
+                    {
+                        if (Thrust.WayInBegins)
+                            Play.HearAgain();
+                        if (Thrust.Lands)
+                            World.Members[FirstGives ? 0 : 1].ThrustLanded = true;
+                        Play.Go(moment, dt);
+                    }
+                    else
+                    {
+                        Play.Step(dt, Speed);
+                    }
+
                     for (var b = 0; b < who.Length; b++)
-                        Play.Tell(b, World.Members[b], Laid[b] = Play.Lay(b, World.Editors[b]));
+                        Play.Tell(b, World.Members[b], Laid[b] = Play.Lay(b, World.Editors[b], default, Thrust != null ? Thrust.Slide(Inward, (b == 0) == FirstGives, moved: b == 1) : default));
                     LayMs += Stopwatch.GetElapsedTime(began).TotalMilliseconds;
                     Bytes += GC.GetAllocatedBytesForCurrentThread() - before;
                     Lays += Laid.Count(l => l);

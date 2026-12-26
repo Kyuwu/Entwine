@@ -12,7 +12,7 @@ using Entwine.Pairing;
 namespace Entwine.Tests;
 
 /// <summary> What somebody plays alone, for the pairs near them: the word in the live box, the parcel, who gets it and when it is over, and what is believed of one that comes from a pair. </summary>
-internal static class LoneTests
+internal static partial class LoneTests
 {
     private const string Aria = "Aria Vale@Omega", Mira = "Mira Sol@Omega", Bram = "Bram Oak@Omega";
 
@@ -38,6 +38,8 @@ internal static class LoneTests
         Judges(t);
         Shares(t);
         Ends(t);
+        WireOfTwo(t);
+        SharesOfTwo(t);
     }
 
     private static void Wire(T t)

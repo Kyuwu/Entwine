@@ -171,6 +171,8 @@ if (args is ["anims-facts", var factsTo])
 if (args is ["anims-library", var libraryTo, ..])
     return AnimsLibrary.Run(libraryTo, args.Length > 2 ? args[2] : "library");
 
+if (args is ["anims-thrust", var thrustTo, ..])
+    return EnteringTests.AnimsThrust(thrustTo, args[2..]);
 if (args is ["anims-solo", var soloTo, ..])
     return AnimsSolo.Run(soloTo, args[2..]);
 

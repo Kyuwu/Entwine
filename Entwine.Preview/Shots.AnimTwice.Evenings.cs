@@ -60,6 +60,8 @@ internal static partial class Shots
                 new("one for the user alone", AloneMods(root, "alone"), [40, 60], [60, 45], ForOneAlone),
                 new("they see each other dance", AloneMods(root, "seen"), [60, 120], [60, 45], TheySeeIt),
                 new("Entwine's own", AloneMods(root, "own"), [60, 90], [60, 45], EntwinesOwn),
+                new("a third one watches the two", root, [60, 90, 120], [60, 45, 60], TheThirdSees),
+                new("a third one, for adults", root, [60, 90, 60], [60, 45, 60], TheThirdAdult),
                 new("what is never seen of a dance", AloneMods(root, "never"), [60, 90], [60, 45], NeverSeen),
                 new("all of it", AloneMods(root, "mixed"), [60, 90], [60, 45], AllOfIt),
                 new("his companion, and then her", AloneMods(root, "with"), [60, 90], [60, 45], WithTheCompanion),
@@ -502,7 +504,7 @@ internal static partial class Shots
         yield return e.AllHome();
         j.Click(AnimHug, a);
         yield return e.Asked(a);
-        e.Check($"once it is over there he can be asked (\"{a.Toast?.Message}\"), and the third never had anything on", e.Came && !j.EverLaid);
+        e.Check($"once it is over there he can be asked (\"{a.Toast?.Message}\"), and the third only ever watched", e.Came && !j.EverIn);
     }
 
     // ---- the line ----

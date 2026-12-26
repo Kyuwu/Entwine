@@ -136,7 +136,7 @@ internal static class CompanionFeatureTests
     {
         var walls = WallAhead();
         var (crossedNone, arrivedNone, _) = Walk(walls, null, Vector3.Zero, new Vector3(0f, 0f, 5f));
-        t.Check($"companions, paths: without vnavmesh it comes straight, as before ({arrivedNone:F1} s)", crossedNone && arrivedNone > 0f && walls.Asks == 0);
+        t.Check($"companions, paths: without a plugin for paths it comes straight, as before ({arrivedNone:F1} s)", crossedNone && arrivedNone > 0f && walls.Asks == 0);
 
         var noMesh = WallAhead();
         noMesh.IsReady = false;

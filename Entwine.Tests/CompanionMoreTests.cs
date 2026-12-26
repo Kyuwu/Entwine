@@ -906,6 +906,14 @@ internal static class CompanionMoreTests
 
     private static void Settings(T t)
     {
+        t.Check("companions, targeting: a companion's id is the one the game gave it in the log (object #201 is 2000000C9)", CompanionTargets.IdOf(201) == 0x2000000C9 && CompanionTargets.IdOf(203) == 0x2000000CB);
+        t.Check("companions, targeting: no player's id and not \"nobody\" is taken for a companion's", CompanionTargets.IdOf(201) != 201 && CompanionTargets.IdOf(201) != CompanionTargets.Nobody && CompanionTargets.IdOf(201) != 0x100000C9);
+        t.Check("companions, targeting: it can be targeted when wanted and guarded", CompanionTargets.Allowed(true, true, false, false, false, false));
+        t.Check("companions, targeting: never without its guards, when switched off, in a fight, a duty, PvP, GPose or a cutscene",
+            !CompanionTargets.Allowed(true, false, false, false, false, false) && !CompanionTargets.Allowed(false, true, false, false, false, false)
+            && !CompanionTargets.Allowed(true, true, true, false, false, false) && !CompanionTargets.Allowed(true, true, false, true, false, false)
+            && !CompanionTargets.Allowed(true, true, false, false, true, false) && !CompanionTargets.Allowed(true, true, false, false, false, true));
+
         var fresh = new CompanionConfig();
         t.Check("companions, settings: a new companion looks at the user, and does not stand in them", fresh is { LooksAtMe: CompanionGaze.Always, StandsInMe: false });
 
@@ -913,7 +921,7 @@ internal static class CompanionMoreTests
         var kept = CompanionConfig.SanitizeAll([odd]);
         t.Check("companions, settings: a choice that is none becomes the usual one, a switch stays as it was set", kept.Count == 1 && kept[0] is { LooksAtMe: CompanionGaze.Always, StandsInMe: true });
         var older = CompanionConfig.SanitizeAll([new CompanionConfig { Name = "Mira Sol", LooksAtMe = CompanionGaze.WhenTargeted }]);
-        t.Check("companions, settings: \"while I target it\" from before becomes on, as they cannot be targeted", older[0].LooksAtMe == CompanionGaze.Always);
+        t.Check("companions, settings: \"while I target it\" from before becomes on", older[0].LooksAtMe == CompanionGaze.Always);
         var always = CompanionConfig.SanitizeAll([new CompanionConfig { Name = "Mira Sol", LooksAtMe = CompanionGaze.Always }, new CompanionConfig { Name = "Nym Tavi", LooksAtMe = CompanionGaze.Never }]);
         t.Check("companions, settings: \"always\" and \"never\" stay as chosen", always[0].LooksAtMe == CompanionGaze.Always && always[1].LooksAtMe == CompanionGaze.Never);
     }

@@ -126,7 +126,7 @@ internal sealed partial class MainWindow
         }
 
         var paths = Config.CompanionPaths;
-        if (Ui.SwitchRow("Walk round walls", "With the vnavmesh plugin they take the stairs too. Without it they come straight.", ref paths))
+        if (Ui.SwitchRow("Walk round walls", "With the MappingTheRealm plugin they take the stairs too. Without it they come straight.", ref paths))
         {
             Config.CompanionPaths = paths;
             Config.Save();
@@ -134,7 +134,15 @@ internal sealed partial class MainWindow
         }
 
         if (paths && !service.PathsPresent)
-            Ui.Wrapped("vnavmesh is not installed.", Theme.Muted);
+            Ui.Wrapped("MappingTheRealm is not installed.", Theme.Muted);
+
+        var targetable = Config.CompanionsTargetable;
+        if (Ui.SwitchRow("Can be targeted", "Click one to target it, as you would a player. Not in fights or duties. Only you know: nothing of it is sent.", ref targetable))
+        {
+            Config.CompanionsTargetable = targetable;
+            Config.Save();
+            FileLog.Write(targetable ? "companions: can be targeted: on" : "companions: can be targeted: off");
+        }
 
         var most = Math.Clamp(Config.PairsCompanionsMost, 1, AtOnce.Length) - 1;
         if (Ui.ChoiceRow("My pairs' companions", "How many of your pairs' companions show at once. The game has few slots for them.", ref most, AtOnce))
@@ -220,7 +228,7 @@ internal sealed partial class MainWindow
         var buttonWidth = MathF.Max(Ui.ButtonWidth("Hide"), Ui.ButtonWidth("Show"));
         var rightStart = ImGui.GetContentRegionMax().X - buttonWidth;
 
-        Ui.Dot(view.Out && view.Drawn ? Theme.Good : view.Out ? Theme.Warn : Theme.Faint);
+        Ui.Dot(view.Out && view.Drawn && view.NoMods.Length == 0 ? Theme.Good : view.Out ? Theme.Warn : Theme.Faint);
         ImGui.SameLine(0f, 7f * scale);
         ImGui.AlignTextToFramePadding();
 
@@ -231,6 +239,7 @@ internal sealed partial class MainWindow
             MirrorStatus.NotShown => ("not shown", Theme.Faint, $"Not shown: {row.Why}."),
             _ when !view.Out => ("waiting", Theme.Muted, $"It appears as soon as you stand in the world. {look}"),
             _ when !view.Drawn => ("appearing", Theme.Muted, $"The game is making it. {look}"),
+            _ when view.NoMods.Length > 0 => ("no mods", Theme.Warn, $"A copy of {owner} without their mods. {view.NoMods}"),
             _ when view.StandingIn => ("in their place", Theme.Lilac, $"It stands in {owner} for their emote. {look}"),
             _ when view.Seated => ("resting", Theme.Muted, $"It sits or lies, as on {owner}'s screen. {look}"),
             _ => view.Mode == CompanionMode.Staying
@@ -410,7 +419,7 @@ internal sealed partial class MainWindow
             companionName = companion.Name;
         }
 
-        Ui.BeginRow("Name", "Two words, like any character's name. Glamourer and Penumbra know it by this name too.", Ui.RowControl);
+        Ui.BeginRow("Name", "Like any character's name in your game. Glamourer and Penumbra know it by this name too.", Ui.RowControl);
         ImGui.BeginDisabled(active);
         ImGui.InputText("##name", ref companionName, 32);
         var typed = ImGui.IsItemDeactivatedAfterEdit();
@@ -420,7 +429,7 @@ internal sealed partial class MainWindow
         Ui.EndRow();
 
         var tidy = CompanionNames.Tidy(companionName);
-        var nameProblem = tidy == companion.Name ? string.Empty : service.NameProblem(companion, tidy);
+        var nameProblem = tidy == companion.Name ? ClientNames.Problem(tidy) : service.NameProblem(companion, tidy);
         if (nameProblem.Length > 0)
             Ui.Wrapped(nameProblem, Theme.Warn);
         else if (typed && tidy != companion.Name && service.Rename(companion, tidy))

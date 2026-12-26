@@ -968,7 +968,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         {
             On = Config.Works, Adult = Config.AdultContent,
             Broke = deformer.Fault != null || layer.Failure != null ? "Entwine stopped after an error" : plays && !layer.Plays ? "Entwine let go of every bone" : string.Empty,
-            Busy = waits && busy.Passes ? string.Empty : busy.Does, Cutscene = InCutscene(), Posing = Plugin.ClientState.IsGPosing, Walks = own is { Walks: true }, Place = own?.Place ?? new System.Numerics.Vector3(float.NaN),
+            Busy = waits && busy.Passes ? string.Empty : busy.Does, Cutscene = InCutscene(), Posing = Plugin.ClientState.IsGPosing, Walks = own is { Walks: true }, MayWalk = Config.AnimWalks, Place = own?.Place ?? new System.Numerics.Vector3(float.NaN),
             Loop = own?.LoopName ?? string.Empty, Once = own?.EmoteTimeline ?? 0,
             Held = own != null && IsHeld(own) || them != null && IsHeld(them),
             MeHere = own is { Present: true }, NoPart = TakesNoPart(own) || TakesNoPart(them),

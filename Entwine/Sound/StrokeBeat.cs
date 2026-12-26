@@ -66,6 +66,21 @@ internal sealed class StrokeBeat
         return hard;
     }
 
+    /// <summary> The stroke turns here, whatever the depth does after: its way in was ended by something other than the plug going back, as where an animation's last thrust is
+    /// held at its deepest and the hips press on into the climax. How hard it landed as <see cref="Step"/> tells it, 0 for none; to be asked after that, in the same frame.
+    /// What comes in after it is a stroke of its own. </summary>
+    public float Turn()
+    {
+        if (!started)
+            return 0f;
+
+        var hard = depth - lowest >= LeastWay && fastest >= LeastSpeed && since >= LeastApart ? Smooth((fastest - LeastSpeed) / (FullSpeed - LeastSpeed)) : 0f;
+        if (hard > 0f)
+            since = 0f;
+        (lowest, fastest, speed) = (depth, 0f, 0f);
+        return hard;
+    }
+
     private static float Smooth(float x)
     {
         x = Math.Clamp(x, 0f, 1f);

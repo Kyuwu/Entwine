@@ -99,8 +99,8 @@ internal static partial class Shots
     {
         var (a, m) = (e.Aria, e.Mira);
 
-        // Kept to himself by the switch above the animations.
-        a.Game.Config.PairsSeeSolo = false;
+        // Nothing of his goes to anybody: here it is about what is on the two screens by itself.
+        a.Service.Lones = null;
         yield return e.Meet();
         AddAlone(LibraryOf(a.Service), AloneRoot(a));
         yield return Evening.For(0.5);
@@ -148,14 +148,6 @@ internal static partial class Shots
         yield return new Wait(() => a.Partner.Editor.Laid || m.Service.State != AnimState.Playing, 12.0);
         var both = a.Partner.Editor.Laid && m.Partner.Editor.Laid && a.Own.Editor.Laid;
         e.Check($"she dances as well: each sees the other, and goes on with their own (\"{a.Words}\", \"{m.Words}\")", both || m.Service.WhyNot(m.Tile(AloneTwirl)).Length > 0);
-
-        // The switch, in the middle of it.
-        a.With(() => a.Game.Config.PairsSeeSolo = false);
-        yield return new Wait(() => !m.Partner.Editor.Laid, 8.0);
-        e.Check("switched off in the middle he goes on, and she no longer sees it", e.Came && a.Playing);
-        a.With(() => a.Game.Config.PairsSeeSolo = true);
-        yield return new Wait(() => m.Partner.Editor.Laid, 12.0);
-        e.Check("and on again she does", e.Came);
 
         // One for adults: only while she has adult content on, at once.
         m.Stop();

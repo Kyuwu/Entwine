@@ -190,7 +190,7 @@ internal sealed partial class AnimService
     public string Note(AnimTile tile)
     {
         if (tile.Solo)
-            return with.Joins == AnimJoins.SaysYes ? Config.PairsSeeSolo && Lones is { AnySees: true } ? AllSee : OnlyYou : string.Empty;
+            return with.Joins == AnimJoins.SaysYes ? Lones is { AnySees: true } ? AllSee : OnlyYou : string.Empty;
         if (with.Joins != AnimJoins.SaysYes || tile.Adult)
             return string.Empty;
         if (!plainly.TryGetValue(tile, out var plain))

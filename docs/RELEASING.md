@@ -51,9 +51,13 @@ gitGraph
    gh workflow run release.yml --ref release/1.8.1 -f testing=true
    ```
 
-   It runs all offline checks, then publishes a pre-release `testing-1.8.1.0` and tells `repo.json`. Only those who opted in get it.
+   It builds and runs all offline checks side by side, then publishes a pre-release `testing-1.8.1.0`, tells `repo.json` and looks whether testers really get it. Only those who opted in do. It only takes a `release/` branch, and it stops within a minute when the number would reach nobody.
 
-4. **A bug in it?** Fix it on the same branch, raise the last number (1.8.1.0 to 1.8.1.1) in both files, and run step 3 again. Dalamud never updates to a number it already has.
+   To see whether all is well without anything going out, add `-f publish=false`.
+
+   The offline checks take 4 to 10 minutes, and the same code gets them once. After that a testing build, a push that only changes the website or notes outside the plugin, and the merge itself take about two minutes. The build says so and links to where it passed. To check all the same, press Re-run all jobs.
+
+4. **A bug in it?** Fix it on the same branch, raise the last number (1.8.1.0 to 1.8.1.1) in both files, and run step 3 again. Dalamud never updates to a number it already has, so the workflow refuses one that is out already from other code. When 1.8.1 is out to everyone by then, it is a quick fix of its own: a new branch from `main`, called after its number (`release/1.8.1.1`).
 
 5. **Release to everyone.** Open a pull request from the release branch to `main`. When the testers are happy and the check is green, merge it with "Create a merge commit", not squash. Merging tags the version, publishes the release and updates `repo.json`.
 
@@ -81,3 +85,16 @@ A testing build stays with its testers when an older version goes out to everyon
 - **One fix, one place.** Fix a release on its release branch and let step 6 bring it to `dev`, never by hand in both.
 
 The website does not go out with a release.
+
+## What the workflow does
+
+| Job | What it does | May write |
+|---|---|---|
+| Plan | Which version this is, whether it may go out, and whether its code was checked before | no |
+| Build | Builds the plugin and looks into its zip | no |
+| Check | The offline checks, at the same time as Build; skipped for code that passed before | no |
+| Publish | The release with the very zip of Build, `repo.json` on `main`, and a look at what people get | yes |
+
+What is behind Plan and Publish is in `tools/release.py`. A file that is out is never replaced.
+
+When something went wrong halfway, a release without its `repo.json` for one: press Re-run failed jobs. It goes on where it stopped.

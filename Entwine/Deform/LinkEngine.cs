@@ -710,6 +710,10 @@ internal sealed partial class Member
     public CharacterSetup Setup;
     public string Label;
 
+    /// <summary> An animation's last thrust of this body has just landed (Anims.LastThrust): its stroke ends in this step, though its hips press on. Said by whoever plays the
+    /// animation, and taken back by the step that tells the strokes. </summary>
+    public bool ThrustLanded;
+
     /// <summary> Set by the host every frame; null while the character is not there. </summary>
     public PoseEditor? Editor;
 

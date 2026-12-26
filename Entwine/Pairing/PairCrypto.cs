@@ -280,6 +280,25 @@ internal static class PairCrypto
     public static string AnimAddress(byte[] secret, string sender, int slot)
         => Address(HMACSHA256.HashData(secret, Join(Utf8($"entwine/anim/v1/{slot}"), Utf8(sender))));
 
+    /// <summary> Which two play together and which of their animations it is, for whoever hears of both: the same from either of the two, and to anybody else a number like any other. Never 0. </summary>
+    public static uint AnimCouple(byte[] secret, ushort number, byte[] animation)
+        => Math.Max(BinaryPrimitives.ReadUInt32LittleEndian(HMACSHA256.HashData(secret, Join(Utf8($"entwine/anim/couple/v1/{number}"), SHA256.HashData(animation)))), 1u);
+
+    /// <summary> How long the half of a key is that each of two who play together gives to those who watch, in bytes. </summary>
+    public const int CoupleHalf = 16;
+
+    /// <summary> The half that is this one's to give, of the key to one animation of two: made of what only the two share, so each of them has both, and of the animation itself, as numbers come
+    /// again some day. </summary>
+    public static byte[] AnimHalf(byte[] secret, ushort number, byte[] animation, bool here)
+        => HMACSHA256.HashData(secret, Join(Utf8($"entwine/anim/couple/v1/{number}/{(here ? "here" : "comes")}"), SHA256.HashData(animation)))[..CoupleHalf];
+
+    /// <summary> Locks an animation of two for whoever has the halves of both: who is paired with one of them alone can read nothing of it. </summary>
+    public static byte[] SealCouple(byte[] here, byte[] comes, uint couple, ReadOnlySpan<byte> bytes) => SealAnim([.. here, .. comes], CoupleName, $"{couple:x8}", bytes);
+
+    public static bool TryOpenCouple(byte[] here, byte[] comes, uint couple, byte[] data, out byte[] bytes) => TryOpenAnim([.. here, .. comes], CoupleName, $"{couple:x8}", data, AnimLock + AnimParcel.MostBytes, out bytes);
+
+    private const string CoupleName = "couple";
+
     private static byte[] AnimKey(byte[] secret, string sender)
         => HKDF.DeriveKey(HashAlgorithmName.SHA256, secret, 32, Utf8("entwine/animkey/v1"), Utf8(sender));
 
@@ -296,10 +315,12 @@ internal static class PairCrypto
     }
 
     /// <summary> Opens a box with a piece of an animation; false for one larger than a box may be, too. </summary>
-    public static bool TryOpenAnim(byte[] secret, string sender, string address, ReadOnlySpan<byte> blob, out byte[] piece)
+    public static bool TryOpenAnim(byte[] secret, string sender, string address, ReadOnlySpan<byte> blob, out byte[] piece) => TryOpenAnim(secret, sender, address, blob, LookBox.MostBytes, out piece);
+
+    private static bool TryOpenAnim(byte[] secret, string sender, string address, ReadOnlySpan<byte> blob, int most, out byte[] piece)
     {
         piece = [];
-        if (blob.Length is < AnimLock or > LookBox.MostBytes || blob[0] != AnimVersion)
+        if (blob.Length < AnimLock || blob.Length > most || blob[0] != AnimVersion)
             return false;
 
         var plain = new byte[blob.Length - AnimLock];

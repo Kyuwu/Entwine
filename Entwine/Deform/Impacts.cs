@@ -187,6 +187,7 @@ internal sealed partial class LinkEngine
 
             // After the hits of this step: a hit that has just landed has the hands held by the time it is in the back.
             EasePlanted(member, dt);
+            member.ThrustLanded = false;
         }
     }
 
@@ -312,6 +313,10 @@ internal sealed partial class LinkEngine
         // that are still off from the last hit never make the next stroke count as out. How hard, when and how near are by the pose alone.
         var sinceLast = e.Strokes.Since + MathF.Max(dt, 0f);
         var hard = e.Strokes.Step(e.PoseDepth, dt);
+        // An animation's last thrust is held where it is deepest, and the hips press on from there into the climax: so the depth goes on rising, and the hit would only be
+        // told as the first pulse eases, half a second after it landed.
+        if (owner.ThrustLanded && !plug.IsTongue)
+            hard = MathF.Max(hard, e.Strokes.Turn());
         var lands = hard > 0f && e.PoseDepth > 0f && IntimateWatch.CountsAsIn(AsPosed(e).Depth, e.Length, e.Strength);
         var (nearest, pressed) = (MathF.Max(e.NearLately, near), MathF.Max(-MathF.Min(e.ApartLately, e.SkinsApart), 0f));
         if (lands)

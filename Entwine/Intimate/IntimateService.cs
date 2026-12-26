@@ -309,7 +309,7 @@ internal sealed class IntimateService : IDisposable
         if (stayNew && (!on || ownStands))
         {
             stayNew = false;
-            if (on && !View.Stay && config.IntimateStay && StayPut != null && View.StayNote.Length == 0 && !plugin.Hidden)
+            if (on && !View.Stay && config.IntimateStay && !config.AnimWalks && StayPut != null && View.StayNote.Length == 0 && !plugin.Hidden)
             {
                 (View.Stay, stayWalked, stayIdle) = (true, false, 0);
                 StayPut.LetGo("a round began");
@@ -531,6 +531,10 @@ internal sealed class IntimateService : IDisposable
             toldOff = false;
 
         var ownSpeed = (1f + (State.Speed - 1f) * loopShare) * (1f + (OwnSet - 1f) * setShare);
+
+        // An animation of the Animations tab makes its last thrust by the round's climax: with somebody, not alone, and only the one the animation is with.
+        plugin.Deformer.Anims.LastThrusts = plugin.Configuration.AnimLastThrust;
+        plugin.Deformer.Anims.Coming = on && !solo && name.Length > 0 && name == plugin.Deformer.Anims.With ? Anims.LastThrust.CueOf(State.Times(Clock()), State.Socket.Out) : default;
         plugin.Deformer.Anims.Pace(busy && ours && hold.Held, ownSpeed, dt, on && !solo && State.Now.Phase == IntimatePhase.Flow ? IntimatePace.Of(State.Now.Step) : null);
         var (ownAsk, withAsk) = (new PaceAsk(hold.Apply(own), ownSpeed), new PaceAsk(hold.Apply(with), State.PartnerSpeed));
         if (held is { On: true })

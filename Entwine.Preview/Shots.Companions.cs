@@ -233,7 +233,8 @@ internal static partial class Shots
         none.Companions.PretendPairs = rows.GetRange(0, 2);
         Shoot("companions-pairs-none-own", CompanionsTab(none), new Vector2(470, 620));
 
-        game.Companions.PretendPairs = [PairsRow("Cleo Wren", "Juno Westlake", MirrorStatus.Shown, drawn: false), PairsRow("Companion One", "Mira Sol", MirrorStatus.Shown, seated: true)];
+        game.Companions.PretendPairs = [PairsRow("Cleo Wren", "Juno Westlake", MirrorStatus.Shown, drawn: false), PairsRow("Companion One", "Mira Sol", MirrorStatus.Shown, seated: true),
+            PairsRow("Zara Vale", "Juno Westlake", MirrorStatus.Shown, modded: true) with { NoMods = "Your Penumbra has Juno Westlake set to \"None\". Take them out of its Individual Assignments." }];
         Shoot("companions-pairs-states", CompanionsTab(game), new Vector2(470, 1240));
 
         // The options for every companion: an Options fold under the list, no longer on Settings, General.
