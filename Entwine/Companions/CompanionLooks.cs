@@ -385,7 +385,7 @@ internal sealed class CompanionLooks
     /// <summary> For a pair's companion that is a copy of its owner: the mods its owner's character has on the user's screen. </summary>
     public Lend LendCollection(string who, string owner, int objectIndex, int ownerIndex, Guid lentBefore)
     {
-        var result = new Lend(false, false, Guid.Empty, MirrorLend.Missing(who, owner));
+        var result = new Lend(false, false, Guid.Empty, MirrorLend.Missing(who, owner), Why: MirrorLend.MissingWhy);
         Try($"giving {who} the mods of {owner}'s character", () =>
         {
             result = MirrorLend.Decide(who, owner, objectIndex, ownerIndex, lentBefore != Guid.Empty || lent.ContainsKey(who), CollectionFor, Assign);
@@ -402,7 +402,7 @@ internal sealed class CompanionLooks
         (bool, bool, Guid, string)? answer = null;
         Try("asking Penumbra which collection a pair's character has", () =>
         {
-            var (valid, individual, (id, name)) = CollectionFor(ownerIndex);
+            var (valid, individual, (id, name)) = MirrorLend.Of(ownerIndex, CollectionFor, out _);
             answer = (valid, individual, id, name);
         });
         return answer;

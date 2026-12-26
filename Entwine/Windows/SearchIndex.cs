@@ -145,7 +145,7 @@ internal static partial class Search
         new("With me", "", "Companions", "companion", "", SearchNeeds.None),
         new("Emotes", "", "Companions", "companion", "", SearchNeeds.None),
         new("Body", "Its touch, its parts and how it jiggles. Its parts work only on your screen.", "Companions", "companion", "", SearchNeeds.None),
-        new("Name", "Two words, like any character's name. Glamourer and Penumbra know it by this name too.", "Companions", "companion", "Look", SearchNeeds.None),
+        new("Name", "Like any character's name in your game. Glamourer and Penumbra know it by this name too.", "Companions", "companion", "Look", SearchNeeds.None),
         new("Mods", "The Penumbra collection it wears: the same as yours, one you pick, or left to Penumbra.", "Companions", "companion", "Look", SearchNeeds.None),
         new("Body shape", "The Customize+ profile for its body: your active one, one you pick, or none from Entwine.", "Companions", "companion", "Look", SearchNeeds.None),
         new("Delete", "Deletes this companion. Its parts stay saved.", "Companions", "companion", "Look", SearchNeeds.None),

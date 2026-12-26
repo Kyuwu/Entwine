@@ -243,7 +243,7 @@ internal static class CompanionShare
         for (var i = 0; i < count; i++)
         {
             var companion = companions[i];
-            var name = Encoding.ASCII.GetBytes(CompanionNames.Tidy(companion.Name));
+            var name = Encoding.UTF8.GetBytes(CompanionNames.Tidy(companion.Name));
             var nameLength = Math.Min(name.Length, 32);
             var record = buffer.AsSpan(at + 2);
             record[0] = (byte)nameLength;
@@ -408,8 +408,8 @@ internal static class CompanionShare
         if (nameLength is 0 or > 32 || record.Length < 1 + nameLength + FixedBytes)
             return null;
 
-        var name = Encoding.ASCII.GetString(record.Slice(1, nameLength));
-        if (!CompanionNames.IsValid(name))
+        var name = Encoding.UTF8.GetString(record.Slice(1, nameLength));
+        if (!CompanionNames.IsAny(name))
             return null;
 
         var r = 1 + nameLength;
@@ -589,10 +589,13 @@ internal static class MirrorSetup
 internal static class MirrorNames
 {
     /// <summary> The name to show it by, or empty when every name it could have is taken. </summary>
-    public static string Pick(string original, string ownerName, Func<string, bool> taken)
+    public static string Pick(string original, string ownerName, Func<string, bool> taken, NameRule rule = NameRule.TwoWords)
     {
-        if (CompanionNames.IsValid(original) && !taken(original))
+        if (CompanionNames.IsValid(original, rule) && !taken(original))
             return original;
+
+        if (rule == NameRule.OneWord)
+            return PickOneWord(original, taken);
 
         var words = original.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var owner = CompanionNames.Tidy(ownerName).Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -606,6 +609,31 @@ internal static class MirrorNames
             var name = $"{first} {cut}";
             if (cut.Length >= CompanionNames.WordLeast && CompanionNames.IsValid(name) && !CompanionNames.Same(name, original) && !taken(name))
                 return name;
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary> For a game whose names are one word: a word of its own name as far as it fits, else that with a letter behind it. </summary>
+    private static string PickOneWord(string original, Func<string, bool> taken)
+    {
+        const int most = CompanionNames.OneWordMost;
+        var words = original.Replace("'", string.Empty).Replace("-", string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var word in words)
+        {
+            var name = CompanionNames.Tidy(word[..Math.Min(word.Length, most)]);
+            if (CompanionNames.IsValid(name, NameRule.OneWord) && !taken(name))
+                return name;
+        }
+
+        foreach (var word in words)
+        {
+            for (var letter = 'a'; letter <= 'z'; letter++)
+            {
+                var name = CompanionNames.Tidy(word[..Math.Min(word.Length, most - 1)] + letter);
+                if (CompanionNames.IsValid(name, NameRule.OneWord) && !taken(name))
+                    return name;
+            }
         }
 
         return string.Empty;

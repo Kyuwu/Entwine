@@ -76,7 +76,7 @@ internal static partial class PairingChecks
                 new CompanionConfig { Name = "Lina Faye", Look = CompanionLook.Design, Design = design, DesignName = "Summer dress", Follows = false, Mirrors = true, Emote = 16 },
                 null!,
                 new CompanionConfig { Name = "lina faye" },
-                new CompanionConfig { Name = "x" },
+                new CompanionConfig { Name = "X Y" },
                 new CompanionConfig { Name = "Tali Moon", Collection = (CompanionCollection)40 },
             ],
         };
@@ -193,6 +193,24 @@ internal static partial class PairingChecks
         Check($"companions: no more than {CompanionConfig.MaxSaved} can be saved", game.Config.Companions!.Count == CompanionConfig.MaxSaved && service.New() == null);
         Check("companions: and every one has a name of its own",
             game.Config.Companions.Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == CompanionConfig.MaxSaved && game.Config.Companions.All(c => CompanionNames.IsValid(c.Name)));
+
+        try
+        {
+            ClientNames.Pretend = name => CompanionNames.IsValid(name, NameRule.OneWord) && name != "Banned";
+            var chinese = new FakeGame();
+            chinese.LogIn("\u5C0Fmoon\u661F");
+            var there = chinese.Companions;
+            var luna = there.New()!;
+            Check($"companions, Chinese game: a new one gets a name of one word ({luna.Name})", CompanionNames.IsValid(luna.Name, NameRule.OneWord) && there.New()!.Name != luna.Name);
+            Check("companions, Chinese game: two words are refused, and so is what the game itself refuses", there.NameProblem(luna, "Choco Choco").Contains("One word") && !there.Rename(luna, "Choco Choco")
+                && there.NameProblem(luna, "Banned").Length > 0 && !there.Rename(luna, "Banned"));
+            luna.Name = "Companion One";
+            Check("companions, Chinese game: one that still has a name of two words can be given another", ClientNames.Problem(luna.Name).Contains("One word") && there.Rename(luna, "\u5C0F\u96EA") && luna.Name == "\u5C0F\u96EA");
+        }
+        finally
+        {
+            ClientNames.Pretend = null;
+        }
 
         Check("companions: nobody is out, with no game to summon into", service.OutCount == 0 && !service.View(made).Out && !service.View(made).ComingBack);
         Check("companions: one that is not out has no look to complain about, is nobody's target and sits nowhere",

@@ -113,7 +113,7 @@ internal sealed class MirrorPlan
     public static string KeyOf(string owner, string companion) => $"{owner}|{companion}";
 
     public static MirrorPlan Decide(IReadOnlyList<OwnerInSight> owners, int most, IReadOnlySet<string> hidden, Func<string, bool> taken,
-        IReadOnlyDictionary<string, string> named, long nowUnixMs, Func<string?, string>? scene = null)
+        IReadOnlyDictionary<string, string> named, long nowUnixMs, Func<string?, string>? scene = null, NameRule rule = NameRule.TwoWords)
     {
         var plan = new MirrorPlan();
         most = Math.Clamp(most, 1, MostAllowed);
@@ -172,7 +172,7 @@ internal sealed class MirrorPlan
             var name = named.TryGetValue(key, out var kept) && !taken(kept) ? kept : string.Empty;
             if (name.Length == 0)
             {
-                name = MirrorNames.Pick(companion.Name, owner.Name, candidate => taken(candidate) || used.Contains(candidate));
+                name = MirrorNames.Pick(companion.Name, owner.Name, candidate => taken(candidate) || used.Contains(candidate), rule);
                 if (name.Length == 0)
                 {
                     plan.Rows.Add(new MirrorRow(key, owner.Identity, owner.Name, companion.Name, MirrorStatus.NotShown, "every name it could have is taken here"));

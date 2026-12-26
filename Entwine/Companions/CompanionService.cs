@@ -451,7 +451,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             taken.Add(plugin.Deformer.LocalName);
         taken.AddRange(mirrorNames.Values);
 
-        var made = new CompanionConfig { Name = CompanionNames.Suggest(taken), Profile = CompanionProfile.Mine };
+        var made = new CompanionConfig { Name = CompanionNames.Suggest(taken, ClientNames.Rule, ClientNames.Rule == NameRule.OneWord ? ClientNames.Takes : null), Profile = CompanionProfile.Mine };
         Config.Companions = new List<CompanionConfig>(list) { made };
 
         lock (plugin.Deformer.Gate)
@@ -464,7 +464,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
     /// <summary> What keeps a companion from taking this name, in words for the window; empty when it may. </summary>
     public string NameProblem(CompanionConfig config, string name)
     {
-        var problem = CompanionNames.Problem(name);
+        var problem = ClientNames.Problem(name);
         if (problem.Length > 0)
             return problem;
 
