@@ -571,6 +571,10 @@ main.wide .beside dl {
   height: 520px;
 }
 
+.window.anims canvas {
+  height: 600px;
+}
+
 :root[data-still] .window {
   display: none;
 }
