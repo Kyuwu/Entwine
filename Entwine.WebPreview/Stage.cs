@@ -63,6 +63,8 @@ internal sealed class Stage
     private readonly FieldInfo overPat = typeof(ActInput).GetField("overPat", Private)!, press = typeof(ActInput).GetField("press", Private)!;
     private readonly List<(string Line, float Age)> said = new();
 
+    private readonly StageAnims anims;
+    private string scene = "hands";
     private bool strolling, viewed;
     private float strolled;
 
@@ -106,7 +108,10 @@ internal sealed class Stage
         actors[0] = new Actor { Body = you, Motion = new Motion(you.Character, 0f), Colour = new Vector3(1f, 0.494f, 0.714f) };
         actors[1] = new Actor { Body = friend, Motion = new Motion(friend.Character, 1.7f), Colour = new Vector3(0.424f, 0.776f, 1f) };
         foreach (var actor in actors)
+        {
             actor.Body.Member.Runtime.Surface = new BodySurface { WholeSkin = Mannequin.Touchable(Skin, actor.Body.Character, SkinBones) };
+            actor.Body.Member.Runtime.Race = StageAnims.Model;
+        }
 
         game.Own.Note = Heard;
         game.Camera = camera.Project;
@@ -125,6 +130,26 @@ internal sealed class Stage
 
         // Nobody here comes from an older version: What's new opens as one looked up again, that closes with a click.
         config.LastSeenVersion = Entwine.Changelog.Running;
+        anims = new StageAnims(game.Deformer.Anims)
+        {
+            // In the game a pair is only drawn on the user's spot; here she goes there.
+            Gather = () =>
+            {
+                strolling = false;
+                Send(actors[0], actors[0].At, actors[0].Yaw, false);
+                Send(actors[1], actors[0].At, actors[0].Yaw, false);
+                actors[1].Dragged = true;
+                foreach (var actor in actors)
+                    actor.Motion.Do(Doing.Stand);
+            },
+            Part = () =>
+            {
+                if (Vector3.Distance(actors[0].At, actors[1].At) < 0.3f || strolling)
+                    Stand(scene == "walk" ? "hands" : scene);
+            },
+            There = () => actors.All(a => Vector3.Distance(a.At, a.Goal) < 0.01f),
+        };
+        game.Animations = anims;
         main = new MainWindow(plugin) { IsOpen = !narrow };
         settings = new SettingsWindow(plugin);
         news = new ChangelogWindow(plugin);
@@ -136,10 +161,11 @@ internal sealed class Stage
         Part("<Wheel>k__BackingField", new EmoteWheel(plugin));
 
         // The windows beside the page's text: the same plugin, so what is switched there is switched here.
-        var (touch, pairs) = (new MainWindow(plugin), new MainWindow(plugin));
+        var (touch, pairs, moves) = (new MainWindow(plugin), new MainWindow(plugin), new MainWindow(plugin));
         touch.Show(MainWindow.Tab.Touch);
         pairs.Show(MainWindow.Tab.Pairs);
-        beside = new() { ["touch"] = touch, ["pairs"] = pairs };
+        moves.Show(MainWindow.Tab.Animations);
+        beside = new() { ["touch"] = touch, ["pairs"] = pairs, ["anims"] = moves };
 
         Together("hands", at: true);
     }
@@ -189,8 +215,14 @@ internal sealed class Stage
             case "view": (camera.Yaw, camera.Pitch, camera.Far) = (0.42f, 0.12f, 3.75f); break;
             case "closer": Zoom(0.82f); break;
             case "further": Zoom(1.22f); break;
+            case "anim":
+                if (main.IsOpen)
+                    main.Show(MainWindow.Tab.Animations);
+                anims.Play("Slow dance");
+                break;
             case "wave": actors[1].Motion.Do(Doing.Wave); break;
             case "dance" or "kneel":
+                anims.Stop();
                 var doing = what == "dance" ? Doing.Dance : Doing.Kneel;
                 var stop = actors[0].Motion.Doing == doing;
                 foreach (var actor in actors)
@@ -204,6 +236,13 @@ internal sealed class Stage
 
     /// <summary> Puts the two as they stand for something, with what it needs switched on for the user, as on Entwine's Touch tab. </summary>
     private void Together(string what, bool at = false)
+    {
+        anims.Ends();
+        scene = what;
+        Stand(what, at);
+    }
+
+    private void Stand(string what, bool at = false)
     {
         strolling = what == "walk";
 
@@ -290,6 +329,7 @@ internal sealed class Stage
             actor.Body.Character.Place(actor.At, actor.Yaw, Actor.Size);
         }
 
+        anims.Step();
         game.Frame(dt);
         for (var i = said.Count - 1; i >= 0; i--)
         {
@@ -387,9 +427,9 @@ internal sealed class Stage
         if (Environment.TickCount64 - steppedAt > 30)
             Step(dt);
         Theme.Tick(game.Config.Enabled, dt);
-        var before = Opened;
+        var (before, asked) = (Opened, anims.Now);
         Alone(beside[which], ImGui.GetIO().DisplaySize, ImGuiWindowFlags.None);
-        return (Opened & ~before) != 0;
+        return (Opened & ~before) != 0 || anims.Now != null && !ReferenceEquals(anims.Now, asked);
     }
 
     private int Opened => (settings.IsOpen ? 1 : 0) | (guide.IsOpen ? 2 : 0) | (news.IsOpen ? 4 : 0) | (main.IsOpen ? 8 : 0);
@@ -491,6 +531,7 @@ internal sealed class Stage
             if (grip != Grip.View)
             {
                 strolling = false;
+                anims.Ends();
                 foreach (var actor in actors)
                 {
                     actor.Body.Member.Runtime.HandInHand = false;
