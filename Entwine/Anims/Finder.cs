@@ -84,6 +84,9 @@ internal static partial class Finder
         public required Phrase G, O;
         public required EmoteId Emote;
         public required SortedDictionary<int, string> Files;
+
+        /// <summary> The way into it that the same option has. </summary>
+        public IReadOnlyDictionary<int, string>? Starts;
         public required bool OnAtFirst;
 
         /// <summary> The side its words give it, if any, and where that was read. </summary>
@@ -220,7 +223,7 @@ internal static partial class Finder
 
                 looked = true;
                 return lewd = Files.Groups.SelectMany(g => g.Options.Select(o => o.Name).Append(g.Name)).Distinct(StringComparer.Ordinal).Take(400).Select(n => Named(n))
-                    .Append(Name).Concat(Files.Tags.Select(Named)).Select(n => LewdIn(n, this)).FirstOrDefault(w => w != null)
+                    .Append(Name).Concat(Files.Tags.Select(Named)).Select(n => LewdIn(n, () => Counts)).FirstOrDefault(w => w != null)
                     ?? LewdIn([Files.Author])
                     ?? LewdIn(Files.Groups.SelectMany(g => g.Options.Select(o => o.Description).Append(g.Description)).Prepend(Files.Description).Distinct(StringComparer.Ordinal).Take(400));
             }
@@ -284,8 +287,18 @@ internal static partial class Finder
 
             var byEmote = new Dictionary<EmoteId, SortedDictionary<int, string>>();
             var order = new List<EmoteId>();
+            Dictionary<EmoteId, SortedDictionary<int, string>>? starts = null;
             foreach (var (game, local) in option.Files)
             {
+                if (EmoteNames.TryReadStart(game, out var of, out var into) && !Bodies.TakesNoPart(of))
+                {
+                    starts ??= [];
+                    if (!starts.TryGetValue(into, out var ways))
+                        starts[into] = ways = [];
+                    ways.TryAdd(of, local);
+                    continue;
+                }
+
                 if (!EmoteNames.TryRead(game, out var race, out var emote) || Bodies.TakesNoPart(race))
                     continue;
                 if (!byEmote.TryGetValue(emote, out var files))
@@ -302,7 +315,7 @@ internal static partial class Finder
 
             var words = g < 0 ? Phrase.Empty : Named(option.Name);
             foreach (var emote in order.OrderBy(e => e.Place).ThenBy(e => e.Number).ThenBy(e => e.Key, StringComparer.Ordinal).Take(MostPieces - Pieces.Count))
-                Pieces.Add(new Piece { Mod = this, Group = g, Option = o, G = group, O = words, Emote = emote, Files = byEmote[emote], OnAtFirst = on });
+                Pieces.Add(new Piece { Mod = this, Group = g, Option = o, G = group, O = words, Emote = emote, Files = byEmote[emote], Starts = starts?.GetValueOrDefault(emote), OnAtFirst = on });
         }
 
         /// <summary> What the mod has without any option is often in its options once more. </summary>

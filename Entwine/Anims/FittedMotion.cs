@@ -12,7 +12,11 @@ namespace Entwine.Anims;
 /// <param name="Wearer"> Their own bones. </param>
 /// <param name="Size"> How large they are drawn: the scale of their root. </param>
 /// <param name="Everyday"> The animation is an everyday one. </param>
-internal readonly record struct AnimRole(BoneMotion Motion, ClipBody? MadeOn, ClipBody Wearer, float Size = 1f, bool Everyday = false);
+internal readonly record struct AnimRole(BoneMotion Motion, ClipBody? MadeOn, ClipBody Wearer, float Size = 1f, bool Everyday = false)
+{
+    /// <summary> The way into it, made on this body; null for none. </summary>
+    public (BoneMotion Motion, ClipBody MadeOn)? Lead { get; init; }
+}
 
 /// <summary>
 /// A movement made to measure for one body among those it plays with. Each bone turns as far from its rest as it does in the movement: at rest a woman's hips and feet are turned a few
@@ -39,6 +43,12 @@ internal sealed class FittedMotion
     /// <summary> True when this one faces the one who stays from a spot of its own, and how far off that is. </summary>
     private readonly bool facing;
     private readonly float far;
+
+    /// <summary> The way into this movement, played once before it, at the same place as this; null for none. </summary>
+    public FittedMotion? Lead { get; private set; }
+
+    /// <summary> How far in front of the one who stays this one's own spot is, in its own space; 0 for on the same one. </summary>
+    public float Far => facing ? far : 0f;
 
     /// <summary> How much higher the hips have to be over the time it takes, for the feet to be where the movement has them; empty for a body like the one it was made on. </summary>
     private readonly float[] lifts = [];
@@ -126,12 +136,20 @@ internal sealed class FittedMotion
     }
 
     /// <summary> Where the hips go at a moment of the movement (in its own seconds) that has them at a place: the bone everything hangs on, in the space of the body. </summary>
-    public (Vector3 At, Quaternion Turn) Put(float time, Vector3 at, Quaternion turn)
+    /// <param name="apart"> How far the user set this one off by hand from where the movement has it (<see cref="AnimApart"/>), in metres and against the one who stays: all of the body as one piece, turned on
+    /// its own spot. </param>
+    /// <param name="size"> How large the body is drawn, so that a centimetre is one. </param>
+    public (Vector3 At, Quaternion Turn) Put(float time, Vector3 at, Quaternion turn, in LineUpOffset apart = default, float size = 1f)
     {
         at.Y += Lift(time);
         if (facing)
             (at, turn) = (new Vector3(-at.X, at.Y, far - at.Z), Quaternion.Normalize(HalfRound * turn));
-        return (at + Aside, turn);
+        at += Aside;
+        if (apart == LineUpOffset.Zero || !(size > 0f))
+            return (at, turn);
+
+        var spot = new Vector3(0f, 0f, Far);
+        return (spot + Vector3.Transform(at - spot, apart.Turning) + apart.Local / size, Quaternion.Normalize(apart.Turning * turn));
     }
 
     private static readonly Quaternion HalfRound = new(0f, 1f, 0f, 0f);
@@ -189,12 +207,42 @@ internal sealed class FittedMotion
             placed.Add(next);
         }
 
+        // The way in ends where the movement begins, so it is as far aside.
+        for (var i = 0; i < made.Length; i++)
+        {
+            if (roles[i].Lead is { } lead)
+            {
+                var into = new FittedMotion(roles[i] with { Motion = lead.Motion, MadeOn = lead.MadeOn, Lead = null }, i != still ? opposite : null) { Aside = made[i].Aside };
+                if (Flows(into, made[i], roles[i].Wearer))
+                    made[i].Lead = into;
+            }
+        }
+
         return made;
     }
 
-    /// <summary> Moments a second, and at the most, that are looked at. </summary>
+    /// <summary> No joint may be further than this, in metres, from where the movement has it as the way in ends. </summary>
+    private const float FlowsWithin = 0.15f;
+
+    /// <summary> A way in ends where the movement it leads to begins. Half of those in people's mods do not: they are the game's own, or another animation's, that came along, and the body would
+    /// leap from one to the other. </summary>
+    private static bool Flows(FittedMotion lead, FittedMotion main, ClipBody wearer)
+    {
+        var (ends, begins) = (new Figure(lead.Motion, wearer, lead), new Figure(main.Motion, wearer, main));
+        ends.At(lead.Motion.Duration * 0.9999f);
+        begins.At(0f);
+        for (var i = 0; i < Figure.Points; i++)
+        {
+            if (ends.Has(i) && begins.Has(i) && !(Vector3.Distance(ends.Place(i), begins.Place(i)) <= FlowsWithin))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary> Moments a second, and at the most, that are looked at: a dance that goes on for a whole song has as many for each of its steps as a short one, or the feet leave the floor between them. </summary>
     private const float PerSecond = 15f;
-    private const int MostMoments = 900;
+    private const int MostMoments = (int)(BoneMotion.LongestHere * PerSecond);
 
     /// <summary> How much higher the hips of the wearer have to be at each moment, so that what bears the body is as high as it is on the body the movement was made on. What bears it is
     /// whatever is lowest: feet, or the back, or knees and hands. </summary>

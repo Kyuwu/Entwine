@@ -674,6 +674,9 @@ internal sealed partial class HandState
     /// <summary> The serial number of the ask last taken, so one ask is never taken twice. </summary>
     public int ActSerial = int.MinValue;
 
+    /// <summary> How long no act has had the hand, in seconds. </summary>
+    public float FreeFor;
+
     /// <summary> Why the last act asked of this hand could not begin, as the log was told, and how long ago that was in seconds: so the log hears of it once, not every frame. </summary>
     public string? Refused;
     public float RefusedFor;
@@ -843,6 +846,12 @@ internal sealed partial class Member
 
     /// <summary> Set by the host, from the game's main thread: this character looks at the user's own character, turning its head toward theirs (see <see cref="Gaze"/>). </summary>
     public volatile bool GazeAtLocal;
+
+    /// <summary> While an animation of the tab plays on them: the face it asks for right now, by the game's name for it, empty for none; and where whom they target is, in the world, as the game
+    /// itself has a head turn toward a target, with that character when it is in the scene. </summary>
+    public string FaceCue = string.Empty;
+    public Vector3? LookAt;
+    public Member? LookWho;
 
     /// <summary> How far that look has gone. </summary>
     public readonly GazeState Gaze = new();
@@ -1291,9 +1300,8 @@ internal sealed partial class LinkEngine
         }
 
         // Asked where the plugs are in; whoever asks from here on takes the bodies as the plugs' own bones leave them.
-        if (skinInsideAsked)
+        if (insideSkinStep == stepCount)
             touchStamp++;
-        skinInsideAsked = false;
 
         foreach (var member in members)
         {
@@ -1369,7 +1377,7 @@ internal sealed partial class LinkEngine
 
             any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active || member.Climax.Shows || member.React.Peak > 0f || member.Sway.Count > 0 || member.KissLift != 0f
                    || member.KissWeight > 0f || member.KissEyes > 0f || member.KissFace > 0f || member.Stands || member.Glad > 0f || member.React.Pleased > 0f || CumEyesShow(member)
-                   || member.Along != Vector3.Zero || member.AlongVelocity != Vector3.Zero || member.LateKicks.Count > 0;
+                   || member.Along != Vector3.Zero || member.AlongVelocity != Vector3.Zero || member.LateKicks.Count > 0 || member.Size is { Shows: true };
         }
 
         CarryThings(members, dt);
@@ -1587,7 +1595,7 @@ internal sealed partial class LinkEngine
         {
             var was = spot.Found;
             ReadSpot(spot, ready ? editor : null);
-            if (spot.Found && !was)
+            if (spot.Found && !was && !Member.IsTold(spot.Setup))
                 Note?.Invoke($"{member.Label}: spot \"{spot.Setup.Name}\" found");
         }
 
@@ -2085,6 +2093,7 @@ internal sealed partial class LinkEngine
                 if (!Contains(members, target.Owner) || !target.Owner.Sockets.Contains(target))
                 {
                     plug.Target = null;
+                    (plug.RoomIn, plug.RoomSkin) = (null, 0f);
                     plug.SpringValid = false;
                     plug.Unseen = false;
                     plug.UnseenFor = 0f;
@@ -2602,6 +2611,7 @@ internal sealed partial class LinkEngine
             ForgetReach(plug);
 
         plug.Target = socket;
+        (plug.RoomIn, plug.RoomSkin) = (null, 0f);
         plug.SpringValid = false;
         plug.InsideMemory = 0f;
         plug.AwayFor = 0f;

@@ -9,8 +9,9 @@ using Entwine.Deform;
 
 namespace Entwine.Pairing;
 
-/// <summary> Something the user's own hand does, as it goes out to pairs: a pet, or a hold as it begins. </summary>
-internal readonly record struct LiveOut(int Local, bool Right, ActKind Kind, string Target, string Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Watched, int Strokes = 0, bool Foot = false);
+/// <summary> Something the user's own hand does, as it goes out to pairs: a pet, or a hold as it begins. That its place is one for <paramref name="Adult"/>s is not sent, only noted (<see cref="BoxNote"/>). </summary>
+internal readonly record struct LiveOut(int Local, bool Right, ActKind Kind, string Target, string Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Watched, int Strokes = 0, bool Foot = false,
+    bool Adult = false);
 
 /// <summary> Something a pair's hand does, as it came in: a pet or a hold, never a slap. </summary>
 internal readonly record struct LiveIn(string From, int Serial, bool Right, ActKind Kind, string Target, uint Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Ended, int Strokes = 0, bool Foot = false);
@@ -78,6 +79,16 @@ internal sealed class PairLive
     /// <summary> How often the partner's box is written again while intimate mode is on, so their screen knows this one still follows. </summary>
     public static TimeSpan IntimateEvery { get; set; } = TimeSpan.FromSeconds(1);
 
+    /// <summary> The same while an animation is on with them, or may be. </summary>
+    public static TimeSpan AnimEvery { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary> And while the user only plays one alone that they see: it goes on by itself there, and this says that it still does. </summary>
+    public static TimeSpan LoneEvery { get; set; } = TimeSpan.FromSeconds(3);
+
+    /// <summary> And the least time between two boxes for news of one. What is said to a question is news, so with less anybody who asks on and on would use up what the user may write, and their holds on
+    /// others would drop. </summary>
+    public static TimeSpan AnimNewsGap { get; set; } = TimeSpan.FromMilliseconds(300);
+
     /// <summary> A press of Sync that could not be written is tried again after this, not after <see cref="RetryAfter"/>: it is only acted on for 3 s (ToolsWire.PressFresh). </summary>
     public static TimeSpan PressRetryAfter { get; set; } = TimeSpan.FromMilliseconds(500);
 
@@ -116,7 +127,7 @@ internal sealed class PairLive
         public Vector2 On, Way;
         public float Strength;
         public Vector3 Pull;
-        public bool Watched;
+        public bool Watched, Adult;
         public int Strokes;
         public long At;
 
@@ -144,6 +155,9 @@ internal sealed class PairLive
         public bool LineUpSays, LineUpNews;
         public LineUpShared LineUpSaid;
         public long LineUpChangedAt = LongAgo;
+
+        /// <summary> What was in the boxes that got there. </summary>
+        public BoxNotes Notes;
     }
 
     private sealed class In
@@ -182,6 +196,34 @@ internal sealed class PairLive
         public Cum.CumNews CumHeard;
         public long CumAge, CumSeenAt;
         public byte CumSerialTaken, CumCleansTaken;
+
+        /// <summary> A newer box came in since the last look, with what it said of an animation and when the mailbox got it. </summary>
+        public bool AnimNew;
+        public AnimShared? Anim;
+        public long AnimWritten;
+
+        /// <summary> The same for what they play alone. </summary>
+        public bool LoneNew;
+        public LoneSaid? Lone;
+
+        /// <summary> The least there was between the time in one of their boxes and the user's own clock: how far those two are apart, and the quickest way here. </summary>
+        public long Least = long.MaxValue;
+
+        /// <summary> What was in their boxes, and that the last one was not believed for its time. </summary>
+        public BoxNotes Notes;
+        public bool ClocksApart;
+    }
+
+    /// <summary> What a pair's box is to say of an animation, by name: one out of sight for a blink must not read there as over. </summary>
+    private sealed class AnimOut
+    {
+        /// <summary> Null: it is over, and only stays here until a box without it is with them. </summary>
+        public AnimShared? Said;
+        public bool News;
+
+        /// <summary> What the user plays alone, which they see. </summary>
+        public LoneSaid? Lone;
+        public bool Empty => Said == null && Lone == null;
     }
 
     private readonly IMailbox mailbox;
@@ -224,6 +266,16 @@ internal sealed class PairLive
     private readonly Dictionary<string, ToolsWire.Knows> knowsHeard = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, long> lineUpHeardAt = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, AnimOut> animsOut = new(StringComparer.Ordinal);
+
+    /// <summary> Half of how long the mailbox takes to answer a write, in milliseconds: so long a box is on its way there, or from there. Two screens would be that far apart in an animation otherwise. </summary>
+    private double trip;
+    private bool tripKnown;
+    private const double TripMost = 250.0;
+
+    /// <summary> Ends the question that is being held, when a pair came that it does not ask about. </summary>
+    private CancellationTokenSource? holding;
 
     /// <summary> The user's newest cum news, when what it tells of happened, and when it last changed (it goes out for CumWire.Fresh after that). </summary>
     private Cum.CumNews cumNews;
@@ -287,6 +339,7 @@ internal sealed class PairLive
                 pressesSettled.Clear();
                 knowsHeard.Clear();
                 lineUpHeardAt.Clear();
+                animsOut.Clear();
                 session = NewSession();
                 nextSerial = 1;
                 nextThingSerial = ThingStart();
@@ -357,12 +410,21 @@ internal sealed class PairLive
                 ins.Remove(known);
             }
 
+            var came = false;
             foreach (var link in hear)
             {
                 if (ins.ContainsKey(link.Identity) || link.SecretBytes() is not { } secret)
                     continue;
 
                 ins[link.Identity] = new In { LinkSecret = link.Secret, Secret = secret, Address = PairCrypto.LiveAddress(secret, link.Identity) };
+                came = true;
+            }
+
+            // Whoever came into sight is not in the question that is held now, and would not be heard for as long as that is.
+            if (came && holding is { } held)
+            {
+                holding = null;
+                _ = held.CancelAsync();
             }
 
             if (farewells.Count > 0)
@@ -392,7 +454,7 @@ internal sealed class PairLive
             var sent = new Sent
             {
                 Serial = nextSerial++, Local = act.Local, Right = act.Right, Foot = act.Foot, Kind = ActKinds.Played(act.Kind), Target = act.Target, Place = PairCrypto.PlaceTag(act.Place),
-                On = act.On, Way = act.Way, Strength = act.Strength, Pull = act.Pull, Watched = act.Watched, Strokes = act.Strokes, At = ticks(),
+                On = act.On, Way = act.Way, Strength = act.Strength, Pull = act.Pull, Watched = act.Watched, Adult = act.Adult, Strokes = act.Strokes, At = ticks(),
             };
 
             if (sent.Kind == ActKind.Hold)
@@ -549,7 +611,7 @@ internal sealed class PairLive
             // The ones touched and the intimate partner first, then whoever has waited the longest: with little budget nobody is left out for their place in a list.
             var order = new List<(bool First, Out State)>(outs.Count);
             foreach (var state in outs.Values)
-                order.Add((state.Identity == intimateWith || holds.Exists(sent => sent.Target == state.Identity) || shots.Exists(sent => sent.Target == state.Identity), state));
+                order.Add((state.Identity == intimateWith || animsOut.ContainsKey(state.Identity) || holds.Exists(sent => sent.Target == state.Identity) || shots.Exists(sent => sent.Target == state.Identity), state));
             order.Sort(static (a, b) => a.First != b.First ? (a.First ? -1 : 1) : a.State.WrittenAt.CompareTo(b.State.WrittenAt));
             foreach (var (_, state) in order)
             {
@@ -598,25 +660,30 @@ internal sealed class PairLive
                 var lineUpNews = state.LineUpSays && state.LineUpNews && since >= (long)NewGap.TotalMilliseconds * (low ? 2 : 1);
                 var lineUpKept = state.LineUpSays && (state.LineUpSaid.On || now - state.LineUpChangedAt < (long)IntimateLastKept.TotalMilliseconds)
                                  && since >= (long)IntimateEvery.TotalMilliseconds;
-                news |= lineUpNews;
+
+                // An animation goes on there only while they hear of it, so its word goes out with little budget too, and one that did not get there is tried again soon.
+                var anim = animsOut.GetValueOrDefault(state.Identity);
+                news |= lineUpNews || (anim != null && ((anim.News && since >= (long)AnimNewsGap.TotalMilliseconds) || (anim.Said != null && since >= (long)AnimEvery.TotalMilliseconds) || (anim.Lone != null && since >= (long)LoneEvery.TotalMilliseconds)));
                 var due = (state.Dirty && since >= wait) || (holding && since >= (long)HoldEvery.TotalMilliseconds)
                           || (things.Count > 0 && since >= (long)ThingEvery.TotalMilliseconds)
                           || news || (partner && IntimateOn && since >= (long)IntimateEvery.TotalMilliseconds)
                           || toolsNews || cumDue || lineUpKept;
-                var retry = pressWaits || cumWaits ? PressRetryAfter : RetryAfter;
+                var retry = pressWaits || cumWaits || anim != null ? PressRetryAfter : RetryAfter;
                 if (!due || now - state.FailedAt < (long)retry.TotalMilliseconds || (tokens - writes.Count < 5 && !(touched && state.Urgent) && !news && !toolsNews && !(partner && cumDue)))
                     continue;
 
-                writes.Add(new Write(state, Seal(state, now), PairCrypto.WriteToken(deviceSecret, state.Address), false, state.Urgent, holding || things.Count > 0,
-                    (partner && state.IntimateNews) || (state.LineUpSays && state.LineUpNews), pressWaits, cumWaits, state.ThingNews));
+                writes.Add(new Write(state, Seal(state, now, out var note), PairCrypto.WriteToken(deviceSecret, state.Address), false, state.Urgent, holding || things.Count > 0,
+                    (partner && state.IntimateNews) || (state.LineUpSays && state.LineUpNews), pressWaits, cumWaits, state.ThingNews, note, anim));
                 state.Dirty = state.Urgent = state.ToolsNews = state.CumNews = state.ThingNews = false;
                 if (partner)
                     state.IntimateNews = false;
                 state.LineUpNews = false;
+                if (anim != null)
+                    anim.News = false;
             }
 
             foreach (var state in farewells)
-                writes.Add(new Write(state, Seal(state, now, nothing: true), PairCrypto.WriteToken(deviceSecret, state.Address), true, true, false, false, false, false, false));
+                writes.Add(new Write(state, Seal(state, now, out var last, nothing: true), PairCrypto.WriteToken(deviceSecret, state.Address), true, true, false, false, false, false, false, last));
             farewells.Clear();
         }
 
@@ -647,15 +714,17 @@ internal sealed class PairLive
     private const int WritesAtOnce = 8;
 
     /// <summary> One sealed box to put: whose, its bytes and token, whether it is the last word to them, and what news it has in it. </summary>
-    private readonly record struct Write(Out State, byte[] Blob, string Token, bool Farewell, bool WasUrgent, bool HasHolds, bool HadNews, bool HadPress, bool HadCum, bool HadThing);
+    private readonly record struct Write(Out State, byte[] Blob, string Token, bool Farewell, bool WasUrgent, bool HasHolds, bool HadNews, bool HadPress, bool HadCum, bool HadThing, BoxNote Note,
+        AnimOut? HadAnim = null);
 
     /// <summary> Puts one sealed box where its pair looks for it, if the budget has room, and notes how that went: what did not get there stays news. </summary>
     private async Task PutAsync(Write write, CancellationToken cancel)
     {
-        var (state, blob, token, farewell, wasUrgent, hasHolds, hadNews, hadPress, hadCum, hadThing) = write;
+        var (state, blob, token, farewell, wasUrgent, hasHolds, hadNews, hadPress, hadCum, hadThing, note, hadAnim) = write;
         bool may;
+        long sent;
         lock (gate)
-            may = Take();
+            (may, sent) = (Take(), ticks());
 
         var result = may ? await mailbox.PutAsync(MailKind.Live, state.Address, blob, token, cancel).ConfigureAwait(false) : PutResult.Unreachable;
         lock (gate)
@@ -665,6 +734,12 @@ internal sealed class PairLive
                 state.WrittenAt = ticks();
                 state.HadHolds = hasHolds;
                 state.FailedAt = LongAgo;
+                state.Notes.Take(note, state.WrittenAt);
+                Timed(state.WrittenAt - sent);
+
+                // They have a box without it now, unless there is something to say again since.
+                if (hadAnim is { Empty: true, News: false } && animsOut.GetValueOrDefault(state.Identity) == hadAnim)
+                    animsOut.Remove(state.Identity);
                 if (hadPress && !state.ToolsNews)
                     pressesSettled.Add((state.Identity, true));
             }
@@ -677,20 +752,44 @@ internal sealed class PairLive
                 state.LineUpNews |= hadNews && state.LineUpSays;
                 state.ToolsNews |= hadPress;
                 state.CumNews |= hadCum;
+                if (hadAnim != null)
+                    hadAnim.News = true;
                 if (may)
                     state.FailedAt = ticks();
             }
         }
     }
 
-    /// <summary> The box for one pair as it stands: what concerns them of the last pets and of the holds that go on. </summary>
-    private byte[] Seal(Out state, long now, bool nothing = false)
+    /// <summary> Whose body a hand is on, as the one who reads the box sees it. </summary>
+    private static BoxParts PartOf(string target, string reader, string writer) => target == reader ? BoxParts.OnReader : target == writer ? BoxParts.OnSelf : BoxParts.OnOthers;
+
+    /// <summary> The box for one pair as it stands: what concerns them of the last pets and of the holds that go on. <paramref name="note"/>: what of that is in it. </summary>
+    private byte[] Seal(Out state, long now, out BoxNote note, bool nothing = false)
     {
+        BoxParts had = 0, held = 0, adult = 0, left = 0;
         Span<byte> plain = stackalloc byte[PairCrypto.LiveBytes];
         plain.Clear();
         BinaryPrimitives.WriteUInt64LittleEndian(plain, session);
         BinaryPrimitives.WriteInt64LittleEndian(plain[8..], wallClock());
         var count = 0;
+
+        // In a last word too: the hold or the limb is over there, and an animation is not.
+        var animated = animsOut.TryGetValue(state.Identity, out var anim) && anim.Said != null ? 1 : 0;
+        if (animated > 0)
+        {
+            AnimWire.Write(plain.Slice(HeaderBytes, RecordBytes), anim!.Said!.Value, now + (long)trip);
+            count++;
+            had |= anim.Said is { Plays: not 0 } or { Asks: not 0 } ? BoxParts.Anim : 0;
+        }
+
+        if (anim?.Lone is { } lone)
+        {
+            LoneWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), lone, now + (long)trip);
+            count++;
+            animated++;
+            had |= BoxParts.Anim;
+        }
+
         if (!nothing)
         {
             var intimate = intimateWith.Length > 0 && intimateWith == state.Identity;
@@ -698,13 +797,14 @@ internal sealed class PairLive
             var pressed = pressesOut.TryGetValue(state.Identity, out var press);
             var pressRecord = pressed && !intimate && now - press.At <= ToolsWire.PressFresh;
 
-            // Further off than an Entwine before 1.9 reads, a second word for that one goes behind it.
+            // Further off than an Entwine before 1.8.1 reads, a second word for that one goes behind it.
             var lineUp = state.LineUpSays;
             var lineUpOlder = lineUp ? LineUpWire.ForOlder(state.LineUpSaid) : null;
             var lineUps = lineUp ? lineUpOlder != null ? 2 : 1 : 0;
             var cumRecord = now - cumChangedAt <= Cum.CumWire.Fresh;
-            var room = MaxRecords - (intimate ? 1 : 0) - lineUps - (pressRecord ? 1 : 0) - (cumRecord ? 1 : 0) - Math.Min(things.Count, 4);
-            var tooMany = -room;
+            var last = MaxRecords - (intimate ? 1 : 0) - lineUps - (pressRecord ? 1 : 0) - (cumRecord ? 1 : 0);
+            var room = last - Math.Min(things.Count, 4);
+            var tooMany = animated - room;
             foreach (var list in (ReadOnlySpan<List<Sent>>)[shots, holds])
             {
                 foreach (var sent in list)
@@ -718,15 +818,23 @@ internal sealed class PairLive
             {
                 foreach (var sent in list)
                 {
+                    var part = PartOf(sent.Target, state.Identity, myIdentity);
                     if (!Concerns(state, sent) || count >= room)
+                    {
+                        left |= Concerns(state, sent) ? part : 0;
                         continue;
+                    }
 
                     if (tooMany > 0 && ReferenceEquals(list, shots))
                     {
                         tooMany--;
+                        left |= part;
                         continue;
                     }
 
+                    had |= part;
+                    held |= sent.Kind == ActKind.Hold ? part : 0;
+                    adult |= sent.Adult ? part : 0;
                     var record = plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes);
                     BinaryPrimitives.WriteUInt32LittleEndian(record, sent.Serial);
                     record[4] = (byte)((byte)sent.Kind | (sent.Foot ? FootKind : 0));
@@ -751,11 +859,15 @@ internal sealed class PairLive
             // Limbs on things go to every pair in sight and never give way to pets: one left out would come off there.
             foreach (var thing in things)
             {
-                if (count >= MaxRecords - (intimate ? 1 : 0) - lineUps - (pressRecord ? 1 : 0) - (cumRecord ? 1 : 0))
+                if (count >= last)
+                {
+                    left |= BoxParts.OnThings;
                     break;
+                }
 
                 ThingWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), thing.Thing with { Serial = thing.Serial });
                 count++;
+                had |= BoxParts.OnThings;
             }
 
             if (intimate)
@@ -769,12 +881,16 @@ internal sealed class PairLive
 
                 IntimateWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), intimateSays, flow, default);
                 count++;
+
+                // The last press stays in this record for as long as the mode is on: it is news only while they would act on it.
+                had |= (IntimateOn ? BoxParts.Intimate : 0) | (pressed && now - press.At <= ToolsWire.PressFresh ? BoxParts.Sync : 0);
             }
 
             if (lineUp)
             {
                 LineUpWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), state.LineUpSaid);
                 count++;
+                had |= state.LineUpSaid.On ? BoxParts.Adjust : 0;
             }
 
             if (lineUpOlder is { } older)
@@ -787,15 +903,19 @@ internal sealed class PairLive
             {
                 ToolsWire.WritePress(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), press.Number, (int)(now - press.At), ToolsWire.ThisBuild);
                 count++;
+                had |= BoxParts.Sync;
             }
 
             if (cumRecord)
             {
                 Cum.CumWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), cumNews with { MsAgo = (int)Math.Clamp(now - cumEventAt, 0, int.MaxValue) });
                 count++;
+                had |= BoxParts.Cum;
             }
         }
 
+        // Of several hands alike one in the box is enough to say it is there: what gives way is a pet of a moment ago.
+        note = new BoxNote(had, held, adult, left & ~had);
         plain[16] = (byte)count;
 
         ToolsWire.WriteTail(plain, ToolsWire.ThisBuild);
@@ -1044,6 +1164,114 @@ internal sealed class PairLive
         }
     }
 
+    /// <summary> What a pair's box says of an animation the two play or may play, from now on; null for nothing, which their next box tells them. <paramref name="news"/>: that goes out at once, and not
+    /// with the next second's. Kept while they are out of sight. </summary>
+    public void SayAnim(string with, in AnimShared? said, bool news)
+    {
+        lock (gate)
+        {
+            if (myIdentity.Length == 0 || string.IsNullOrEmpty(with))
+                return;
+
+            if (!animsOut.TryGetValue(with, out var state))
+            {
+                if (said == null)
+                    return;
+                animsOut[with] = state = new AnimOut();
+            }
+
+            news |= said == null != (state.Said == null);
+
+            // The mailbox did not answer a while ago and is looked into only now and then since: the user just asked somebody, and what they say is not to wait for that.
+            if (said != null && state.Said == null && readFailures > 0)
+                nextReadAt = Math.Min(nextReadAt, ticks());
+            state.Said = said;
+            if (!news)
+                return;
+
+            state.News = true;
+            Kick();
+        }
+    }
+
+    /// <summary> The same for what the user plays alone, for a pair who sees it. </summary>
+    public void SayLone(string with, in LoneSaid? said, bool news)
+    {
+        lock (gate)
+        {
+            if (myIdentity.Length == 0 || string.IsNullOrEmpty(with))
+                return;
+
+            if (!animsOut.TryGetValue(with, out var state))
+            {
+                if (said == null)
+                    return;
+                animsOut[with] = state = new AnimOut();
+            }
+
+            news |= said == null != (state.Lone == null);
+            state.Lone = said;
+            if (!news)
+                return;
+
+            state.News = true;
+            Kick();
+        }
+    }
+
+    /// <summary> Every pair's newer box read since the last call, with what they play alone, null for nothing. </summary>
+    public void TakeLones(List<(string From, LoneSaid? Said)> into)
+    {
+        lock (gate)
+        {
+            foreach (var (identity, state) in ins)
+            {
+                if (!state.LoneNew)
+                    continue;
+
+                state.LoneNew = false;
+                into.Add((identity, state.Lone));
+            }
+        }
+    }
+
+    /// <summary> Every pair's newer box read since the last call, with what it says of an animation: one that says nothing is told as well, as then nothing is on there. </summary>
+    public void TakeAnims(List<AnimIn> into)
+    {
+        lock (gate)
+        {
+            foreach (var (identity, state) in ins)
+            {
+                if (!state.AnimNew)
+                    continue;
+
+                state.AnimNew = false;
+                into.Add(new AnimIn(identity, state.Anim, state.AnimWritten, RunOf(state.Session), string.CompareOrdinal(identity, myIdentity) < 0));
+            }
+        }
+    }
+
+    /// <summary> How long a write took: the two ways of it are taken to be alike. </summary>
+    private void Timed(long milliseconds)
+    {
+        var one = Math.Clamp(milliseconds / 2.0, 0.0, TripMost);
+        (trip, tripKnown) = (tripKnown ? trip + (one - trip) / 4.0 : one, true);
+    }
+
+    private bool AnimOn
+    {
+        get
+        {
+            foreach (var state in animsOut.Values)
+            {
+                if (state.Said != null)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
     /// <summary> One question to the mailbox about the live boxes of the pairs heard, held until one of them is written. </summary>
     public async Task ReadAsync(CancellationToken cancel)
     {
@@ -1054,6 +1282,7 @@ internal sealed class PairLive
         var addresses = new List<string>();
         var have = new Dictionary<string, string>(StringComparer.Ordinal);
         long began;
+        CancellationTokenSource hold;
         lock (gate)
         {
             began = ticks();
@@ -1071,16 +1300,37 @@ internal sealed class PairLive
                 if (state.Tag != null)
                     have[state.Address] = state.Tag;
             }
+
+            holding = hold = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         }
 
-        var read = await mailbox.ReadAsync(MailKind.Live, addresses, have, cancel, HoldFor).ConfigureAwait(false);
+        MailRead? read;
+        try
+        {
+            read = await mailbox.ReadAsync(MailKind.Live, addresses, have, hold.Token, HoldFor).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+            return;
+        }
+        finally
+        {
+            lock (gate)
+            {
+                if (ReferenceEquals(holding, hold))
+                    holding = null;
+            }
+
+            hold.Dispose();
+        }
+
         lock (gate)
         {
             var now = ticks();
             if (read == null)
             {
                 readFailures++;
-                nextReadAt = now + (long)(readFailures == 1 ? RetryAfter : RetryLater).TotalMilliseconds;
+                nextReadAt = now + (long)(AnimOn ? PressRetryAfter : readFailures == 1 ? RetryAfter : RetryLater).TotalMilliseconds;
                 return;
             }
 
@@ -1118,9 +1368,12 @@ internal sealed class PairLive
         var theirSession = BinaryPrimitives.ReadUInt64LittleEndian(content);
         var theirTime = BinaryPrimitives.ReadInt64LittleEndian(content[8..]);
         int count = content[16];
-        if (Math.Abs(theirTime - wallClock()) > (long)ClockSlack.TotalMilliseconds || HeaderBytes + count * RecordBytes > content.Length)
+        state.ClocksApart = Math.Abs(theirTime - wallClock()) > (long)ClockSlack.TotalMilliseconds;
+        if (state.ClocksApart || HeaderBytes + count * RecordBytes > content.Length)
             return;
 
+        BoxParts had = 0, held = 0, left = 0;
+        var whyLeft = BoxWhy.None;
         var first = !state.Known || state.Session != theirSession;
         if (first)
         {
@@ -1128,6 +1381,7 @@ internal sealed class PairLive
             (state.Known, state.Session, state.Highest) = (true, theirSession, 0);
             state.HasIntimate = state.HasLineUp = false;
             state.Knows = ToolsWire.Knows.None;
+            state.Least = long.MaxValue;
 
             (state.PressNumber, state.PressNew, state.PressFirst) = (0, false, true);
             (state.CumHas, state.CumCleansKnown, state.CumSerialTaken) = (false, false, 0);
@@ -1136,9 +1390,15 @@ internal sealed class PairLive
         var newer = theirTime > state.IntimateTime;
         if (newer)
         {
+            // How old a box is says the mailbox. The time locked into it is the writer's: one that took so much longer than the quickest was kept back, however new it is said to be. The quickest is forgotten
+            // slowly, a second in a hundred, so that a clock that was put back does not leave them unheard for good.
+            state.Least = state.Least == long.MaxValue ? now - theirTime : Math.Min(state.Least + (theirTime - state.IntimateTime) / 100, now - theirTime);
+            var late = now - theirTime - state.Least > (long)IntimateFresh.TotalMilliseconds;
             (state.IntimateTime, state.HasIntimate, state.HasLineUp) = (theirTime, false, false);
             state.Knows = ToolsWire.ReadTail(content);
             knowsHeard[from] = state.Knows;
+            (state.AnimNew, state.Anim, state.AnimWritten) = (age <= (long)IntimateFresh.TotalMilliseconds && !late, null, now - age - (long)trip);
+            (state.LoneNew, state.Lone) = (state.AnimNew, null);
         }
 
         var highest = state.Highest;
@@ -1164,14 +1424,44 @@ internal sealed class PairLive
             if (record[4] == IntimateWire.Kind)
             {
                 if (newer && !state.HasIntimate && age <= (long)IntimateFresh.TotalMilliseconds && IntimateWire.TryRead(record, out var says, out var flow, out _))
+                {
                     (state.HasIntimate, state.IntimateSays, state.IntimateFlow, state.IntimateAge, state.IntimateSeenAt) = (true, says, flow, age, now);
+                    had |= (says & IntimateWire.Says.On) != 0 ? BoxParts.Intimate : 0;
+                }
+
+                continue;
+            }
+
+            if (record[4] == AnimWire.Kind)
+            {
+                if (newer && state is { AnimNew: true, Anim: null } && AnimWire.TryRead(record, state.AnimWritten, out var anim))
+                {
+                    state.Anim = anim;
+                    had |= anim is { Plays: not 0 } or { Asks: not 0 } ? BoxParts.Anim : 0;
+                }
+
+                continue;
+            }
+
+            if (record[4] == LoneWire.Kind)
+            {
+                if (newer && state is { LoneNew: true, Lone: null } && LoneWire.TryRead(record, state.AnimWritten, out var alone))
+                {
+                    state.Lone = alone;
+                    had |= BoxParts.Anim;
+                }
+
                 continue;
             }
 
             if (record[4] == Cum.CumWire.Kind)
             {
                 if (newer && Cum.CumWire.TryRead(record, out var cum))
+                {
                     (state.CumHas, state.CumHeard, state.CumAge, state.CumSeenAt) = (true, cum, (long)age + cum.MsAgo, now);
+                    had |= BoxParts.Cum;
+                }
+
                 continue;
             }
 
@@ -1181,6 +1471,7 @@ internal sealed class PairLive
                 {
                     (state.HasLineUp, state.LineUp, state.LineUpAge, state.LineUpSeenAt) = (true, lineUp, age, now);
                     lineUpHeardAt[from] = now;
+                    had |= lineUp.On ? BoxParts.Adjust : 0;
                 }
 
                 continue;
@@ -1194,6 +1485,7 @@ internal sealed class PairLive
                 {
                     thingsOn |= 1 << onThing.Limb;
                     state.Things[onThing.Limb] = (now, new ThingIn(from, onThing));
+                    had |= BoxParts.OnThings;
                 }
 
                 continue;
@@ -1219,16 +1511,21 @@ internal sealed class PairLive
                 record[18] / 255f, new Vector2((sbyte)record[19] / 127f, (sbyte)record[20] / 127f),
                 new Vector3(BinaryPrimitives.ReadInt16LittleEndian(record[21..]) / 10_000f, BinaryPrimitives.ReadInt16LittleEndian(record[23..]) / 10_000f, BinaryPrimitives.ReadInt16LittleEndian(record[25..]) / 10_000f),
                 false, kind == ActKind.Tap ? record[29] : 0, withHand != record[4]);
+            var part = PartOf(target, myIdentity, from);
 
             if (kind == ActKind.Hold)
             {
                 stillHeld.Add(serial);
-                var known = state.Holds.TryGetValue(serial, out var had);
+                var known = state.Holds.TryGetValue(serial, out var already);
                 if (target.Length == 0 || (!known && age > (long)HoldFresh.TotalMilliseconds))
+                {
+                    (left, whyLeft) = (left | part, target.Length == 0 ? BoxWhy.NotInSight : BoxWhy.TooOld);
                     continue;
+                }
 
+                (had, held) = (had | part, held | part);
                 state.Holds[serial] = (now, act);
-                if (!known || had.Last != act)
+                if (!known || already.Last != act)
                     ready.Add(act);
                 continue;
             }
@@ -1239,9 +1536,19 @@ internal sealed class PairLive
             highest = Math.Max(highest, serial);
 
             if (target.Length == 0 || (long)age + before > (long)Fresh.TotalMilliseconds)
+            {
+                (left, whyLeft) = (left | part, target.Length == 0 ? BoxWhy.NotInSight : BoxWhy.TooOld);
                 continue;
+            }
 
+            had |= part;
             pending.Add((now + (longest - before), act));
+        }
+
+        if (newer)
+        {
+            had |= state is { PressNew: true, PressAge: <= ToolsWire.PressFresh } && state.PressSeenAt == now ? BoxParts.Sync : 0;
+            state.Notes.Take(new BoxNote(had, held, Left: left & ~had, Why: whyLeft), now - age);
         }
 
         state.Highest = highest;
@@ -1379,6 +1686,34 @@ internal sealed class PairLive
 
         tokens -= 1;
         return true;
+    }
+
+    /// <summary> For the page of what pairs get: how things stand with one pair, copied out. False for one who is neither told nor heard. </summary>
+    public bool Look(string identity, out LiveLook look)
+    {
+        look = default;
+        lock (gate)
+        {
+            var (told, heard) = (outs.GetValueOrDefault(identity), ins.GetValueOrDefault(identity));
+            (look.PressedAt, look.CumAt) = (pressesOut.TryGetValue(identity, out var press) ? press.At : BoxNotes.Never, cumChangedAt);
+            if (told != null)
+            {
+                (look.To, look.Failed) = (told.Notes, told.FailedAt != LongAgo);
+                foreach (var hold in holds)
+                    look.On |= Concerns(told, hold) ? PartOf(hold.Target, identity, myIdentity) : 0;
+                look.On |= things.Count > 0 ? BoxParts.OnThings : 0;
+                if (IntimateOn && intimateWith == identity)
+                    (look.On, look.FlowTo) = (look.On | BoxParts.Intimate, intimateFlow);
+                if (told is { LineUpSays: true, LineUpSaid.On: true })
+                    (look.On, look.AdjustFar) = (look.On | BoxParts.Adjust, !LineUpWire.OlderReads(told.LineUpSaid.Offset));
+            }
+
+            if (animsOut.TryGetValue(identity, out var anim) && anim.Said is { } said)
+                (look.On, look.AnimTo) = (look.On | (said is { Plays: not 0 } or { Asks: not 0 } ? BoxParts.Anim : 0), said);
+            if (heard != null)
+                (look.From, look.ClocksApart, look.FlowFrom, look.AnimFrom, look.ReadsFar) = (heard.Notes, heard.ClocksApart, heard.IntimateFlow, heard.Anim, lineUpHeardAt.ContainsKey(identity) ? heard.LineUp.Still != null : null);
+            return told != null || heard != null;
+        }
     }
 
     /// <summary> How many requests may still be made at once. </summary>

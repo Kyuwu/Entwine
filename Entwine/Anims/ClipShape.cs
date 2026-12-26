@@ -59,6 +59,15 @@ internal sealed class ClipShape
     /// <summary> True when it is the very same movement. </summary>
     public bool Same(ClipShape other) => ReferenceEquals(this, other) || Sum(other, 0, 1) < 2000f * Copy * PreviewClip.Joints && Off(other) < Copy;
 
+    /// <summary> True when a joint of one is less than this many metres from the same joint of the other on average. Most that are not are told apart by the first moments. </summary>
+    public bool Near(ClipShape other, float metres)
+    {
+        var (sum, most) = (0f, metres * 1000f * Moments * PreviewClip.Joints);
+        for (var k = 0; k < Moments && sum < most; k++)
+            sum += Sum(other, k, k + 1);
+        return sum < most;
+    }
+
     private float Sum(ClipShape other, int from, int to)
     {
         var sum = 0f;

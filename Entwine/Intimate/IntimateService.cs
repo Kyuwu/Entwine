@@ -47,6 +47,9 @@ internal sealed class IntimateService : IDisposable
     /// <summary> Kept in place, the own character walked off all the same (something the lock does not hold): seen in the render pass, acted on in the frame update. </summary>
     private volatile bool stayWalked;
 
+    /// <summary> A round has just begun, and with it Stay in place is still to come on; and the character stands still, as last seen. </summary>
+    private volatile bool stayNew, ownStands;
+
     /// <summary> Frames in a row in which the lock was on and nothing held the character; and after how many it goes off. </summary>
     private int stayIdle;
     private const int StayIdleMost = 30;
@@ -142,12 +145,14 @@ internal sealed class IntimateService : IDisposable
             plugin.Sounds.Refresh();
             FileLog.Write($"sounds: switched {(on ? "on" : "off")} in the menu");
         };
-        View.PickFriend = which =>
+        View.PickFriend = opening =>
         {
-            var friend = plugin.Configuration.Orbiter ??= new Companions.OrbiterConfig();
-            friend.Goes = which switch { 0 => Companions.OrbiterPlace.Vagina, 1 => Companions.OrbiterPlace.Anus, 2 => Companions.OrbiterPlace.Mouth, _ => Companions.OrbiterPlace.Round };
-            plugin.Configuration.Save();
-            FileLog.Write($"intimate menu: the floating friend goes {(which is >= 0 and < 3 ? $"into the {IntimateView.FriendNames[which].ToLowerInvariant()}" : "round you again")}");
+            if (opening is < 0 or > 2 || plugin.Orbiters is not { } friends)
+                return;
+
+            var (which, goesIn) = friends.Toggle(Companions.OrbiterPlace.Vagina + opening);
+            if (which >= 0)
+                FileLog.Write($"intimate menu: floating friend {which + 1} goes {(goesIn ? $"into the {IntimateView.FriendNames[opening].ToLowerInvariant()}" : "out again")}");
         };
         View.PickFriendAim = aim =>
         {
@@ -179,7 +184,13 @@ internal sealed class IntimateService : IDisposable
             (stayWalked, stayIdle) = (false, 0);
             StayPut?.LetGo(on ? "asked anew" : "switched off in the menu");
         };
+        View.KeepStay = on =>
+        {
+            plugin.Configuration.IntimateStay = on;
+            plugin.Configuration.Save();
+        };
         View.Compact = plugin.Configuration.IntimateCompact;
+        View.Moments = plugin.Configuration.IntimateNewMenu;
         View.SetCompact = on =>
         {
             plugin.Configuration.IntimateCompact = on;
@@ -273,6 +284,7 @@ internal sealed class IntimateService : IDisposable
     {
         var config = plugin.Configuration;
         View.Compact = config.IntimateCompact;
+        View.Moments = config.IntimateNewMenu;
         View.Sounds = config.IntimateSounds;
         StepStay(config);
         if (Interlocked.Exchange(ref overWords, null) is { } over)
@@ -286,16 +298,31 @@ internal sealed class IntimateService : IDisposable
     private void StepStay(Configuration config)
     {
         View.StayNote = StayPut?.Failure ?? string.Empty;
-        if (!View.Stay)
+        if (!View.Stay && !stayNew)
             return;
 
         bool on;
         lock (gate)
             on = State.Active;
 
+        // A round begins with it. Not before the character stands still: the last step into it is nobody trying to move. And not while its lock is out of sight.
+        if (stayNew && (!on || ownStands))
+        {
+            stayNew = false;
+            if (on && !View.Stay && config.IntimateStay && StayPut != null && View.StayNote.Length == 0 && !plugin.Hidden)
+            {
+                (View.Stay, stayWalked, stayIdle) = (true, false, 0);
+                StayPut.LetGo("a round began");
+                FileLog.Write("intimate menu: stay in place on, as the round begins");
+            }
+        }
+
+        if (!View.Stay)
+            return;
+
         var ended = StayPut?.Ended ?? StayEnd.None;
         stayIdle = StayPut is { Holding: false } ? stayIdle + 1 : 0;
-        var why = !(config.Enabled && config.AdultContent && config.IntimateMode) ? "intimate mode is off"
+        var why = !(config.Works && config.AdultContent && config.IntimateMode) ? "intimate mode is off"
             : !on ? "the round is over"
             : ended == StayEnd.KeptMoving ? "the user kept moving"
             : ended != StayEnd.None || View.StayNote.Length > 0 ? "the game needs the character free, or it cannot hold"
@@ -432,6 +459,7 @@ internal sealed class IntimateService : IDisposable
         if (on && !was && now == null)
         {
             starts++;
+            stayNew = true;
             FileLog.Write($"intimate mode: on, alone ({(State.Watch.ByStart ? "started from the menu" : "begun by the user's own hand")})");
         }
         else if (leaves)
@@ -443,6 +471,7 @@ internal sealed class IntimateService : IDisposable
         {
             (stepAgain, drifted) = (was && drifted, false);
             starts++;
+            stayNew = true;
             FileLog.Write($"intimate mode: on with {name} ({(State.Gives ? "own plug in" : "entered")}, {(loop ? "a looping animation plays" : "no looping animation")}{(was ? ", over from alone" : string.Empty)})");
 
             // The one who gives begins with the finish they picked last: said to the partner like any pick.
@@ -459,6 +488,7 @@ internal sealed class IntimateService : IDisposable
             (partner, partnerName) = (with, name);
 
         // Kept in place: held for as long as the round goes on and the character does not walk off by something other than a key.
+        ownStands = !own.Moving;
         if (on && View.Stay)
         {
             if (own.Moving)
@@ -501,7 +531,7 @@ internal sealed class IntimateService : IDisposable
             toldOff = false;
 
         var ownSpeed = (1f + (State.Speed - 1f) * loopShare) * (1f + (OwnSet - 1f) * setShare);
-        plugin.Deformer.Anims.Pace(busy && ours && hold.Held, ownSpeed, dt);
+        plugin.Deformer.Anims.Pace(busy && ours && hold.Held, ownSpeed, dt, on && !solo && State.Now.Phase == IntimatePhase.Flow ? IntimatePace.Of(State.Now.Step) : null);
         var (ownAsk, withAsk) = (new PaceAsk(hold.Apply(own), ownSpeed), new PaceAsk(hold.Apply(with), State.PartnerSpeed));
         if (held is { On: true })
         {
@@ -559,12 +589,12 @@ internal sealed class IntimateService : IDisposable
     }
 
     /// <summary> Once a frame before the windows are drawn: fills the menu's view, opens the menu as intimate mode begins, changes the look, and listens for the menu's key. </summary>
-    /// <summary> The menu's row for the floating friend, in a round alone with it out and a model that goes in: which of the user's openings are on, and where it goes. Under the gate. </summary>
-    private void FillFriend(bool alone)
+    /// <summary> The menu's row for the floating friends, in a round with one out and a model that goes in: which of the user's openings are on, which have a friend and which somebody else has. Under the gate. </summary>
+    private void FillFriend(bool on)
     {
-        var friend = plugin.Configuration.Orbiter;
-        View.ShowFriend = alone && friend != null && plugin.Orbiter is { } orbiter && orbiter.View().Out && orbiter.GoesIn;
-        View.FriendCums = View.ShowFriend && plugin.Orbiter is { Cums: true };
+        var (friend, friends) = (plugin.Configuration.Orbiter, plugin.Orbiters);
+        View.ShowFriend = on && friend != null && friends is { AnyGoesIn: true };
+        View.FriendCums = View.ShowFriend && friends!.AnyCums;
         View.FriendPullOut = friend?.PullOut == true;
         View.FriendDepth = friend?.Depth ?? Companions.OrbiterConfig.DepthMost;
         View.FriendAim = Math.Clamp(friend?.Aim ?? 0, 0, (int)FinishAim.Back);
@@ -575,7 +605,13 @@ internal sealed class IntimateService : IDisposable
         string[] templates = [Deform.PartTemplates.Vagina, Deform.PartTemplates.Anus, Deform.PartTemplates.Mouth];
         for (var i = 0; i < templates.Length; i++)
             View.FriendReach[i] = me?.Sockets.Exists(socket => socket.Setup.Template == templates[i] && socket.Setup.Enabled && socket.Found) == true;
-        View.FriendPicked = friend!.Goes switch { Companions.OrbiterPlace.Vagina => 0, Companions.OrbiterPlace.Anus => 1, Companions.OrbiterPlace.Mouth => 2, _ => -1 };
+        for (var i = 0; i < templates.Length; i++)
+        {
+            var place = Companions.OrbiterPlace.Vagina + i;
+            (View.FriendIn[i], View.FriendTaken[i]) = (friends!.HolderOf(place) >= 0, friends.IsTaken(place));
+        }
+
+        View.FriendsOut = friends!.GoingIn;
     }
 
     public void Draw()
@@ -594,7 +630,7 @@ internal sealed class IntimateService : IDisposable
             var now = Clock();
             solo = State.Solo;
             IntimateBridge.Fill(View, State, solo ? string.Empty : partnerName, State.InStep(now), now, ownLoop);
-            FillFriend(solo && State.Active);
+            FillFriend(State.Active);
             friendMoves = solo && (State.Touch.Does == Deform.SoloHand.Friend || plugin.Cum is { FriendBrings: true });
             (on, loop, started, with) = (State.Active, anyLoop, starts, partnerName);
             kept = heldStill;
@@ -608,6 +644,12 @@ internal sealed class IntimateService : IDisposable
         View.MaySlower |= Plan.Rising;
         if (on)
             View.Tools = solo ? noTools : plugin.Tools.ViewOf(plugin.Tools.Who(with));
+
+        // Sync is on by itself in a round with somebody; with the menu of before it is a press, as it was.
+        if (on && !solo && View.Moments)
+            plugin.Tools.RoundSync(plugin.Tools.Who(with), View.Tools, View.Stage == Windows.IntimateStage.Going);
+        else
+            plugin.Tools.RoundSync(default, null, false);
 
         View.Note = solo ? on && View.Moves == SoloMoves.Emote && !works ? IntimateBridge.NoSpeedNote : string.Empty
             : on && kept ? AnimHold.Words : IntimateBridge.NoteFor(on, loop, works);
@@ -666,7 +708,7 @@ internal sealed class IntimateService : IDisposable
     public MenuAsked OpenMenu()
     {
         var config = plugin.Configuration;
-        if (!config.Enabled || !config.AdultContent || !config.IntimateMode)
+        if (!config.Works || !config.AdultContent || !config.IntimateMode)
             return MenuAsked.NotOn;
 
         bool on, started;
@@ -700,7 +742,7 @@ internal sealed class IntimateService : IDisposable
         get
         {
             var config = plugin.Configuration;
-            return config.Enabled && config.AdultContent && config.IntimateMode;
+            return config.Works && config.AdultContent && config.IntimateMode;
         }
     }
 

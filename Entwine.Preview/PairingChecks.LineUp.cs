@@ -398,7 +398,7 @@ internal static unsafe partial class PairingChecks
         other.Tools.PairsKnow([(5, 1005UL, null)]);
         var unheard = other.Card().LineUp.ButtonTip();
         Check($"line up, a pair 2 m off whose screen has said nothing of it: \"{unsure.Item1.Split('\n')[^1]}\"",
-            unsure.Item1.EndsWith("Their screen too, with Entwine 1.9 or newer.", StringComparison.Ordinal) && unsure.Item2.Length == 0 && unheard.EndsWith("Their screen too, with Entwine 1.9 or newer.", StringComparison.Ordinal));
+            unsure.Item1.EndsWith("Their screen too, with Entwine 1.8.1 or newer.", StringComparison.Ordinal) && unsure.Item2.Length == 0 && unheard.EndsWith("Their screen too, with Entwine 1.8.1 or newer.", StringComparison.Ordinal));
     }
 
     /// <summary> Adult content and intimate mode on: lined up before the plug, the plug goes in, the mode starts and ends; the line-up stays. </summary>

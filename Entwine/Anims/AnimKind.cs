@@ -27,6 +27,13 @@ internal enum AnimFolder : byte
     /// <summary> Made for a chair or a bench, and for a bed: whoever wants one has to be at one. </summary>
     Seat,
     Bed,
+
+    /// <summary> For one person: dances, and everything else somebody does alone. </summary>
+    Dances,
+    Solo,
+
+    /// <summary> Entwine's own (<see cref="OwnAnims"/>). </summary>
+    Own,
 }
 
 /// <summary> How the two are to each other, and how much they move: what a folder can be narrowed to. The quarter that moves least is calm, the one that moves most lively. </summary>
@@ -41,7 +48,7 @@ internal enum AnimWays : byte
     All = Facing | Behind | Calm | Lively,
 }
 
-/// <summary> How an animation is, as told from its movement and the place it is made for; the user is never asked. <paramref name="Folder"/> is one from Standing to In bed, for an everyday one too.
+/// <summary> How an animation is, as told from its movement and the place it is made for; the user is never asked. <paramref name="Folder"/> is one from Standing to In bed, for an everyday one too; for one person it is Dances or Solo (<see cref="Solos"/>).
 /// <paramref name="Plain"/>: everybody in it is seen, and does what that folder is called, so it can be the folder's picture. </summary>
 internal readonly record struct AnimKind(AnimFolder Folder, AnimWays Ways, bool Plain)
 {

@@ -8,7 +8,7 @@ namespace Entwine.Anims;
 internal sealed class ClipReader
 {
     /// <summary> Memory above this is not held on to for the next file. </summary>
-    private const int MostKept = 16 << 20;
+    private const int MostKept = 32 << 20;
 
     private byte[] room = [];
 
@@ -27,7 +27,7 @@ internal sealed class ClipReader
                 throw new InvalidDataException($"an animation file of {length >> 20} MB");
 
             if (room.Length < length || room.Length > MostKept)
-                room = GC.AllocateUninitializedArray<byte>((int)Math.Max(length, Math.Min(length * 3 / 2, MostKept)));
+                room = GC.AllocateUninitializedArray<byte>((int)(room.Length == 0 ? length : Math.Max(length, Math.Min(length * 3 / 2, MostKept))));
             var got = file.ReadAtLeast(room.AsSpan(0, (int)length), (int)length, false);
             if (got < length)
                 throw new IOException("it got shorter while it was read");

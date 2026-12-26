@@ -74,9 +74,9 @@ internal sealed class ToyService : IDisposable
         {
             why = "Entwine stopped after an error";
         }
-        else if (!Config.Enabled)
+        else if (!Config.Works)
         {
-            why = "Entwine is switched off";
+            why = Config.Enabled ? $"Entwine waits while you're {Config.Paused}" : "Entwine is switched off";
         }
         else if (now - plugin.Deformer.LastStepAt > StaleAfterMs)
         {

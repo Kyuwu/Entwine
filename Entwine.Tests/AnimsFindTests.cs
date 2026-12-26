@@ -36,6 +36,7 @@ internal static partial class AnimsFindTests
         SameEveryTime(t);
         AfterScoring(t);
         Unforeseen(t);
+        ForOne(t);
         Reads(t);
         ReadsNothingBad(t);
         Damaged(t);

@@ -77,7 +77,7 @@ internal sealed partial class SettingsWindow
                 Config.Save();
 
             var pause = Config.ToysPauseInCombat;
-            if (Ui.SwitchRow("Pause in combat", "Every toy stays still while you are in combat.", ref pause))
+            if (Ui.SwitchRow("Pause in combat", "Every toy stays still while you are in combat. Off in duties and combat, under General, stops them too.", ref pause))
             {
                 Config.ToysPauseInCombat = pause;
                 Config.Save();

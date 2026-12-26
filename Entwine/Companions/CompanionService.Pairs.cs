@@ -836,6 +836,7 @@ internal sealed unsafe partial class CompanionService
 
             chara->CharacterSetup.CopyFromCharacter((Character*)owner.Address, CharacterSetupContainer.CopyFlags.WeaponHiding);
             chara->CharacterSetup.CopyFromCharacter(chara, CharacterSetupContainer.CopyFlags.None);
+            OnItsFeet(chara, name);
             if (companion.Named && !string.Equals(chara->GameObject.NameString, name, StringComparison.Ordinal))
             {
                 chara->GameObject.SetName(name);

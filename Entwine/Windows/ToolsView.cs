@@ -29,6 +29,13 @@ internal sealed class ToolsView
     /// <summary> A sync on this screen a moment ago: the button reads "Synced", lit, for 2 s. </summary>
     public bool SyncLit { get; set; }
 
+    /// <summary> In a round: Sync is on, as it is from the start; and the two are really kept together right now. </summary>
+    public bool SyncKeeps { get; set; }
+    public bool SyncHolds { get; set; }
+
+    /// <summary> Switches that off and on. </summary>
+    public Action? SwitchSync { get; set; }
+
     /// <summary> Puts the partner's looping animation in step with the user's. </summary>
     public Action? Sync { get; set; }
 

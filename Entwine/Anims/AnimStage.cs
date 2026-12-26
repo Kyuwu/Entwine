@@ -19,8 +19,8 @@ internal enum AnimJoins : byte
     Alone,
 }
 
-/// <summary> Somebody an animation may be played with. Name is empty for nobody. </summary>
-internal readonly record struct AnimPerson(string Name, AnimJoins Joins)
+/// <summary> Somebody an animation may be played with. Name is empty for nobody. <paramref name="Pair"/> says which pair of the user's it is, as two can have one name; empty for everybody else. </summary>
+internal readonly record struct AnimPerson(string Name, AnimJoins Joins, string Pair = "")
 {
     public static readonly AnimPerson Nobody = new(string.Empty, AnimJoins.Alone);
 
@@ -48,6 +48,9 @@ internal interface IAnimStage
     /// <summary> Why there is no list at all, in one short line for the tab; empty while there may be one. </summary>
     string Problem { get; }
 
+    /// <summary> Of what the user plays alone right now: that their pairs see it, or why not, in one short line; empty while nothing of that plays or nobody would see it. </summary>
+    string ShareNote { get; }
+
     /// <summary> What may be shown now, in the order of the wall: hearts first. The same list object until it changes. </summary>
     IReadOnlyList<AnimTile> Tiles { get; }
 
@@ -64,24 +67,36 @@ internal interface IAnimStage
     /// <summary> Which person of the animation the user plays: 0 for the first of the parts. As Entwine decides, or as the user swapped it. </summary>
     int Mine(AnimTile tile);
 
+    /// <summary> The user has the giver's colour in this one, and the other the receiver's; or the other way round. Null: while no tile is meant, or for one that a pair chose. </summary>
+    bool Gives(AnimTile? tile);
+
     /// <summary> Who it may be played with, the likeliest first, nobody last; and who is picked. </summary>
     IReadOnlyList<AnimPerson> People { get; }
     AnimPerson With { get; }
     void Pick(AnimPerson person);
 
-    /// <summary> What is chosen or plays, and how far it is. For a moment also one that came to nothing, with <see cref="AnimState.Nothing"/>: <see cref="Words"/> then say why. </summary>
+    /// <summary> Why nothing can be played with this one right now, in a few words for a tooltip; empty when it can. Asked for a pair, who may be too far away or have an Entwine that cannot do it yet. </summary>
+    string WhyNotWith(AnimPerson person);
+
+    /// <summary> What is chosen or plays, and how far it is. For a moment also one that came to nothing, with <see cref="AnimState.Nothing"/>: <see cref="Words"/> then say why. Null while one plays
+    /// that a pair chose: there is no tile for it here. </summary>
     AnimTile? Now { get; }
     AnimState State { get; }
 
     /// <summary> Why this one cannot be played right now with who is picked, in a few words for a tooltip; empty when it can. </summary>
     string WhyNot(AnimTile tile);
 
-    /// <summary> A click on a tile: plays it, in place of what plays. On the one that plays already it does nothing. </summary>
+    /// <summary> What the user should know of it before the click, in a few words for a tooltip; empty for nothing. </summary>
+    string Note(AnimTile tile);
+
+    /// <summary> A click on a tile: plays it, in place of what plays. On the one that plays already it does nothing. With a pair it asks them first, and what plays goes on until they say yes. One for
+    /// one person (<see cref="AnimTile.Solo"/>) is the user's alone, whoever is picked: nobody is asked or summoned for it. </summary>
     void Play(AnimTile tile);
 
+    /// <summary> It is over. While a pair is asked for the next one this takes only that question back. </summary>
     void Stop();
 
-    /// <summary> The two change parts, while it plays; kept for this animation. </summary>
+    /// <summary> The two change parts, while it plays; kept for this animation. With a pair on both screens. </summary>
     void Swap();
 
     bool Loved(AnimTile tile);

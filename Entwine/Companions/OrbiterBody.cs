@@ -26,6 +26,9 @@ internal sealed class OrbiterBody : IDisposable
     private readonly Action<string> log;
     private readonly bool filesInline;
 
+    /// <summary> Which of the user's friends it is, from 0. </summary>
+    private readonly int which;
+
     private OrbiterModel? model;
     private Task<CumFiles.Prepared>? writing;
     private Guid collection;
@@ -38,10 +41,10 @@ internal sealed class OrbiterBody : IDisposable
     private bool started, inGPose, renewed, disposed;
     private uint territory;
 
-    /// <summary> Its place in the object table, or -1. </summary>
-    private static int place = -1;
+    /// <summary> Where each of them is in the object table, or -1. </summary>
+    private static readonly int[] Places = [-1, -1, -1];
 
-    public OrbiterBody(IStandInWorld world, IPenumbraTemp penumbra, OrbiterFiles files, StandInTurns turns, object gate, Action<string> log, bool filesInline = false)
+    public OrbiterBody(IStandInWorld world, IPenumbraTemp penumbra, OrbiterFiles files, StandInTurns turns, object gate, Action<string> log, bool filesInline = false, int which = 0)
     {
         this.world = world;
         this.penumbra = penumbra;
@@ -50,10 +53,11 @@ internal sealed class OrbiterBody : IDisposable
         this.gate = gate;
         this.log = log;
         this.filesInline = filesInline;
+        this.which = which;
     }
 
-    /// <summary> True for the place in the object table that holds it: Entwine's own loops over characters leave it out. </summary>
-    public static bool IsOrbiter(int objectIndex) => objectIndex >= 0 && objectIndex == place;
+    /// <summary> True for a place in the object table that holds one of them: Entwine's own loops over characters leave those out. </summary>
+    public static bool IsOrbiter(int objectIndex) => objectIndex >= 0 && Array.IndexOf(Places, objectIndex) >= 0;
 
     /// <summary> Drawn with our model: it can be posed. </summary>
     public bool Ready => body is { Stage: StandInStage.Ready };
@@ -212,7 +216,7 @@ internal sealed class OrbiterBody : IDisposable
 
         try
         {
-            var made = penumbra.CreateCollection($"Entwine_orbiter_{model!.Id}", out var id);
+            var made = penumbra.CreateCollection(which == 0 ? $"Entwine_orbiter_{model!.Id}" : $"Entwine_orbiter{which + 1}_{model!.Id}", out var id);
             if (made != 0 || id == Guid.Empty)
             {
                 Fail(now, $"Penumbra made no collection (it answered {made})");
@@ -251,7 +255,7 @@ internal sealed class OrbiterBody : IDisposable
         }
 
         body = new CumStandIn { Slot = (ushort)made.Slot, Index = made.Index, Address = made.Address, Stage = StandInStage.Made, MadeAt = now, StageAt = now };
-        place = made.Index;
+        Places[which] = made.Index;
         log($"orbiter: #{made.Index} made for {model!.Id}{(inGPose ? " (in GPose)" : string.Empty)}");
     }
 
@@ -497,7 +501,7 @@ internal sealed class OrbiterBody : IDisposable
                 log($"orbiter: #{it.Index} could not be deleted: {e.GetType().Name}: {e.Message}");
             }
 
-            place = -1;
+            Places[which] = -1;
         }
     }
 
@@ -505,7 +509,7 @@ internal sealed class OrbiterBody : IDisposable
     {
         if (ReferenceEquals(body, it))
             body = null;
-        place = -1;
+        Places[which] = -1;
     }
 
     /// <summary> All of it goes now: the character and its collection. </summary>

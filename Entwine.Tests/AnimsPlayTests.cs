@@ -150,6 +150,7 @@ internal static partial class AnimsPlayTests
         AsTheGame(t);
         Ways(t);
         Clock(t);
+        Leads(t);
         Builds(t);
         Meets(t);
         Opens(t);
@@ -158,9 +159,12 @@ internal static partial class AnimsPlayTests
         Lying(t);
         Fingers(t);
         Hands(t);
+        Apart(t);
         Everyday(t);
         Bearing(t);
         Standing(t);
+        OpensForOne(t);
+        LetsGoOfOne(t);
         Costs(t);
     }
 
@@ -452,6 +456,36 @@ internal static partial class AnimsPlayTests
         }
 
         t.Check($"builds: smaller, larger, with long and short legs, the feet are where the movement has them (off {most * 1000f:F0} mm at the most: {worst}; up to {bare * 100f:F1} cm by the height of the hips alone)", most < 0.012f && bare > 0.02f);
+
+        // A dance for a whole song, with the knees bent at every beat: how far the feet are from where it has them, a moment after each beat.
+        float Feet(float seconds)
+        {
+            var bones = made.Names.Select((name, i) => (name, i)).Where(b => b.name is "n_hara" or "j_kosi" || b.name.StartsWith("j_asi_a") || b.name.StartsWith("j_asi_b") || b.name.StartsWith("j_asi_d")).Select(b => b.i).ToArray();
+            var file = ClipFile.Read(AnimsClipFiles.Pap(AnimsClipFiles.Havok(5, AnimsClipFiles.Interleaved(bones, seconds, (i, time) =>
+            {
+                var low = 0.15f * (1f - Sin(time / 0.8f));
+                var (rest, deep) = (V(made.Rest[bones[i]]), MathF.Acos(1f - low / 0.81f));
+                return made.Names[bones[i]] switch
+                {
+                    "n_hara" => AnimsClipFiles.At(rest - low * Vector3.UnitY, Quaternion.Identity), "j_kosi" => AnimsClipFiles.At(rest, Quaternion.Identity),
+                    var leg => AnimsClipFiles.At(rest, Quaternion.CreateFromAxisAngle(Vector3.UnitX, leg.StartsWith("j_asi_b") ? 2f * deep : -deep)),
+                };
+            })), ("cbem_test", 0, 0)));
+            var dance = BoneMotion.Make(file.Clips[0], ClipTracks.Open(file.Clips[0], made)!, made, longest: BoneMotion.LongestHere)!;
+            var fitted = Fit(dance, made, Person(1f, 101, 1.15f));
+            var (theirs, own, off) = (new Figure(dance, made), new Figure(dance, Person(1f, 101, 1.15f), fitted), 0f);
+            for (var time = 0.13f; time < seconds; time += 0.37f)
+            {
+                theirs.At(time);
+                own.At(time, null, true);
+                off = MathF.Max(off, MathF.Abs(own.Under(2) - MathF.Max(theirs.Under(2) * fitted.Grown, 0f)));
+            }
+
+            return off;
+        }
+
+        var (song, turn) = (Feet(240f), Feet(8f));
+        t.Check($"builds: in the middle of a dance of four minutes the feet of another body are as true as in a short one ({song * 1000f:F1} and {turn * 1000f:F1} mm off at the most)", song < turn + 0.002f);
 
         // Somebody on the floor with the arms hanging, and a body with longer ones.
         var longer = Person();

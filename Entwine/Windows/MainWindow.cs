@@ -7,7 +7,7 @@ using Dalamud.Interface.Windowing;
 
 namespace Entwine.Windows;
 
-/// <summary> The window people live in: who is here and what you do together, how you touch, your body, intimate mode, animations for two, and your companions. </summary>
+/// <summary> The window people live in: who is here and what you do together, how you touch, your body, intimate mode, animations, and your companions. </summary>
 internal sealed partial class MainWindow : Window
 {
     /// <summary> The tabs, as <see cref="MainItem"/> numbers them; the last ones are pages of the settings, shown here when the user adds them. </summary>
@@ -21,7 +21,7 @@ internal sealed partial class MainWindow : Window
         /// <summary> Intimate mode, cum and sounds. </summary>
         Intimate = MainItem.Intimate,
 
-        /// <summary> The animations for two in the user's mods, played with one click. </summary>
+        /// <summary> The animations in the user's mods, for two or for the user alone, played with one click. </summary>
         Animations = MainItem.Animations,
         Companions = MainItem.Companions,
         Pairs = MainItem.Pairs,
@@ -360,7 +360,7 @@ internal sealed partial class MainWindow : Window
     private void DrawHeader()
     {
         var scale = Theme.Scale;
-        var on = Config.Enabled;
+        var on = Config.Works;
         var line = ImGui.GetTextLineHeight();
         var height = line * 2f + 6f * scale;
         var width = ImGui.GetContentRegionAvail().X;
@@ -372,7 +372,7 @@ internal sealed partial class MainWindow : Window
         Ui.Rings(list, min + new Vector2(ringsWidth * 0.5f + 2f * scale, height * 0.5f), ringRadius, 3f * scale, 0.6f + 0.4f * Theme.Life);
 
         var textX = min.X + ringsWidth + 14f * scale;
-        var title = on ? "Entwine is on" : "Entwine is off";
+        var title = on ? "Entwine is on" : Config.Enabled ? "Entwine waits" : "Entwine is off";
         list.AddText(new Vector2(textX, min.Y), Theme.U32(on ? Theme.Text : Theme.Muted), title);
         HeaderSeen = HeaderStatus();
 
@@ -415,7 +415,7 @@ internal sealed partial class MainWindow : Window
         if (Ui.IconButton("settings", FontAwesomeIcon.Cog, "Settings"))
             plugin.OpenSettings();
         ImGui.SameLine(0f, 6f * scale);
-        var flipped = on;
+        var flipped = Config.Enabled;
         if (Ui.Switch("##main", ref flipped, Theme.MainSwitch, Theme.MainSwitch))
             plugin.SetEnabled(flipped, announce: false);
         GuideMarks.Item("main-switch");

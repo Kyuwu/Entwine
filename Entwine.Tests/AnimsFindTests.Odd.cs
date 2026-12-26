@@ -123,6 +123,12 @@ internal static partial class AnimsFindTests
         ModOption Option() => new(Name(12), "", [.. Enumerable.Range(0, random.Next(0, 4)).Select(_ => new KeyValuePair<string, string>($"chara/human/c{random.Next(1, 19):D2}01/animation/a0001/bt_common/emote/{emotes[random.Next(emotes.Length)]}_loop.pap", $"{random.Next(9)}.pap")).DistinctBy(f => f.Key)]);
         ModGroup Group() => new(Name(8), "", (ModGroupKind)random.Next(4), (ulong)random.Next(9), [.. Enumerable.Range(0, random.Next(1, 8)).Select(_ => Option())], []);
         for (var i = 0; i < sets; i++)
-            Finder.Find([.. Enumerable.Range(0, random.Next(1, 4)).Select(m => new ModFiles($"m{m}", Name(12), Name(random.Next(20) == 0 ? 3000 : 5), Name(60), Option(), [.. Enumerable.Range(0, random.Next(0, 5)).Select(_ => Group())]))], default, left);
+        {
+            ModFiles[] mods = [.. Enumerable.Range(0, random.Next(1, 4)).Select(m => new ModFiles($"m{m}", Name(12), Name(random.Next(20) == 0 ? 3000 : 5), Name(60), Option(), [.. Enumerable.Range(0, random.Next(0, 5)).Select(_ => Group())]))];
+            Finder.Find(mods, default, left);
+            foreach (var lone in Finder.Alone(mods, (_, file) => file[0] == '3', default, left))
+                if (Finder.TitleOf(lone, i % 2 == 0, i % 3 == 0, i % 5 == 0).Length is 0 or > 40)
+                    left($"\"{Finder.TitleOf(lone, i % 2 == 0, i % 3 == 0, i % 5 == 0)}\" is no name");
+        }
     }
 }

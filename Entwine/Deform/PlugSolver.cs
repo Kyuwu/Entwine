@@ -1183,10 +1183,8 @@ internal sealed class PlugSolver
     }
 
     /// <summary> How far in past the opening a bone begins to be as thin as the real skin round it asks, and from where it is wholly, in opening half widths, told by the place halfway to the joint
-    /// before it, which is how far out it carries the chain's skin: so what is seen at the opening keeps its own thickness. </summary>
-    internal static float SkinFrom = 0f, SkinFull = 1.2f;
-
-    internal static float SkinBack = 0.5f;
+    /// before it (the third), which is how far out it carries the chain's skin: so what is seen at the opening keeps its own thickness. </summary>
+    private const float SkinFrom = 0f, SkinFull = 1.2f, SkinBack = 0.5f;
 
     /// <summary> Of how deep the chain's line lies under the real skin, the share the chain's own skin may take up, and how much of that depth is left free besides, in opening half widths. </summary>
     private const float SkinUse = 0.7f, SkinFree = 0.25f;
@@ -1204,13 +1202,13 @@ internal sealed class PlugSolver
     }
 
     /// <summary> After <see cref="Solve"/>: makes a bone thinner still where the real skin asks it. "own": how far the chain's skin stands from its line there; "under": how deep that line lies
-    /// under the other body's skin (0 or less: out of it), both in the units of the bones. </summary>
-    public void ThinToSkin(int bone, float own, float under)
+    /// under the other body's skin (0 or less: out of it), both in the units of the bones; "counts": how much that skin counts by now, 0 to 1. </summary>
+    public void ThinToSkin(int bone, float own, float under, float counts = 1f)
     {
         if (!Valid || bone < 0 || bone >= MaxBones || !(own > 1e-9f) || !float.IsFinite(own) || !float.IsFinite(under))
             return;
 
-        var share = SkinShare(bone);
+        var share = SkinShare(bone) * Math.Clamp(counts, 0f, 1f);
         if (!(share > 0f))
             return;
 

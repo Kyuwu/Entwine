@@ -22,6 +22,9 @@ internal sealed class AnimIndex(string path)
     /// <summary> Before the folders, which stand behind all the rest: a file from before there were any is still good. It changes when animations are sorted another way. </summary>
     internal const int Sorting = 2;
 
+    /// <summary> And before what is known of those for one, behind the folders. It changes when somebody alone is looked at another way (<see cref="LoneLook"/>). </summary>
+    internal const int Looking = 2;
+
     private readonly record struct Known(long Size, long Changed, ClipFacts Facts);
 
     private readonly ConcurrentDictionary<string, Known> clips = new(StringComparer.OrdinalIgnoreCase);
@@ -30,6 +33,8 @@ internal sealed class AnimIndex(string path)
     private readonly ConcurrentDictionary<(string, string), byte> usedPairs = new();
     private readonly ConcurrentDictionary<string, AnimKind> kinds = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> usedKinds = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, LoneSigns> alone = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> usedAlone = new(StringComparer.Ordinal);
     private volatile bool changed;
 
     /// <summary> What is known of a file as it is now, or null. <paramref name="bones"/> gives the print of a body's bones as they are now, 0 for a body that is not known. </summary>
@@ -91,6 +96,27 @@ internal sealed class AnimIndex(string path)
 
     private static string KeyOf(AnimTile tile) => $"{(int)tile.Anim.Place}{(tile.OwnSpots ? "s" : "")}|{string.Join('|', tile.Clips.Select(c => c.Key))}";
 
+    /// <summary> What the clip of somebody alone shows. For an emote that is over by itself (<paramref name="ends"/>) more is asked than for the others. </summary>
+    public LoneSigns? FindAlone(ClipFacts clip, bool ends)
+    {
+        var key = KeyOf(clip, ends);
+        if (!alone.TryGetValue(key, out var signs))
+            return null;
+
+        usedAlone[key] = 0;
+        return signs;
+    }
+
+    public void KeepAlone(ClipFacts clip, bool ends, LoneSigns signs)
+    {
+        var key = KeyOf(clip, ends);
+        alone[key] = signs;
+        usedAlone[key] = 0;
+        changed = true;
+    }
+
+    private static string KeyOf(ClipFacts clip, bool ends) => ends ? clip.Key + "|" : clip.Key;
+
     /// <summary> Reads what was kept, once, before anything is asked for. </summary>
     public void Load()
     {
@@ -133,19 +159,35 @@ internal sealed class AnimIndex(string path)
                 if (kind.Folder is >= AnimFolder.Standing and <= AnimFolder.Bed && (kind.Ways & ~AnimWays.All) == 0)
                     kinds[key] = kind;
             }
+
+            if (from.BaseStream.Position == from.BaseStream.Length || from.ReadInt32() != Looking || (count = from.ReadInt32()) is < 0 or > MostPairs)
+                return;
+            for (var i = 0; i < count; i++)
+                if ((from.ReadString(), (LoneSigns)from.ReadUInt16()) is var (key, signs) && (signs & ~LoneSigns.All) == 0)
+                    alone[key] = signs;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or ArgumentException)
         {
             clips.Clear();
             pairs.Clear();
             kinds.Clear();
+            alone.Clear();
         }
     }
 
-    /// <summary> Writes down what was asked for since the last time, when anything is new, and forgets the rest. Beside its place first, so that nobody finds half a file. </summary>
-    public void Save()
+    /// <summary> Writes down what was asked for since the last time, when anything is new, and forgets the rest. Beside its place first, so that nobody finds half a file. In the middle of a look nothing is
+    /// forgotten yet (<paramref name="forget"/>): the rest of it can still be asked for. </summary>
+    public void Save(bool forget = true)
     {
-        var stale = clips.Count > used.Count || pairs.Count > usedPairs.Count || kinds.Count > usedKinds.Count;
+        if (!forget)
+        {
+            if (changed)
+                Write();
+            changed = false;
+            return;
+        }
+
+        var stale = clips.Count > used.Count || pairs.Count > usedPairs.Count || kinds.Count > usedKinds.Count || alone.Count > usedAlone.Count;
         if (changed || stale)
         {
             foreach (var file in clips.Keys)
@@ -157,12 +199,16 @@ internal sealed class AnimIndex(string path)
             foreach (var key in kinds.Keys)
                 if (!usedKinds.ContainsKey(key))
                     kinds.TryRemove(key, out _);
+            foreach (var key in alone.Keys)
+                if (!usedAlone.ContainsKey(key))
+                    alone.TryRemove(key, out _);
             Write();
         }
 
         used.Clear();
         usedPairs.Clear();
         usedKinds.Clear();
+        usedAlone.Clear();
         changed = false;
     }
 
@@ -213,6 +259,17 @@ internal sealed class AnimIndex(string path)
             to.Write((byte)kind.Folder);
             to.Write((byte)kind.Ways);
             to.Write(kind.Plain);
+        }
+
+        if (!alone.IsEmpty)
+        {
+            to.Write(Looking);
+            to.Write(alone.Count);
+            foreach (var (key, signs) in alone)
+            {
+                to.Write(key);
+                to.Write((ushort)signs);
+            }
         }
 
         to.Flush();

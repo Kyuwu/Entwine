@@ -59,10 +59,20 @@ internal static partial class Shots
         Shoot("companions-role-everyday", CompanionsTab(details, lina), new Vector2(470, 760));
         Check($"with adult content off there is no {MainWindow.RoleRowLabel} row (\"{MainWindow.CompanionRoleSeen}\")", MainWindow.CompanionRoleSeen.Length == 0);
         details.Config.AdultContent = true;
-        Shoot("companions-role", CompanionsTab(details, lina), new Vector2(470, 760));
+        MainWindow Page(int part)
+        {
+            var window = CompanionsTab(details, lina);
+            FriendGame.Set(window, "companionPage", part);
+            return window;
+        }
+
+        Shoot("companions-role", Page(3), new Vector2(470, 760));
         Check($"with adult content on, {MainWindow.RoleRowLabel} shows what it does (\"{MainWindow.CompanionRoleSeen}\")",
             MainWindow.CompanionRoleSeen == PlayRoles.Name(details.Config.SetupFor(lina.Name).Role));
         details.Config.AdultContent = adultWas;
+        Shoot("companions-page-with-me", Page(1), new Vector2(900, 620));
+        Shoot("companions-page-emotes", Page(2), new Vector2(900, 620));
+        Shoot("companions-page-body", Page(3), new Vector2(900, 620));
         Ui.AllMoreOpen = true;
         foreach (var width in Widths)
             Shoot($"companions-more-{width.X:F0}", CompanionsTab(details, lina), new Vector2(width.X, 1180));
@@ -81,7 +91,16 @@ internal static partial class Shots
         var problem = CompanionGame(("Lina Faye", Following with { LookProblem = McdfProblems.Damaged }));
         var broken = problem.Config.Companions![0];
         (broken.Look, broken.LookFile) = (CompanionLook.File, @"C:\Users\Aria\Downloads\Cleo.mcdf");
-        Shoot("companions-file-problem", CompanionsTab(problem, broken), new Vector2(470, 760));
+        var page = CompanionsTab(problem, broken);
+        Shoot("companions-file-problem", page, new Vector2(470, 760));
+        var full = CompanionGame(("Lina Faye", new CompanionView(false, false, false, CompanionMode.Staying, false, "4 companions can be out at once.")));
+        var none = CompanionsTab(full, full.Config.Companions![0]);
+        Shoot("companions-no-room", none, new Vector2(470, 760));
+        var fine = CompanionGame(("Lina Faye", Following));
+        var well = CompanionsTab(fine, fine.Config.Companions![0]);
+        Shoot("companions-no-problem", well, new Vector2(470, 760));
+        Check($"the page says why its look is not on (\"{page.CompanionProblemSeen}\") and why it could not come (\"{none.CompanionProblemSeen}\"), and nothing where all is well (\"{well.CompanionProblemSeen}\")",
+            page.CompanionProblemSeen == McdfProblems.Damaged && none.CompanionProblemSeen == "4 companions can be out at once." && well.CompanionProblemSeen.Length == 0);
 
         Shoot("companions-more-wide", CompanionsTab(details, lina), new Vector2(900, 760));
         Shoot("companions-more-big", CompanionsTab(details, lina), new Vector2(430, 1180) * 1.5f, 1.5f);

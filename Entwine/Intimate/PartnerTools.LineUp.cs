@@ -38,6 +38,8 @@ internal sealed partial class PartnerTools
     /// <summary> The user turned Adjust with this partner on or off, with the gate held. On, it begins right where the two are, so nobody jumps. </summary>
     private ToolSaid LineUpToggled(in ToolPartner partner)
     {
+        if (ApartWith(partner.Name) is { } apart)
+            return ApartToggled(partner, apart);
         if (lineUps.TryGetValue(partner.Name, out var line) && line.State.On)
             return LetGoOf(line, partner);
 
@@ -108,6 +110,8 @@ internal sealed partial class PartnerTools
     /// <summary> One nudge of the one who moves, in the other's frame, with the gate held: not past where they can still be drawn. </summary>
     private bool LineUpNudged(in ToolPartner partner, LineUpAxis axis, int direction, LineUpStep step)
     {
+        if (ApartWith(partner.Name) is { } apart)
+            return ApartNudged(partner, apart, axis, direction, step);
         if (!lineUps.TryGetValue(partner.Name, out var line) || !line.State.On || !partner.Here)
             return false;
 
@@ -123,6 +127,8 @@ internal sealed partial class PartnerTools
     private ToolSaid LineUpReset(in ToolPartner partner, bool exact)
     {
         var first = ToolsView.FirstName(partner.Name);
+        if (ApartWith(partner.Name) is { } apart)
+            return exact ? LinedUpExactly(partner, orLetGo: false) : ApartReset(partner, apart);
         if (!lineUps.TryGetValue(partner.Name, out var line) || !line.State.On)
             return new ToolSaid(false, $"Adjust is not on with {first}.");
         if (exact)
@@ -140,6 +146,13 @@ internal sealed partial class PartnerTools
     /// <summary> The line-up part of the partner's view, with the gate held. </summary>
     private void FillLineUp(LineUpView view, in ToolPartner partner)
     {
+        if (ApartWith(partner.Name) is { } apart)
+        {
+            FillApart(view, partner, apart);
+            return;
+        }
+
+        view.InAnimation = false;
         lineUps.TryGetValue(partner.Name, out var line);
         var state = line?.State;
         var on = state is { On: true };
@@ -188,10 +201,12 @@ internal sealed partial class PartnerTools
     {
         if (!lineUpDriver.Works)
             return "Adjust stopped working. The log says why.";
-        if (IsHeld(name))
+        if (IsPlaced(name))
             return heldWords;
-        return InClimax(name) ? "Not during the climax." : string.Empty;
+        return InClimax(name) ? NotInClimax : string.Empty;
     }
+
+    private const string NotInClimax = "Not during the climax.";
 
     /// <summary> Line up's part of the frame on its own: an error in it switches Line up off for the session, with one line in the log, and the rest of Entwine goes on. </summary>
     private void FrameLineUpSafely(IReadOnlyList<SceneMember> scene, SceneMember? own, bool live, float dt)
@@ -270,7 +285,7 @@ internal sealed partial class PartnerTools
             if (member != null)
                 line.Companion = member.FromCompanion;
 
-            if (state.On && IsHeld(name))
+            if (state.On && IsPlaced(name))
             {
                 var by = heldByUs ? "an animation plays" : "another plugin places you";
                 state.EndBy(by);
@@ -312,8 +327,13 @@ internal sealed partial class PartnerTools
         }
     }
 
-    /// <summary> Right after the engine's step in the render hook, with the gate held: the partners drawn somewhere else this frame have their bones moved there. </summary>
-    public void Bake() => lineUpDriver.Bake();
+    /// <summary> Right after the engine's step in the render hook, with the gate held: the partners drawn somewhere else this frame have their bones moved there, by a line-up or by an animation that is
+    /// played with a pair. </summary>
+    public void Bake()
+    {
+        lineUpDriver.Bake();
+        plugin.Deformer.BakeAnimation();
+    }
 
     /// <summary> Every line-up that is on ends, for a reason in a few words for the log and the status line, and what shows eases out as after a press (see <see cref="FrameLineUp"/>). </summary>
     private void EndLineUps(string why)
@@ -448,7 +468,7 @@ internal sealed partial class PartnerTools
     /// <summary> The screen of the pair at this place in the game's object table said this of the line-up with the user. </summary>
     public bool HearLineUp(int objectIndex, ulong gameObjectId, in LineUpShared theirs, bool theirsWinsTies)
     {
-        if (!plugin.Configuration.Enabled)
+        if (!plugin.Configuration.Works)
             return false;
 
         lock (gate)

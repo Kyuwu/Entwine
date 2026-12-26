@@ -17,8 +17,10 @@ internal sealed class OrbiterFiles : IDisposable
     private const int PatchWide = 8, PatchHigh = 16;
 
     private readonly Func<string, byte[]?> readGame;
-    private readonly object gate = new();
     private byte[]? template, skeletonBytes;
+
+    /// <summary> One for all of the user's friends: two of the same model write the same files. </summary>
+    private static readonly object Writing = new();
 
     /// <summary> Says to every game on this computer, by its name alone, that the user's own model of that id is in use here; gone by itself with the game it was made in. </summary>
     private Mutex? inUse;
@@ -42,7 +44,7 @@ internal sealed class OrbiterFiles : IDisposable
     public CumFiles.Prepared Prepare(OrbiterModel model)
     {
         var result = new CumFiles.Prepared();
-        lock (gate)
+        lock (Writing)
         {
             // Asked for right before Entwine unloaded: it would hold its model in use for as long as the game runs.
             if (disposed)
@@ -170,7 +172,7 @@ internal sealed class OrbiterFiles : IDisposable
 
     public void Dispose()
     {
-        lock (gate)
+        lock (Writing)
         {
             inUse?.Dispose();
             (inUse, disposed) = (null, true);

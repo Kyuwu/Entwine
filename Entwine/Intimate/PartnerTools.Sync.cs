@@ -98,6 +98,64 @@ internal sealed partial class PartnerTools
         SyncOf(name).Again(now);
     }
 
+    // In a round Sync is on from the start and stays on: with whom, whether the user switched it off, and when the two were last put in step for it.
+    private string roundWith = string.Empty;
+    private bool roundKeeps;
+    private long roundTried;
+
+    /// <summary> Once a frame in a round with somebody: Sync is on by itself, and whenever the two play loops that fit and are not kept together yet, they are put in step, on this screen
+    /// alone. The other's Entwine does the same on theirs, so nobody is told. Nobody: the round is over, and the next one begins with it on. </summary>
+    public void RoundSync(in ToolPartner partner, ToolsView? view, bool calm)
+    {
+        lock (gate)
+        {
+            if (view == null || partner.IsNobody)
+            {
+                roundWith = string.Empty;
+                return;
+            }
+
+            if (roundWith != partner.Name)
+                (roundWith, roundKeeps, roundTried) = (partner.Name, true, 0);
+
+            var now = Clock();
+            var held = IsHeld(partner.Name);
+            var reads = syncFailure == null && LoopGame is { Works: true };
+            var sync = SyncOf(partner.Name);
+            if (roundKeeps && calm && reads && !held && sync.May && !sync.Lock.On && !sync.InStep && now - roundTried > 1_500_000)
+            {
+                roundTried = now;
+                sync.Again(now);
+            }
+
+            // An animation of the tab has one clock for the two, so it keeps them together as well.
+            view.SyncKeeps = roundKeeps;
+            view.SyncHolds = roundKeeps && (held ? heldByUs : reads && (sync.InStep || sync.Lock.On));
+        }
+    }
+
+    /// <summary> The user switched Sync off in this round, or on again: on is a press as ever, which a pair's screen hears of. </summary>
+    public ToolSaid SwitchSync(in ToolPartner partner)
+    {
+        if (partner.IsNobody)
+            return new ToolSaid(false, ToolsWho.NobodyWords(null));
+
+        lock (gate)
+        {
+            var first = ToolsView.FirstName(partner.Name);
+            if (roundWith == partner.Name && roundKeeps)
+            {
+                roundKeeps = false;
+                if (syncs.TryGetValue(partner.Name, out var sync))
+                    sync.Reset("Sync was switched off", partner.Name);
+                return new ToolSaid(true, $"Sync is off with {first}.");
+            }
+
+            (roundWith, roundKeeps, roundTried) = (partner.Name, true, Clock());
+            return SyncOf(partner.Name).May ? SyncPressed(partner, roundTried) : new ToolSaid(true, $"Sync is on with {first}.");
+        }
+    }
+
     /// <summary> The Sync part of the partner's view: whether it can be pressed, its tooltip, and whether it is lit. </summary>
     private void FillSync(ToolsView view, in ToolPartner partner, long now)
     {

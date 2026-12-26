@@ -31,7 +31,12 @@ internal static class SelfActTests
         TwoMaps(t, pairFirst: false);
         TwoMaps(t, pairFirst: true);
         NothingByItself(t);
-        NothingForPairs(t);
+        ForPairs(t);
+        APairOnThemself(t);
+        APairAtTheirPrivatePlace(t);
+        APairAsAtHome(t);
+        APlaceSwitchedOffUnderAHand(t);
+        APairWhoDances(t);
     }
 
     /// <summary> One alone, the user's own character, with every ready-made place made for resting only. </summary>
@@ -721,7 +726,8 @@ internal static class SelfActTests
             busy.Length == 0 && me.HugPartner == null && body.PoseIsUntouched(out _));
     }
 
-    private static void NothingForPairs(T t)
+    /// <summary> What pairs hear of: touches at places that go to them with the setup; not at one switched off there, nor at the private ones of a round alone. </summary>
+    private static void ForPairs(T t)
     {
         using var one = FakeCharacter.Soft(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
@@ -752,8 +758,15 @@ internal static class SelfActTests
         me.Hands[Left].Asked = Ask(me, "Left side of the waist", ActKind.Hold);
         Watch(20);
         var selfBegan = began.Count == 2 && began.All(b => ReferenceEquals(b.Act.Target, me));
-        t.Check("self: what the user's own hands do to the user's own body is never for pairs, a pet or a hold",
-            selfBegan && began.TrueForAll(b => !LinkEngine.ForPairs(b.Hand, b.Act)) && me.Hands[Left].Act is { Kind: ActKind.Hold } held && !LinkEngine.ForPairs(me.Hands[Left], held));
+        t.Check("self: what the user's own hands do to the user's own body is for pairs too, a pet and a hold",
+            selfBegan && began.TrueForAll(b => LinkEngine.ForPairs(b.Hand, b.Act)) && me.Hands[Left].Act is { Kind: ActKind.Hold } held && LinkEngine.ForPairs(me.Hands[Left], held));
+
+        var waist = me.Hands[Left].Act!;
+        var place = waist.Spot.Setup;
+        var was = (place.Enabled, place.Grab, place.Pet);
+        (place.Enabled, place.Grab, place.Pet) = (false, false, false);
+        t.Check("self: also at a place that is off for others: that says what they may do there, not what they see", LinkEngine.ForPairs(me.Hands[Left], waist));
+        (place.Enabled, place.Grab, place.Pet) = was;
         me.Hands[Left].Asked = null;
         Finish(world, me.Hands[Right]);
         Finish(world, me.Hands[Left]);
@@ -762,5 +775,203 @@ internal static class SelfActTests
         me.Hands[Right].Asked = Ask(pair, "Left side of the chest", ActKind.Tap);
         Watch(10);
         t.Check("self: what they do to somebody else still is", began.Count == 1 && LinkEngine.ForPairs(began[0].Hand, began[0].Act));
+
+    }
+
+    /// <summary> A pair's own hand at a place of theirs that is open to nobody, so that it did not come with their setup: it is there for that hand, no other may use it, and it is gone with it. </summary>
+    private static void APairAtTheirPrivatePlace(T t)
+    {
+        using var body = FakeCharacter.Soft(Vector3.Zero, 0f);
+        using var mine = FakeCharacter.Soft(new Vector3(0f, 0f, 0.4f), 180f);
+        var (world, them) = Alone(body, on: false);
+        var me = world.Add(mine, "Me");
+        (them.IsLocal, them.Kin, me.IsLocal) = (false, Kin.Pair, true);
+        world.Engine.AllowAdult = true;
+        them.Setup.Spots!.RemoveAll(spot => spot.Template is PartTemplates.Chest or PartTemplates.Belly or PartTemplates.Crotch);
+        world.Run(5);
+        const string chest = "Right side of the chest";
+        bool Has(string name) => them.Spots.Exists(spot => spot.Setup.Name == name);
+        var before = Has(chest);
+        var known = them.HasTold(PartTemplates.Chest, chest);
+        var there = known && Has(chest);
+        them.Hands[Right].Asked = there ? Ask(them, chest, ActKind.Hold) : null;
+        them.ToldEnds();
+        var (held, bad) = (0, false);
+        for (var frame = 0; frame < 120 && there; frame++)
+        {
+            them.Hands[Right].Asked!.Quiet = 0f;
+            world.Frame();
+            held += them.Hands[Right].Act is { Kind: ActKind.Hold, Phase: ActPhase.Held } ? 1 : 0;
+            bad |= !them.Hands[Right].ShownGripWorld.Equals(them.Hands[Right].ShownGripWorld);
+        }
+
+        var spot = them.Spots.Find(s => s.Setup.Name == chest);
+        var forMe = spot != null && (world.Engine.WhyNot(me.Hands[Right], them, spot, ActKind.Hold, world.Members, true) == null || world.Engine.WhyNot(me.Hands[Right], them, spot, ActKind.Tap, world.Members, true) == null);
+        them.Hands[Right].Asked = null;
+        Finish(world, them.Hands[Right]);
+        world.Run(3);
+        t.Check($"self: a pair's own hand at a place of theirs that is off for others is there ({held} frames), nobody else may use it, and it is gone again with the hand",
+            !before && there && held > 40 && !bad && spot != null && !spot.Setup.IsOffered() && !forMe && !Has(chest));
+
+        them.NoAdult = true;
+        t.Check("self: one for adults never on a body that takes no part, an everyday one may; and none by a name no ready-made place has",
+            !them.HasTold(PartTemplates.Crotch, PartTemplates.NewSpots(PartTemplates.Crotch)[0].Name) && them.HasTold(PartTemplates.Belly, "Belly") && !them.HasTold(PartTemplates.Belly, "My own spot"));
+        them.ToldEnds();
+        world.Run(2);
+        t.Check("self: asked for and not taken by a hand, it is gone in the next step", !Has("Belly"));
+        t.Check("self: the user's own body never gets one that way", !me.HasTold(PartTemplates.Chest, chest) || me.Setup.Spots!.Exists(s => s.Name == chest));
+    }
+
+    /// <summary> A pair who shares only their shoulders: a hand of theirs on their own chest lies where it does on their own screen, where all of their body is there and read. </summary>
+    private static void APairAsAtHome(T t)
+    {
+        using var body = FakeCharacter.Soft(Vector3.Zero, 0f);
+        using var same = FakeCharacter.Soft(Vector3.Zero, 0f);
+        var (home, me) = Alone(body);
+        var (away, them) = Alone(same, on: false);
+        (them.IsLocal, them.Kin) = (false, Kin.Pair);
+        them.Setup.Spots!.RemoveAll(spot => spot.Template != PartTemplates.Shoulders);
+        away.Run(2);
+
+        List<string> Read() => them.PlacesToRead().ConvertAll(spot => spot.Name);
+        var before = Read();
+        var every = me.Setup.Spots!.ConvertAll(spot => spot.Name);
+        t.Check($"self: a pair's skin is read at every ready-made place, not only at the {them.Setup.Spots.Count} they share ({before.Count} of {every.Count}); the user's own only where it has places",
+            every.TrueForAll(before.Contains) && before.Count == every.Count && me.PlacesToRead().Count == every.Count && me.OthersToRead == 0);
+        them.Setup.Adult = false;
+        var tame = Read();
+        (them.Setup.Adult, them.NoAdult) = (true, true);
+        t.Check("self: none for adults of a pair who has none of it on, or whose body takes no part", !tame.Exists(name => name.Contains("chest", StringComparison.Ordinal)) && tame.Contains("Belly") && Read().SequenceEqual(tame)
+            && !them.HasTold(PartTemplates.Chest, "Right side of the chest"));
+        them.NoAdult = false;
+
+        // As a read skin has them: further out than the guess, which is what a body without one goes by.
+        const string chest = "Right side of the chest";
+        var skin = new BodySurface();
+        foreach (var spot in PartTemplates.NewSpots(PartTemplates.Chest).Concat(PartTemplates.NewSpots(PartTemplates.Belly)))
+            skin.Set(spot, new PlaceMeasure(spot.Depth + 0.05f, Vector3.Zero, 0f, 0f, string.Empty, 0f, 100, 0));
+        me.Surface = them.Surface = skin;
+        home.Run(90);
+        away.Run(90);
+        var thick = typeof(LinkEngine).GetMethod("Measured", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        float Trunk() => (float)thick.Invoke(null, [them, 0.11f, false])!;
+        var (trunk, notes) = (Trunk(), away.Notes.Count);
+
+        me.Hands[Right].Asked = Ask(me, chest, ActKind.Hold);
+        them.HasTold(PartTemplates.Chest, chest);
+        them.Hands[Right].Asked = Ask(them, chest, ActKind.Hold);
+        them.ToldEnds();
+        var (apart, held, read) = (0f, 0, true);
+        for (var frame = 0; frame < 90; frame++)
+        {
+            foreach (var ask in new[] { me.Hands[Right].Asked, them.Hands[Right].Asked })
+            {
+                if (ask != null)
+                    ask.Quiet = 0f;
+            }
+
+            home.Frame();
+            away.Frame();
+            apart = MathF.Max(apart, Vector3.Distance(me.Hands[Right].ShownGripWorld, them.Hands[Right].ShownGripWorld));
+            held += me.Hands[Right].Act is { Phase: ActPhase.Held } && them.Hands[Right].Act is { Phase: ActPhase.Held } ? 1 : 0;
+            read &= Read().SequenceEqual(before);
+        }
+
+        t.Check($"self: their hand at a place that did not come with their setup lies there as at home from the first frame on ({apart * 100f:F1} cm apart at the most, {held} frames)", held > 85 && apart < 0.005f);
+        t.Check($"self: and nothing else changes with it: what is read of their skin, how thick their body is ({trunk * 100f:F1} cm), and no word in the log of each place", read && Trunk() == trunk
+            && !away.Notes.Skip(notes).Any(note => note.Contains("found", StringComparison.Ordinal)));
+    }
+
+    /// <summary> How close others may get changes while a pair's hand is on themself: the place goes from their setup, and comes back, and the hand stays where it is. </summary>
+    private static void APlaceSwitchedOffUnderAHand(T t)
+    {
+        using var body = FakeCharacter.Soft(Vector3.Zero, 0f);
+        var (world, them) = Alone(body, on: false);
+        (them.IsLocal, them.Kin) = (false, Kin.Pair);
+        var hand = them.Hands[Left];
+        hand.Asked = Ask(them, "Belly", ActKind.Hold);
+        var (jump, off, last) = (0f, 0, Vector3.Zero);
+        for (var frame = 0; frame < 180; frame++)
+        {
+            // As a setup of theirs comes in: another object each time.
+            if (frame is 60 or 120)
+                them.Setup.Spots = PartTemplates.Spots.Where(place => frame == 120 || place.Id != PartTemplates.Belly).SelectMany(place => PartTemplates.NewSpots(place.Id)).ToList();
+            if (hand.Asked is { } ask)
+                ask.Quiet = 0f;
+            world.Frame();
+            if (frame < 50)
+            {
+                last = hand.ShownGripWorld;
+                continue;
+            }
+
+            off += hand.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held } act && act.Spot.Setup.Name == "Belly" ? 0 : 1;
+            (jump, last) = (MathF.Max(jump, Vector3.Distance(last, hand.ShownGripWorld)), hand.ShownGripWorld);
+        }
+
+        t.Check($"self: a place of a pair's that is switched off and on again under their own hand keeps the hand ({off} frames without it, {jump * 1000f:F1} mm in a frame at the most), and in the end it is the setup's own again",
+            off == 0 && jump < 0.002f && them.Spots.Find(spot => spot.Setup.Name == "Belly")!.Setup.IsOffered());
+    }
+
+    /// <summary> A pair whose animation sways them, with a hand of theirs at rest on themself: it goes along with the body as it does on their own screen. Where it is asked to be somewhere else it goes there softly,
+    /// as that comes a few times a second. </summary>
+    private static void APairWhoDances(T t)
+    {
+        using var body = FakeCharacter.Soft(Vector3.Zero, 0f);
+        using var same = FakeCharacter.Soft(Vector3.Zero, 0f);
+        var (home, me) = Alone(body);
+        var (away, them) = Alone(same, on: false);
+        (them.IsLocal, them.Kin) = (false, Kin.Pair);
+        var rests = new[] { body, same }.Select(made => made.Partials.SelectMany(partial => partial.Bones).Select(bone => (Bone: bone, bone.Pos)).ToArray()).ToArray();
+        (me.Hands[Left].Asked, them.Hands[Left].Asked) = (Ask(me, "Belly", ActKind.Hold), Ask(them, "Belly", ActKind.Hold));
+        var (apart, early, held, clock) = (0f, 0f, 0, 0f);
+        var (mine, theirs, was) = (0f, 0f, (Vector3.Zero, Vector3.Zero));
+        for (var frame = 0; frame < 260; frame++)
+        {
+            clock += 1f / 60f;
+            var sway = new Vector3(0.08f * MathF.Sin(MathF.Tau * 0.8f * clock), 0f, 0f) * (frame < 200 ? 1f : 0f);
+            foreach (var (bone, at) in rests.SelectMany(made => made))
+                bone.Pos = at + sway;
+            foreach (var ask in new[] { me.Hands[Left].Asked, them.Hands[Left].Asked })
+            {
+                if (ask == null)
+                    continue;
+                ask.Quiet = 0f;
+                if (frame == 240)
+                    ask.On = new Vector2(0.05f, 0f);
+            }
+
+            home.Frame();
+            away.Frame();
+            var now = (me.Hands[Left].ShownGripWorld, them.Hands[Left].ShownGripWorld);
+            var off = Vector3.Distance(now.Item1, now.Item2);
+            (early, apart) = (frame is > 30 and < 60 ? MathF.Max(early, off) : early, frame is > 110 and < 200 ? MathF.Max(apart, off) : apart);
+            if (frame is >= 240 and < 246)
+                (mine, theirs) = (MathF.Max(mine, Vector3.Distance(now.Item1, was.Item1)), MathF.Max(theirs, Vector3.Distance(now.Item2, was.Item2)));
+            was = now;
+            held += me.Hands[Left].Act is { Phase: ActPhase.Held } && them.Hands[Left].Act is { Phase: ActPhase.Held } ? 1 : 0;
+        }
+
+        t.Check($"self: a pair's hand that rests on themself goes along with a body that sways as at home ({apart * 100f:F1} cm apart at the most, {early * 100f:F1} just after it came, {held} frames)", held > 200 && apart < 0.01f);
+        t.Check($"self: and goes on to another place more softly than at home ({theirs * 1000f:F1} against {mine * 1000f:F1} mm in a frame at the most)", theirs > 0.0005f && theirs < mine * 0.7f);
+    }
+
+    /// <summary> A pair's hand on that pair's own body goes there as their Entwine says, whatever the user's own Touch myself is; one played here still needs it. </summary>
+    private static void APairOnThemself(T t)
+    {
+        using var body = FakeCharacter.Soft(Vector3.Zero, 0f);
+        var (world, them) = Alone(body, on: false);
+        them.IsLocal = false;
+        them.Kin = Kin.Pair;
+        them.Hands[Left].Asked = Ask(them, "Belly", ActKind.Hold);
+        var held = false;
+        for (var frame = 0; frame < 90; frame++)
+        {
+            them.Hands[Left].Asked!.Quiet = 0f;
+            world.Frame();
+            held |= them.Hands[Left].Act is { Kind: ActKind.Hold, Phase: ActPhase.Held };
+        }
+
+        t.Check($"self: a pair's hand holds that pair's own body here, with the user's own Touch myself off ({held}), and is not told on", held && !LinkEngine.ForPairs(them.Hands[Left], them.Hands[Left].Act!));
     }
 }

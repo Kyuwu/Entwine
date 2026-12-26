@@ -15,8 +15,15 @@ internal enum FriendSocket : byte
 
 /// <summary> What the floating friend's host asks of the engine at the user's own body each frame, and what the engine answers. The friend goes in as a person's penis does:
 /// as a chain of bones of its own, bent into the opening by the same solver, and taken by the opening as a plug is. Nothing of it is in the round or goes to anybody. </summary>
-internal sealed class FriendState
+internal sealed class FriendState(int which = 0)
 {
+    /// <summary> How many of them the user may have out at once. </summary>
+    public const int Count = 3;
+
+    /// <summary> Which of the user's it is, from 0; and what it is called in the log. </summary>
+    public readonly int Which = which;
+    public string Called => Which == 0 ? "Floating friend" : $"Floating friend {Which + 1}";
+
     /// <summary> How many bones its chain has: its shaft in as many slices, one each, from where it stops going in to its tip (see OrbiterModel). </summary>
     public const int Bones = 12;
 
@@ -105,8 +112,22 @@ internal readonly record struct BodyBar(Vector3 From, Vector3 To, float Round)
 
 internal sealed partial class Member
 {
-    /// <summary> The user's floating friend at this body: only the user's own, and only on their screen. </summary>
-    public readonly FriendState Friend = new();
+    /// <summary> The user's floating friends at this body: only the user's own, and only on their screen. Each has an opening of its own. </summary>
+    public readonly FriendState[] Friends = [new(0), new(1), new(2)];
+
+    /// <summary> The first of them. </summary>
+    public FriendState Friend => Friends[0];
+
+    /// <summary> How fast the user's floating friends go: the pace's speed in any round, alone or with somebody; 1 out of one, and for everybody else. </summary>
+    public float RoundPace = 1f;
+}
+
+internal sealed partial class SocketState
+{
+    /// <summary> Somebody has this opening: a person's plug is in it, about to be or lies along it, fingers play there, or a kiss has the mouth. No floating friend goes there
+    /// then. Seen in every step at the user's own body; a plug still counts for a moment after it left, so a friend does not slip in between two strokes. </summary>
+    public bool Taken;
+    public float TakenLeft;
 }
 
 internal sealed partial class PlugState
@@ -130,23 +151,39 @@ internal sealed partial class LinkEngine
     /// the opening, where it would go into the thighs. </summary>
     private const float FriendAimAlong = 0.07f;
 
-    /// <summary> True when the step just done said where the friend goes at this body. </summary>
-    public bool FriendAnswered(Member member) => member.Friend.Step == stepCount;
+    /// <summary> How long an opening still counts as somebody's after their plug left it, in seconds. </summary>
+    private const float TakenLasts = 1.5f;
 
-    /// <summary> True when the friend was in one of this body's openings in the step just done, or the one before: which, how deep in metres, and how far in as a share of its length. </summary>
-    public bool FriendIn(Member member, out SocketState? socket, out float depth, out float share)
+    /// <summary> True when the step just done said where this friend goes at this body. </summary>
+    public bool FriendAnswered(Member member, int which = 0) => member.Friends[which].Step == stepCount;
+
+    /// <summary> True when this friend was in one of this body's openings in the step just done, or the one before: which, how deep in metres, and how far in as a share of its length. </summary>
+    public bool FriendIn(Member member, int which, out SocketState? socket, out float depth, out float share)
     {
-        var friend = member.Friend;
+        var friend = member.Friends[which];
         socket = friend.At;
         (depth, share) = (friend.InDepth, friend.Most > 1e-4f ? Math.Clamp(friend.InDepth / friend.Most, 0f, 1f) : 0f);
         return socket != null && friend.InStep >= stepCount - 1 && depth > 0f;
     }
 
-    /// <summary> True when the step just done left the friend's chain bent into an opening, for the host to pose it by. </summary>
-    public bool FriendShaped(Member member) => member.Friend.ShapeStep >= stepCount - 1 && member.Friend.Shown > 0f;
+    /// <summary> The same for any of them: the first that is in. </summary>
+    public bool FriendIn(Member member, out SocketState? socket, out float depth, out float share)
+    {
+        for (var which = 0; which < FriendState.Count; which++)
+        {
+            if (FriendIn(member, which, out socket, out depth, out share))
+                return true;
+        }
+
+        (socket, depth, share) = (null, 0f, 0f);
+        return false;
+    }
+
+    /// <summary> True when the step just done left this friend's chain bent into an opening, for the host to pose it by. </summary>
+    public bool FriendShaped(Member member, int which = 0) => member.Friends[which].ShapeStep >= stepCount - 1 && member.Friends[which].Shown > 0f;
 
     /// <summary> The ready-made socket of this body the friend is asked to go to: on, and found; null for none. </summary>
-    private static SocketState? FriendSocketOf(Member member, FriendSocket which)
+    internal static SocketState? FriendSocketOf(Member member, FriendSocket which)
     {
         var template = which switch
         {
@@ -167,39 +204,61 @@ internal sealed partial class LinkEngine
         return null;
     }
 
-    /// <summary> Right before the step senses what is in each socket: where the friend goes at the user's own body, and its chain bent into the opening there as a penis's is.
-    /// Only in the user's own body, between adults, with no person's plug in or at that opening and no fingers there. </summary>
+    /// <summary> Right before the step senses what is in each socket: where each friend goes at the user's own body, and its chain bent into the opening there as a penis's is.
+    /// Only in the user's own body, between adults, with nobody else at that opening (see <see cref="SocketState.Taken"/>) and one friend to each. </summary>
     private void FriendSockets(List<Member> members, float dt)
     {
         foreach (var member in members)
         {
-            var friend = member.Friend;
-            var asked = friend.Asked;
-            friend.Asked = false;
-            SocketState? socket = null;
-            if (asked && member.IsLocal && stepOn && AllowAdult && member.TakesPart && member.Ready && member.Editor is { } editor
-                && FriendSocketOf(member, friend.Socket) is { } found && !TakenBySomebody(members, found))
-            {
-                socket = found;
-                var mouth = found.Setup.Template == PartTemplates.Mouth;
-                if (FriendWay(found, editor, out var open, out var into, out var up, out var aimAt))
-                {
-                    // The body's front; at a mouth the face's up, as a partner's would lie there with its top to the nose.
-                    var front = mouth ? up : editor.DirectionToWorld(BodyFrame.Of(editor).Front);
-                    if (!ReferenceEquals(friend.At, found))
-                        friend.UnderFront = found.Setup.Template == PartTemplates.Anus;
-                    (friend.At, friend.Open, friend.Into, friend.Front, friend.AimAt, friend.Step) = (found, open, into, front, aimAt, stepCount);
-                    friend.Under = UnderSide(friend, front, into);
-                    friend.Aimed = AimedAt(member, editor, friend.Aim);
-                    if (friend.Aimed != null)
-                        BodyBar.Of(editor, friend.Bars);
-                    ShapeFriend(member, friend, found, editor, dt);
-                    continue;
-                }
-            }
-
-            LetFriendGo(friend, socket, dt);
+            if (member.IsLocal)
+                SeeTaken(members, member, dt);
+            foreach (var friend in member.Friends)
+                FriendAt(member, friend, dt);
         }
+    }
+
+    private void FriendAt(Member member, FriendState friend, float dt)
+    {
+        var asked = friend.Asked;
+        friend.Asked = false;
+        SocketState? socket = null;
+        if (asked && member.IsLocal && stepOn && AllowAdult && member.TakesPart && member.Ready && member.Editor is { } editor
+            && FriendSocketOf(member, friend.Socket) is { } found && (!found.Taken || LeavesIt(friend, found)) && !OtherFriendAt(member, friend, found))
+        {
+            socket = found;
+            var mouth = found.Setup.Template == PartTemplates.Mouth;
+            if (FriendWay(found, editor, out var open, out var into, out var up, out var aimAt))
+            {
+                // The body's front; at a mouth the face's up, as a partner's would lie there with its top to the nose.
+                var front = mouth ? up : editor.DirectionToWorld(BodyFrame.Of(editor).Front);
+                if (!ReferenceEquals(friend.At, found))
+                    friend.UnderFront = found.Setup.Template == PartTemplates.Anus;
+                (friend.At, friend.Open, friend.Into, friend.Front, friend.AimAt, friend.Step) = (found, open, into, front, aimAt, stepCount);
+                friend.Under = UnderSide(friend, front, into);
+                friend.Aimed = AimedAt(member, editor, friend.Aim);
+                if (friend.Aimed != null)
+                    BodyBar.Of(editor, friend.Bars);
+                ShapeFriend(friend, found, editor, dt);
+                return;
+            }
+        }
+
+        LetFriendGo(friend, socket, dt);
+    }
+
+    /// <summary> It was in this opening when somebody else came to it: it still goes out along the way it lies, and counts for nothing there meanwhile. </summary>
+    private bool LeavesIt(FriendState friend, SocketState socket) => ReferenceEquals(friend.At, socket) && friend.InStep >= stepCount - 1;
+
+    /// <summary> Another friend of theirs was given this opening in this step already. </summary>
+    private bool OtherFriendAt(Member member, FriendState friend, SocketState socket)
+    {
+        foreach (var other in member.Friends)
+        {
+            if (!ReferenceEquals(other, friend) && other.Step == stepCount && ReferenceEquals(other.At, socket))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary> A place on this body to aim at, and what the way there goes round; null without one. Out is in front of the face, chest and belly, and behind the back. </summary>
@@ -215,11 +274,23 @@ internal sealed partial class LinkEngine
             ? new FriendAim(at, Vector3.Normalize(outward), editor.ToWorld(hips), editor.ToWorld(head), Vector3.Normalize(side), editor.GameRootPosition.Y) : null;
     }
 
-    /// <summary> A person's plug is in this socket or about to be, or fingers played there a moment ago: the friend leaves it to them. </summary>
-    private bool TakenBySomebody(List<Member> members, SocketState socket)
+    /// <summary> Which of the user's openings somebody has in this step: the friends leave those to them. </summary>
+    private void SeeTaken(List<Member> members, Member member, float dt)
+    {
+        foreach (var socket in member.Sockets)
+        {
+            socket.TakenLeft = PlugHas(members, socket) ? TakenLasts : MathF.Max(0f, socket.TakenLeft - dt);
+            var e = socket.Enter;
+            socket.Taken = socket.TakenLeft > 0f || (e.FingeredBy != null && e.FingeredStep >= stepCount - 1)
+                           || (socket.Setup.Template == PartTemplates.Mouth && KissHasIt(member));
+        }
+    }
+
+    /// <summary> A person's plug is in this socket, about to be, or kept out of it and lying along it. </summary>
+    private static bool PlugHas(List<Member> members, SocketState socket)
     {
         var e = socket.Enter;
-        if ((e.Plug is { Friend: false } && (e.Depth > 0f || e.Gap < FingerPlugGap)) || (e.FingeredBy != null && e.FingeredStep >= stepCount - 1))
+        if ((e.Plug is { Friend: false } && (e.Depth > 0f || e.Gap < FingerPlugGap)) || e.Beside != null)
             return true;
 
         foreach (var member in members)
@@ -253,9 +324,9 @@ internal sealed partial class LinkEngine
 
     /// <summary> The friend's chain this step, by the plug solver as a person's penis is bent: straight where it floats, from where it stops going in to its tip along the way in,
     /// "depth" past the opening; bent from there into the body's own way on inside, and offered to the socket after the people's plugs (see <see cref="SenseEntering"/>). </summary>
-    private void ShapeFriend(Member member, FriendState friend, SocketState socket, PoseEditor editor, float dt)
+    private void ShapeFriend(FriendState friend, SocketState socket, PoseEditor editor, float dt)
     {
-        var plug = friend.Plug ??= new PlugState(new Member(new CharacterSetup(), "Floating friend"), new PlugSetup { Name = "Floating friend", Template = PartTemplates.Plug })
+        var plug = friend.Plug ??= new PlugState(new Member(new CharacterSetup(), friend.Called), new PlugSetup { Name = friend.Called, Template = PartTemplates.Plug })
         {
             Friend = true,
         };
@@ -317,7 +388,7 @@ internal sealed partial class LinkEngine
 
         // How far in it is counts as a plug's would, for the body's own reactions to depth and for a real toy that is linked; the socket knows of no partner in it.
         var amount = socket.Setup.Kind == SocketKind.Ring ? DeformMath.SmoothStep(0f, 0.08f * solver.Length, solver.Depth) * plug.Weight : depthFraction * plug.Weight;
-        if (amount > socket.Amount)
+        if (amount > socket.Amount && !socket.Taken)
             (socket.Amount, socket.Girth) = (amount, solver.Girth);
 
         // The chain as the host is to show it, as WriteChain writes a person's into its bones.
@@ -377,7 +448,7 @@ internal sealed partial class LinkEngine
         (plug.Weight, plug.WeightVelocity, plug.Solved, plug.Depth, plug.DepthFraction) = (0f, 0f, false, 0f, 0f);
         plug.InsideMemory = MathF.Max(0f, plug.InsideMemory - dt / 0.6f);
         if (socket == null)
-            plug.Target = null;
+            (plug.Target, plug.RoomIn, plug.RoomSkin) = (null, null, 0f);
     }
 
     /// <summary> Where the friend goes in at a socket, in the world: its opening, and the way in along the start of the way on inside (or the way into the body, or up the body);

@@ -120,6 +120,7 @@ internal static partial class PairLiveTests
         HowOften(t);
         AnOlderMailbox(t);
         Intimate(t);
+        Notes(t);
     }
 
     private static void Sealed(T t)

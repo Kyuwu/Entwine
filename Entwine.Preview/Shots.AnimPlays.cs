@@ -37,8 +37,8 @@ internal static partial class Shots
         Console.WriteLine($"FAIL  animations: {name}");
     }
 
-    /// <summary> "animplay [mods]": the checks; with "mods" also the everyday animations of the mods on this computer, on the skeletons in them. </summary>
-    public static int RunAnimPlay(string fontFolder, bool mods)
+    /// <summary> "animplay [alone] [mods]": the checks, with "alone" only those for one person; with "mods" also the everyday animations of the mods on this computer, on the skeletons in them. </summary>
+    public static int RunAnimPlay(string fontFolder, bool mods, bool alone = false)
     {
         (fonts, animPassed, animFailed) = (fontFolder, 0, 0);
         Theme.Snap(Palette.Entwine);
@@ -47,6 +47,16 @@ internal static partial class Shots
         try
         {
             MadeUpMods(Path.Combine(root, "mods"));
+            if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "effects")
+            {
+                AnimEffectsShow(Path.Combine(root, "effects"));
+                AnimSteps(Path.Combine(root, "steps"));
+                return Said();
+            }
+
+            AnimAlone(root);
+            if (alone)
+                return Said();
             AnimPlaysAndStops(root);
             AnimEndings(root);
             AnimGoesOn(root);
@@ -55,11 +65,14 @@ internal static partial class Shots
             AnimParting(root);
             AnimNotNow(root);
             AnimPosing(root);
+            AnimSetApart(root);
             AnimHeels(root);
             AnimNoPart(root);
             AnimMishaps(root);
             AnimFirstClick(root);
             AnimLastPlayed(root);
+            AnimEffectsShow(Path.Combine(root, "effects"));
+            AnimSteps(Path.Combine(root, "steps"));
             AnimInFolders(Path.Combine(root, "many"));
             if (mods)
                 AnimRealMods(root);
@@ -70,8 +83,13 @@ internal static partial class Shots
                 Directory.Delete(root, true);
         }
 
-        Console.WriteLine($"animations, whole plugin: {animPassed} passed, {animFailed} failed");
-        return animFailed > 0 ? 1 : 0;
+        return Said();
+
+        static int Said()
+        {
+            Console.WriteLine($"animations, whole plugin: {animPassed} passed, {animFailed} failed");
+            return animFailed > 0 ? 1 : 0;
+        }
     }
 
     // ---- made-up people and mods ----
@@ -122,9 +140,9 @@ internal static partial class Shots
     }
 
     /// <summary> Somebody whose hips are at a place against the spot, turned so many degrees, and go to and fro. </summary>
-    private static byte[] AnimPap(Vector3 at, float turn, float seconds, float sway)
+    private static byte[] AnimPap(Vector3 at, float turn, float seconds, float sway, ClipBody? body = null)
     {
-        var body = AnimsClipFiles.Person(0, 101);
+        body ??= AnimsClipFiles.Person(0, 101);
         var bones = Enumerable.Range(0, body.Names.Length).ToArray();
         var hips = body.IndexOf("n_hara");
         var recipe = AnimsClipFiles.Interleaved(bones, seconds, (bone, time) => bone != hips ? body.Rest[bone]
@@ -134,18 +152,19 @@ internal static partial class Shots
 
     private const string AnimHug = "Long Hug", AnimBench = "Bench Cuddle", AnimApart = "Garden Hug", AnimJoined = "Standing Vaginal";
 
+    private static void MadeUpMod(string root, string name, string emotes, params (string Emote, byte[] Pap)[] files)
+    {
+        var place = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
+        foreach (var (emote, pap) in files)
+            File.WriteAllBytes(Path.Combine(place, $"{emote}.pap"), pap);
+        var list = string.Join(", ", files.Select(f => $"\"chara/human/c0101/animation/a0001/bt_common/emote/{f.Emote}_loop.pap\": \"{f.Emote}.pap\""));
+        File.WriteAllText(Path.Combine(place, "meta.json"), $$"""{ "FileVersion": 4, "Name": "{{name}} [{{emotes}}]", "Author": "Somebody", "DefaultData": { "Files": { {{list}} } }, "Groups": [] }""", new UTF8Encoding(false));
+    }
+
     /// <summary> Four mods, as Penumbra has them on the disk: three everyday ones, and one for adults in which the first stands in the second. </summary>
     private static void MadeUpMods(string root)
     {
-        void Mod(string name, string emotes, params (string Emote, byte[] Pap)[] files)
-        {
-            var place = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
-            foreach (var (emote, pap) in files)
-                File.WriteAllBytes(Path.Combine(place, $"{emote}.pap"), pap);
-            var list = string.Join(", ", files.Select(f => $"\"chara/human/c0101/animation/a0001/bt_common/emote/{f.Emote}_loop.pap\": \"{f.Emote}.pap\""));
-            File.WriteAllText(Path.Combine(place, "meta.json"), $$"""{ "FileVersion": 4, "Name": "{{name}} [{{emotes}}]", "Author": "Somebody", "DefaultData": { "Files": { {{list}} } }, "Groups": [] }""", new UTF8Encoding(false));
-        }
-
+        void Mod(string name, string emotes, params (string Emote, byte[] Pap)[] files) => MadeUpMod(root, name, emotes, files);
         Mod(AnimHug, "Gsit 1 2", ("j_pose01", AnimPap(new Vector3(0f, 0f, -0.15f), 0f, 2f, 0.03f)), ("j_pose02", AnimPap(new Vector3(0f, 0f, 0.15f), 180f, 2f, 0.03f)));
         Mod(AnimBench, "Sit 1 2", ("s_pose01", AnimPap(new Vector3(-0.16f, -0.02f, 0f), 0f, 3f, 0.02f)), ("s_pose02", AnimPap(new Vector3(0.16f, -0.02f, 0f), 0f, 3f, 0.02f)));
         Mod(AnimApart, "Gsit 1 2", ("j_pose01", AnimPap(new Vector3(-0.1f, 0f, -0.25f), 20f, 4f, 0.05f)), ("j_pose02", AnimPap(new Vector3(0.1f, 0f, 0.25f), 200f, 4f, 0.05f)));
@@ -191,6 +210,9 @@ internal static partial class Shots
             FileLog.Heard += Hear;
             Game.LogIn("Aria Vale");
             (Game.Config.Enabled, Game.Config.AdultContent, Game.Config.IntimateMode) = (true, adult, true);
+
+            // Everything an animation can bring, and a fight that ends it by itself: not because all of Entwine waits for it to be over.
+            (Game.Config.AnimSounds, Game.Config.AnimEffects, Game.Config.OffInDuty) = (true, true, false);
             Game.Config.Companions = [new CompanionConfig { Name = "Lina Faye" }, new CompanionConfig { Name = "Tali Moon" }];
             Game.Companions.Pretend = new Dictionary<string, CompanionView> { ["Lina Faye"] = Following };
             Aria = Game.Add("Aria Vale", AnimFake(AnimBones(101, true), At, Yaw), SetupSource.Mine);
@@ -614,7 +636,8 @@ internal static partial class Shots
         view.Sync?.Invoke();
         scene.Run(0.2f);
         view = tools.ViewOf(tools.Who("Lina Faye"));
-        AnimCheck($"Sync and Line up leave the two alone and say why (\"{view.SyncTip}\", \"{view.LineUp.WhyNot}\")", !view.MaySync && !view.LineUp.May && !view.LineUp.On && view.LineUp.WhyNot == AnimLayer.Words);
+        AnimCheck($"Sync and Line up leave the two alone and say why (\"{view.SyncTip}\", \"{view.LineUp.LineUpTip()}\"); Adjust goes on top of it", !view.MaySync && view.LineUp is { May: true, On: true, InAnimation: true } && view.LineUp.LineUpTip() == AnimLayer.Words);
+        view.LineUp.Toggle?.Invoke();
 
         scene.Service.Stop();
         intimate.Leave();
@@ -828,6 +851,9 @@ internal static partial class Shots
         (his.Role, his.RoleGuessed, hers.Role, hers.RoleGuessed) = (PlayRole.Receive, false, PlayRole.Give, false);
         scene.Run(2.5f);
         AnimCheck($"who takes which part: by the bodies ({body}), and a role that was picked wins ({scene.Service.Mine(joined)})", body == 0 && scene.Service.Mine(joined) == 1);
+        var hug = scene.Service.Tiles.First(t => t.Name == AnimHug);
+        AnimCheck("the colours go by the same: who picked Receiver has the receiver's in the line on top, in the everyday one that plays and in one for adults",
+            !scene.Service.Gives(null) && !scene.Service.Gives(hug) && !scene.Service.Gives(joined));
 
         // Hearts, in the tab, kept, and first in the list.
         scene.Service.Stop();
@@ -988,9 +1014,9 @@ internal static partial class Shots
         scene.Open = true;
         scene.Until(() => scene.Service.Tiles.Count > 10, 20000, draws: false);
         scene.Service.WhyNot(scene.Service.Tiles[0]);
-        var tiles = scene.Service.Tiles.Where(t => !t.Adult).ToArray();
-        var all = scene.Service.Tiles.Count;
-        var cannot = scene.Service.Tiles.Count(t => scene.Service.WhyNot(t).Length > 0);
+        var tiles = scene.Service.Tiles.Where(t => t is { Adult: false, Solo: false }).ToArray();
+        var all = scene.Service.Tiles.Count(t => !t.Solo);
+        var cannot = scene.Service.Tiles.Count(t => !t.Solo && scene.Service.WhyNot(t).Length > 0);
         Console.WriteLine($"  {all} animations for two in the mods here, {tiles.Length} everyday; {cannot} not for these two bodies");
         var (played, most, waited, at) = (0, 0f, new List<double>(), string.Empty);
         var off = new List<float>();

@@ -40,11 +40,18 @@ internal sealed partial class PartnerTools : IDisposable
     private readonly HashSet<string> heldNames = new(StringComparer.Ordinal);
     private bool ownHeld, heldByUs;
 
+    /// <summary> Those of them who are put somewhere for it, and whether the user is. Alone in an animation, or in one a companion only dances along with, nobody is: Adjust may go on. </summary>
+    private readonly HashSet<string> placedNames = new(StringComparer.Ordinal);
+    private bool ownPlaced;
+
     /// <summary> What the tools say while they leave somebody alone: whose animation it is. </summary>
     private string heldWords = AnimHold.Words;
 
     /// <summary> This one or the user is held by another plugin, or an animation of Entwine's own is laid on one of them (Anims.AnimLayer). </summary>
     private bool IsHeld(string name) => ownHeld || heldNames.Contains(name);
+
+    /// <summary> And nobody else may put one of the two anywhere meanwhile. </summary>
+    private bool IsPlaced(string name) => ownPlaced || placedNames.Contains(name);
 
     /// <summary> Another plugin holds these characters, or with nobody lets go (Entwine.Anim.Hold, Entwine.Anim.Stop). </summary>
     public void HoldAnimation(ReadOnlySpan<HeldActor> who, bool follows)
@@ -92,8 +99,9 @@ internal sealed partial class PartnerTools : IDisposable
     /// <summary> The partner to act on: see <see cref="ToolsWho.Pick"/>. </summary>
     public ToolPartner Who(string? card = null, string? asked = null)
     {
+        // Whoever the user plays an animation with is who they are with, though somebody else may stand nearer.
         lock (gate)
-            return ToolsWho.Pick(around, ownPlace, intimate, card, asked);
+            return ToolsWho.Pick(around, ownPlace, intimate.Length > 0 ? intimate : plugin.Deformer.Anims.With, card, asked);
     }
 
     /// <summary> Intimate mode is on with this partner and it is the climax, from the press of Climax until it is over: Sync and Line up are dim then. </summary>
@@ -141,6 +149,7 @@ internal sealed partial class PartnerTools : IDisposable
     {
         var view = new ToolsView();
         view.Sync = () => Log(PressSync(Who(name)));
+        view.SwitchSync = () => Log(SwitchSync(Who(name)));
         view.LineUp.Toggle = () => Log(ToggleAdjust(Who(name)));
         view.LineUp.Nudge = (axis, direction, step) => Nudge(Who(name), axis, direction, step);
         view.LineUp.LineUp = () => Log(LineUp(Who(name), orLetGo: false));
@@ -202,8 +211,8 @@ internal sealed partial class PartnerTools : IDisposable
     /// <summary> Sync with this partner: the partner's looping animation jumps to where the user's is. </summary>
     public ToolSaid PressSync(in ToolPartner partner)
     {
-        if (!plugin.Configuration.Enabled)
-            return new ToolSaid(false, "Entwine is off.");
+        if (!plugin.Configuration.Works)
+            return new ToolSaid(false, plugin.Configuration.OffWords);
         if (partner.IsNobody)
             return new ToolSaid(false, ToolsWho.NobodyWords(null));
 
@@ -214,8 +223,8 @@ internal sealed partial class PartnerTools : IDisposable
     /// <summary> Line up with this partner: the one who moves exactly on the other's spot. Lined up before, nudged since or not, it lets go when <paramref name="orLetGo"/> says so. </summary>
     public ToolSaid LineUp(in ToolPartner partner, bool orLetGo)
     {
-        if (!plugin.Configuration.Enabled)
-            return new ToolSaid(false, "Entwine is off.");
+        if (!plugin.Configuration.Works)
+            return new ToolSaid(false, plugin.Configuration.OffWords);
         if (partner.IsNobody)
             return new ToolSaid(false, ToolsWho.NobodyWords(null));
 
@@ -226,8 +235,8 @@ internal sealed partial class PartnerTools : IDisposable
     /// <summary> Adjust with this partner, on or off again. </summary>
     public ToolSaid ToggleAdjust(in ToolPartner partner)
     {
-        if (!plugin.Configuration.Enabled)
-            return new ToolSaid(false, "Entwine is off.");
+        if (!plugin.Configuration.Works)
+            return new ToolSaid(false, plugin.Configuration.OffWords);
         if (partner.IsNobody)
             return new ToolSaid(false, ToolsWho.NobodyWords(null));
 
@@ -238,7 +247,7 @@ internal sealed partial class PartnerTools : IDisposable
     /// <summary> One nudge of the line-up with this partner. </summary>
     public bool Nudge(in ToolPartner partner, LineUpAxis axis, int direction, LineUpStep step)
     {
-        if (!plugin.Configuration.Enabled || partner.IsNobody)
+        if (!plugin.Configuration.Works || partner.IsNobody)
             return false;
 
         lock (gate)
@@ -248,11 +257,13 @@ internal sealed partial class PartnerTools : IDisposable
     /// <summary> The one who moves straight to a spot, as the rows have it, dragged or typed; the log hears of it once it is let go. </summary>
     public bool Place(in ToolPartner partner, LineUpOffset offset, bool done)
     {
-        if (!plugin.Configuration.Enabled || partner.IsNobody)
+        if (!plugin.Configuration.Works || partner.IsNobody)
             return false;
 
         lock (gate)
         {
+            if (ApartWith(partner.Name) is { } apart)
+                return ApartPlaced(partner, apart, offset, done);
             if (!lineUps.TryGetValue(partner.Name, out var line) || !line.State.On)
                 return false;
 
@@ -266,11 +277,14 @@ internal sealed partial class PartnerTools : IDisposable
     /// <summary> Who moves in the line-up with this partner: the user (true) or the partner. Both stay drawn where they are. </summary>
     public bool SetMover(in ToolPartner partner, bool self)
     {
-        if (!plugin.Configuration.Enabled || partner.IsNobody || (self && partner.Companion))
+        if (!plugin.Configuration.Works || partner.IsNobody || (self && partner.Companion))
             return false;
 
         lock (gate)
         {
+            if (ApartWith(partner.Name) != null)
+                return false;
+
             var line = LineUpFor(partner.Name);
             if (!line.State.SetMover(self))
                 return false;
@@ -283,8 +297,8 @@ internal sealed partial class PartnerTools : IDisposable
     /// <summary> Adjust with this partner back to where both really are, or for <paramref name="exact"/> back on one spot. </summary>
     public ToolSaid ResetLineUp(in ToolPartner partner, bool exact = false)
     {
-        if (!plugin.Configuration.Enabled)
-            return new ToolSaid(false, "Entwine is off.");
+        if (!plugin.Configuration.Works)
+            return new ToolSaid(false, plugin.Configuration.OffWords);
         if (partner.IsNobody)
             return new ToolSaid(false, ToolsWho.NobodyWords(null));
 
@@ -307,7 +321,7 @@ internal sealed partial class PartnerTools : IDisposable
         var asked = rest.Length > 0 ? rest : null;
         var partner = Who(null, asked);
         if (partner.IsNobody)
-            return plugin.Configuration.Enabled ? ToolsWho.NobodyWords(asked) : "Entwine is off.";
+            return plugin.Configuration.Works ? ToolsWho.NobodyWords(asked) : plugin.Configuration.OffWords;
 
         var said = verb == "sync" ? PressSync(partner) : reset ? ResetLineUp(partner, exact: verb == "lineup") : verb == "adjust" ? ToggleAdjust(partner) : LineUp(partner, orLetGo: true);
         Log(said);
@@ -318,21 +332,26 @@ internal sealed partial class PartnerTools : IDisposable
     public void Frame(IReadOnlyList<SceneMember> scene, SceneMember? own, string intimatePartner, bool live, float dt)
     {
         heldNames.Clear();
-        ownHeld = heldByUs = false;
+        placedNames.Clear();
+        ownHeld = ownPlaced = heldByUs = false;
         for (var i = 0; i < scene.Count; i++)
         {
             var member = scene[i];
             heldByUs |= member.Runtime.Animated;
-            if (!member.Runtime.Animated && !(Held.On && Held.Has(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1)))
+            var theirs = Held.On && Held.Has(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1);
+            if (!member.Runtime.Animated && !theirs)
                 continue;
 
+            var placed = theirs || plugin.Deformer.Anims.Together;
             if (ReferenceEquals(member, own))
-                ownHeld = true;
-            else
-                heldNames.Add(member.Name);
+                (ownHeld, ownPlaced) = (true, placed);
+            else if (heldNames.Add(member.Name) && placed)
+                placedNames.Add(member.Name);
         }
 
         heldWords = heldByUs ? Anims.AnimLayer.Words : AnimHold.Words;
+        if (apartOpen.Length > 0 && apartOpen != plugin.Deformer.Anims.With)
+            FoldApart();
         around.Clear();
         var ownEditor = live ? own?.Runtime.Editor : null;
         ownPlace = ownEditor?.RootPosition;
@@ -352,6 +371,7 @@ internal sealed partial class PartnerTools : IDisposable
         intimate = live ? intimatePartner : string.Empty;
         FrameSyncSafely(scene, own, live, dt);
         FrameLineUpSafely(scene, own, live, dt);
+        plugin.Deformer.PlaceAnimation(dt);
         FrameSpeedSafely(scene, own, live, dt);
     }
 

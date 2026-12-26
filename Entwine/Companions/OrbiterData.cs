@@ -11,7 +11,7 @@ public enum OrbiterPlace
     /// <summary> It lies in a hand of theirs that is free. </summary>
     Hand,
 
-    /// <summary> In a round alone of intimate mode, with adult content on, it goes into their vagina and in and out with the pace; it circles them the rest of the time.
+    /// <summary> In a round of intimate mode, alone or with somebody, with adult content on, it goes into their vagina and in and out with the pace; it circles them the rest of the time.
     /// Only a model that says how it goes in (see <see cref="OrbiterModel.Fit"/>) does. </summary>
     Vagina,
 
@@ -39,12 +39,19 @@ public class OrbiterConfig
     /// <summary> The model of the user's own: an .obj file on this computer, read from there each time. Only its path is saved; nothing of it is copied or sent. </summary>
     public string OwnModel { get; set; } = string.Empty;
 
+    /// <summary> The user has none here: it is in no list, and New may take its place. </summary>
+    public bool Unused { get; set; }
+
+    /// <summary> Where it is as a rule, as its page has it: round the user, or in a hand of theirs. </summary>
     public OrbiterPlace Goes { get; set; } = OrbiterPlace.Round;
 
-    /// <summary> For a model that cums: at the climax of a round alone it pulls out and cums over the opening it was in, instead of in it. </summary>
+    /// <summary> The opening it goes into while a round of intimate mode is on, as the intimate menu sent it; <see cref="OrbiterPlace.Round"/> for none. The next round begins with it. </summary>
+    public OrbiterPlace Into { get; set; } = OrbiterPlace.Round;
+
+    /// <summary> For a model that cums: at the climax of a round it pulls out and cums over the opening it was in, instead of in it. </summary>
     public bool PullOut { get; set; }
 
-    /// <summary> How deep it goes into an opening in a round alone, as a share of how far it can; set in the intimate menu. </summary>
+    /// <summary> How deep it goes into an opening, as a share of how far it can; set in the intimate menu. As with the finish and the aim, the first one's goes for all of them. </summary>
     public float Depth { get; set; } = DepthMost;
 
     /// <summary> Pulled out, where it cums: straight ahead (0), or flown to the user's face, chest, belly or back (1 to 4), as a person's pull-out is aimed. </summary>
@@ -62,6 +69,14 @@ public class OrbiterConfig
     /// <summary> Times the usual pace of a round in seven seconds. </summary>
     public float Speed { get; set; } = SpeedUsual;
 
+    /// <summary> Another one like it, that floats round the user. </summary>
+    public OrbiterConfig Another()
+    {
+        var other = (OrbiterConfig)MemberwiseClone();
+        (other.Goes, other.Into, other.Unused) = (OrbiterPlace.Round, OrbiterPlace.Round, true);
+        return other;
+    }
+
     /// <summary> Forces every value into a safe range, as for anything that comes from a file. </summary>
     public void Sanitize()
     {
@@ -71,6 +86,12 @@ public class OrbiterConfig
         OwnModel = (OwnModel ?? string.Empty).Trim();
         if (OwnModel.Length > 400)
             OwnModel = string.Empty;
+        if (Into is not (OrbiterPlace.Vagina or OrbiterPlace.Anus or OrbiterPlace.Mouth))
+            Into = OrbiterPlace.Round;
+
+        // Until it was the menu that sends it there, an opening was one of the card's places.
+        if (Goes is OrbiterPlace.Vagina or OrbiterPlace.Anus or OrbiterPlace.Mouth)
+            (Into, Goes) = (Goes, OrbiterPlace.Round);
         if (!Enum.IsDefined(Goes))
             Goes = OrbiterPlace.Round;
         Size = Within(Size, SizeLeast, SizeMost, SizeUsual);

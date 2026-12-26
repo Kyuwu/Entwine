@@ -27,6 +27,7 @@ internal static partial class Shots
         OrderMovedByTool();
         OrderAdjustInGPose();
         OrderAnswers();
+        WaitsInDuty();
         var (asks, all) = OrderChecks.Asks();
         SceneCheck($"order: of {all} methods that ask for a body's pose none is come to from a window, a command or the game's update ({(asks.Length == 0 ? "none" : string.Join(", ", asks))})", all > 100 && asks.Length == 0);
         Console.WriteLine($"the game's own order, whole plugin: {scenePassed} passed, {sceneFailed} failed");

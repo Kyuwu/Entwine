@@ -29,7 +29,7 @@ internal static class MainMenu
         (MainItem.Touch, "Touch", "Hands, hugs, and where others may touch you.", true),
         (MainItem.Body, "Body", "What you do, your parts, jiggle, face and speed.", true),
         (MainItem.Intimate, "Intimate", "Intimate mode, cum and sounds.", true),
-        (MainItem.Animations, "Animations", "Animations for two from your mods, with one click.", true),
+        (MainItem.Animations, "Animations", "Animations from your mods, with one click.", true),
         (MainItem.Companions, "Companions", "Characters of your own, summoned beside you.", true),
         (MainItem.Pairs, "Pairs", "Pair with friends; who you are paired with.", false),
         (MainItem.Toys, "Toys", "Toys through Intiface Central.", false),

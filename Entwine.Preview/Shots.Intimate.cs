@@ -161,7 +161,7 @@ internal static partial class Shots
 
     /// <summary> The rows only intimate mode brings, by where they are. </summary>
     private static readonly string[] CardRows = ["My climax"];
-    private static readonly string[] PageRows = [IntimatePanel.RockRow, IntimatePanel.LeadUpRow, "Climax by itself", IntimatePanel.SizeRow, IntimatePanel.QuietRow, "Sounds", "Volume", "Plap sounds", "Mouth sounds", "Climax sounds"];
+    private static readonly string[] PageRows = [IntimatePanel.RockRow, IntimatePanel.LeadUpRow, "Climax by itself", IntimatePanel.SizeRow, "Sounds", "Volume", "Plap sounds", "Mouth sounds", "Climax sounds"];
     private const string KeyRow = "Intimate menu";
 
     /// <summary> The switch and the two climax rows on the user's own Intimate card, the Intimate page of the settings, and the menu's key on the Keys page. </summary>
@@ -241,7 +241,7 @@ internal static partial class Shots
         var open = Rows(main);
         Check("once More is open it has the body's climax row and the rows that were a page of the settings: the hips, the lead-up, the climax and the sounds",
             Array.TrueForAll(CardRows, open.Contains) && Array.TrueForAll(PageRows, open.Contains));
-        string[] order = ["Intimate mode", "Sounds", "Volume", "Plap sounds", "Moans", IntimatePanel.CompactRow, IntimatePanel.RockRow, IntimatePanel.LeadUpRow, "Climax by itself", "My climax", IntimatePanel.SizeRow, IntimatePanel.QuietRow,
+        string[] order = ["Intimate mode", "Sounds", "Volume", "Plap sounds", "Moans", IntimatePanel.CompactRow, IntimatePanel.RockRow, IntimatePanel.LeadUpRow, "Climax by itself", "My climax", IntimatePanel.SizeRow,
             "Distance", "Weight", "Body reacts", "Trembles", "Opens up", "As wide as what is in", "Bulge", "Bends against bodies"];
         string[] moved = ["Climax face", "Face", "Jiggle", "Mouth face", "At the climax", "While it goes on", "On thrusts"];
         Check($"the faces and the jiggle on thrusts are on Body now, not here ({string.Join(", ", open.Where(moved.Contains))})", !Array.Exists(moved, open.Contains));

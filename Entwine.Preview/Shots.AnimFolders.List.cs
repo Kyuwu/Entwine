@@ -134,11 +134,12 @@ internal static partial class Shots
         public IReadOnlyList<AnimTile> Tiles => [.. all.Select(a => a.Tile)];
 
         /// <summary> All of them, or only every everyday one with all the others said to be such: what somebody has whose mods are all for everybody. More than once (<paramref name="times"/>) for
-        /// somebody with even more. </summary>
-        public PretendStage Stage(bool everyday = false, int times = 1)
+        /// somebody with even more. <paramref name="alone"/>: and the dances and poses for one person (<see cref="ForOne"/>). </summary>
+        public PretendStage Stage(bool everyday = false, int times = 1, bool alone = false)
         {
             var given = all.Concat(Enumerable.Range(2, times - 1).SelectMany(k => all.Select(a => (a.Tile with { Anim = a.Tile.Anim with { Id = $"{a.Tile.Id}/{k}", Name = $"{a.Tile.Name} {k}" } }, a.Clips))));
-            var stage = new PretendStage(everyday ? given.Select(a => (a.Item1 with { Anim = a.Item1.Anim with { Adult = false } }, a.Item2)) : given, Hearts);
+            given = everyday ? given.Select(a => (a.Item1 with { Anim = a.Item1.Anim with { Adult = false } }, a.Item2)) : given;
+            var stage = new PretendStage(alone ? given.Concat(ForOne()) : given, Hearts);
             stage.Played(Played);
             return stage;
         }

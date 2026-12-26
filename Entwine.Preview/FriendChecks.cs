@@ -15,6 +15,7 @@ using Entwine.Companions;
 using Entwine.Cum;
 using Entwine.Deform;
 using Entwine.Pairs;
+using Entwine.Intimate;
 using Entwine.Tests;
 using Entwine.Windows;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
@@ -35,8 +36,12 @@ internal sealed unsafe class FriendGame : IDisposable
     public readonly FakeGame Game = new();
     public readonly Body Me;
     public readonly OrbiterService Service;
-    public readonly FakeStandInWorld Drawn = new() { FirstIndex = 230 };
-    private readonly OrbiterBody body;
+    public readonly FakeStandInWorld Drawn;
+
+    /// <summary> All three of them, each with a made-up game of its own to be drawn in. </summary>
+    public readonly OrbiterGroup Group;
+    public readonly FakeStandInWorld[] Worlds = new FakeStandInWorld[OrbiterGroup.Most];
+    private readonly OrbiterBody[] bodies = new OrbiterBody[OrbiterGroup.Most];
     private readonly ManualResetEventSlim over = new();
     private readonly List<nint> blocks = new();
     private readonly Human* human;
@@ -79,14 +84,53 @@ internal sealed unsafe class FriendGame : IDisposable
 
         // The friend's own side of the game, made up: its place in the object table, Penumbra, and files that are there at once.
         this.Service = Game.Orbiter;
-        body = new OrbiterBody(Drawn, new FakePenumbra { World = Drawn }, new OrbiterFiles(Path.GetTempPath(), _ =>
+        this.Group = Game.Orbiters;
+        for (var i = 0; i < OrbiterGroup.Most; i++)
         {
-            over.Wait();
-            return null;
-        }), new StandInTurns(), Game.Deformer.Gate, _ => { });
-        Set(this.Service, "body", body);
-        Drawn.OurModel = () => OrbiterFiles.ModelName(Get<OrbiterModel>(body, "model"));
+            var world = Worlds[i] = new FakeStandInWorld { FirstIndex = 230 + 100 * i };
+            var body = bodies[i] = new OrbiterBody(world, new FakePenumbra { World = world }, new OrbiterFiles(Path.GetTempPath(), _ =>
+            {
+                over.Wait();
+                return null;
+            }), new StandInTurns(), Game.Deformer.Gate, _ => { }, which: i);
+            Set(Group[i], "body", body);
+            world.OurModel = () => OrbiterFiles.ModelName(Get<OrbiterModel>(body, "model"));
+        }
+
+        Drawn = Worlds[0];
     }
+
+    /// <summary> Somebody else comes: an object of the game with a drawn body of a person's, in the scene as a pair with a setup of their own is. </summary>
+    public Body Comes(string name, FakeCharacter who, ushort index, CharacterSetup setup)
+    {
+        var id = 0x1000_0000u + index;
+        var other = (GameObject*)AnimWorld.NewCharacter(index, id);
+        var calls = (nint*)Block(sizeof(nint) * 200);
+        for (var k = 0; k < 200; k++)
+            calls[k] = (nint)(delegate* unmanaged<nint, nint>)&Nothing;
+        calls[1] = (nint)(delegate* unmanaged<nint, GameObjectId>)&IdOfOther;
+        *(nint**)other = calls;
+        var drawn = (Human*)Block(sizeof(Human));
+        *(nint*)drawn = *(nint*)human;
+        ((CharacterBase*)drawn)->Skeleton = who.Skel;
+        drawn->RaceSexId = 101;
+        other->DrawObject = (DrawObject*)drawn;
+        setup.Adult = true;
+        var body = Game.Add(name, who, SetupSource.Pair, setup);
+        Game.Seat(body, index, id);
+        return body;
+    }
+
+    /// <summary> They leave the game again. </summary>
+    public void Goes(Body body, ushort index)
+    {
+        AnimWorld.Table->Objects.IndexSorted[index] = (GameObject*)null;
+        Game.Bodies.Remove(body);
+        Game.Deformer.Remove(body.Member);
+    }
+
+    [UnmanagedCallersOnly]
+    private static GameObjectId IdOfOther(nint other) => new() { Id = ((GameObject*)other)->EntityId };
 
     private static void Give(string name, object value) => typeof(Plugin).GetProperty(name, BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, value);
 
@@ -129,6 +173,9 @@ internal sealed unsafe class FriendGame : IDisposable
     /// <summary> The model that shows this frame, by its id; empty while none does. </summary>
     public string Shows => Drawn.Things.Values.FirstOrDefault(thing => thing.Visible) is { ModelFile: { } file } ? file[(file.IndexOf("_entwine_", StringComparison.Ordinal) + 9)..^4] : string.Empty;
 
+    /// <summary> Where each of the three shows this frame; null for one that does not. </summary>
+    public Vector3? PlaceOf(int which) => Worlds[which].Things.Values.FirstOrDefault(thing => thing.Visible)?.LastPose is { } pose ? pose.Bones[0].At : null;
+
     public CumStandInPose? Pose => Drawn.Things.Values.FirstOrDefault(thing => thing.Visible)?.LastPose;
 
     public Flight Flight => Get<Flight>(Service, "flight");
@@ -143,19 +190,25 @@ internal sealed unsafe class FriendGame : IDisposable
     public void Frame()
     {
         // A model of the user's own is read on a worker: it gets its time.
-        if (Get<Task?>(Service, "ownReading") is { IsCompleted: false } reading)
-            reading.Wait(1000);
         micros += (long)(Step * 1_000_000);
-        Drawn.Clock += (long)(Step * 1000f) + 1;
-        if (Get<Task<CumFiles.Prepared>?>(body, "writing") is null or { IsCompleted: false })
-            Set(body, "writing", Task.FromResult(Ready()));
-        Set(Service, "readyAt", 0L);
-        Service.Tick();
+        for (var i = 0; i < OrbiterGroup.Most; i++)
+        {
+            if (Get<Task?>(Group[i], "ownReading") is { IsCompleted: false } reading)
+                reading.Wait(1000);
+            Worlds[i].Clock += (long)(Step * 1000f) + 1;
+            if (Get<Task<CumFiles.Prepared>?>(bodies[i], "writing") is null or { IsCompleted: false })
+                Set(bodies[i], "writing", Task.FromResult(Ready()));
+            Set(Group[i], "readyAt", 0L);
+        }
+
+        Group.Tick();
         Game.Plugin.Intimate.Tick();
         Between?.Invoke();
-        Me.Character.ResetPose();
+        foreach (var body in Game.Bodies)
+            body.Character.ResetPose();
         Set(Game.Deformer, "lastTicks", System.Diagnostics.Stopwatch.GetTimestamp() - (long)(System.Diagnostics.Stopwatch.Frequency * Step));
-        Set(Service, "lastFrame", Get<System.Diagnostics.Stopwatch>(Service, "clock").ElapsedMilliseconds - (long)(Step * 1000f) - 1);
+        for (var i = 0; i < OrbiterGroup.Most; i++)
+            Set(Group[i], "lastFrame", Get<System.Diagnostics.Stopwatch>(Group[i], "clock").ElapsedMilliseconds - (long)(Step * 1000f) - 1);
         hook.Invoke(Game.Plugin, null);
         Game.Plugin.Intimate.Draw();
     }
@@ -184,7 +237,8 @@ internal sealed unsafe class FriendGame : IDisposable
     public void Dispose()
     {
         over.Set();
-        Me.Character.Dispose();
+        foreach (var body in Game.Bodies)
+            body.Character.Dispose();
         AnimWorld.FreeAll();
         Control.Addresses.Instance.Value = 0;
         foreach (var block in blocks)
@@ -224,6 +278,11 @@ internal static class FriendChecks
                 SaysAnother(folder);
                 LeftBehind(folder);
                 ToldNothing(folder);
+                ThreeAtOnce();
+                InHands();
+                WithSomebody();
+                ThreeByLot();
+                StaysFromTheStart();
             }
 
             FliesToAim(folder);
@@ -240,7 +299,7 @@ internal static class FriendChecks
     private static FriendGame Made(string model, OrbiterPlace goes = OrbiterPlace.Round, string own = "", FakeCharacter? who = null)
     {
         var g = new FriendGame(who ?? FakeCharacter.WithSockets(Vector3.Zero, 0f));
-        g.Game.Config.Orbiter = new OrbiterConfig { Model = model, Goes = goes, OwnModel = own };
+        g.Game.Config.Orbiter = new OrbiterConfig { Model = model, OwnModel = own, Goes = goes == OrbiterPlace.Hand ? goes : OrbiterPlace.Round, Into = OrbiterGroup.IsOpening(goes) ? goes : OrbiterPlace.Round };
         return g;
     }
 
@@ -362,6 +421,10 @@ internal static class FriendChecks
     /// <summary> A .json that comes beside a model, or is another by now, counts in the Model list too, though the file picked is the same; one far too long to be one is not read. </summary>
     private static void SaysAnother(string folder)
     {
+        // Its shape goes into the temporary folder as a model the game can draw (OrbiterFiles): so the row may say that it is never sent, and no more than that.
+        Check($"own model: the Model row says that it is never sent, and not that it goes nowhere else (\"{MainWindow.OrbiterModelHelp}\")",
+            MainWindow.OrbiterModelHelp.Contains("never sent", StringComparison.Ordinal) && !MainWindow.OrbiterModelHelp.Contains("nowhere", StringComparison.Ordinal));
+
         var obj = Path.Combine(folder, "later.obj");
         var side = Path.ChangeExtension(obj, ".json");
         File.WriteAllText(obj, Cylinder(0.02f, 0.18f));
@@ -403,7 +466,7 @@ internal static class FriendChecks
         var shot = g.Service.Shoots(out _, out _, out _, out _);
 
         // The game takes it, as a change of GPose does, right after it was switched back to its round in the menu.
-        g.Game.Config.Orbiter!.Goes = OrbiterPlace.Round;
+        g.Game.Config.Orbiter!.Into = OrbiterPlace.Round;
         g.Frame();
         g.Drawn.GPose = true;
         g.Run(4f);
@@ -509,13 +572,314 @@ internal static class FriendChecks
             intimate.View.Climax?.Invoke();
             g.Run(0.5f);
             if (outAgain)
-                g.Game.Config.Orbiter.Goes = OrbiterPlace.Round;
+                g.Game.Config.Orbiter.Into = OrbiterPlace.Round;
             var came = g.Until(() => intimate.State.Now.Phase == IntimatePhase.Climax, 20f);
             g.Run(1.5f);
             var (told, own) = (cum.NewsFor(ref seen, out var news), goes == OrbiterPlace.Round);
             Check($"told: with it {what}, pairs hear {(own ? "of the climax" : "nothing of the climax")} ({ready}, came {came}, told {told}{(told ? $" of a {news.What}" : string.Empty)}), and the menu says it is {(own ? "seen" : "on this screen alone")}",
                 ready && came && told == own && intimate.View.OnlyHere == !own);
         }
+    }
+
+    /// <summary> Three out at once, the menu's buttons send one to each opening and take it out again; one for each, and round the user they keep apart. </summary>
+    private static void ThreeAtOnce()
+    {
+        using var g = Made("dildo");
+        var (me, view) = (g.Me.Member.Runtime, g.Game.Plugin.Intimate.View);
+        for (var i = 0; i < OrbiterGroup.Most; i++)
+        {
+            g.Group.ConfigOf(i).Model = "dildo";
+            g.Group[i].Summon();
+        }
+
+        var out3 = g.Until(() => Enumerable.Range(0, 3).All(i => g.PlaceOf(i) != null), 6f);
+        g.Run(6f);
+        var least = float.MaxValue;
+        g.Until(() =>
+        {
+            for (var i = 0; i < 3; i++)
+                least = MathF.Min(least, g.PlaceOf(i) is { } a && g.PlaceOf((i + 1) % 3) is { } b ? Vector3.Distance(a, b) : 0f);
+            return false;
+        }, 8f);
+        Check($"three: all three float round the user ({out3}), never nearer to each other than {least * 100f:F0} cm", out3 && least > 0.5f);
+
+        g.Game.Command("intimate");
+        g.Run(0.5f);
+        Check($"three: the menu has the row, for {view.FriendsOut}", view.ShowFriend && view.FriendsOut == 3 && !view.FriendIn.Contains(true) && !view.FriendTaken.Contains(true));
+        bool In(int opening) => Enumerable.Range(0, 3).Any(i => g.Game.Deformer.FriendIn(me, i, out var at, out var deep, out _) && ReferenceEquals(at, me.Sockets[opening]) && deep > 0.05f);
+        view.PickFriend?.Invoke(0);
+        view.PickFriend?.Invoke(1);
+        view.PickFriend?.Invoke(2);
+        var all = g.Until(() => In(0) && In(1) && In(2), 25f);
+        var places = Enumerable.Range(0, 3).Select(i => g.Group.ConfigOf(i).Into).ToArray();
+        Check($"three: pressed one after the other, each opening has one ({string.Join(", ", places)}: {In(0)}, {In(1)}, {In(2)})", all && places.Distinct().Count() == 3 && view.FriendIn.All(on => on));
+
+        // They go on as they were: each in and out, and all three at the pace.
+        var (low, high) = (new[] { 9f, 9f, 9f }, new float[3]);
+        g.Until(() =>
+        {
+            for (var i = 0; i < 3; i++)
+                (low[i], high[i]) = (MathF.Min(low[i], me.Friends[i].InDepth), MathF.Max(high[i], me.Friends[i].InDepth));
+            return false;
+        }, 6f);
+        Check($"three: each goes in and out ({string.Join(", ", low.Zip(high, (a, b) => $"{a * 100f:F0} to {b * 100f:F0} cm"))})", low.Zip(high, (a, b) => b - a).All(far => far > 0.02f));
+
+        view.PickFriend?.Invoke(1);
+        var gone = g.Until(() => !In(1), 6f);
+        g.Run(1f);
+        Check($"three: pressed again, that one is out and the others stay ({gone}; {In(0)}, {In(1)}, {In(2)})", gone && In(0) && !In(1) && In(2) && !view.FriendIn[1]);
+
+        // Two sent to one opening by the settings alone: the first has it.
+        foreach (var i in new[] { 0, 1, 2 })
+            g.Group.ConfigOf(i).Into = OrbiterPlace.Vagina;
+        g.Run(8f);
+        var at = Enumerable.Range(0, 3).Count(i => g.Game.Deformer.FriendIn(me, i, out _, out _, out _));
+        Check($"three: all sent to one opening, one is in ({at})", at == 1 && g.Game.Deformer.FriendIn(me, 0, out _, out _, out _));
+
+        // Two that change places come out first.
+        (g.Group.ConfigOf(0).Into, g.Group.ConfigOf(1).Into, g.Group.ConfigOf(2).Into) = (OrbiterPlace.Vagina, OrbiterPlace.Anus, OrbiterPlace.Round);
+        g.Until(() => In(0) && In(1), 20f);
+        (g.Group.ConfigOf(0).Into, g.Group.ConfigOf(1).Into) = (OrbiterPlace.Anus, OrbiterPlace.Vagina);
+        var swapped = g.Until(() => g.Game.Deformer.FriendIn(me, 0, out var a, out _, out _) && ReferenceEquals(a, me.Sockets[1]) && g.Game.Deformer.FriendIn(me, 1, out var b, out _, out _) && ReferenceEquals(b, me.Sockets[0]), 25f);
+        Check("three: two change places", swapped);
+
+        g.Game.Command("intimate off");
+        var home = g.Until(() => !g.Game.Deformer.FriendIn(me, out _, out _, out _), 6f);
+        g.Run(3f);
+        Check("three: the round over, all are out and round the user", home && Enumerable.Range(0, 3).All(i => g.Group[i].RoundAt != null));
+    }
+
+    /// <summary> Two in the user's hands, one to each; the third stays round them. </summary>
+    private static void InHands()
+    {
+        using var g = Made("dildo", OrbiterPlace.Hand);
+        for (var i = 0; i < OrbiterGroup.Most; i++)
+        {
+            (g.Group.ConfigOf(i).Model, g.Group.ConfigOf(i).Goes) = ("dildo", OrbiterPlace.Hand);
+            g.Group[i].Summon();
+        }
+
+        g.Run(12f);
+        var hands = Enumerable.Range(0, 3).Select(i => g.Group[i].InHand).Where(hand => hand != null).ToArray();
+        Check($"hands: two of the three are in a hand, each in its own ({hands.Length}), and a third cannot be sent (\"{g.Group.WhyNot(2, OrbiterPlace.Hand)}\")",
+            hands.Length == 2 && !ReferenceEquals(hands[0], hands[1]) && g.Group.WhyNot(2, OrbiterPlace.Hand).Length > 0);
+    }
+
+    /// <summary> A round with somebody: the friends go in there too, but not where that body is; the one that was there comes out, waits, and goes back once it is free. </summary>
+    private static void WithSomebody()
+    {
+        using var g = Made("dildo");
+        var (me, intimate) = (g.Me.Member.Runtime, g.Game.Plugin.Intimate);
+        for (var i = 0; i < OrbiterGroup.Most; i++)
+        {
+            (g.Group.ConfigOf(i).Model, g.Group.ConfigOf(i).Into) = ("dildo", OrbiterPlace.Vagina + i);
+            g.Group[i].Summon();
+        }
+
+        g.Run(1f);
+        g.Game.Command("intimate");
+        bool In(int which) => g.Game.Deformer.FriendIn(me, which, out _, out _, out _);
+        var alone = g.Until(() => In(0) && In(1) && In(2), 25f);
+
+        var mira = g.Comes("Mira Sol", FakeCharacter.WithPlug(new Vector3(0f, 0f, 0.17f), 180f), 5, CharacterSetup.CreateDefault("Mira Sol"));
+        var with = g.Until(() => intimate.State is { Active: true, Solo: false }, 20f);
+        g.Run(2f);
+        var took = Enumerable.Range(0, 3).Where(i => me.Sockets[i].Taken).ToArray();
+        var where = took.Length == 1 ? took[0] : -1;
+        if (!with)
+            Console.WriteLine($"      she: present {mira.Member.Present}, ready {mira.Member.Runtime.Ready}, plugs {string.Join("; ", mira.Member.Runtime.Plugs.Select(p => $"{p.Setup.Name} on {p.Setup.Enabled} found {p.Found} to {p.Target?.Setup.Name} solved {p.Solved} {p.Weight:F2} out {p.OutOf?.Setup.Name}"))}; the user's link {LinkEngine.IntimateLinkOf(me)}");
+        Check($"with somebody: all in alone ({alone}), then a round with Mira ({with}), who has {(where >= 0 ? IntimateView.FriendNames[where] : $"{took.Length} openings")}", alone && with && where >= 0);
+        if (where < 0)
+            return;
+
+        g.Until(() => !In(where), 4f);
+        g.Run(1f);
+        var others = Enumerable.Range(0, 3).Where(i => i != where).All(In);
+        Check($"with somebody: the friend there is out, the other two go on ({In(0)}, {In(1)}, {In(2)})", !In(where) && others);
+        Check($"with somebody: it is still a round with her, given by her plug", intimate.State is { Active: true, Solo: false } && LinkEngine.IntimateLinkOf(me) is { In: true, Partner: { } by } && ReferenceEquals(by, mira.Member.Runtime));
+        var view = intimate.View;
+        Check($"with somebody: the menu has the friends' row and her opening is off in it ({string.Join(", ", view.FriendTaken)})", view.ShowFriend && view.FriendTaken[where] && view.FriendTaken.Count(on => on) == 1);
+        g.Group.Send(where, OrbiterPlace.Round);
+        view.PickFriend?.Invoke(where);
+        Check($"with somebody: pressed there, none goes (\"{g.Group.WhyNot(where, OrbiterPlace.Vagina + where)}\")", g.Group.HolderOf(OrbiterPlace.Vagina + where) < 0 && g.Group.WhyNot(where, OrbiterPlace.Vagina + where).Length > 0);
+
+        // The pace is theirs too.
+        view.Faster?.Invoke();
+        view.Faster?.Invoke();
+        g.Run(2f);
+        Check($"with somebody: the friends go by the pace (x{me.RoundPace:F2}), and the user's own hand does not (x{me.Tempo:F2})", me.RoundPace > 1.3f && me.Tempo == 1f);
+
+        // She leaves: the opening is free again, and the friend that is sent there goes in.
+        g.Group.Send(where, OrbiterPlace.Vagina + where);
+        g.Goes(mira, 5);
+        g.Run(0.5f);
+        g.Until(() => !intimate.State.Active, 20f);
+        g.Game.Command("intimate");
+        var again = g.Until(() => In(where), 25f);
+        Check($"with somebody: once she is gone and a round is on again, it goes back in ({again})", again);
+        mira.Character.Dispose();
+    }
+
+    /// <summary> What holds the character, without the game. </summary>
+    private sealed class PretendStay : IStayPut
+    {
+        public string? Failure { get; set; }
+        public bool Holding { get; private set; }
+        public StayEnd Ended { get; set; }
+
+        public void Hold() => Holding = Ended == StayEnd.None && Failure == null;
+
+        public void LetGo(string why) => (Holding, Ended) = (false, StayEnd.None);
+    }
+
+    /// <summary> A round begins with Stay in place on: whoever keeps trying to walk is free for that round, and only the lock itself is remembered for the next. </summary>
+    private static void StaysFromTheStart()
+    {
+        using var g = Made("heart");
+        var (config, intimate, stay) = (g.Game.Config, g.Game.Plugin.Intimate, new PretendStay());
+        intimate.StayPut = stay;
+        var view = intimate.View;
+        bool Begins()
+        {
+            g.Game.Command("intimate");
+            g.Run(0.5f);
+            return intimate.State.Active;
+        }
+
+        void Over()
+        {
+            g.Game.Command("intimate off");
+            g.Until(() => !intimate.State.Active, 5f);
+            g.Run(0.5f);
+        }
+
+        var fresh = new Configuration().IntimateStay && !view.Stay;
+        g.Run(1f);
+        var on = Begins() && view.Stay && stay.Holding;
+        Over();
+        var over = !view.Stay && !stay.Holding;
+        Check($"stay: a round begins with it, and it is off with the round ({fresh}, {on}, {over})", fresh && on && over);
+
+        Begins();
+        stay.Ended = StayEnd.KeptMoving;
+        g.Run(2f);
+        var free = !view.Stay && !stay.Holding && intimate.State.Active && config.IntimateStay;
+        Over();
+        var again = Begins() && view.Stay;
+        Check($"stay: who keeps trying to walk is free for the rest of that round, and the next one begins with it again ({free}, {again})", free && again);
+
+        // As the lock on the menu does it.
+        void Press()
+        {
+            view.Stay = !view.Stay;
+            view.SetStay?.Invoke(view.Stay);
+            view.KeepStay?.Invoke(view.Stay);
+        }
+
+        Press();
+        g.Run(1f);
+        var off = !view.Stay && !stay.Holding && !config.IntimateStay;
+        Over();
+        var stays = Begins() && !view.Stay;
+        Press();
+        g.Run(0.5f);
+        Check($"stay: switched off on the menu it stays off in the next round, until it is pressed again ({off}, {stays}, {stay.Holding})", off && stays && view.Stay && stay.Holding && config.IntimateStay);
+        Over();
+
+        stay.Failure = "the game is not known";
+        var cannot = Begins() && !view.Stay;
+        Over();
+        Check("stay: where the character cannot be kept in place a round begins without it", cannot);
+    }
+
+    /// <summary> All three at once with everything done to them by lot, and somebody who comes and goes: never two in one opening, never one counted where somebody else is, none for adults
+    /// where that may not be, and nothing breaks. </summary>
+    private static void ThreeByLot()
+    {
+        var (bad, frames, words, kinds) = (0, 0, new List<string>(), new Dictionary<string, int>());
+        for (var seed = 0; seed < 6; seed++)
+        {
+            var random = new Random(seed);
+            using var g = Made("dildo");
+            var me = g.Me.Member.Runtime;
+            var (small, mira, last) = (false, (Body?)null, "");
+            for (var i = 0; i < 3; i++)
+            {
+                (g.Group.ConfigOf(i).Model, g.Group.ConfigOf(i).Into) = ("dildo", OrbiterPlace.Vagina + i);
+                g.Group[i].Summon();
+            }
+
+            g.Run(1f);
+            g.Game.Command("intimate");
+            for (var f = 0; f < 1500; f++)
+            {
+                g.Step = random.Next(8) switch { 0 => 0.005f, 1 => 0.1f, _ => 1f / 60f };
+                if (random.Next(40) == 0)
+                {
+                    var (i, c) = (random.Next(3), g.Game.Config);
+                    switch (!c.AdultContent ? 3 : small ? 4 : random.Next(11))
+                    {
+                        case 0: g.Group.Send(i, (OrbiterPlace)random.Next(5)); last = $"{i} to {g.Group.ConfigOf(i).Goes}, {g.Group.ConfigOf(i).Into}"; break;
+                        case 1: g.Game.Plugin.Intimate.View.PickFriend?.Invoke(random.Next(3)); last = "a press in the menu"; break;
+                        case 2: if (g.Group[i].View().Out && random.Next(3) == 0) g.Group[i].Dismiss(); else g.Group[i].Summon(); last = $"{i} summoned or sent away"; break;
+                        case 3: c.AdultContent = !c.AdultContent; last = $"adult {c.AdultContent}"; break;
+                        case 4: g.Small = small = !small; last = $"small {small}"; break;
+                        case 5: g.Group.ConfigOf(i).Model = random.Next(3) == 0 ? "heart" : "dildo"; last = $"{i} is {g.Group.ConfigOf(i).Model}"; break;
+                        case 6: g.Game.Plugin.Intimate.View.Climax?.Invoke(); last = "climax"; break;
+                        case 7 or 8: g.Game.Command("intimate"); last = "intimate"; break;
+                        default:
+                            if (mira == null)
+                                mira = g.Comes("Mira Sol", FakeCharacter.WithPlug(new Vector3(0f, 0f, 0.17f), 180f), 5, CharacterSetup.CreateDefault("Mira Sol"));
+                            else
+                            {
+                                g.Goes(mira, 5);
+                                mira.Character.Dispose();
+                                mira = null;
+                            }
+
+                            last = $"she is {(mira == null ? "gone" : "here")}";
+                            break;
+                    }
+                }
+
+                g.Frame();
+                frames++;
+                var at = Enumerable.Range(0, 3).Where(i => g.Game.Deformer.FriendIn(me, i, out _, out _, out _)).Select(i => me.Friends[i].At).ToArray();
+                var state = g.Game.Plugin.Intimate.State;
+                foreach (var (what, yes) in new[] { ($"{at.Length} in", true), ("with her", state is { Active: true, Solo: false }), ("in with her", at.Length > 0 && state is { Active: true, Solo: false }), ("climax", state.Now.Phase == IntimatePhase.Climax) })
+                    kinds[what] = kinds.GetValueOrDefault(what) + (yes ? 1 : 0);
+                var adult = g.Worlds.Any(w => w.Things.Values.Any(thing => thing.Visible && thing.ModelFile?.Contains("dildo", StringComparison.Ordinal) == true));
+                var why = at.Distinct().Count() != at.Length ? "two in one opening"
+                    : me.Sockets.Exists(s => s.Taken && s.Enter.Plug is { Friend: true }) ? "one counts where somebody is"
+                    : adult && (small || !g.Game.Config.AdultContent) ? "one for adults shows"
+                    : Enumerable.Range(0, 3).Any(i => FriendGame.Get<string>(g.Group[i], "broken").Length > 0) ? "broken"
+                    : g.Game.Deformer.Fault != null ? "the engine failed"
+                    : g.Worlds.SelectMany(w => w.Things.Values).Any(thing => thing is { Visible: true, LastPose: { } pose } && pose.Bones.Take(pose.Used).Any(b => !float.IsFinite(b.At.X + b.At.Y + b.At.Z + b.Turn.W + b.Size.X))) ? "nowhere" : "";
+                if (why.Length > 0 && ++bad < 10)
+                    words.Add($"seed {seed} frame {f}: {why}, after {last}");
+            }
+
+            // Once all is let go of, all three are round the user again.
+            if (small || !g.Game.Config.AdultContent)
+                (g.Small, g.Game.Config.AdultContent) = (false, true);
+            g.Step = FriendGame.Dt;
+            g.Game.Command("intimate off");
+            for (var i = 0; i < 3; i++)
+            {
+                g.Group.Send(i, OrbiterPlace.Round);
+                g.Group[i].Summon();
+            }
+
+            if (!g.Until(() => Enumerable.Range(0, 3).All(i => g.Group[i].RoundAt != null) && !me.Sockets.Exists(s => s.Enter.Plug is { Friend: true }), 12f) && ++bad > 0)
+                words.Add($"seed {seed}: at the end not all are round the user");
+            mira?.Character.Dispose();
+            if (mira != null)
+                g.Game.Bodies.Remove(mira);
+        }
+
+        foreach (var word in words)
+            Console.WriteLine("   " + word);
+        Check($"three by lot: {bad} bad of {frames} frames ({Words(kinds)})", bad == 0);
     }
 
     private static void Fuzz(string folder)
@@ -532,7 +896,7 @@ internal static class FriendChecks
             g.Service.Summon();
             if (seed % 2 == 0)
             {
-                (g.Game.Config.Orbiter!.Goes, g.Game.Config.Orbiter.Model, g.Game.Config.Orbiter.OwnModel) = ((OrbiterPlace)(2 + seed / 2 % 3), seed % 4 == 0 ? "own" : "dildo", obj);
+                (g.Game.Config.Orbiter!.Into, g.Game.Config.Orbiter.Model, g.Game.Config.Orbiter.OwnModel) = ((OrbiterPlace)(2 + seed / 2 % 3), seed % 4 == 0 ? "own" : "dildo", obj);
                 g.Run(1f);
                 g.Game.Command("intimate");
                 g.Until(() => g.Me.Member.Runtime.Friend.InDepth > 0.05f, 10f);
@@ -546,7 +910,7 @@ internal static class FriendChecks
                 {
                     case 0: g.Small = small = !small; last = $"small {small}"; break;
                     case 1: g.Undrawn = undrawn = !undrawn; last = $"undrawn {undrawn}"; break;
-                    case 2: o.Goes = (OrbiterPlace)random.Next(5); last = $"goes {o.Goes}"; break;
+                    case 2: g.Group.Send(0, (OrbiterPlace)random.Next(5)); last = $"goes {o.Goes}, {o.Into}"; break;
                     case 3: (o.Model, o.OwnModel) = random.Next(3) switch { 0 => ("heart", o.OwnModel), 1 => ("dildo", o.OwnModel), _ => ("own", obj) }; last = $"model {o.Model}"; break;
                     case 4: c.AdultContent = !c.AdultContent; last = $"adult {c.AdultContent}"; break;
                     case 5: c.Enabled = !c.Enabled; last = $"on {c.Enabled}"; break;

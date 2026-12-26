@@ -95,6 +95,14 @@ internal static partial class Shots
         Press(beside, broad, seen => TileIn(seen, "Sitting"));
         Shoot("folders-one-wide", beside, broad);
         Shoot("folders-large", Settle(AnimTab(many.Stage()), AnimSize * 1.5f, 1.5f), AnimSize * 1.5f, 1.5f);
+        // Somebody who receives: pink is the user, blue the other one, in the line on top as in the everyday one that plays.
+        var receives = many.Stage();
+        receives.Receiver = true;
+        var pink = AnimTab(receives);
+        Settle(pink, AnimSize);
+        Press(pink, AnimSize, seen => TileIn(seen, "Cuddles"));
+        Press(pink, AnimSize, seen => TileIn(seen, seen.Tiles[0].Name));
+        Shoot("folders-receiver", pink, AnimSize);
         Theme.Snap(Palette.Intimate);
         Shoot("folders-intimate-look", Settle(AnimTab(many.Stage()), AnimSize), AnimSize);
         Theme.Snap(Palette.Entwine);
@@ -164,6 +172,16 @@ internal static partial class Shots
         hand.Click(hand.On("Loved"));
         hand.Frames(2);
         Check($"...and opened again it is gone ({string.Join(", ", Shown())})", !Shown().Contains("Waltz") && Shown().Contains("Sunday hug"));
+
+        // Where one is from is said once the mouse rests on it, and not for every one it only passes.
+        hand.Seen.From = string.Empty;
+        hand.Rest(hand.On("Sunday hug"));
+        hand.Frames(6);
+        var brief = hand.Seen.From;
+        hand.Frames(40);
+        Check($"the mouse on one for a moment says nothing (\"{brief}\"), and resting there which mod it is from (\"{hand.Seen.From}\")", brief.Length == 0 && hand.Seen.From.StartsWith("Evening pack", StringComparison.Ordinal));
+        hand.Rest(new Vector2(-1000f));
+        hand.Frames(2);
         hand.Click(hand.Seen.Back);
         hand.Frames(3);
 
@@ -191,6 +209,14 @@ internal static partial class Shots
             }
 
             Check($"at {size.X} the way back never moves ({string.Join(", ", places)})", places.All(p => p == back));
+
+            // While one plays that a pair chose the arrows are beside Stop, and that has its place.
+            var stop = line.Seen.End;
+            still.PlaysTheirs("Bench Hug");
+            line.Frames(2);
+            Check($"at {size.X} there is room for the arrows beside Stop as well ({line.Seen.BackEnd.X:F0}, {line.Seen.Swap.X:F0}, {line.Seen.End.X:F0} of {stop.X:F0})", line.Seen.Swap != default && line.Seen.BackEnd.X <= line.Seen.Swap.X - 12f && line.Seen.Swap.X < line.Seen.End.X - 20f
+                && line.Seen.BackStart.X > line.Seen.WhoEnd.X + 3f && MathF.Abs(line.Seen.End.X - stop.X) < 0.5f);
+            Shoot($"animtab-theirs-{size.X}", Settle(tab, size), size);
             line.Click(line.Seen.BackEnd - new Vector2(8f, 10f));
             line.Frames(2);
             Check($"at {size.X} a click on the end of its name goes back as well", line.Seen.Tiles.Count == 9);

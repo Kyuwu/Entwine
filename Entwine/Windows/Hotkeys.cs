@@ -68,7 +68,7 @@ internal sealed class Hotkeys
         new(Feet, GroupEntwine, "Hands, feet or Auto", "Switches what a click pets and holds with: your hands, your feet, or whatever reaches."),
         new(Wheel, GroupCompanions, "Emote wheel", "Opens the companion wheel at the mouse. Let go over a slice to pick it."),
         new(Sync, GroupPartner, "Sync", "Puts their animation in step with yours: the one you're with, or the nearest within 3 m."),
-        new(Adjust, GroupPartner, "Adjust", "Moves and turns one of you from where you both are, or lets go."),
+        new(Adjust, GroupPartner, "Adjust", "Moves and turns one of you from where you both are, or lets go. Also while an animation plays."),
         new(LineUp, GroupPartner, "Line up", "Puts one of you exactly on the other's spot, or lets go."),
         new(Menu, GroupIntimate, "Intimate menu", "Starts intimate mode on your own; while it goes on, shows or hides its menu."),
         new(Climax, GroupIntimate, "Climax (with the lead-up)", "As the button, with the build-up from the Intimate tab. Again while building up: at once."),
@@ -369,7 +369,7 @@ internal sealed class Hotkeys
         {
             case Toggle:
                 plugin.SetEnabled(!config.Enabled, announce: false);
-                plugin.Toasts.Say(config.Enabled ? "Entwine on" : "Entwine off", config.Enabled ? "Switched on." : "It changes nothing now.", ToastKind.Info, TimeSpan.FromSeconds(2));
+                plugin.Toasts.Say(config.Enabled ? "Entwine on" : "Entwine off", config.Works ? "Switched on." : config.Enabled ? config.OffWords : "It changes nothing now.", ToastKind.Info, TimeSpan.FromSeconds(2));
                 break;
             case Window:
                 plugin.ToggleMainUi();

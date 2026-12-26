@@ -54,6 +54,9 @@ internal static partial class Shots
             return 0;
         }
 
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "moments")
+            return IntimateMoments() > 0 ? 1 : 0;
+
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "titlebars")
             return TitleBarsAndToasts() > 0 ? 1 : 0;
 
@@ -77,6 +80,9 @@ internal static partial class Shots
 
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "overview")
             return OverviewShots() > 0 ? 1 : 0;
+
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "pairsget")
+            return PairingChecks.RunPairsGet(ShootPairsGet) > 0 ? 1 : 0;
 
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "closeness")
             return PlacesChecks() > 0 ? 1 : 0;
@@ -235,7 +241,7 @@ internal static partial class Shots
         Companions();
         Entering();
         var lookFailed = Intimate() + IntimateScene() + MouthFaceRows() + BodyShots() + PlacesChecks();
-        var toolsFailed = Tools() + IntimateCompact() + SoloMenu() + Together() + MainMenuShots() + OverviewShots() + PagesStay() + SearchChecks(outputFolder);
+        var toolsFailed = PairingChecks.RunPairsGet(ShootPairsGet, two: false) + Tools() + IntimateCompact() + IntimateMoments() + SoloMenu() + Together() + MainMenuShots() + OverviewShots() + PagesStay() + SearchChecks(outputFolder);
         var unread = WhatsNew();
 
         var fresh = new FakeGame();
@@ -682,8 +688,8 @@ internal static partial class Shots
         var yours = Enumerable.Range(0, all).First(i => guide.StepTitle(i) == "Make it yours");
         Check("the step on making it yours says a tab that is off is a page of the settings, and names the search",
             guide.StepText(yours).Contains("one you switch off is a page of the settings", StringComparison.Ordinal) && guide.StepNote(yours).Contains("search box in the settings", StringComparison.Ordinal));
-        Check("the step on the menu names the lock and points at it", guide.StepText(menuStep).Contains("The lock keeps you in place", StringComparison.Ordinal) && guide.StepMarks(menuStep).Contains("menu-stay"));
-        Check("the step on the menu names Climax, Into and the cross", new[] { "Climax", "Into", "The cross ends the round" }.All(word => guide.StepText(menuStep).Contains(word, StringComparison.Ordinal)));
+        Check("the step on the menu names Stay and points at it", guide.StepText(menuStep).Contains("Stay keeps you in place", StringComparison.Ordinal) && guide.StepMarks(menuStep).Contains("menu-stay"));
+        Check("the step on the menu names Climax, Pull out, the row of places and the cross", new[] { "Climax", "Pull out", "who is where", "The cross ends the round" }.All(word => guide.StepText(menuStep).Contains(word, StringComparison.Ordinal)));
         Check("the step on what you do names the four choices of What I do", new[] { "Just touch", "Giver", "Receiver", "Both" }.All(word => guide.StepText(gate + 1).Contains(word, StringComparison.Ordinal)));
         var joke = Enumerable.Range(0, all).Where(i => (guide.StepText(i) + " " + guide.StepNote(i)).Contains("tell anyone", StringComparison.OrdinalIgnoreCase)).ToArray();
         Check("no step jokes about the switch for adults", joke.Length == 0);

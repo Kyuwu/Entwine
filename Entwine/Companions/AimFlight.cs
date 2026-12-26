@@ -46,6 +46,9 @@ internal sealed class AimFlight
     /// <summary> At the place: that place. </summary>
     public Vector3? At => Share >= 1f ? to.At : null;
 
+    /// <summary> How far to the body's left of straight out from the place it hovers, as a share (below zero: to the right): so two at one place are beside each other. </summary>
+    public float Beside { get; init; }
+
     public void Reset() => (known, chosen, rolled, roll, For, Share) = (false, false, false, 0f, FinishAim.Auto, 0f);
 
     /// <summary> The place the menu says now, and what the engine's step answered for the one it was asked for: null while it says nothing. </summary>
@@ -54,7 +57,7 @@ internal sealed class AimFlight
         if (!Off && For != picked)
             (For, known) = (picked, false);
         else if (answer is { } place && For != FinishAim.Auto)
-            (to, known) = (place, Off || Spot(place, size).Y > place.Ground + OverGround * size);
+            (to, known) = (place, Off || Spot(place, size, Beside).Y > place.Ground + OverGround * size);
         else if (!Off)
             known = false;
     }
@@ -68,8 +71,9 @@ internal sealed class AimFlight
             chosen = rolled = false;
     }
 
-    /// <summary> Where its tip hovers to cum on a place: that far out from it, square to the body there and a little above. </summary>
-    public static Vector3 Spot(in FriendAim place, float size) => place.At + Vector3.Normalize(place.Out * 0.95f + Vector3.UnitY * 0.3f) * (Away * size);
+    /// <summary> Where its tip hovers to cum on a place: that far out from it, square to the body there and a little above, and as far to its left as "beside" says. </summary>
+    public static Vector3 Spot(in FriendAim place, float size, float beside = 0f)
+        => place.At + Vector3.Normalize(place.Out * 0.95f + Vector3.UnitY * 0.3f + place.Side * beside) * (Away * size);
 
     /// <summary> Where its tip is and how it is turned (+y toward its tip, +z its underside), from its place and turn before the opening. "bars": the body; "length" and "thick": its own, from its
     /// tip and as a radius. </summary>
@@ -84,7 +88,7 @@ internal sealed class AimFlight
         var points = Vector3.Transform(Vector3.UnitY, turn);
         if (!chosen)
             Choose(point, points, size, bars, length, thick);
-        var way = new Way(point, points, to, size, leaves, round);
+        var way = new Way(point, points, to, size, leaves, round, Beside);
         var s = DeformMath.SmoothStep(0f, 1f, Share);
 
         // Turned along with its way, without rolling: where that has it now, and at the end.
@@ -117,7 +121,7 @@ internal sealed class AimFlight
         foreach (var far in Leaves)
         foreach (var side in Rounds)
         {
-            var way = new Way(point, points, to, size, far, side);
+            var way = new Way(point, points, to, size, far, side, Beside);
             var cost = 0.02f * (far + MathF.Abs(side));
             for (var k = 2; k < 12; k++)
             {
@@ -151,9 +155,9 @@ internal sealed class AimFlight
     {
         private readonly Vector3 from, leaves, comes, spot, points, aims, hips, head;
 
-        public Way(Vector3 point, Vector3 way, in FriendAim place, float size, float far, float side)
+        public Way(Vector3 point, Vector3 way, in FriendAim place, float size, float far, float side, float beside)
         {
-            (from, points, hips, head, spot) = (point, way, place.Hips, place.Head, Spot(place, size));
+            (from, points, hips, head, spot) = (point, way, place.Hips, place.Head, Spot(place, size, beside));
             aims = Vector3.Normalize(place.At - spot);
             var round = place.Side * (side * size / 0.75f);
             (leaves, comes) = (point - way * (far * size) + round, spot - aims * (Comes * size) + round);

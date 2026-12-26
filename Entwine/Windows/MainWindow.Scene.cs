@@ -410,7 +410,7 @@ internal sealed partial class MainWindow
         }
 
         var line = OwnLine(own);
-        Ui.Wrapped(line, line is NothingGoingOn or EntwineOff ? Theme.Muted : Theme.Text);
+        Ui.Wrapped(line, line == NothingGoingOn || !Config.Works ? Theme.Muted : Theme.Text);
         if (card != null)
             card.Line = line;
 
@@ -430,13 +430,12 @@ internal sealed partial class MainWindow
     internal const string NotPicked = "not picked";
 
     private const string NothingGoingOn = "Nothing going on.";
-    private const string EntwineOff = "Entwine is off.";
 
     /// <summary> One line of what the user is doing: in someone, held, hugging, touching; or nothing. </summary>
     private string OwnLine(SceneMember? own)
     {
-        if (!Config.Enabled)
-            return EntwineOff;
+        if (!Config.Works)
+            return Config.OffWords;
         if (own == null)
             return "Not here right now.";
         if (!own.Present)
@@ -594,9 +593,9 @@ internal sealed partial class MainWindow
         }
 
         // Off: nothing moves, so no live rows; the Emotes row stays, dim, as it says who Sync and Adjust are for.
-        if (!Config.Enabled)
+        if (!Config.Works)
         {
-            PersonRow(card, string.Empty, EntwineOff, Theme.Muted);
+            PersonRow(card, string.Empty, Config.OffWords, Theme.Muted);
             if (own is { Present: true })
                 DrawToolsRow(member, own, card);
             return;
@@ -874,7 +873,7 @@ internal sealed partial class MainWindow
     {
         var tools = PartsEditor.ToolsFor?.Invoke(member.Name) ?? plugin.Tools.ViewOf(plugin.Tools.Who(member.Name));
         var line = tools.LineUp;
-        var live = Config.Enabled;
+        var live = Config.Works;
         var shows = line.On || tools.SyncLit || tools.MaySync || tools.ToolNote.Length > 0 || own.Loops || member.Loops;
         var seen = PartsEditor.InStepSeenFor is null || PartsEditor.InStepSeenFor == member.Name ? PartsEditor.InStepSeen : null;
         if (!shows)
@@ -914,7 +913,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine(buttonsX);
         ImGui.BeginDisabled(!maySync);
         var synced = Ui.Button(tools.SyncLit ? "Synced###card-sync" : "Sync###card-sync", tools.SyncLit ? FontAwesomeIcon.Check : FontAwesomeIcon.SyncAlt, primary: tools.SyncLit && maySync, width: syncWidth,
-            tooltip: !live ? "Entwine is off." : tools.SyncTip.Length > 0 ? tools.SyncTip : ToolsView.SyncWords);
+            tooltip: !live ? Config.OffWords : tools.SyncTip.Length > 0 ? tools.SyncTip : ToolsView.SyncWords);
         ImGui.EndDisabled();
         if (seen != null)
             (seen.SyncX, seen.SyncAt, seen.SyncLit, seen.SyncPressable) = (ImGui.GetItemRectMin().X, (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f, tools.SyncLit, maySync);
@@ -960,7 +959,7 @@ internal sealed partial class MainWindow
         {
             var at = ImGui.GetCursorScreenPos();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, Ui.Fit(line.MoveMe ? phrases.Get(24, LineUpNudges.Summary(line.Offset, me: true), string.Empty, static (a, _) => $"you move; {a}") : LineUpNudges.Summary(line.Offset), width));
+            ImGui.TextColored(Theme.Muted, Ui.Fit(line.MoveMe ? phrases.Get(24, LineUpNudges.Summary(line.Offset, me: true), string.Empty, static (a, _) => $"you move; {a}") : LineUpNudges.Summary(line.Offset, inAnimation: line.InAnimation), width));
             foldAt = new Vector2(at.X + width + 4f * scale, at.Y);
         }
 
@@ -981,7 +980,7 @@ internal sealed partial class MainWindow
     /// <summary> For the Intimate tab: why nothing goes in with the one closest within 3 m, in the words its card uses, and the reason; empty when nothing is wrong or nobody is close. </summary>
     private (string Words, WhyNotIn Why) NearestWhy()
     {
-        if (!Config.AdultContent || !Config.IntimateMode || !Config.Enabled)
+        if (!Config.AdultContent || !Config.IntimateMode || !Config.Works)
             return (string.Empty, WhyNotIn.None);
 
         var deformer = plugin.Deformer;
@@ -1031,6 +1030,8 @@ internal sealed partial class MainWindow
     {
         if (!Config.Enabled)
             return "Switched off. Nothing moves.";
+        if (Config.Paused.Length > 0)
+            return Config.Paused == "in combat" ? "You're in combat. It goes on after." : "You're in a duty. It goes on after.";
         if (plugin.Animations?.Words is { Length: > 0 } playing)
             return playing;
 

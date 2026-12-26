@@ -171,6 +171,17 @@ internal static class EmoteNames
 
     private static readonly (string Start, AnimPlace Place)[] PoseFiles = [("j_pose", AnimPlace.Ground), ("s_pose", AnimPlace.Chair), ("l_pose", AnimPlace.Bed), ("pose", AnimPlace.Stand)];
 
+    /// <summary> The way into an emote that goes on ("emote/j_pose01_start"): whose body it is for, and the emote it leads to. False for every other file. </summary>
+    public static bool TryReadStart(string gamePath, out int race, out EmoteId emote)
+    {
+        (race, emote) = (0, default);
+        const string start = "_start.pap";
+        if (!gamePath.EndsWith(start, StringComparison.Ordinal))
+            return false;
+        var bare = gamePath[..^start.Length];
+        return TryRead(bare + "_loop.pap", out race, out emote) || TryRead(bare + ".pap", out race, out emote);
+    }
+
     /// <summary>
     /// The race code and the emote of a player's animation file, from its game path. False for everything that is no emote of the whole body: faces, walks,
     /// fights, weapons, things carried, monsters, the way into or out of a pose, and the half-body copies the game plays while walking.

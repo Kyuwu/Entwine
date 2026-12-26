@@ -101,7 +101,7 @@ internal sealed partial class IntimateWindow : Window
         else if (placed)
             (Position, PositionCondition, placed) = (given.At, given.When, false);
         Theme.Push();
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, (view.Compact ? new Vector2(12f, 10f) : new Vector2(14f, 12f)) * S);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, (view.Compact && !view.Moments ? new Vector2(12f, 10f) : new Vector2(14f, 12f)) * S);
     }
 
     public override void PostDraw()
@@ -115,9 +115,13 @@ internal sealed partial class IntimateWindow : Window
 
     public override void Draw()
     {
-        var compact = view.Compact;
+        var compact = view.Compact && !view.Moments;
         CompactShown = compact;
-        if (compact)
+        if (view.Moments)
+        {
+            DrawMoments();
+        }
+        else if (compact)
         {
             DrawCompact();
         }
@@ -130,11 +134,9 @@ internal sealed partial class IntimateWindow : Window
             DrawMiddle();
             DrawStatus();
             var sockets = DrawSockets();
+            DrawFriend();
             if (view.Solo)
-            {
-                DrawFriend();
                 NoTools();
-            }
             else
                 DrawTools(sockets);
             DrawCumRow();
@@ -203,6 +205,7 @@ internal sealed partial class IntimateWindow : Window
         {
             view.Stay = !view.Stay;
             view.SetStay?.Invoke(view.Stay);
+            view.KeepStay?.Invoke(view.Stay);
         }
 
         GuideMarks.Rect("menu-stay", ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
@@ -663,10 +666,10 @@ internal sealed partial class IntimateWindow : Window
     /// <summary> Where the friend row's pills are, for the preview's checks: the vagina, the anus and the mouth. </summary>
     internal readonly Vector2[] FriendAt = new Vector2[3];
 
-    private const string FriendLabel = "Friend";
+    private const string FriendLabel = "Friend", FriendFinishLabel = "Its finish";
 
-    /// <summary> Alone, with the floating friend out: where it goes, into the vagina, the anus or the mouth, of those the body has on. Pressing the one it is in takes it out,
-    /// and it floats round the user again. The same setting as Where on its card. </summary>
+    /// <summary> With a floating friend out: a button for each opening the body has on, lit where a friend goes. Pressing one sends a friend there, pressing it again takes that one
+    /// out, and it floats round the user again. One that somebody else has is dim and takes none. The same setting as Where on their card. </summary>
     private void DrawFriend()
     {
         Array.Clear(FriendAt);
@@ -677,7 +680,7 @@ internal sealed partial class IntimateWindow : Window
         var count = 0;
         for (var i = 0; i < 3; i++)
         {
-            if (view.FriendReach[i] || view.FriendPicked == i)
+            if (view.FriendReach[i] || view.FriendIn[i])
                 ids[count++] = i;
         }
 
@@ -693,12 +696,12 @@ internal sealed partial class IntimateWindow : Window
         var height = ImGui.GetFrameHeight();
         var min = ImGui.GetCursorScreenPos();
         list.AddText(new Vector2(min.X, MathF.Round(min.Y + (height - line) * 0.5f)), Theme.U32(Theme.Faint), FriendLabel);
-        var lit = view.FriendPicked;
-        var (clicked, hovered) = DrawPills("friend", min, ImGui.CalcTextSize(FriendLabel).X + 16f * S, IntimateView.FriendNames, ids[..count], lit, true, view.FriendReach, lit, FriendAt, out _);
+        var (clicked, hovered) = DrawPills("friend", min, ImGui.CalcTextSize(FriendLabel).X + 16f * S, IntimateView.FriendNames, ids[..count], -1, true, view.FriendReach, -1, FriendAt, out _,
+            view.FriendIn, view.FriendTaken);
         if (hovered >= 0)
-            Ui.Tooltip(hovered == lit ? "Takes your floating friend out: it floats round you again." : !view.FriendReach[hovered] ? "Not on your body right now." : "Your floating friend goes in here.");
-        if (clicked >= 0)
-            view.PickFriend?.Invoke(clicked == lit ? -1 : clicked);
+            Ui.Tooltip(FriendTip(hovered));
+        if (clicked >= 0 && (view.FriendIn[clicked] || !view.FriendTaken[clicked]))
+            view.PickFriend?.Invoke(clicked);
 
         GuideMarks.Rect("menu-friend", min, min + new Vector2(width, height));
         ImGui.SetCursorScreenPos(min);
@@ -712,9 +715,12 @@ internal sealed partial class IntimateWindow : Window
         Span<int> both = [0, 1];
         Span<bool> reach = [true, true];
         var finish = ImGui.GetCursorScreenPos();
-        list.AddText(new Vector2(finish.X, MathF.Round(finish.Y + (height - line) * 0.5f)), Theme.U32(Theme.Faint), FinishLabel);
+
+        // With somebody there is a Finish row for the two as well.
+        var ends = view.Solo ? FinishLabel : FriendFinishLabel;
+        list.AddText(new Vector2(finish.X, MathF.Round(finish.Y + (height - line) * 0.5f)), Theme.U32(Theme.Faint), ends);
         var pulled = view.FriendPullOut ? 1 : 0;
-        var finishLabel = ImGui.CalcTextSize(FinishLabel).X + 12f * S;
+        var finishLabel = ImGui.CalcTextSize(ends).X + 12f * S;
         var (pick, over) = DrawPills("friend-finish", finish, finishLabel, FinishNames, both, pulled, true, reach, pulled, FriendFinishAt, out var finishBar);
         if (over >= 0)
             Ui.Tooltip(over == 1 ? "Your floating friend comes out just before the climax and cums over you." : "Your floating friend stays in and cums inside you.");
@@ -730,6 +736,21 @@ internal sealed partial class IntimateWindow : Window
         GuideMarks.Rect("menu-friend-finish", finish, finish + new Vector2(width, height));
         ImGui.SetCursorScreenPos(finish);
         ImGui.Dummy(new Vector2(width, height));
+    }
+
+    /// <summary> What one of the friend row's buttons says under the mouse. </summary>
+    private string FriendTip(int opening)
+    {
+        var (one, taken) = (view.FriendIn[opening], view.FriendTaken[opening]);
+        if (taken)
+            return one ? "Somebody is there right now. Your floating friend waits. Click: it stays round you." : "Somebody is there right now.";
+        if (one)
+            return "Takes this floating friend out: it floats round you again.";
+        if (!view.FriendReach[opening])
+            return "Not on your body right now.";
+
+        var sent = (view.FriendIn[0] ? 1 : 0) + (view.FriendIn[1] ? 1 : 0) + (view.FriendIn[2] ? 1 : 0);
+        return sent > 0 && sent >= view.FriendsOut ? "The floating friend you sent first moves here. Summon another on Companions to have one in each." : "A floating friend goes in here.";
     }
 
     /// <summary> Where the friend's Finish pills and its aim are, for the preview's checks. </summary>
@@ -865,9 +886,10 @@ internal sealed partial class IntimateWindow : Window
         return true;
     }
 
-    /// <summary> One small bar of choices at the right of a row, the one lit drawn raised. Says which was clicked and which the mouse is on (-1 for none), by their numbers. </summary>
+    /// <summary> One small bar of choices at the right of a row, the one lit drawn raised. Says which was clicked and which the mouse is on (-1 for none), by their numbers.
+    /// Where more than one can be lit, "lits" says which are; those of "shut" are dim, as somebody else has them. </summary>
     private (int Clicked, int Hovered) DrawPills(string id, Vector2 min, float labelWidth, ReadOnlySpan<string> names, ReadOnlySpan<int> ids, int lit, bool enabled, ReadOnlySpan<bool> reach, int used,
-        Span<Vector2> at, out float from)
+        Span<Vector2> at, out float from, ReadOnlySpan<bool> lits = default, ReadOnlySpan<bool> shut = default)
     {
         var width = Width * S;
         var height = ImGui.GetFrameHeight();
@@ -900,26 +922,27 @@ internal sealed partial class IntimateWindow : Window
             if (hovered)
                 over = i;
 
-            var on = lit == i;
-            var near = reach[i] || used == i;
+            var on = lit == i || (i < lits.Length && lits[i]);
+            var closed = i < shut.Length && shut[i];
+            var near = !closed && (reach[i] || used == i);
             var boxMin = start + new Vector2(inset);
             var boxMax = start + new Vector2(each - inset, height - inset);
             var boxRounding = (height - inset * 2f) * 0.5f;
             if (on)
             {
                 list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.Raised, strength), boxRounding);
-                list.AddRect(boxMin, boxMax, Theme.U32(Theme.Pink, 0.85f * strength), boxRounding, ImDrawFlags.None, 1.2f * S);
-                if (enabled)
+                list.AddRect(boxMin, boxMax, Theme.U32(Theme.Pink, (closed ? 0.35f : 0.85f) * strength), boxRounding, ImDrawFlags.None, 1.2f * S);
+                if (enabled && !closed)
                     Ui.Glow(list, boxMin, boxMax, boxRounding, Theme.Pink, 0.6f, 2);
             }
-            else if (hovered)
+            else if (hovered && !closed)
             {
                 list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.RaisedHover, 0.5f), boxRounding);
             }
 
             var name = Ui.Fit(names[i], each - 12f * S);
             var size = ImGui.CalcTextSize(name);
-            var ink = on ? Theme.Text : near ? Theme.Muted : Theme.Faint;
+            var ink = closed ? Theme.Faint : on ? Theme.Text : near ? Theme.Muted : Theme.Faint;
             list.AddText(new Vector2(MathF.Round(start.X + (each - size.X) * 0.5f), MathF.Round(start.Y + (height - size.Y) * 0.5f)), Theme.U32(ink, strength * (on || near ? 1f : 0.6f)), name);
         }
 

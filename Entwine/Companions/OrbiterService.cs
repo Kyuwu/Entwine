@@ -15,7 +15,7 @@ namespace Entwine.Companions;
 /// <summary> The thing that circles the user, as its card shows it. </summary>
 internal readonly record struct OrbiterView(bool Out, bool Shown, string Note);
 
-/// <summary> The little thing that circles the user: summoned and sent away from the Companions tab, on this screen alone. It is no companion:
+/// <summary> One of the little things that circle the user (see <see cref="OrbiterGroup"/>): summoned and sent away from the Companions tab, on this screen alone. It is no companion:
 /// it is in no list pairs are told of, has no body to touch, and takes none of the companions' places. </summary>
 internal sealed unsafe class OrbiterService : IDisposable
 {
@@ -24,7 +24,8 @@ internal sealed unsafe class OrbiterService : IDisposable
 
     private readonly Plugin plugin;
     private readonly OrbiterBody body;
-    private readonly Orbit orbit = new();
+    private readonly OrbiterGroup group;
+    private readonly Orbit orbit;
     private readonly Flight flight = new();
     private readonly CumStandInPose pose = new();
     private readonly ActorSlot actor = new();
@@ -74,7 +75,7 @@ internal sealed unsafe class OrbiterService : IDisposable
     private FriendState? bend;
 
     /// <summary> Pulled out to an aimed place: its way there from before the opening, and back. </summary>
-    private readonly AimFlight aimed = new();
+    private readonly AimFlight aimed;
 
     /// <summary> For the log while it is at an opening: frames since the last line, and of those how many had the engine's answer, lay seated, stroked, and were bent in;
     /// how deep it went at the most, and the worst miss and slant where its chain crossed the opening. </summary>
@@ -113,18 +114,40 @@ internal sealed unsafe class OrbiterService : IDisposable
     /// that says how, such as the dildo. For a body that takes part, with adult content on. </summary>
     internal bool GoesIn => OffersAdult && (Config.Model == OwnModels.Id ? Config.OwnModel.Length > 0 || PretendGoesIn : OrbiterModels.Of(Config.Model).Fit != null);
 
-    /// <summary> A round alone of intimate mode is on. </summary>
-    internal bool InRoundAlone => plugin.Intimate is { State: { Active: true, Solo: true } };
+    /// <summary> A round of intimate mode is on, alone or with somebody. </summary>
+    internal bool InRound => plugin.Intimate is { State.Active: true };
 
-    public OrbiterService(Plugin plugin, StandInTurns turns)
+    /// <summary> Which of the user's it is, from 0; and what the log calls it. </summary>
+    public int Which { get; }
+    private string Called => Which == 0 ? "orbiter" : $"orbiter {Which + 1}";
+
+    /// <summary> Where on its round it is, seen from above, in radians; null while it is not on it. </summary>
+    internal float? RoundAt => current != null && orbit.There > 0f && !flight.Away ? orbit.Angle : null;
+
+    /// <summary> The hand it lies in, is on its way to or comes from; null for none. </summary>
+    internal HandState? InHand { get; private set; }
+
+    /// <summary> It is at an opening, or on its way there or back. </summary>
+    internal bool IsIn => atBody && flight.Away;
+
+    /// <summary> It is at this opening, or on its way there or back. </summary>
+    internal bool IsAt(FriendSocket socket) => atBody && flight.Away && atSocket == socket;
+
+    public OrbiterService(Plugin plugin, StandInTurns turns, OrbiterGroup group, int which)
     {
         this.plugin = plugin;
-        body = new OrbiterBody(new GameStandInWorld("Entwine Orbiter", "orbiter"), PenumbraTemp.Game,
-            new OrbiterFiles(OrbiterFiles.DefaultFolder, path => Plugin.Data.GetFile(path)?.Data), turns, plugin.Deformer.Gate, FileLog.Write);
+        (this.group, Which) = (group, which);
+        orbit = new Orbit(which);
+        aimed = new AimFlight { Beside = which switch { 0 => 0f, 1 => 0.6f, _ => -0.6f } };
+        body = new OrbiterBody(new GameStandInWorld($"Entwine Orbiter{(which == 0 ? string.Empty : $" {which + 1}")}", Called, () => plugin.Configuration.Paused.Length > 0), PenumbraTemp.Game,
+            new OrbiterFiles(OrbiterFiles.DefaultFolder, path => Plugin.Data.GetFile(path)?.Data), turns, plugin.Deformer.Gate, FileLog.Write, which: which);
         Plugin.ClientState.Logout += OnLogout;
     }
 
-    private OrbiterConfig Config => plugin.Configuration.Orbiter ??= new OrbiterConfig();
+    private OrbiterConfig Config => group.ConfigOf(Which);
+
+    /// <summary> Where it is to be now: where it was sent, unless another of them has that opening. </summary>
+    private OrbiterPlace Goes => group.PlaceOf(Which);
 
     public OrbiterView View() => Pretend ?? new OrbiterView(asked, body.Ready, broken.Length > 0 ? broken
         : Config.Model == OwnModels.Id && ownProblem.Length > 0 ? ownProblem : asked ? body.Problem : string.Empty);
@@ -148,9 +171,9 @@ internal sealed unsafe class OrbiterService : IDisposable
             (own, ownProblem) = done.IsCompletedSuccessfully ? done.Result : (null, "Its file could not be read.");
             ownReading = null;
             if (own != null)
-                FileLog.Write($"orbiter: your own model {own.Name} read from {Path.GetFileName(ownPath)}, {own.Made?.Vertices.Length ?? 0} points{(own.Fit is { } fit ? FormattableString.Invariant($", goes in {fit.Length * 100f:F1} cm, {fit.Radius * 200f:F1} cm thick") : ", goes in nowhere")}{(own.Look != null ? ", in its own look" : string.Empty)}");
+                FileLog.Write($"{Called}: your own model {own.Name} read from {Path.GetFileName(ownPath)}, {own.Made?.Vertices.Length ?? 0} points{(own.Fit is { } fit ? FormattableString.Invariant($", goes in {fit.Length * 100f:F1} cm, {fit.Radius * 200f:F1} cm thick") : ", goes in nowhere")}{(own.Look != null ? ", in its own look" : string.Empty)}");
             else
-                FileLog.Write($"orbiter: your own model could not be used: {ownProblem}");
+                FileLog.Write($"{Called}: your own model could not be used: {ownProblem}");
         }
 
         // Read again when it is another file, or the same one or the .json beside it changed.
@@ -184,14 +207,17 @@ internal sealed unsafe class OrbiterService : IDisposable
 
     public void Summon()
     {
+        // The place it was sent to last may be another's by now.
+        if (OrbiterGroup.IsOpening(Config.Into) && group.HolderOf(Config.Into, Which) >= 0)
+            group.Send(Which, Config.Goes);
         asked = true;
-        FileLog.Write($"orbiter: {Config.Model} summoned");
+        FileLog.Write($"{Called}: {Config.Model} summoned");
     }
 
     public void Dismiss()
     {
         asked = false;
-        FileLog.Write("orbiter: sent away");
+        FileLog.Write($"{Called}: sent away");
     }
 
     private void OnLogout(int type, int code) => asked = false;
@@ -276,6 +302,7 @@ internal sealed unsafe class OrbiterService : IDisposable
         (bend, ballsKnown, shotAim) = (null, false, null);
         aimed.Reset();
         atBody = shotSet = false;
+        InHand = null;
     }
 
     /// <summary> In the render hook, after the game's animation and Entwine's own: puts it where it belongs this frame. </summary>
@@ -349,13 +376,17 @@ internal sealed unsafe class OrbiterService : IDisposable
     private (Vector3 Place, Quaternion Turn, float Size) Fly(OrbiterModel model, in OrbitInput input)
     {
         // At an opening it goes on there until it is out and back on its round, whatever was picked meanwhile.
-        if (model.Fit is { } fit && (Config.Goes is OrbiterPlace.Vagina or OrbiterPlace.Anus or OrbiterPlace.Mouth || (atBody && flight.Away)))
-            return FlyIn(model, fit, input);
+        var goes = Goes;
+        if (model.Fit is { } fit && (OrbiterGroup.IsOpening(goes) || (atBody && flight.Away)))
+        {
+            InHand = null;
+            return FlyIn(model, fit, goes, input);
+        }
 
         atBody = false;
         var grip = model.Grip;
-        var wanted = Config.Goes == OrbiterPlace.Hand && body.Ready && !leaving && orbit.There >= 1f && HandAllowed();
-        var hand = wanted || flight.Away ? HandFor(wanted) : null;
+        var wanted = goes == OrbiterPlace.Hand && body.Ready && !leaving && orbit.There >= 1f && HandAllowed();
+        var hand = InHand = wanted || flight.Away ? HandFor(wanted) : null;
         var held = DeformMath.SmoothStep(0f, 1f, flight.Share);
 
         // As large as the hand is: a small hand gets a small one. The last hand's size is kept for the way back.
@@ -380,35 +411,37 @@ internal sealed unsafe class OrbiterService : IDisposable
         return (point - Vector3.Transform(grip.At * size, turn), turn, size);
     }
 
-    /// <summary> Takes it into the opening of the user's own that was picked, in a round alone, and in and out there with the pace; out again and back to its round when the round
+    /// <summary> Takes it into the opening of the user's own that was picked, in a round alone or with somebody, and in and out there with the pace; out again and back to its round when the round
     /// is over or anything else stops it. Where it is now, how it is turned and its size. </summary>
-    private (Vector3 Place, Quaternion Turn, float Size) FlyIn(OrbiterModel model, OrbiterFit fit, in OrbitInput input)
+    private (Vector3 Place, Quaternion Turn, float Size) FlyIn(OrbiterModel model, OrbiterFit fit, OrbiterPlace goes, in OrbitInput input)
     {
         var deformer = plugin.Deformer;
         var me = deformer.Find(deformer.LocalName)?.Runtime;
-        if (Config.Goes is OrbiterPlace.Vagina or OrbiterPlace.Anus or OrbiterPlace.Mouth && !(atBody && flight.Away))
-            atSocket = SocketOf(Config.Goes);
-        var wanted = me != null && Config.Goes is OrbiterPlace.Vagina or OrbiterPlace.Anus or OrbiterPlace.Mouth && SocketOf(Config.Goes) == atSocket
+        if (OrbiterGroup.IsOpening(goes) && !(atBody && flight.Away))
+            atSocket = SocketOf(goes);
+
+        // Somebody else at that opening: it comes out, or waits on its round, until that is free again.
+        var wanted = me != null && OrbiterGroup.IsOpening(goes) && SocketOf(goes) == atSocket && !group.IsTaken(goes) && !group.OtherAt(Which, atSocket)
                      && body.Ready && !leaving && orbit.There >= 1f && BodyAllowed(me);
         var size = orbit.Size;
 
         // Where the step just done had the opening, and the way in; as deep as the menu's Depth says of how far it goes. Its underside to the side the engine says is lower, as balls hang.
         Dock? dock = null;
         var most = 0f;
-        if (me != null && deformer.FriendAnswered(me) && me.Friend.At != null)
+        if (me != null && deformer.FriendAnswered(me, Which) && me.Friends[Which].At != null)
         {
-            var friend = me.Friend;
+            var friend = me.Friends[Which];
             // As deep as the Depth slider says, all of it at the most: as a person's goes in until their body meets the opening, it goes in until its base does.
-            most = fit.Length * size * Math.Clamp(Config.Depth, OrbiterConfig.DepthLeast, OrbiterConfig.DepthMost);
+            most = fit.Length * size * Math.Clamp(group.Shared.Depth, OrbiterConfig.DepthLeast, OrbiterConfig.DepthMost);
             dock = new Dock(friend.Open, -friend.Into, friend.Under, Into: true);
         }
 
         atBody |= wanted;
 
         // The place it is aimed at is the engine's to say in its step, as the opening is: by now the body's pose is let go of.
-        var pulls = model.Cums && Config.PullOut;
-        var aim = pulls ? (FinishAim)Math.Clamp(Config.Aim, 0, (int)FinishAim.Back) : FinishAim.Auto;
-        aimed.Sees(aim, dock != null ? me?.Friend.Aimed : null, size);
+        var pulls = model.Cums && group.Shared.PullOut;
+        var aim = pulls ? (FinishAim)Math.Clamp(group.Shared.Aim, 0, (int)FinishAim.Back) : FinishAim.Auto;
+        aimed.Sees(aim, dock != null ? me?.Friends[Which].Aimed : null, size);
 
         // Toward the climax its last stroke is slow and long and it rams in as the climax begins; it stays deep then, or pulls out to cum over the opening, as the menu's Finish says.
         var times = plugin.Intimate is { State.Active: true } round ? round.State.Times(round.Clock()) : default;
@@ -421,7 +454,7 @@ internal sealed unsafe class OrbiterService : IDisposable
         // Off to that place it stays out, until it is before the opening again.
         var cue = aimed.Off && !(aims && climax) ? new StrokeCue(On: true, Since: Climax.FirstPulse, PullOut: true, Hover: -Hover * size)
             : new StrokeCue(coming, till, climax, times.StageTime, pulls, -Hover * size, aims);
-        var depth = stroke.Step(wanted && dock != null && flight.Seated, most, me?.Tempo ?? 1f, input.Seconds, cue);
+        var depth = stroke.Step(wanted && dock != null && flight.Seated, most, me?.RoundPace ?? 1f, input.Seconds, cue);
 
         // Pulled out to an aimed place, it flies there once it is out, in time to be there as the climax begins, and back to the opening after it.
         aimed.Step(aims && wanted && dock != null && depth <= 0f && (climax || (coming && till <= InAndOut.AimFly + 0.05f)), input.Seconds);
@@ -431,7 +464,7 @@ internal sealed unsafe class OrbiterService : IDisposable
         var tip = fit.Tip * size;
         var (point, turn) = flight.Step(dock, input.Game, orbit.Middle, orbit.Place + Vector3.Transform(tip, orbit.Turn), orbit.Turn, keep, input.Seconds, depth);
         if (me != null)
-            (point, turn) = aimed.Along(point, turn, size, me.Friend.Bars, fit.Length * size, fit.Radius * size);
+            (point, turn) = aimed.Along(point, turn, size, me.Friends[Which].Bars, fit.Length * size, fit.Radius * size);
         if (flight.OffRound)
             orbit.Face(point - orbit.Middle);
         if (!flight.Away)
@@ -440,13 +473,13 @@ internal sealed unsafe class OrbiterService : IDisposable
         // The next step is asked anew for as long as it is on its way, there or in; once it lies at the opening its chain is bent in there, out before it while it slides in.
         if (me != null && (keep || flight.Away) && atSocket != FriendSocket.None)
         {
-            var friend = me.Friend;
+            var friend = me.Friends[Which];
             (friend.Asked, friend.Socket, friend.Most, friend.Radius) = (true, atSocket, fit.Length * size, fit.Radius * size);
             friend.Aim = aimed.For;
             (friend.Seated, friend.Depth) = (flight.Share >= 1f && !aimed.Off, flight.Share >= 1f ? depth - flight.Left : 0f);
         }
 
-        bend = me != null && model.Sliced && !aimed.Off && deformer.FriendShaped(me) ? me.Friend : null;
+        bend = me != null && model.Sliced && !aimed.Off && deformer.FriendShaped(me, Which) ? me.Friends[Which] : null;
         Tell(me, dock != null, depth, most, input.Seconds);
         shotAim = aims ? aimed.At : null;
 
@@ -463,7 +496,7 @@ internal sealed unsafe class OrbiterService : IDisposable
             return;
         }
 
-        var friend = me.Friend;
+        var friend = me.Friends[Which];
         toldFrames++;
         toldAnswered += answered ? 1 : 0;
         toldSeated += flight.Seated ? 1 : 0;
@@ -477,7 +510,7 @@ internal sealed unsafe class OrbiterService : IDisposable
             return;
 
         var frames = (float)Math.Max(toldFrames, 1);
-        FileLog.Write(FormattableString.Invariant($"orbiter: at the {atSocket.ToString().ToLowerInvariant()}: {toldAnswered / frames:P0} of frames answered, {toldSeated / frames:P0} seated, {toldStroking / frames:P0} stroking, {toldBent / frames:P0} bent in; in to {toldDeepest * 100f:F1} cm ({stroke.Depth * 100f:F1} now, {most * 100f:F1} at the deepest the Depth slider lets it); its chain crosses the opening {toldMiss * 1000f:F1} mm off at the most, {toldSlant:F1} degrees off the way in"));
+        FileLog.Write(FormattableString.Invariant($"{Called}: at the {atSocket.ToString().ToLowerInvariant()}: {toldAnswered / frames:P0} of frames answered, {toldSeated / frames:P0} seated, {toldStroking / frames:P0} stroking, {toldBent / frames:P0} bent in; in to {toldDeepest * 100f:F1} cm ({stroke.Depth * 100f:F1} now, {most * 100f:F1} at the deepest the Depth slider lets it); its chain crosses the opening {toldMiss * 1000f:F1} mm off at the most, {toldSlant:F1} degrees off the way in"));
         (toldFrames, toldAnswered, toldSeated, toldStroking, toldBent, toldDeepest, toldMiss, toldSlant, toldFor) = (0, 0, 0, 0, 0, 0f, 0f, 0f, 0f);
     }
 
@@ -529,9 +562,34 @@ internal sealed unsafe class OrbiterService : IDisposable
         if (!shotSet || disposed || broken.Length > 0 || current is not { Cums: true })
             return false;
 
-        if (plugin.Deformer.LocalName.Length > 0 && plugin.Deformer.Find(plugin.Deformer.LocalName)?.Runtime is { } me && plugin.Deformer.FriendIn(me, out var socket, out _, out _))
+        if (plugin.Deformer.LocalName.Length > 0 && plugin.Deformer.Find(plugin.Deformer.LocalName)?.Runtime is { } me && plugin.Deformer.FriendIn(me, Which, out var socket, out _, out _))
             inside = socket;
         return true;
+    }
+
+    private (string Path, string Name, bool Adult) ownNamed = (string.Empty, "Your own", false);
+
+    /// <summary> What the user's own model is called before it is read: by its .json or its file, unless that one is for adults and may not show. </summary>
+    private string OwnName
+    {
+        get
+        {
+            if (Config.OwnModel.Length == 0)
+                return "Your own";
+            if (ownNamed.Path != Config.OwnModel)
+                ownNamed = (Config.OwnModel, OwnModels.NameOf(Config.OwnModel), OrbiterModels.OwnIsAdult(Config.OwnModel));
+            return ownNamed.Adult && !OffersAdult ? "Your own" : ownNamed.Name;
+        }
+    }
+
+    /// <summary> What its model is called, for the list: a file of the user's own by the name in it once that was read. One for adults only shows as the first while it may not show. </summary>
+    internal string ModelName
+    {
+        get
+        {
+            var model = Config.Model == OwnModels.Id ? own : OrbiterModels.Of(Config.Model);
+            return model == null ? OwnName : model.Adult && !OffersAdult ? OrbiterModels.All[0].Name : model.Name;
+        }
     }
 
     /// <summary> The model it is now cums: one of the user's own whose .json says so. </summary>
@@ -546,13 +604,13 @@ internal sealed unsafe class OrbiterService : IDisposable
         _ => FriendSocket.None,
     };
 
-    /// <summary> It may go into one of the user's own openings now: in a round alone of intimate mode, with Entwine, adult content and intimate mode on, for a body that takes part,
-    /// with nothing that keeps them from being alone, not in a fight and not on a mount. The engine says no again for what it sees itself. </summary>
+    /// <summary> It may go into one of the user's own openings now: in a round of intimate mode, alone or with somebody, with Entwine, adult content and intimate mode on, for a body that takes part,
+    /// with nothing that keeps them from being in it, not in a fight and not on a mount. The engine says no again for what it sees itself. </summary>
     private bool BodyAllowed(Member me)
     {
         var config = plugin.Configuration;
-        return config.Enabled && config.AdultContent && config.IntimateMode && plugin.Deformer.Fault == null
-               && plugin.Intimate is { State: { Active: true, Solo: true }, WhyNotAlone.Length: 0, Stopped: false }
+        return config.Works && config.AdultContent && config.IntimateMode && plugin.Deformer.Fault == null
+               && plugin.Intimate is { State.Active: true, WhyNotAlone.Length: 0, Stopped: false }
                && me.IsLocal && me.TakesPart && !me.NoAdult
                && !Plugin.Condition[ConditionFlag.InCombat] && !Plugin.Condition[ConditionFlag.Mounted] && !Plugin.Condition[ConditionFlag.RidingPillion];
     }
@@ -572,14 +630,14 @@ internal sealed unsafe class OrbiterService : IDisposable
     /// <summary> The hand it lies in or goes to: the same one while that is free, else, once it is back on its round, the other. Null for none. </summary>
     private HandState? HandFor(bool wanted)
     {
-        if (!plugin.Configuration.Enabled || plugin.Deformer.Find(plugin.Deformer.LocalName)?.Runtime is not { } me)
+        if (!plugin.Configuration.Works || plugin.Deformer.Find(plugin.Deformer.LocalName)?.Runtime is not { } me)
             return null;
 
         HandState? Free(bool right)
         {
             foreach (var hand in me.Hands)
             {
-                if (hand.IsRight == right && LinkEngine.FreeForThing(hand))
+                if (hand.IsRight == right && LinkEngine.FreeForThing(hand) && !group.OtherHas(Which, hand))
                     return hand;
             }
 
@@ -626,6 +684,7 @@ internal sealed unsafe class OrbiterService : IDisposable
             Height = config.Height,
             Size = config.Size,
             Speed = config.Speed,
+            Push = group.PushOf(Which),
             Docked = atBody ? DeformMath.SmoothStep(0f, 1f, flight.Share) : 0f,
         };
         return true;
@@ -659,7 +718,7 @@ internal sealed unsafe class OrbiterService : IDisposable
     {
         broken = "Off after an error, until Entwine is loaded again.";
         Plugin.Log.Error(e, "Entwine's floating friend failed; it is taken away.");
-        FileLog.Write($"orbiter: ERROR, switched off for this session: {e}");
+        FileLog.Write($"{Called}: ERROR, switched off for this session: {e}");
     }
 
     public void Dispose()

@@ -172,8 +172,8 @@ internal sealed partial class ActInput
     public string? FlipKeepOn()
     {
         var config = plugin.Configuration;
-        if (!KeepOn && !config.Enabled)
-            return "Entwine is off. Switch it on first.";
+        if (!KeepOn && !config.Works)
+            return config.Enabled ? config.OffWords : "Entwine is off. Switch it on first.";
 
         KeepOn = !KeepOn;
         if (KeepOn)
@@ -367,7 +367,7 @@ internal sealed partial class ActInput
     /// <summary> A hold on skin whose keys came up before the mouse button stays too, where one let go of by the button would. The body is looked up: the frame has not got it. </summary>
     private bool KeepSkin()
     {
-        if (press is not { Holding: true, Thing: false } || !plugin.Configuration.Enabled)
+        if (press is not { Holding: true, Thing: false } || !plugin.Configuration.Works)
             return false;
 
         lock (plugin.Deformer.Gate)
@@ -555,7 +555,7 @@ internal sealed partial class ActInput
             return 0;
 
         var config = plugin.Configuration;
-        if (!config.Enabled || Plugin.Condition[ConditionFlag.InCombat] || Typing())
+        if (!config.Works || Plugin.Condition[ConditionFlag.InCombat] || Typing())
             return 0;
 
         if (KeyDown(config.ActBothKey))
@@ -1325,7 +1325,7 @@ internal sealed partial class ActInput
         (rightFoot, leftFoot) = (null, null);
 
         var now = Environment.TickCount64;
-        if (!on || !config.Enabled || deformer.LastStepAt == 0 || now - deformer.LastStepAt > StaleAfterMs)
+        if (!on || !config.Works || deformer.LastStepAt == 0 || now - deformer.LastStepAt > StaleAfterMs)
             return;
 
         var me = Holder(playAs);

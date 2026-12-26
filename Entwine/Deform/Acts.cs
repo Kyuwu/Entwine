@@ -121,6 +121,9 @@ internal sealed partial class ActRun
     public Vector3 SkinModel, SkinVelocity, SkinOut;
     public bool SkinSet;
 
+    /// <summary> For a hold: how long it has been asked to be at the same place, in seconds. </summary>
+    public float StillFor;
+
     /// <summary> How far the fingers are closed just now, 0 to 1, and how fast that changes. </summary>
     public float Curl, CurlVelocity;
 

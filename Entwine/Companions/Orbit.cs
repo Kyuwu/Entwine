@@ -32,6 +32,9 @@ internal struct OrbitInput
 
     public float Distance, Height, Size, Speed;
 
+    /// <summary> How it is pushed along its round by the others there, from -1 (back) to 1 (on), so they spread out over it. </summary>
+    public float Push;
+
     /// <summary> How far it is in one of the user's openings, 0 to 1: so far it no longer shrinks before a camera that comes close, which would hide it inside the body. </summary>
     public float Docked;
 }
@@ -64,6 +67,9 @@ internal sealed class Orbit
 
     private const float SpiralOut = 1.2f, FromAbove = 0.6f;
 
+    /// <summary> How fast others there push it along at the most, in radians a second. </summary>
+    private const float PushRate = 0.8f;
+
     /// <summary> Faster than this is a jump, not a run, in metres a second; a body drawn further than this from its place is not used. </summary>
     private const float JumpSpeed = 60f, AnchorFar = 8f;
 
@@ -71,6 +77,20 @@ internal sealed class Orbit
     private float distance, height, size, speed;
     private Vector3 chest = new(0f, 1.2f, 0f), pace, lastGame, lastAnchor;
     private bool gameKnown, chestKnown, byGame, yawKnown, set;
+
+    /// <summary> "which" of the user's it is: each begins at another place of the round, and bobs in its own time. </summary>
+    public Orbit(int which = 0) => (around, bob) = (which * MathF.Tau / FriendState.Count, which * 2.1f);
+
+    /// <summary> Which way from the middle of its round it is, seen from above, in radians. </summary>
+    public float Angle => around + wander;
+
+    /// <summary> How far another there pushes it along: more the nearer the two are, none once they are as far apart as "room" in radians. "first": which goes on where both are at one place. </summary>
+    public static float Pushed(float mine, float theirs, float room, bool first)
+    {
+        var apart = MathF.IEEERemainder(mine - theirs, MathF.Tau);
+        var near = 1f - MathF.Abs(apart) / room;
+        return !float.IsFinite(near) || near <= 0f ? 0f : near * (MathF.Abs(apart) < 1e-3f ? first ? 1f : -1f : MathF.Sign(apart));
+    }
 
     /// <summary> How far it is there: 0 gone, 1 on its round. </summary>
     public float There { get; private set; }
@@ -134,7 +154,7 @@ internal sealed class Orbit
         // Not there yet: it waits where it will come in.
         if (There <= 0f && !input.Wanted)
             dt = 0f;
-        around = (around + turning * run * dt) % MathF.Tau;
+        around = (around + (turning + PushRate * Math.Clamp(float.IsFinite(input.Push) ? input.Push : 0f, -1f, 1f)) * run * dt) % MathF.Tau;
         wander = (wander + MathF.Tau / Wander * run * dt) % MathF.Tau;
         bob = (bob + MathF.Tau / BobSeconds * run * dt) % MathF.Tau;
         There = Math.Clamp(There + (input.Wanted ? dt / ComesIn : -dt / GoesIn), 0f, 1f);

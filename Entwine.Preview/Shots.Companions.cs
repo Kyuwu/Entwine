@@ -94,6 +94,14 @@ internal static partial class Shots
         return window;
     }
 
+    /// <summary> The same with the first floating friend's page open. </summary>
+    private static MainWindow FriendsPage(FakeGame game)
+    {
+        var window = CompanionsTab(game);
+        FriendGame.Set(window, "friendOpen", 0);
+        return window;
+    }
+
     private static void Companions()
     {
         var none = CompanionGame();
@@ -103,19 +111,41 @@ internal static partial class Shots
         // The floating friend's card: out, with everything unfolded, and when it cannot be shown.
         none.Orbiter.Pretend = new OrbiterView(true, true, string.Empty);
         Ui.AllMoreOpen = true;
-        Shoot("companions-orbiter", CompanionsTab(none), new Vector2(470, 900));
+        Shoot("companions-orbiter", FriendsPage(none), new Vector2(470, 900));
         Ui.AllMoreOpen = false;
         none.Orbiter.Pretend = new OrbiterView(true, false, OrbiterBody.NeedsPenumbra);
-        Shoot("companions-orbiter-problem", CompanionsTab(none), new Vector2(470, 700));
+        Shoot("companions-orbiter-problem", FriendsPage(none), new Vector2(470, 700));
 
         // A model of the user's own, with adult content and intimate mode on: it may go into an opening in a round alone, and says so while no round is on.
         var (adult, intimate, orbiter) = (none.Config.AdultContent, none.Config.IntimateMode, none.Config.Orbiter);
         (none.Config.AdultContent, none.Config.IntimateMode) = (true, true);
-        none.Config.Orbiter = new OrbiterConfig { Model = OwnModels.Id, OwnModel = @"C:\Models\toy.obj", Goes = OrbiterPlace.Vagina };
+        none.Config.Orbiter = new OrbiterConfig { Model = OwnModels.Id, OwnModel = @"C:\Models\toy.obj", Into = OrbiterPlace.Vagina };
         (none.Orbiter.Pretend, none.Orbiter.PretendGoesIn) = (new OrbiterView(true, true, string.Empty), true);
-        Shoot("companions-orbiter-own", CompanionsTab(none), new Vector2(470, 700));
+        Shoot("companions-orbiter-own", FriendsPage(none), new Vector2(470, 700));
+
+        // All three out, the second shown: the first has one opening, somebody else another.
+        none.Config.Orbiter = new OrbiterConfig { Model = "dildo", Into = OrbiterPlace.Vagina };
+        none.Config.MoreOrbiters = [new OrbiterConfig { Model = "dildo", Into = OrbiterPlace.Anus }, new OrbiterConfig()];
+        for (var i = 0; i < OrbiterGroup.Most; i++)
+            none.Orbiters[i].Pretend = new OrbiterView(true, true, string.Empty);
+        none.Orbiters.PretendTaken = [false, false, true];
+        var second = CompanionsTab(none);
+        FriendGame.Set(second, "friendOpen", 1);
+        Shoot("companions-orbiter-three", second, new Vector2(470, 700));
+        none.Orbiters.PretendTaken = null;
+
+        // The same with everyday ones, two of them the user's own models: the picture in What's new is drawn on this one.
         none.Config.AdultContent = false;
-        Shoot("companions-orbiter-own-everyday", CompanionsTab(none), new Vector2(470, 700));
+        none.Config.Orbiter = new OrbiterConfig();
+        none.Config.MoreOrbiters = [new OrbiterConfig { Model = OwnModels.Id, OwnModel = @"C:\Models\star.obj", Goes = OrbiterPlace.Hand }, new OrbiterConfig { Model = OwnModels.Id, OwnModel = @"C:\Models\moon.obj" }];
+        second = CompanionsTab(none);
+        FriendGame.Set(second, "friendOpen", 1);
+        Shoot("companions-orbiter-three-everyday", second, new Vector2(470, 700));
+        none.Config.AdultContent = true;
+        (none.Orbiters[1].Pretend, none.Orbiters[2].Pretend, none.Config.MoreOrbiters) = (null, null, null);
+        none.Config.Orbiter = new OrbiterConfig { Model = OwnModels.Id, OwnModel = @"C:\Models\toy.obj", Into = OrbiterPlace.Vagina };
+        none.Config.AdultContent = false;
+        Shoot("companions-orbiter-own-everyday", FriendsPage(none), new Vector2(470, 700));
         (none.Config.AdultContent, none.Config.IntimateMode, none.Config.Orbiter, none.Orbiter.PretendGoesIn) = (adult, intimate, orbiter, false);
 
         var one = CompanionGame(("Lina Faye", Following));

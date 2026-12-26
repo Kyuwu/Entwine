@@ -71,6 +71,10 @@ internal sealed partial class MainWindow
         public bool Alone => With.Joins == AnimJoins.Alone;
         public bool Is(AnimTile tile) => Same(On, tile);
 
+        /// <summary> The colour of the user and of the other one, in a tile or in what goes on: the giver's and the receiver's, as on Body and Overview. </summary>
+        public Vector4 Mine(AnimTile? tile) => Ui.RoleColour(Stage.Gives(tile) ? 1 : 2);
+        public Vector4 Theirs(AnimTile? tile) => Ui.RoleColour(Stage.Gives(tile) ? 2 : 1);
+
         /// <summary> What stands under a tile: its name, or what it waits for, or for a moment why it came to nothing. </summary>
         public string Under(AnimTile tile) => State != AnimState.Playing && Same(Stage.Now, tile) && Stage.Words is { Length: > 0 } words ? words : tile.Name;
 
@@ -82,7 +86,7 @@ internal sealed partial class MainWindow
     {
         public readonly List<(string Name, Vector2 Min, Vector2 Max)> Tiles = new();
         public readonly List<(string Name, Vector2 Middle)> Narrows = new();
-        public Vector2 Who, WhoEnd, End, Search, Close, Back, BackStart, BackEnd;
+        public Vector2 Who, WhoEnd, Swap, End, Search, Close, Back, BackStart, BackEnd;
 
         /// <summary> Which animation is the picture of each folder, and whether it is there to be seen. </summary>
         public readonly List<(string Folder, string Name, bool There)> Pictures = new();
@@ -90,6 +94,12 @@ internal sealed partial class MainWindow
         /// <summary> What stands under each folder: its name, as much of that as is to be read, and how many there are where that is said. </summary>
         public readonly List<(string Name, string Shown, string Count)> Named = new();
         public string Quiet = string.Empty;
+
+        /// <summary> What was said last of where the tile under the mouse is from: its mod, and its option after a bar. </summary>
+        public string From = string.Empty;
+
+        /// <summary> What the tile under the mouse says besides its name. </summary>
+        public string Note = string.Empty;
     }
 
     internal static AnimsSeen? AnimSeen { get; set; }
@@ -146,6 +156,7 @@ internal sealed partial class MainWindow
         new(AnimFolder.Loved, "Loved"), new(AnimFolder.Lately, "Last played"), new(AnimFolder.Cuddles, "Cuddles"),
         new(AnimFolder.Standing, "Standing"), new(AnimFolder.Sitting, "Sitting"), new(AnimFolder.OneLies, "One lying down"),
         new(AnimFolder.BothLie, "Both lying down"), new(AnimFolder.Seat, "Chair or bench"), new(AnimFolder.Bed, "In bed"),
+        new(AnimFolder.Dances, "Dances"), new(AnimFolder.Solo, "Solo"), new(AnimFolder.Own, "Test animations"),
     ];
 
     /// <summary> The ones shown; none while there are too few animations for folders, and then they are all on one wall. </summary>
@@ -171,8 +182,8 @@ internal sealed partial class MainWindow
     /// <summary> So many animations are one wall without folders; a folder with so many is not narrowed any further; and with fewer than the last there is neither a choice nor a folder for a place. </summary>
     private const int FewTiles = 24, FewInFolder = 24, FewInWay = 4;
 
-    /// <summary> How low a folder can get before they are scrolled instead. </summary>
-    private const float LeastFolder = 112f;
+    /// <summary> How low a folder can get before they are scrolled instead, and how wide the only few there are. </summary>
+    private const float LeastFolder = 90f, WidestFolder = 300f;
 
     /// <summary> Seconds until a folder under the mouse shows the next one in it. </summary>
     private const float LeafEvery = 1.3f;
@@ -191,7 +202,7 @@ internal sealed partial class MainWindow
             seen.Narrows.Clear();
             seen.Pictures.Clear();
             seen.Named.Clear();
-            (seen.End, seen.Back, seen.Quiet) = (default, default, string.Empty);
+            (seen.Swap, seen.End, seen.Back, seen.Quiet, seen.Note) = (default, default, default, string.Empty, string.Empty);
         }
 
         if (plugin.Animations is not { } stage)
@@ -274,13 +285,14 @@ internal sealed partial class MainWindow
             return;
         }
 
-        // Everyday ones are the cuddles; where there are no others they are sorted by how the two are, as those would be.
-        var (places, mixed) = (new Dictionary<string, int>(StringComparer.Ordinal), animWall.Exists(static tile => tile.Adult));
+        // Everyday ones for two are the cuddles; where there are many of them and no others they are sorted by how the two are, as those would be. For one person they have folders of their own.
+        var (places, couples) = (new Dictionary<string, int>(StringComparer.Ordinal), animWall.Count(static tile => !tile.Solo && !OwnAnims.Is(tile)));
+        var mixed = couples <= FewTiles || animWall.Exists(static tile => tile is { Adult: true, Solo: false });
         for (var i = 0; i < animWall.Count; i++)
         {
             var tile = animWall[i];
             places[tile.Id] = i;
-            Card(mixed && !tile.Adult ? AnimFolder.Cuddles : tile.Kind.Folder).In.Add(i);
+            Card(OwnAnims.Is(tile) ? AnimFolder.Own : mixed && tile is { Adult: false, Solo: false } ? AnimFolder.Cuddles : tile.Kind.Folder).In.Add(i);
             if (now.Stage.Loved(tile))
                 Card(AnimFolder.Loved).In.Add(i);
         }
@@ -309,8 +321,9 @@ internal sealed partial class MainWindow
             card.Shows = animWall[card.In[card.Picture]].Id;
         }
 
-        // One or two kinds are no choice.
-        if (animFolders.Count(card => card.Folder > AnimFolder.Lately) < 3)
+        // One or two kinds are no choice; what is for two and what is for one person is.
+        var kinds = animFolders.Count(card => card.Folder > AnimFolder.Lately);
+        if (Card(AnimFolder.Own).In.Count == 0 && kinds < (animFolders.Exists(card => card.Folder >= AnimFolder.Dances) ? 2 : 3))
             animFolders.Clear();
         if (OpenCard is not { In.Count: > 0 })
             animFolder = AnimFolder.None;
@@ -434,32 +447,37 @@ internal sealed partial class MainWindow
         var frame = ImGui.GetFrameHeight();
         var typing = animSearching ? MathF.Min(150f * scale, width * 0.32f) - frame : 0f;
         var typed = Typed;
+        var tools = AnimToolsWidth(frame, scale);
+        var ends = width - frame;
         var (end, endIcon) = now.Waiting ? ("Cancel", FontAwesomeIcon.Times) : ("Stop", FontAwesomeIcon.Stop);
-        var endWide = now.State != AnimState.Nothing ? Ui.ButtonWidth(end, endIcon) + 6f * scale : 0f;
+
+        // The arrows that swap the two are on the tile that plays. One that a pair chose has none here, so they are beside Stop.
+        var swapWide = now is { State: AnimState.Playing, On: null } ? frame + 2f * scale : 0f;
+        var endWide = now.State != AnimState.Nothing ? swapWide + Ui.ButtonWidth(end, endIcon) + 6f * scale : 0f;
 
         var pad = 9f * scale;
         var arrow = 20f * scale;
         var (me, and) = now.Alone ? (JustMe, string.Empty) : ("Me", " and ");
         var (meWide, andWide) = (ImGui.CalcTextSize(me).X, now.Alone ? 0f : ImGui.CalcTextSize(and).X);
         var folder = !animSearching && OpenCard is { } open ? open.Name : string.Empty;
-        var back = folder.Length > 0 ? MathF.Min(Math.Clamp(width - BackEnds * scale, BackAt * scale, BackMost * scale), width - frame - Ui.ButtonWidth("Cancel", FontAwesomeIcon.Times) - 12f * scale - WidestBack(scale)) : 0f;
-        var name = now.Alone ? string.Empty : Ui.Fit(now.With.Name, (back > 0f ? back - 6f * scale : width - frame - typing - endWide - 12f * scale) - meWide - andWide - pad * 2f - arrow);
+        var back = folder.Length > 0 ? MathF.Min(Math.Clamp(width - BackEnds * scale, BackAt * scale, BackMost * scale), ends - tools - MathF.Max(Ui.ButtonWidth("Cancel", FontAwesomeIcon.Times), swapWide > 0f ? endWide : 0f) - 12f * scale - WidestBack(scale)) : 0f;
+        var name = now.Alone ? string.Empty : Ui.Fit(now.With.Name, (back > 0f ? back - 6f * scale : ends - tools - typing - endWide - 12f * scale) - meWide - andWide - pad * 2f - arrow);
         var size = new Vector2(pad * 2f + meWide + andWide + (name.Length > 0 ? ImGui.CalcTextSize(name).X : 0f) + arrow, frame);
         if (ImGui.InvisibleButton("with", size) && !SecondClick)
             ImGui.OpenPopup("who");
         GuideMarks.Item("animations-with");
-        Search.Named("Play with", "Who animations are played with: a companion, or just you.");
+        Search.Named("Play with", "Who animations are played with: a companion, a pair, or just you.");
         var hovered = ImGui.IsItemHovered();
         list.AddRectFilled(min, min + size, Theme.U32(hovered || ImGui.IsPopupOpen("who") ? Theme.RaisedHover : Theme.Raised), ImGui.GetStyle().FrameRounding);
         if (hovered && name.Length != (now.Alone ? 0 : now.With.Name.Length))
             Ui.Tooltip(now.With.Name);
 
         var at = new Vector2(min.X + pad, min.Y + (frame - ImGui.GetTextLineHeight()) * 0.5f);
-        list.AddText(at, Theme.U32(Theme.Blue), me);
+        list.AddText(at, Theme.U32(now.Mine(now.On)), me);
         if (!now.Alone)
         {
             list.AddText(at + new Vector2(meWide, 0f), Theme.U32(Theme.Muted), and);
-            list.AddText(at + new Vector2(meWide + andWide, 0f), Theme.U32(Theme.Pink), name);
+            list.AddText(at + new Vector2(meWide + andWide, 0f), Theme.U32(now.Theirs(now.On)), name);
         }
 
         Ui.IconAt(list, FontAwesomeIcon.ChevronDown, new Vector2(min.X + size.X - pad - 5f * scale, min.Y + frame * 0.5f), Theme.U32(Theme.Muted), 0.62f);
@@ -467,9 +485,18 @@ internal sealed partial class MainWindow
         if (folder.Length > 0)
             DrawAnimBack(list, min + new Vector2(back, 0f), new Vector2(BackWidth(folder, scale), frame), folder, scale);
 
+        if (swapWide > 0f)
+        {
+            ImGui.SetCursorScreenPos(new Vector2(min.X + ends - endWide, min.Y));
+            if (Ui.IconButton("swap", FontAwesomeIcon.ExchangeAlt, "Swap"))
+                now.Stage.Swap();
+            if (AnimSeen is { } seen)
+                seen.Swap = Middle();
+        }
+
         if (now.State != AnimState.Nothing)
         {
-            ImGui.SetCursorScreenPos(new Vector2(min.X + width - frame - endWide, min.Y));
+            ImGui.SetCursorScreenPos(new Vector2(min.X + ends - endWide + swapWide, min.Y));
             if (Ui.Button(end, endIcon, primary: !now.Waiting))
                 now.Stage.Stop();
             if (AnimSeen is { } seen)
@@ -480,7 +507,7 @@ internal sealed partial class MainWindow
         if (animSearching && typing > 0f)
         {
             // One field with its cross, unless Stop stands between the two.
-            var field = new Vector2(min.X + width - frame - endWide - typing, min.Y);
+            var field = new Vector2(min.X + ends - endWide - typing, min.Y);
             var wide = endWide > 0f ? typing - 6f * scale : typing;
             list.AddRectFilled(field, field + new Vector2(endWide > 0f ? wide : typing + frame, frame), Theme.U32(Theme.Raised), ImGui.GetStyle().FrameRounding);
             Ui.IconAt(list, FontAwesomeIcon.Search, field + new Vector2(14f * scale, frame * 0.5f), Theme.U32(Theme.Muted), 0.8f);
@@ -508,6 +535,7 @@ internal sealed partial class MainWindow
                 (seen.Who, seen.WhoEnd, seen.Search) = (min + size * 0.5f, min + size, Middle());
         }
 
+        DrawAnimTools(now, min + new Vector2(ends - endWide - tools, 0f), frame, scale);
         ImGui.SetCursorScreenPos(min);
         ImGui.Dummy(new Vector2(width, frame));
 
@@ -566,16 +594,18 @@ internal sealed partial class MainWindow
                 var person = people[i];
                 var alone = person.Joins == AnimJoins.Alone;
                 var chosen = person == now.With;
-                var note = person.Joins switch { AnimJoins.SaysYes => "Has to say yes", AnimJoins.Summoned => "Will be summoned", _ => string.Empty };
+                var not = now.Stage.WhyNotWith(person);
+                var note = not.Length > 0 ? "Not now" : person.Joins switch { AnimJoins.SaysYes => "Has to say yes", AnimJoins.Summoned => "Will be summoned", _ => string.Empty };
                 var noteWide = note.Length > 0 ? ImGui.CalcTextSize(note).X + 12f * scale : 0f;
                 var name = alone ? JustMe : Ui.Fit(person.Name, size.X - 41f * scale - noteWide);
                 var icon = person.Joins == AnimJoins.SaysYes ? FontAwesomeIcon.Handshake : alone ? FontAwesomeIcon.User : FontAwesomeIcon.Walking;
                 ImGui.PushID(i);
-                if (Row(icon, name, chosen, !chosen ? Theme.Text : alone ? Theme.Blue : Theme.Pink) && !chosen)
+                if (Row(icon, name, chosen, !chosen ? not.Length > 0 ? Theme.Muted : Theme.Text : alone ? now.Mine(now.On) : now.Theirs(now.On)) && !chosen)
                     now.Stage.Pick(person);
                 ImGui.PopID();
-                if (!alone && name.Length != person.Name.Length && ImGui.IsItemHovered())
-                    Ui.Tooltip(person.Name);
+                var cut = !alone && name.Length != person.Name.Length;
+                if ((cut || not.Length > 0) && ImGui.IsItemHovered())
+                    Ui.Tooltip(!cut ? not : not.Length == 0 ? person.Name : phrases.Get(83, person.Name, not, static (a, b) => $"{a}\n{b}"));
                 var (min, max) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
                 if (note.Length > 0)
                     list.AddText(new Vector2(max.X + 3f * scale - noteWide, min.Y + (size.Y - ImGui.GetTextLineHeight()) * 0.5f), Theme.U32(Theme.Muted), note);
@@ -615,11 +645,13 @@ internal sealed partial class MainWindow
         var room = new Vector2(ImGui.GetWindowWidth(), ImGui.GetWindowHeight());
         var across = Math.Max(3, (int)((room.X + gap) / (210f * scale + gap)));
         var rows = (animFolders.Count + across - 1) / across;
+
+        // Every line is full, whatever their number: the first ones have one more, and the last ones are a little wider.
+        var (each, longer) = (animFolders.Count / rows, animFolders.Count % rows);
         var tall = MathF.Floor((room.Y - gap * (rows - 1)) / rows - sheets);
         if (tall < LeastFolder * scale)
             (tall, room.X) = (LeastFolder * scale, room.X - ImGui.GetStyle().ScrollbarSize - 5f * scale);
-        var wide = MathF.Floor((room.X - gap * (across - 1)) / across);
-        tall = MathF.Min(tall, MathF.Floor(wide * TileTall));
+        tall = MathF.Min(tall, MathF.Floor(Wide(longer > 0 ? each + 1 : each) * TileTall));
 
         StartFigures();
         if (animWaited < MostWaited && !PicturesThere(now))
@@ -636,16 +668,24 @@ internal sealed partial class MainWindow
             if (now.On != null && animFolders[i].Folder == AnimFolder.Lately)
                 lit = i;
             else
-                DrawAnimFolder(now, list, animFolders[i], Place(i), new Vector2(wide, tall), false, sheets, scale);
+                Draw(now, i, false);
         if (lit >= 0)
-            DrawAnimFolder(now, list, animFolders[lit], Place(lit), new Vector2(wide, tall), true, sheets, scale);
+            Draw(now, lit, true);
         EndFigures();
 
         FadeEnds(list, from.X, room.X, scale);
         ImGui.SetCursorScreenPos(from);
         ImGui.Dummy(new Vector2(room.X, rows * (tall + sheets + gap) - gap));
 
-        Vector2 Place(int i) => from + new Vector2(i % across * (wide + gap), i / across * (tall + sheets + gap) + sheets);
+        // Two or three alone in a wide window are not made larger than this.
+        float Wide(int beside) => MathF.Floor(MathF.Min((room.X - gap * (beside - 1)) / beside, rows > 1 ? float.MaxValue : WidestFolder * scale));
+
+        void Draw(in AnimNow now, int i, bool on)
+        {
+            var late = i - longer * (each + 1);
+            var (row, at, beside) = late < 0 ? (i / (each + 1), i % (each + 1), each + 1) : (longer + late / each, late % each, each);
+            DrawAnimFolder(now, list, animFolders[i], from + new Vector2(at * (Wide(beside) + gap), row * (tall + sheets + gap) + sheets), new Vector2(Wide(beside), tall), on, sheets, scale);
+        }
     }
 
     /// <summary> One folder: a tile with more sheets behind it, one of its animations, its name and how many there are. What plays is always the first of the last played, so that folder is lit
@@ -797,7 +837,7 @@ internal sealed partial class MainWindow
         {
             AnimWords(animWall.Count > 0 ? "Nothing found"
                 : now.Stage.Problem is { Length: > 0 } problem ? problem
-                : now.Stage.Ready ? "No animations for two in your mods yet"
+                : now.Stage.Ready ? "No animations in your mods yet"
                 : AnimProgress(now.Stage.Progress));
             return;
         }
@@ -901,7 +941,7 @@ internal sealed partial class MainWindow
         return animProgress.Words;
     }
 
-    /// <summary> One tile: the two with the name under them, in a strip of its own, so they are as large whatever goes on. The one that plays is framed in the colours of the two,
+    /// <summary> One tile: the two, or the user alone, with the name under them, in a strip of its own, so they are as large whatever goes on. The one that plays is framed in the colours of the two,
     /// and while the other one has not said yes only the user's half of it is lit. </summary>
     private void DrawAnimTile(in AnimNow now, ImDrawListPtr list, int place, Vector2 min, Vector2 size, bool on, float scale)
     {
@@ -926,7 +966,7 @@ internal sealed partial class MainWindow
             heart = ImGui.IsItemHovered();
         }
 
-        var swaps = on && !waiting && !now.Alone;
+        var swaps = on && !waiting && !now.Alone && !tile.Solo;
         if (swaps)
         {
             ImGui.SetCursorScreenPos(swapAt - half);
@@ -947,8 +987,11 @@ internal sealed partial class MainWindow
 
         var words = now.Under(tile);
         var shown = Ui.Fit(words, size.X - 12f * scale);
-        if (over && (why.Length > 0 || shown.Length != words.Length))
-            Ui.Tooltip(why.Length == 0 ? words : shown.Length == words.Length ? why : phrases.Get(81, words, why, static (a, b) => $"{a}\n{b}"));
+        var note = over && !on && why.Length == 0 ? now.Stage.Note(tile) : why;
+        if (over && AnimSeen is { } seen)
+            seen.Note = note;
+        if (over)
+            AnimHover(tile, words, note, shown.Length != words.Length);
 
         var strip = ImGui.GetTextLineHeight() + 9f * scale;
         var room = size - new Vector2(0f, strip - 4f * scale);
@@ -974,11 +1017,37 @@ internal sealed partial class MainWindow
             Ui.IconAt(list, FontAwesomeIcon.Heart, heartAt, Theme.U32(loved ? Theme.Pink : heart ? Theme.Text : Theme.Faint), 0.72f);
     }
 
+    /// <summary> How long the mouse rests on a tile before it says where it is from, in seconds: not for every one it only passes. </summary>
+    internal static double AnimRests { get; set; } = 0.35;
+
+    private AnimTile? animOver;
+    private double animOverSince, animOverLast;
+    private (string Mod, string Option) animFrom;
+
+    /// <summary> Under the mouse: what has to be known before a click, at once, and once the mouse rests there which mod it is from, and which option of it where that says more. </summary>
+    private void AnimHover(AnimTile tile, string words, string note, bool cut)
+    {
+        var now = ImGui.GetTime();
+        if (!ReferenceEquals(tile, animOver) || now - animOverLast > 0.2)
+            (animOver, animOverSince, animFrom) = (tile, now, AnimSource.Of(tile));
+        animOverLast = now;
+        var rests = now - animOverSince >= AnimRests;
+        if (!rests && note.Length == 0 && !cut)
+            return;
+
+        var first = !cut ? note : note.Length == 0 ? words : phrases.Get(81, words, note, static (a, b) => $"{a}\n{b}");
+        var (mod, option) = rests ? animFrom : (string.Empty, string.Empty);
+        if (AnimSeen is { } seen)
+            seen.From = option.Length > 0 ? $"{mod} | {option}" : mod;
+        if (first.Length + mod.Length + option.Length > 0)
+            Ui.Tooltip(first, mod, option);
+    }
+
     /// <summary> What lies under and round the one that plays, on the wall as on its folder. </summary>
     private static void LitTile(in AnimNow now, ImDrawListPtr list, Vector2 min, Vector2 max, float scale)
     {
         var edge = new Vector2(2f * scale);
-        var (left, right) = (Theme.U32(Vector4.Lerp(Theme.Card, Theme.Blue, 0.15f)), Theme.U32(Vector4.Lerp(Theme.Card, LitEnd(now), now.Waiting ? 0.35f : 0.15f)));
+        var (left, right) = (Theme.U32(Vector4.Lerp(Theme.Card, now.Mine(now.On), 0.15f)), Theme.U32(Vector4.Lerp(Theme.Card, LitEnd(now), now.Waiting ? 0.35f : 0.15f)));
         list.AddRectFilled(min, max, Theme.U32(Theme.Card), 6f * scale);
         list.AddRectFilledMultiColor(min + edge, max - edge, left, right, right, left);
     }
@@ -986,13 +1055,13 @@ internal sealed partial class MainWindow
     private static void LitFrame(in AnimNow now, ImDrawListPtr list, Vector2 min, Vector2 max, float scale)
     {
         Ui.Glow(list, min, max, 6f * scale, Theme.Blend(now.Waiting ? 1f : 0.5f), now.Waiting ? 0.35f : 0.8f, 3);
-        Ui.GradientFrame(list, min, max, 5f * scale, 2f * scale, Theme.Blue, LitEnd(now));
+        Ui.GradientFrame(list, min, max, 5f * scale, 2f * scale, now.Mine(now.On), LitEnd(now));
     }
 
-    private static Vector4 LitEnd(in AnimNow now) => now.Waiting ? Theme.Line : now.Alone ? Theme.Blue : Theme.Pink;
+    private static Vector4 LitEnd(in AnimNow now) => now.Waiting ? Theme.Line : now.Alone || now.On is { Solo: true } ? now.Mine(now.On) : now.Theirs(now.On);
 
     /// <summary>
-    /// The two of a tile, as large as it lets them be: blue for the user, pink for the other. <paramref name="lit"/> dims both, <paramref name="there"/> only the other one, who has not come yet;
+    /// The two of a tile, or the one, as large as it lets them be: blue for the giver, pink for the receiver. <paramref name="lit"/> dims both, <paramref name="there"/> only the other one, who has not come yet;
     /// the bones stay solid. <paramref name="lively"/>: moves on in every frame. False while there is nothing to draw yet.
     /// </summary>
     private bool DrawAnimFigure(in AnimNow now, ImDrawListPtr list, AnimTile tile, int place, Vector2 min, Vector2 room, float lit, float there, bool lively, float scale)
@@ -1012,9 +1081,9 @@ internal sealed partial class MainWindow
 
             // Alone the other one is an empty grey place: nobody, not somebody still to come.
             lit *= figure.There;
-            var other = now.Alone ? Vector4.Lerp(Theme.Card, Theme.Muted, 0.28f * lit) : Vector4.Lerp(Theme.Card, Theme.Pink, lit * there);
+            var other = now.Alone ? Vector4.Lerp(Theme.Card, Theme.Muted, 0.28f * lit) : Vector4.Lerp(Theme.Card, now.Theirs(tile), lit * there);
             Figures.Make(figure.Shape, view, animClock + place * 0.37f, room, scale,
-                new FigureLook(Vector4.Lerp(Theme.Card, Theme.Blue, lit), other, Vector4.Lerp(Theme.Card, Vector4.Lerp(Theme.Muted, Theme.Blue, 0.2f), 0.38f * lit), now.Stage.Mine(tile)));
+                new FigureLook(Vector4.Lerp(Theme.Card, now.Mine(tile), lit), other, Vector4.Lerp(Theme.Card, Vector4.Lerp(Theme.Muted, Theme.Blue, 0.2f), 0.38f * lit), now.Stage.Mine(tile)));
         }
 
         if (figure.Made >= 0)

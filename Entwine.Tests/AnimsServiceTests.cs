@@ -54,6 +54,26 @@ internal static class AnimsServiceTests
         var pair = Tile(false, Part("a", PartSide.Gives, 0.9f, 0, 101), Part("b", PartSide.Takes, 0.9f, 0, 801));
         t.Check("parts: but whom its files are for does", AnimParts.Of(pair, she, he) == 1 && AnimParts.Of(pair, he, she) == 0);
 
+        // Where it is from: the mod, and the option only where that says more.
+        (string, string) From(string name, string mod, params string[] options)
+            => AnimSource.Of(Named(name, mod, false, false, "", [.. options.Select(o => Part("a", PartSide.Unknown, 0f, 0, all) with { Option = o })]));
+        t.Check("from: the mod and its option", From("Slow waltz", "Evening pack", "Ballroom, tall") == ("Evening pack", "Ballroom, tall"));
+        t.Check("from: two options where each has one, and one where they share it", From("Slow waltz", "Evening pack", "Leads", "Follows") == ("Evening pack", "Leads \u00b7 Follows") && From("Slow waltz", "Evening pack", "Both", "Both") == ("Evening pack", "Both"));
+        t.Check("from: no option that only says it again, or only switches it on",
+            From("Slow waltz", "Evening pack", "slow-waltz") == ("Evening pack", "") && From("Slow waltz", "Evening pack", "Evening Pack") == ("Evening pack", "") && From("Slow waltz", "Evening pack", "Enabled", "ON") == ("Evening pack", "") && From("Slow waltz", " Evening pack ", " ") == ("Evening pack", ""));
+
+        // The colours: the giver's and the receiver's, as on Body.
+        var (takes, both) = (she with { Role = PlayRole.Receive, Picked = true }, he with { Role = PlayRole.Both, Picked = true });
+        t.Check("colours: who picked Receiver has the receiver's, with a companion that does both as well, and before one is out", !AnimParts.Gives(takes, both) && !AnimParts.Gives(takes, she) && !AnimParts.Gives(takes, default) && AnimParts.Gives(both, takes));
+        t.Check("colours: where nobody picked anything the bodies say it, and of two alike the user has the giver's", AnimParts.Gives(he, she) && !AnimParts.Gives(she, he) && AnimParts.Gives(she, she) && AnimParts.Gives(default, default));
+        t.Check("colours: in an everyday one they stay with the two, whoever plays which part", !AnimParts.Gives(hug, 0, takes, both) && !AnimParts.Gives(hug, 1, takes, both) && AnimParts.Gives(hug, 1, both, takes));
+        t.Check("colours: in one for adults they are of who gives there, swapped as well", !AnimParts.Gives(sure, 1, takes, both) && AnimParts.Gives(sure, 0, takes, both));
+        t.Check("colours: and where no name says who gives there, of the two again", !AnimParts.Gives(sexes, 0, takes, both) && !AnimParts.Gives(sexes, 1, takes, both));
+
+        // For one person nobody gives or takes, so the colour is the user's own: what they are to whoever is picked.
+        var alone = Tile(true, Part("a", PartSide.Unknown, 0f, 0, all));
+        t.Check("colours: in one for one person the user has the same one as in the line on top", alone.Solo && !hug.Solo && !AnimParts.Gives(alone, 0, takes, both) && AnimParts.Gives(alone, 0, both, takes) && AnimParts.Gives(alone, 0, he, default));
+
         var makes = new FoundAnim { Id = "x", Mod = "m", ModName = "m", Author = "", Name = "x", Sure = 1f, Why = "", Adult = false, AdultWhy = "", Variants = [new AnimVariant("one", [Part("a", PartSide.Unknown, 0f, 0, 101), Part("b", PartSide.Unknown, 0f, 0, 101)]), new AnimVariant("two", [Part("a", PartSide.Unknown, 0f, 0, 101), Part("b", PartSide.Unknown, 0f, 0, 801)])] };
         t.Check("parts: the make for two bodies is still the one that fits best", makes.For(101, 801).Note == "two" && makes.For(101, 101).Note == "one" && makes.Fits(101, 801) > makes.Fits(801, 101) && makes.Fits(0, 0) == 0);
     }
@@ -211,6 +231,23 @@ internal static class AnimsServiceTests
         (feet, up) = (true, 0.08f);
         t.Check("with you: on the ground from the first moment on where it stands there, and back where it stood before", steer.Position == home && with.Height(user.Y, user.Y + up, 0.03f, feet, dt) == user.Y);
 
+        // How far it is drawn off its place, as the game says and as it is.
+        var shift = new DrawnShift();
+        var (seat, at) = (new Vector3(-0.42f, -0.48f, 0f), new Vector3(3f, 1f, 2f));
+        var first = shift.Step(at, at + seat, default);
+        for (var k = 0; k < 6; k++)
+            shift.Step(at, at + seat, default);
+        var settled = shift.Step(at, at + seat, default);
+        var walks = Vector3.Zero;
+        for (var k = 1; k < 20; k++)
+            walks = shift.Step(at + new Vector3(0.05f * k, 0f, 0f), at + new Vector3(0.05f * (k - 1), 0f, 0f) + seat, default);
+        var gone = shift.Step(at, new Vector3(float.NaN), default);
+        for (var k = 0; k < 8; k++)
+            shift.Step(at, at + new Vector3(0f, 0.08f, 0f), new Vector3(0f, 0.08f, 0f));
+        t.Check($"with you: how far one is drawn off its place is seen once it stands still, kept while it walks or is not drawn, and is no more than shoes for one in shoes ({first}, {settled}, {walks}, {gone}, {shift.Beyond})",
+            first == Vector3.Zero && Vector3.Distance(settled, seat) < 1e-4f && Vector3.Distance(walks, seat) < 1e-4f && Vector3.Distance(gone, seat) < 1e-4f && shift.Beyond == Vector3.Zero);
+        t.Check("with you: on its own feet beside somebody on a chair it is on the floor, also when it is drawn below its place", MathF.Abs(new WithYou().Height(1f, 1f, -0.48f, true, dt) - 1.48f) < 1e-4f && new WithYou().Height(1f, 1f, 0.03f, true, dt) == 1f);
+
         // In group pose a tool has put the user's copy a metre up, in the same shoes. First the two stand, then she is held, then they stand again.
         (steer, with) = (new Steering(), new WithYou());
         steer.Place(home, 1f);
@@ -263,6 +300,10 @@ internal static class AnimsServiceTests
         Pace(false, 0.4f);
         t.Check($"layer: its clock goes as the user set it ({rests:F2}), at the pace while there is one ({paced:F2}), and back, without a jump ({most:F3} a frame)",
             MathF.Abs(rests - 0.8f) < 0.001f && MathF.Abs(paced - 0.4f) < 0.01f && odd == 1f && MathF.Abs(layer.Speed - 0.8f) < 0.01f);
+        (layer.Along, layer.Shared) = (true, 0.5f);
+        layer.Leave("Aria");
+        layer.Stop();
+        t.Check("layer: nobody is put with anybody while nobody plays, and that somebody only danced along is over with it", layer is { Along: false, Together: false, Shared: null, Shows: false });
         layer.Meant("socket.anus", "a", "b");
         layer.Fail("made to");
         layer.Begin([], [], []);

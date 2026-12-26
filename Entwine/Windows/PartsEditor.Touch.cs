@@ -97,11 +97,11 @@ internal sealed partial class PartsEditor
             }
 
             Ui.RowLine();
-            var live = Config.Enabled;
+            var live = Config.Works;
             if (!live)
             {
                 ImGui.AlignTextToFramePadding();
-                ImGui.TextColored(Theme.Warn, "Entwine is off.");
+                ImGui.TextColored(Theme.Warn, Config.OffWords);
                 ImGui.SameLine();
                 if (Ui.Button("Switch it on"))
                     plugin.SetEnabled(true, announce: false);
@@ -278,7 +278,7 @@ internal sealed partial class PartsEditor
             offers |= spot.Setup.Enabled && spot.Found && (!spot.Adult || (Config.AdultContent && !member.Runtime.NoAdult && !other.Runtime.NoAdult));
 
         var paired = other.FromPairs;
-        reachChecks.Add(("Entwine is off.", Config.Enabled));
+        reachChecks.Add((Config.OffWords, Config.Works));
         reachChecks.Add(("Your hands are off: switch them on at the top of the Touch tab.", (setup.Hands ?? []).Exists(hand => hand.Enabled)));
         reachChecks.Add(($"You don't link with {other.Name}: see Who my hands and parts work with in Settings, General.", deformer.MayLink(member, other)));
         reachChecks.Add((paired
@@ -298,7 +298,7 @@ internal sealed partial class PartsEditor
         nowReach.Clear();
         nowAct.Clear();
         (hugArms, hugPlaced, kissNow, kissNever, kissMiss) = (false, false, false, member?.Runtime.NoAdult ?? false, KissMiss.None);
-        if (member == null || !member.Present || !Config.Enabled)
+        if (member == null || !member.Present || !Config.Works)
             return null;
 
         var runtime = member.Runtime;
@@ -343,7 +343,7 @@ internal sealed partial class PartsEditor
     /// <summary> Why a hand put somewhere does not rest there right now, in a few words. </summary>
     private (string Full, string Short) WaitingWhy(SceneMember? member, HandSetup setup)
     {
-        if (member is not { Present: true } || !Config.Enabled)
+        if (member is not { Present: true } || !Config.Works)
             return (string.Empty, string.Empty);
         if (!setup.Enabled)
             return ("hand is off", "hand is off");

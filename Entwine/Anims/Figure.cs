@@ -23,6 +23,9 @@ internal sealed class Figure
     /// <summary> The first and the last place of the trunk, hips to chest. </summary>
     public static readonly int FirstOfTrunk = Array.FindIndex(Made, m => m.Bone == "j_kosi"), LastOfTrunk = Array.FindIndex(Made, m => m.Bone == "j_sebo_c");
 
+    /// <summary> And the head. </summary>
+    public static readonly int Head = Array.FindIndex(Made, m => m.Bone == "j_kao");
+
     private readonly BoneMotion motion;
     private readonly BoneTurn[] turns;
     private readonly FittedMotion? fitted;

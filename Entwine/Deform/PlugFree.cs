@@ -913,7 +913,8 @@ internal sealed partial class LinkEngine
         var count = 0;
         foreach (var spot in member.Spots)
         {
-            if (!spot.Found || !(thighs ? spot.Facts.OnThigh : spot.Facts.OnTrunk) || spot.Scale <= 1e-4f)
+            // Not by the places that come and go with a pair's own hand: how thick a body is does not change with that.
+            if (!spot.Found || !(thighs ? spot.Facts.OnThigh : spot.Facts.OnTrunk) || spot.Scale <= 1e-4f || Member.IsTold(spot.Setup))
                 continue;
 
             var depth = Vector3.Distance(spot.WorldPos, spot.AnchorWorld) / spot.Scale;

@@ -99,6 +99,9 @@ internal sealed class AnimSync
     /// <summary> A press does something right now: both bodies play a loop the game shows, and it is not the climax. </summary>
     public bool May { get; private set; }
 
+    /// <summary> The two play the same loop at the same point of it right now, whoever saw to that. </summary>
+    public bool InStep { get; private set; }
+
     /// <summary> Why it does not, in a few words for its tooltip; empty while it does. </summary>
     public string WhyNot { get; private set; } = "Not read yet.";
 
@@ -184,7 +187,7 @@ internal sealed class AnimSync
 
             if (Lock.On)
                 Lock.Release();
-            asked = false;
+            asked = InStep = false;
             Dim("The game's animations cannot be read.");
             return;
         }
@@ -192,6 +195,7 @@ internal sealed class AnimSync
         var b = Read(game, partner, out var whyB);
         var both = a.Valid && b.Valid;
         May = both && calm && partner.Character != own.Character;
+        InStep = both && LoopMath.Matched(a, b) && LoopMath.Together(a, b);
         WhyNot = May ? string.Empty
             : !calm ? "Not during the climax."
             : !a.Valid ? "You need a looping emote or pose."

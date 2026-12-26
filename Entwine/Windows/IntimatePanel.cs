@@ -45,7 +45,7 @@ internal sealed class IntimatePanel
     internal const string RoundEnded = "Round ended. It starts again once you pull out.", StartAgainLabel = "Start again";
 
     /// <summary> The row of the switch between the full menu and the strip, for the checks. </summary>
-    internal const string CompactRow = "Compact menu";
+    internal const string CompactRow = "Compact menu", NewMenuRow = "New menu";
 
     /// <summary> The picker for the user's own sound files, while it is open: drawn with the window, after everything else. </summary>
     public void DrawDialogs() => soundPicker.Draw();
@@ -136,14 +136,14 @@ internal sealed class IntimatePanel
         if (plugin.Intimate is not { } service)
             return;
 
-        var may = Config.Enabled && service.WhyNotAlone.Length == 0 && !service.Stopped;
+        var may = Config.Works && service.WhyNotAlone.Length == 0 && !service.Stopped;
         ImGui.BeginDisabled(!may);
         if (Ui.Button(StartLabel, FontAwesomeIcon.Play, primary: true, tooltip: StartTip))
             service.OpenMenu();
         ImGui.EndDisabled();
         StartSeen = may;
         if (!may && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            Ui.Tooltip(Config.Enabled ? service.NotNowWords : "Entwine is off.");
+            Ui.Tooltip(Config.Works ? service.NotNowWords : Config.OffWords);
         ImGui.SameLine(0f, 8f * S);
     }
 
@@ -395,6 +395,13 @@ internal sealed class IntimatePanel
             var on = Config.IntimateMode;
             Ui.Section("The menu");
             ImGui.BeginDisabled(!on);
+            var slim = Config.IntimateNewMenu;
+            if (Ui.SwitchRow(NewMenuRow, "Shows only what you need at that moment. Off: the menu as it was, full or compact.", ref slim))
+            {
+                Config.IntimateNewMenu = slim;
+                Config.Save();
+            }
+
             var compact = Config.IntimateCompact;
             if (Ui.SwitchRow(CompactRow, "The menu as one slim strip: the pace, Climax and Cum. The button on the menu switches too.", ref compact))
             {
@@ -432,16 +439,9 @@ internal sealed class IntimatePanel
             Ui.RowLine();
             Ui.Section("Animations");
             var size = Config.KeepOwnSize;
-            if (Ui.SwitchRow(SizeRow, "Some animations shrink or stretch it. On: it keeps your own size. Off: as the animation has it.", ref size))
+            if (Ui.SwitchRow(SizeRow, "Some animations shrink or stretch it. On: everyone keeps their own size, not only you. Off: as the animation has it.", ref size))
             {
                 Config.KeepOwnSize = size;
-                Config.Save();
-            }
-
-            var quiet = Config.MuteAnimationSounds;
-            if (Ui.SwitchRow(QuietRow, "For you, your pairs and companions, while standing still out of a fight. Emote sounds go quiet too. A sound already playing stops when you start the animation again.", ref quiet))
-            {
-                Config.MuteAnimationSounds = quiet;
                 Config.Save();
             }
 
@@ -455,8 +455,10 @@ internal sealed class IntimatePanel
     /// <summary> The More fold is open. </summary>
     private bool more;
 
+    /// <summary> The two rows about what animations bring with them. </summary>
+    internal const string SizeRow = "Keep penis size";
+
     /// <summary> The row that moves the hips by themselves, and the build-up's slider, as they are named now. </summary>
-    internal const string SizeRow = "Keep penis size", QuietRow = "Mute animation sounds";
     internal const string RockRow = "Move hips without an animation", LeadUpRow = "Lead-up to climax";
 
     /// <summary> Under More: each sound with how loud it is next to the rest, a way to hear one and your own files; then how far they carry and how they sound. </summary>

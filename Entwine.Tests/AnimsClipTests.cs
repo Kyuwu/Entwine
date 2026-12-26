@@ -420,7 +420,7 @@ internal static class AnimsClipTests
         t.Check("packed numbers: 300 rows of yes and no come back as they were", carries);
     }
 
-    private static (Clip Clip, IClipTracks Tracks) Danced(ClipBody body, float seconds, float round)
+    internal static (Clip Clip, IClipTracks Tracks) Danced(ClipBody body, float seconds, float round)
     {
         var clip = Read(AnimsClipFiles.Havok(5, AnimsClipFiles.Interleaved(Body, seconds, (i, s) => Dance(body, Body[i], s, round)))).Clips[0];
         return (clip, ClipTracks.Open(clip, body)!);
@@ -503,10 +503,42 @@ internal static class AnimsClipTests
             cache.Trim(3);
             t.Check("kept previews: no more than so many", Directory.GetFiles(folder).Length == 3);
 
+            // Out of two mods with the same animation, by two workers: whoever put it there finds it, though the other one is putting it there as well.
+            var missing = 0;
+            using (var both = new System.Threading.Barrier(2))
+            {
+                var other = new System.Threading.Thread(Twice);
+                other.Start();
+                Twice();
+                other.Join();
+
+                void Twice()
+                {
+                    for (var i = 0; i < 150; i++)
+                    {
+                        both.SignalAndWait();
+                        cache.Keep($"twice-{i}", preview);
+                        if (cache.Find($"twice-{i}") == null)
+                            System.Threading.Interlocked.Increment(ref missing);
+                    }
+                }
+            }
+
+            t.Check($"kept previews: two who put the same one there at once both find it right after (not there {missing} of 300 times, {cache.Trouble ?? "no trouble"})", missing == 0 && cache.Trouble == null);
+
             File.WriteAllBytes(Path.Combine(folder, "a.pap"), new byte[70]);
             var reader = new ClipReader();
             t.Check("reading files: one after another, and one that is not there is refused like a damaged one", reader.Load(Path.Combine(folder, "a.pap")).Length == 70
                 && Refused(() => reader.Load(Path.Combine(folder, "b.pap"))) && Refused(() => reader.Load(folder)) && Refused(() => reader.Load("")));
+
+            // By the thousand, and some are very large: memory for each of those would be hundreds of megabytes for the game to clear up.
+            using (var large = File.Create(Path.Combine(folder, "large.pap")))
+                large.SetLength(20 << 20);
+            var had = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 8; i++)
+                reader.Load(Path.Combine(folder, i % 2 == 0 ? "large.pap" : "a.pap"));
+            had = GC.GetAllocatedBytesForCurrentThread() - had;
+            t.Check($"reading files: a large one, a small one and so on, eight in all, take the memory of one ({had >> 20} MB)", had < 40 << 20);
         }
         finally
         {

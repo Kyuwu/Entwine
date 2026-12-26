@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using Entwine.Anims;
 using Entwine.Deform;
 
 namespace Entwine.Windows;
@@ -24,14 +25,26 @@ internal sealed class LineUpView
     /// <summary> One of the user's own companions: drawn on this screen, and on their pairs' screens where those show the user's companions. </summary>
     public bool Companion { get; set; }
 
+    /// <summary> An animation of the Animations tab plays on the two: the arrows set the other one apart in it, by how far from where it has them, with nobody to choose and no Line up. </summary>
+    public bool InAnimation { get; set; }
+
+    /// <summary> The arrows count from where this user sees the other one, and how far the two may go does not (<see cref="AnimApart.Opposite"/>): which clicks do nothing any more is said by itself then. </summary>
+    public bool Opposite { get; set; }
+
+    /// <inheritdoc cref="AnimApart.Stuck"/>
+    public int Stuck { get; set; }
+
+    /// <summary> What is set in it is there again the next time. </summary>
+    public bool Stays { get; set; }
+
     /// <summary> Neither: a pair whose screen has said nothing yet. </summary>
     public bool Maybe => !Both && !Alone;
 
-    /// <summary> Further off than an Entwine before 1.9 draws it: such a screen shows the two where they really are. </summary>
+    /// <summary> Further off than an Entwine before 1.8.1 draws it: such a screen shows the two where they really are. </summary>
     public bool Far { get; set; }
 
     /// <summary> What the tooltips say while it is <see cref="Maybe"/>. </summary>
-    private string MaybeWords => Far ? "Their screen too, with Entwine 1.9 or newer." : ToolsView.ReachMaybe;
+    private string MaybeWords => Far ? "Their screen too, with Entwine 1.8.1 or newer." : ToolsView.ReachMaybe;
 
     /// <summary> Who the user is with, by first name, for the words on the button. </summary>
     public string Partner { get; set; } = string.Empty;
@@ -43,13 +56,20 @@ internal sealed class LineUpView
     public LineUpOffset Real { get; set; }
 
     /// <summary> The one who moves is exactly on the other's spot, facing the same way. </summary>
-    public bool Exact => Offset == LineUpOffset.Zero;
+    public bool Exact => !InAnimation && Offset == LineUpOffset.Zero;
 
     /// <summary> The one who does not move is drawn somewhere else than they really are too, from when that one was moved. </summary>
     public bool BothMoved { get; set; }
 
     /// <summary> Both are where they really are. </summary>
     public bool AtReal => !BothMoved && Offset.Near(Real);
+
+    /// <summary> The least and the most one axis may say with the others as they are. </summary>
+    public (float Least, float Most) Range(LineUpAxis axis) => !InAnimation ? LineUpMath.Range(axis, Offset, Real) : Opposite ? (float.NegativeInfinity, float.PositiveInfinity) : AnimApart.Range(axis, Offset);
+
+    /// <summary> A nudge this way does nothing any more. </summary>
+    public bool AtEdge(LineUpAxis axis, int direction)
+        => InAnimation && (Stuck & AnimApart.Bit(axis, direction)) != 0 || Range(axis) is var (least, most) && (direction > 0 ? Offset.Of(axis) >= most - 0.0005f : Offset.Of(axis) <= least + 0.0005f);
 
     /// <summary> Why it last ended by itself, in a few words; empty for none. </summary>
     public string Ended { get; set; } = string.Empty;
@@ -161,20 +181,30 @@ internal sealed class LineUpView
 
     private string Them => Partner.Length > 0 ? Partner : "them";
 
+    /// <summary> The half turn on the Turn row does something. </summary>
+    public bool MayHalfTurn => May && !(InAnimation && (Stuck & AnimApart.HalfRound) != 0);
+
+    /// <summary> What an arrow says that does nothing any more while an animation plays. </summary>
+    public const string AsFar = "As far as it goes.";
+
     /// <summary> The tooltip of the half turn on the Turn row. </summary>
-    public string HalfTurnTip() => !May ? ButtonTip() : $"Turns {(MoveMe ? "you" : Them)} half round.";
+    public string HalfTurnTip() => !May ? ButtonTip() : !MayHalfTurn ? AsFar : $"Turns {(MoveMe ? "you" : Them)} half round.";
 
     /// <summary> The tooltip of Line up, beside Reset. </summary>
-    public string LineUpTip()
+    public string LineUpTip(bool back = false)
     {
+        if (InAnimation)
+            return AnimLayer.Words;
         if (!May)
             return ButtonTip();
         var spot = MoveMe ? $"on {(Partner.Length > 0 ? $"{Partner}'s" : "their")} spot, facing the same way" : "on your spot, facing your way";
+        if (Exact && (back || !AtReal))
+            return $"{(MoveMe ? "You are" : Partner.Length > 0 ? $"{Partner} is" : "They are")} exactly {spot}. Click to go back to where {(!back ? "you both really are" : MoveMe ? "you were" : "they were")}.";
         return Exact ? $"{(MoveMe ? "You are" : Partner.Length > 0 ? $"{Partner} is" : "They are")} exactly {spot} already." : $"Puts {(MoveMe ? "you" : Them)} exactly {spot}.";
     }
 
     /// <summary> The tooltip of Reset. </summary>
-    public string ResetTip() => !May ? ButtonTip() : AtReal ? "You are both where you really are." : "Back to where you both really are.";
+    public string ResetTip() => !May ? ButtonTip() : InAnimation ? AtReal ? "You are both as the animation has you." : "Back to where the animation has you both." : AtReal ? "You are both where you really are." : "Back to where you both really are.";
 
     /// <summary> The words at the left of the last nudge row: which screens draw it, once that is known; nothing while it is not (the tooltips say it then). </summary>
     public string Reach() => !May && !On ? "Both need to be drawn" : Companion ? "Your pairs see it too" : Both ? "Both screens" : Alone ? "Only your screen" : string.Empty;
@@ -195,6 +225,12 @@ internal sealed class LineUpView
         var who = Partner.Length > 0 ? Partner : "them";
         if (!May)
             return WhyNot.Length > 0 ? WhyNot : "Both of you need to be drawn.";
+        if (InAnimation)
+        {
+            var screens = Both ? "on both screens" : "only on your screen";
+            return On ? $"On, {screens}. Click to hide the arrows: what you set stays." : $"Moves and turns {who} while the animation goes on, {screens}.{(Stays ? " It is kept for this animation." : string.Empty)}";
+        }
+
         if (On)
             return Companion ? "On. Your pairs see it too. Click to let go." : Both ? "On, on both screens. Click to let go." : Alone ? "On, only on your screen. Click to let go." : $"On. Click to let go.\n{MaybeWords}";
         if (Companion)

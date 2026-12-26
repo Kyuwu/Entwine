@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 namespace Entwine.Anims;
 
 /// <summary>
-/// One tile of the tab: an animation for two or more, and the clips its preview is drawn from, one for each person. Of two the first is who gives, as far as that is known
+/// One tile of the tab: an animation for two or more, or for one, and the clips its preview is drawn from, one for each person. Of two the first is who gives, as far as that is known
 /// (<see cref="AnimPart.SideSure"/>). <paramref name="OwnSpots"/>: they are made to stand on a spot each, one opposite the other, and not on the same one as all others.
 /// </summary>
 internal sealed record AnimTile(FoundAnim Anim, IReadOnlyList<ClipFacts> Clips, bool OwnSpots)
@@ -19,6 +19,9 @@ internal sealed record AnimTile(FoundAnim Anim, IReadOnlyList<ClipFacts> Clips, 
     public bool Adult => Anim.Adult;
     public float Sure => Anim.Sure;
     public int People => Anim.People;
+
+    /// <summary> For one person. </summary>
+    public bool Solo => People == 1;
 
     /// <summary> How its people are: which folder of the tab it is in, and what that can be narrowed to with it still there. </summary>
     public AnimKind Kind { get; init; }
@@ -31,11 +34,11 @@ internal sealed record AnimTile(FoundAnim Anim, IReadOnlyList<ClipFacts> Clips, 
 }
 
 /// <summary>
-/// The animations for two and more in the player's mods, as the tab shows them. <see cref="Refresh"/> looks for them in the background and <see cref="Tiles"/> is the list, whole or
-/// not there yet. Every animation file is opened once: what it shows is kept on disk, and nothing at all is done while no mod and no skeleton changed.
+/// The animations for two and more in the player's mods, and those for one, as the tab shows them. <see cref="Refresh"/> looks for them in the background and <see cref="Tiles"/> is the list, whole or
+/// not there yet; those for one come a moment after the others. Every animation file is opened once: what it shows is kept on disk, and nothing at all is done while no mod and no skeleton changed.
 /// <para> Reads the mods and writes only into its own folder. The game's thread may ask it anything at any time. </para>
 /// </summary>
-internal sealed class AnimLibrary : IDisposable
+internal sealed partial class AnimLibrary : IDisposable
 {
     /// <summary> Previews that stay in memory, some screens full; and what is said about one look at the mods. </summary>
     private const int MostShown = 96, MostNotes = 100;
@@ -54,7 +57,7 @@ internal sealed class AnimLibrary : IDisposable
     private ulong looked;
     private volatile Sight? last;
     private volatile IReadOnlyList<AnimTile> tiles = [];
-    private volatile bool ready, away;
+    private volatile bool ready, complete, away;
     private int done, total, opened;
 
     /// <summary> <paramref name="mods"/> is Penumbra's folder, <paramref name="cache"/> one of Entwine's own. <paramref name="bodyOf"/> gives the bones of a body by its model, best those of
@@ -62,15 +65,73 @@ internal sealed class AnimLibrary : IDisposable
     public AnimLibrary(string mods, string cache, Func<int, ClipBody?> bodyOf)
     {
         (this.mods, this.bodyOf) = (mods, bodyOf);
+        sounds = new ModSounds(mods, path => GameFile?.Invoke(path));
+        effects = new ModEffects(mods, Path.Combine(cache, "effects"), path => GameFile?.Invoke(path));
+        ModEffects.Clear(Path.Combine(cache, "effects"));
         previews = new PreviewCache(Path.Combine(cache, "previews"));
         index = new AnimIndex(Path.Combine(cache, "animations.index"));
     }
 
-    /// <summary> The tiles by name; the same list until there is another one. </summary>
+    private readonly ModSounds sounds;
+    private readonly ModEffects effects;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, AttachPoints> places = new();
+
+    private AttachPoints PlacesOf(int model) => places.GetOrAdd(model, one => GameFile?.Invoke(AttachPoints.FileOf(one)) is { } list ? AttachPoints.Read(list) : AttachPoints.None);
+
+    /// <summary> The game itself has this file, whatever a mod has in its place. </summary>
+    public bool InGame(string path) => GameFile?.Invoke(path) != null;
+
+    /// <summary> Looks for the sounds and effects that came with a movement by name. Whoever chose the animation has it in a file of their own, <paramref name="own"/>, and that one's mod goes first.
+    /// Without <paramref name="mods"/> only the game's own are: a pair could name anything there is in the user's mods. </summary>
+    public void Equip(BoneMotion motion, string? own, bool mods, bool adult)
+    {
+        if (motion.Sent is not { } sent)
+            return;
+
+        var inside = own != null ? Path.GetRelativePath(this.mods, own).Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], 2) : [];
+        var (mod, file) = (inside.Length > 0 ? inside[0] : string.Empty, inside.Length > 1 ? inside[1] : string.Empty);
+        var (found, named) = (new List<SoundCue>(), sounds.Sent(mod, mods));
+        foreach (var one in sent.Sounds)
+            found.Add(one.Foot ? new SoundCue(one.At, string.Empty, 0, false) { Foot = true } : new SoundCue(one.At, one.Name.Path, one.Index, one.Endless) { Later = named(one.Name) });
+
+        var shows = new List<EffectCue>();
+        var points = sent.Effects.Count > 0 ? PlacesOf(motion.Model).With(sent.Held) : AttachPoints.None;
+        foreach (var one in sent.Effects)
+        {
+            shows.Add(new EffectCue(one.At, one.Name.Path, one.Seconds, one.Point, one.Off, one.Turn, one.Size)
+            {
+                Places = points, Unseen = !adult, Rest = MathF.Max(motion.Duration - one.At, 0.1f), Voice = sound => mods ? sounds.Get(mod, sound) : sounds.OfGame(sound), Effect = effects.Named(mod, file, one.Name, mods),
+            });
+        }
+
+        motion.Found(found, shows, mods);
+    }
+
+    /// <summary> The effects an animation file asks for, each being read aside, with where they go on the body. </summary>
+    public IReadOnlyList<EffectCue> EffectsOf(string file, bool adult, IReadOnlyList<EffectCue> cues, Clip clip, IClipTracks tracks, ClipBody made)
+    {
+        if (cues.Count == 0)
+            return cues;
+
+        var points = PlacesOf(made.Model).For(clip, tracks, made);
+        var inside = Path.GetRelativePath(mods, file).Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], 2);
+        foreach (var cue in cues)
+            (cue.Places, cue.Unseen, cue.Rest, cue.Voice, cue.Effect) = (points, !adult, MathF.Max(clip.Duration - cue.At, 0.1f), sound => SoundOf(file, sound), effects.Get(inside[0], inside.Length > 1 ? inside[1] : string.Empty, cue.Path));
+        return cues;
+    }
+
+    /// <summary> A sound that an animation file asks for, read aside. </summary>
+    public System.Threading.Tasks.Task<Sound.ModSound?> SoundOf(string file, string path)
+        => sounds.Get(Path.GetRelativePath(mods, file).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0], path);
+
+    /// <summary> The tiles by name, those for one behind the others; the same list until there is another one. </summary>
     public IReadOnlyList<AnimTile> Tiles => tiles;
 
-    /// <summary> False until the mods were looked through for the first time, and how far that is (0 to 1). </summary>
+    /// <summary> False until the mods were looked through for the first time, and how far that is (0 to 1): for two, as those for one keep nobody waiting. </summary>
     public bool Ready => ready;
+
+    /// <summary> And those for one were looked for as well: only then it is known that there are none. </summary>
+    public bool Complete => complete;
     public float Progress => ready ? 1f : total == 0 ? 0f : Math.Min(1f, (float)Volatile.Read(ref done) / total);
 
     /// <summary> The mods' folder is not there right now, as on a drive that is away. The list stays as it was, and so does what is kept. </summary>
@@ -129,6 +190,10 @@ internal sealed class AnimLibrary : IDisposable
                 // Nobody waits for this task, so it is said here; the old list stays.
                 Failed = e;
             }
+            finally
+            {
+                readers.Clear();
+            }
 
             lock (gate)
             {
@@ -138,6 +203,12 @@ internal sealed class AnimLibrary : IDisposable
             }
         }
     }
+
+    /// <summary> Readers nobody uses right now, while the mods are looked at. A loop takes its workers away and gives it new ones several times a second, and a new reader for each has the
+    /// game clear up a gigabyte. </summary>
+    private readonly ConcurrentBag<ClipReader> readers = [];
+
+    private ClipReader Reader() => readers.TryTake(out var free) ? free : new ClipReader();
 
     /// <summary> What one look at the mods learns: every body and every file is asked for once, so that the whole list is made of the same things. </summary>
     private sealed class Sight(Func<int, ClipBody?> bodyOf)
@@ -205,6 +276,11 @@ internal sealed class AnimLibrary : IDisposable
         // A file that is there only now or that somebody else had open, and a body that was not there yet, are worth another look also when no mod changed.
         var same = now == looked;
         looked = now;
+        if (!same)
+        {
+            sounds.Stale();
+            effects.Stale();
+        }
         if (same && (!all || Failed == null && last is { Missed: false } && last.Holds()) && last?.Mended() != true)
             return false;
 
@@ -219,7 +295,7 @@ internal sealed class AnimLibrary : IDisposable
         (total, done) = (found.Length, 0);
         var made = new List<AnimTile>[found.Length];
         var options = new ParallelOptions { MaxDegreeOfParallelism = ModFiles.AFew.MaxDegreeOfParallelism, CancellationToken = stop.Token };
-        Parallel.For(0, found.Length, options, () => new ClipReader(), (i, _, reader) =>
+        Parallel.For(0, found.Length, options, Reader, (i, _, reader) =>
         {
             try
             {
@@ -235,7 +311,7 @@ internal sealed class AnimLibrary : IDisposable
 
             Interlocked.Increment(ref done);
             return reader;
-        }, _ => { });
+        }, readers.Add);
 
         // Gone in the middle of it: then nothing was there to be found.
         away = !Directory.Exists(mods);
@@ -249,8 +325,22 @@ internal sealed class AnimLibrary : IDisposable
         var once = Once.Of(made.SelectMany(m => m), p => sight.Files[PathOf(p, p.Shown!)]!).Where(t => t.Sure >= FoundAnim.SureEnough).DistinctBy(t => t.Id).ToDictionary(t => t.Id);
         AnimTile[] list = [.. Finder.Named(once.Values.Select(t => t.Anim)).Select(a => once[a.Id] with { Anim = a, Files = sight.Files })];
         Parallel.For(0, list.Length, options, i => list[i] = list[i] with { Kind = KindOf(list[i]) });
-        tiles = list;
-        (last, ready, Notes) = (sight, true, [.. notes.Take(MostNotes)]);
+
+        // Nobody waits for those for one: until they are looked through they are there as they were.
+        tiles = [.. list, .. solos];
+        (last, ready) = (sight, true);
+        index.Save(forget: false);
+        solos = Alone(read, list, sight, options, notes).ConvertAll(t => t with { Files = sight.Files });
+        away = !Directory.Exists(mods);
+        if (away)
+        {
+            looked = 0;
+            return false;
+        }
+
+        tiles = [.. list, .. solos];
+        complete = true;
+        Notes = [.. notes.Take(MostNotes)];
         index.Save();
         previews.Trim(20_000);
         return true;
@@ -351,11 +441,22 @@ internal sealed class AnimLibrary : IDisposable
             if (Bodies.TakesNoPart(race))
                 return (make, files);
 
+        if (OwnAnims.Is(tile))
+        {
+            for (var i = 0; i < files.Length && races.Length == files.Length; i++)
+                files[i] = OwnAnims.PathFor(tile, i, races);
+            return (make, files);
+        }
+
         for (var i = 0; i < files.Length && i < races.Length; i++)
             if (make.Parts[i].FileFor(races[i]) is { } file && PathOf(make.Parts[i], file) is var path && tile.Files.GetValueOrDefault(path) is { Why: null } facts && (tile.Adult || facts is { Lewd: false, Seen: true }))
                 files[i] = path;
         return (make, files);
     }
+
+    /// <summary> The way into what somebody plays: the place of its file, null for none. Nobody looked at it when the list was made, so whoever opens it does (<see cref="AnimCast"/>). </summary>
+    public string? StartOf(AnimVariant make, int part, int race)
+        => make.Parts[part].StartFor(race) is { } file && PathOf(make.Parts[part], file) is var path && File.Exists(path) ? path : null;
 
     private ClipFacts? Facts(string path, Sight sight, ClipReader reader)
     {
@@ -456,6 +557,9 @@ internal sealed class AnimLibrary : IDisposable
     /// </summary>
     public IReadOnlyList<PreviewClip>? Preview(AnimTile tile)
     {
+        if (OwnAnims.Is(tile))
+            return OwnAnims.Preview(tile, bodyOf);
+
         var now = Environment.TickCount64;
         lock (shelf)
         {

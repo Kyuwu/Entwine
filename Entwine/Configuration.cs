@@ -24,6 +24,18 @@ public class Configuration : IPluginConfiguration
     /// <summary> The main switch. </summary>
     public bool Enabled { get; set; } = false;
 
+    /// <summary> All of Entwine waits while the user is in a duty or in a fight, and goes on after it. </summary>
+    public bool OffInDuty { get; set; } = true;
+
+    /// <summary> What it waits for now, "in combat" or "in a duty"; empty while it does not (<see cref="Plugin.WatchBusy"/>). Not saved. </summary>
+    internal string Paused { get; set; } = string.Empty;
+
+    /// <summary> It does something now: the main switch is on, and it does not wait for a duty or a fight to be over. </summary>
+    internal bool Works => Enabled && Paused.Length == 0;
+
+    /// <summary> Why it does nothing, for the user. </summary>
+    internal string OffWords => !Enabled || Paused.Length == 0 ? "Entwine is off." : $"Entwine waits while you're {Paused}.";
+
     /// <summary> Every setting as it comes: what a right click on a slider goes back to. </summary>
     internal static readonly Configuration Defaults = new();
 
@@ -109,6 +121,12 @@ public class Configuration : IPluginConfiguration
     /// <summary> The intimate menu as one slim strip: the pace, Climax and Cum, without the rest. </summary>
     public bool IntimateCompact { get; set; } = false;
 
+    /// <summary> The intimate menu that shows what the moment needs and nothing else. Off: the menu as it was until 1.9, full or compact. </summary>
+    public bool IntimateNewMenu { get; set; } = true;
+
+    /// <summary> A round of intimate mode begins with Stay in place on; as last pressed on the menu. </summary>
+    public bool IntimateStay { get; set; } = true;
+
     /// <summary> How the user's own climax ends, as last picked on the menu: pulled out, and where aimed (Deform.FinishAim). A round begins with it. </summary>
     public bool IntimatePullOut { get; set; } = false;
     public int IntimateAim { get; set; } = 0;
@@ -159,9 +177,6 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> No sound while the game is not the window in front. </summary>
     public bool SoundMuteInBackground { get; set; } = true;
-
-    /// <summary> What the game plays for the user, their pairs and companions is silent while they stand still out of a fight: the sounds in animations, which come on top of Entwine's own (Interop.CharaMute). </summary>
-    public bool MuteAnimationSounds { get; set; } = false;
 
     /// <summary> A penis keeps its own size through animations that shrink, grow or stretch it (Deform.OwnSize). </summary>
     public bool KeepOwnSize { get; set; } = true;
@@ -267,6 +282,15 @@ public class Configuration : IPluginConfiguration
     /// <summary> The user's companions: characters of their own making that can be summoned beside them. </summary>
     public List<Companions.CompanionConfig>? Companions { get; set; }
 
+    /// <summary> Pairs near the user see what they play alone out of the Animations tab, on the user's body (Anims.AnimService.Lones). </summary>
+    public bool PairsSeeSolo { get; set; } = true;
+
+    /// <summary> The sounds an animation of the Animations tab brings with it are heard, and what the game plays under it. Off: both are silent, on this computer only. </summary>
+    public bool AnimSounds { get; set; } = false;
+
+    /// <summary> The effects an animation of the Animations tab asks for show (Anims.AnimEffects). </summary>
+    public bool AnimEffects { get; set; } = false;
+
     /// <summary> The Animations tab: the animations with a heart, by their ids. </summary>
     public List<string>? AnimHearts { get; set; }
 
@@ -275,6 +299,9 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> Which part the user plays in an animation they swapped the parts of, by its id: 0 for the first, who gives as far as that is known. </summary>
     public Dictionary<string, int>? AnimParts { get; set; }
+
+    /// <summary> How the two are set apart by hand in an animation, for those where they are; the one that was set last comes last. </summary>
+    public List<Anims.AnimSetApart>? AnimApart { get; set; }
 
     /// <summary> Who an animation was last played with, by name; empty while there was nobody yet. </summary>
     public string AnimWith { get; set; } = string.Empty;
@@ -287,6 +314,22 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> The little thing that circles the user. On this screen alone, never sent to pairs. </summary>
     public Companions.OrbiterConfig? Orbiter { get; set; }
+
+    /// <summary> The second and the third of them (see <see cref="OrbiterAt"/>). </summary>
+    public List<Companions.OrbiterConfig>? MoreOrbiters { get; set; }
+
+    /// <summary> The settings of one of the user's floating friends, from 0: one there was none of yet begins as the first is. </summary>
+    internal Companions.OrbiterConfig OrbiterAt(int which)
+    {
+        var first = Orbiter ??= new Companions.OrbiterConfig();
+        if (which <= 0)
+            return first;
+
+        var more = MoreOrbiters ??= [];
+        while (more.Count < which)
+            more.Add(first.Another());
+        return more[which - 1];
+    }
 
     /// <summary> Before 1.1: the key that opened the companions' emote wheel, one of <see cref="Companions.CompanionWheel.KeyNames"/> by its place. </summary>
     public int WheelKey { get; set; } = 0;
@@ -461,9 +504,14 @@ public class Configuration : IPluginConfiguration
         Companions = Entwine.Companions.CompanionConfig.SanitizeAll(Companions);
         AnimHearts?.RemoveAll(string.IsNullOrWhiteSpace);
         AnimLately?.RemoveAll(string.IsNullOrWhiteSpace);
+        Anims.AnimSetApart.Tidy(AnimApart);
         AnimWith ??= string.Empty;
         Orbiter ??= new Entwine.Companions.OrbiterConfig();
         Orbiter.Sanitize();
+        MoreOrbiters?.RemoveAll(one => one == null);
+        if (MoreOrbiters is { Count: >= Entwine.Companions.OrbiterGroup.Most } more)
+            more.RemoveRange(Entwine.Companions.OrbiterGroup.Most - 1, more.Count - (Entwine.Companions.OrbiterGroup.Most - 1));
+        MoreOrbiters?.ForEach(one => one.Sanitize());
         PairsCompanionsMost = Math.Clamp(PairsCompanionsMost, 1, Entwine.Companions.MirrorPlan.MostAllowed);
         Setups ??= [];
         SceneNames ??= [];

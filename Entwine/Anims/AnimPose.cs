@@ -187,15 +187,24 @@ internal sealed class AnimPose
     }
 
     /// <summary> Lays the movement on the body as it is at a moment of it, in its own seconds. Right after the editor began, before anything else reads or writes the pose. False when
-    /// nothing was laid: the game's own pose is shown. </summary>
-    public bool Lay(PoseEditor editor, float time)
+    /// nothing was laid: the game's own pose is shown. <paramref name="apart"/>: how far off the user set all of the body by hand (<see cref="AnimApart"/>).
+    /// <paramref name="was"/>: where this movement would have been a frame ago, for one that goes on from another without a stop: only what the two differ by goes away then, and neither stands still for a frame. </summary>
+    public bool Lay(PoseEditor editor, float time, in LineUpOffset apart = default, float was = float.NaN)
     {
         if (!Shows || !editor.Ready || !Bind(editor))
             return false;
 
         ReadGame(editor);
         SeeOwn();
-        Aim(time);
+        var flows = changes && gone <= Away && motion != null && float.IsFinite(was);
+        if (flows)
+        {
+            Aim(was, apart, editor.RootScale.Y);
+            Leave();
+            changes = false;
+        }
+
+        Aim(time, apart, editor.RootScale.Y);
 
         // One that was away while something changed is drawn anew: nobody saw where it was before.
         if (changes && gone > Away && wasShown[Hips])
@@ -284,7 +293,7 @@ internal sealed class AnimPose
     }
 
     /// <summary> Where every bone is to be, once it is there: as the movement has it, or for the rest and without a movement as the game has it. </summary>
-    private void Aim(float time)
+    private void Aim(float time, in LineUpOffset apart, float large)
     {
         game.CopyTo(target, 0);
         Array.Clear(named);
@@ -317,7 +326,7 @@ internal sealed class AnimPose
             unsaid[i] = named[i] = true;
         }
 
-        (target[Hips].Pos, target[Hips].Rot) = fitted.Put(time, target[Hips].Pos, target[Hips].Rot);
+        (target[Hips].Pos, target[Hips].Rot) = fitted.Put(time, target[Hips].Pos, target[Hips].Rot, apart, large);
 
         // A skirt that rests all of it goes with the legs then.
         skirtSaid = false;
