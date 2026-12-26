@@ -53,6 +53,8 @@ gitGraph
 
    It runs all offline checks, then publishes a pre-release `testing-1.8.1.0` and tells `repo.json`. Only those who opted in get it.
 
+   The offline checks take 6 to 10 minutes, and the same code gets them once. After that a testing build, a push that only changes the website or notes outside the plugin, and the merge itself take about a minute. The build says so and links to where it passed. To check all the same, press Re-run all jobs.
+
 4. **A bug in it?** Fix it on the same branch, raise the last number (1.8.1.0 to 1.8.1.1) in both files, and run step 3 again. Dalamud never updates to a number it already has.
 
 5. **Release to everyone.** Open a pull request from the release branch to `main`. When the testers are happy and the check is green, merge it with "Create a merge commit", not squash. Merging tags the version, publishes the release and updates `repo.json`.

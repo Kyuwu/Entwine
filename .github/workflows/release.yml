@@ -2,6 +2,8 @@
 # First set <Version> in Entwine/Entwine.csproj and add the same version at the top of Entwine/changelog.json.
 # A testing build, only for those who opted in to testing versions in Dalamud: run this by hand on the branch, with testing on and no tag.
 # It goes out as a pre-release with a tag of its own (testing-1.2.0.0), so merging the same version later still releases it to everyone.
+# The offline checks take by far the longest, so the same code is checked once: a build of code that passed before, in any run, skips them.
+# To have them run all the same: Re-run all jobs.
 
 name: Release
 
@@ -27,6 +29,8 @@ on:
 
 permissions:
   contents: write
+  # To see which code was checked before.
+  actions: read
 
 # Releases wait for each other. A new push to an open pull request stops its older check.
 concurrency:
@@ -120,12 +124,58 @@ jobs:
         shell: pwsh
         run: dotnet build Entwine/Entwine.csproj -c Release
 
+      # By what is in the files, not by the commit: a pull request, a testing build and the merge of the same code all have the same number here.
+      - name: Was this code checked before
+        id: checked
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import hashlib, json, os, subprocess, urllib.request
+          # What the checks have nothing to do with. Whatever is not named here counts, so something new is checked rather than missed.
+          beside = {".gitignore", "Caddyfile", "compose.yml", "docs", "Entwine.Preview", "Entwine.WebPreview", "insights", "LICENSE", "README.md", "repo.json", "tools", "web"}
+          run = lambda *command: subprocess.run(command, capture_output=True, text=True, check=True).stdout
+          code = [line for line in run("git", "ls-tree", "HEAD").splitlines() if line.split("\t", 1)[1] not in beside]
+          dalamud = hashlib.sha256(open(os.path.join(os.environ["RUNNER_TEMP"], "dalamud.zip"), "rb").read()).hexdigest()
+          name = "checked-" + hashlib.sha256("\n".join([*code, dalamud, run("dotnet", "--version").strip()]).encode()).hexdigest()[:24]
+          before = None
+          if os.environ["GITHUB_RUN_ATTEMPT"] == "1":
+              try:
+                  ask = urllib.request.Request(f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts?per_page=100&name={name}",
+                                               headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}", "Accept": "application/vnd.github+json"})
+                  with urllib.request.urlopen(ask, timeout=30) as answer:
+                      # Only from this repository itself: a fork's run may call anything by that name.
+                      before = next((one["workflow_run"] for one in json.load(answer)["artifacts"]
+                                     if one["name"] == name and not one["expired"] and one["workflow_run"]["head_repository_id"] == one["workflow_run"]["repository_id"]), None)
+              except Exception as e:
+                  print(f"::notice::Could not ask what was checked before ({type(e).__name__}), so it is checked now.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"name={name}\nbefore={'true' if before else 'false'}\n")
+          if before:
+              link = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{before['id']}"
+              print(f"::notice::This code passed the offline checks before, in {link}: not run again.")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write(f"The offline checks were skipped: this code [passed them before]({link}).\n")
+
       - name: Offline checks
+        if: steps.checked.outputs.before != 'true'
         shell: pwsh
         run: |
           dotnet build Entwine.Tests/Entwine.Tests.csproj -c Release "-p:DalamudLibPath=$env:DALAMUD_HOME"
-          ./Entwine.Tests/bin/Release/net10.0/Entwine.Tests.exe
+          ./Entwine.Tests/bin/Release/net10.0/Entwine.Tests.exe times
           if ($LASTEXITCODE -ne 0) { throw "the offline checks failed" }
+          "passed" | Out-File -FilePath (Join-Path $env:RUNNER_TEMP 'checked.txt') -Encoding utf8
+
+      - name: Remember that this code passed
+        if: steps.checked.outputs.before != 'true'
+        # Without it the next build only checks once more.
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.checked.outputs.name }}
+          path: ${{ runner.temp }}/checked.txt
+          retention-days: 30
+          overwrite: true
 
       - name: The package is right
         shell: python
