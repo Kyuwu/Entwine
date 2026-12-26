@@ -41,7 +41,8 @@ internal static partial class Shots
         AnimPictures(anims);
         var many = new ManyAnims();
         FolderPictures(many);
-        var failed = AnimChecks() + FolderChecks(many);
+        AlonePictures(many);
+        var failed = AnimChecks() + FolderChecks(many) + AloneChecks(many);
         AnimTimes(anims);
         FolderTimes(many);
         return failed > 0 ? 1 : 0;
@@ -460,6 +461,10 @@ internal static partial class Shots
         {
             main.Show(tab);
             Shoot($"animtab-row-430-{tab.ToString().ToLowerInvariant()}", main, new Vector2(430, 340));
+
+            // And what the button beside the search opens.
+            if (tab == MainWindow.Tab.Animations)
+                Shoot("animtab-options", main, new Vector2(430, 340), 1f, new Vector2(392f, 193f));
         }
 
         Console.WriteLine($"the Animations tab: {passed} passed, {failed} failed");

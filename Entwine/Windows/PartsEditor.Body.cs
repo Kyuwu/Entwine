@@ -330,7 +330,7 @@ internal sealed partial class PartsEditor
     {
         object? a = null, b = null;
         var inside = false;
-        if (member != null && member.Present && Config.Enabled)
+        if (member != null && member.Present && Config.Works)
         {
             foreach (var plug in member.Runtime.Plugs)
             {
@@ -843,9 +843,9 @@ internal sealed partial class PartsEditor
 
         Ui.CardTitle(FontAwesomeIcon.Running, "Speed", mine ? "How fast your looping emotes play." : touchWords.Get(101, name, string.Empty, static (a, _) => $"How fast {a}'s looping emotes play."));
         Ui.RowLine();
-        DrawSpeedRow(setup, mine, Config.Enabled);
-        if (!Config.Enabled)
-            Ui.Wrapped("Entwine is off.", Theme.Faint);
+        DrawSpeedRow(setup, mine, Config.Works);
+        if (!Config.Works)
+            Ui.Wrapped(Config.OffWords, Theme.Faint);
         Ui.EndCard();
     }
 

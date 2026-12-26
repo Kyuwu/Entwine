@@ -3,25 +3,28 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Numerics;
+using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Game.ClientState.Conditions;
 using Entwine.Bones;
 using Entwine.Companions;
 using Entwine.Deform;
 using Entwine.Intimate;
+using Entwine.Pairing;
 
 namespace Entwine.Anims;
 
 /// <summary>
-/// The Animations tab in the game: finds the animations in the user's mods, and plays one on the user and a companion of theirs. It reads the movement out of the mod's files itself and has it laid on
-/// the two bodies as they are drawn (<see cref="AnimLayer"/>); the game loads nothing, plays no emote and is told nothing. The user's place and facing are never written: the companion comes
-/// to them. On the game's main thread; whatever opens a file does so on a worker.
+/// The Animations tab in the game: finds the animations in the user's mods, and plays one on the user and a companion of theirs, or a pair. It reads the movement out of the mod's files itself and has
+/// it laid on the two bodies as they are drawn (<see cref="AnimLayer"/>); the game loads nothing, plays no emote and is told nothing. The user's place and facing are never written: the companion
+/// comes to them, and a pair is only drawn there. On the game's main thread; whatever opens a file does so on a worker.
 /// </summary>
-internal sealed class AnimService : IAnimStage, IDisposable
+internal sealed partial class AnimService : IAnimStage, IDisposable
 {
     private const string NeedsPenumbra = "Needs Penumbra: the animations are those in your mods.";
     private const string NotTheseBodies = "Not for one of these two bodies.", NotForYou = "There are none for this body.", NotReadable = "This one cannot be played. The log says why.", ModsAway = "Penumbra's folder of mods is not there right now.",
-        NotHere = "Not while your character is not there.", StandStill = "Stand still";
+        NotHere = "Not while your character is not there.", StandStill = "Stand still", OnlyAdult = "The animations in your mods are for adults. Adult content is off.";
 
     /// <summary> Not asked for the list for this long, the tab was closed; and how often its people and bodies are looked at anew while it is open, and the mods, in milliseconds. </summary>
     private const long ClosedAfter = 500, LookEvery = 2000, ModsEvery = 5000;
@@ -33,13 +36,14 @@ internal sealed class AnimService : IAnimStage, IDisposable
     private const int NotesSaid = 8;
 
     /// <summary> What has the user's body so that an animation has no place on it: in words after "you" for the log, and for a tile. </summary>
-    private readonly record struct Other(string Does, string Not)
+    /// <param name="Passes"> It is over by itself in a moment: while a pair is only asked it does not count. </param>
+    private readonly record struct Other(string Does, string Not, bool Passes = false)
     {
         public static readonly Other Nothing = new(string.Empty, string.Empty);
     }
 
     private static readonly Other Fight = new("are in a fight", "Not in a fight."), Pvp = new("are in PvP", "Not in PvP."), Out = new("are knocked out", "Not while you are knocked out."),
-        Mount = new("are on a mount", "Not on a mount."), Jump = new("jump", "Not while you jump."), Cast = new("cast", "Not while you cast."), Work = new("do something else", "Not while you do something else."),
+        Mount = new("are on a mount", "Not on a mount."), Jump = new("jump", "Not while you jump.", true), Cast = new("cast", "Not while you cast.", true), Work = new("do something else", "Not while you do something else."),
         Zone = new("change zones", "Not while you change zones.");
 
     private static readonly (ConditionFlag Flag, Other Is)[] Instead =
@@ -65,6 +69,18 @@ internal sealed class AnimService : IAnimStage, IDisposable
         /// <summary> Who it is played with, empty for nobody. </summary>
         public required string With;
 
+        /// <summary> The companion that dances along where it stands, in one for the user alone; empty for nobody. </summary>
+        public string Along = string.Empty;
+
+        /// <summary> And one there is no file for in it; and who stood on top at the click, or was picked after it. </summary>
+        public string CannotAlong = string.Empty, OnTop = string.Empty;
+
+        /// <summary> Which pair of the user's that is, empty for a companion or nobody; and for a pair, both movements being packed for them, and that they were asked. </summary>
+        public string Pair = string.Empty;
+        public Task<(AnimParcel? Parcel, string Not)>? Pack;
+        public CancellationTokenSource? Packs;
+        public bool Sent;
+
         /// <summary> Which part the user plays, and in what was opened last. </summary>
         public required int Mine;
 
@@ -81,6 +97,9 @@ internal sealed class AnimService : IAnimStage, IDisposable
         public required long Since;
 
         public string First => With.Split(' ')[0];
+
+        /// <summary> For a pair: them as the list of people has them. </summary>
+        public AnimPerson Person => new(With, AnimJoins.SaysYes, Pair);
     }
 
     /// <summary> What came of opening one: everybody's part, or why it cannot be played. </summary>
@@ -110,7 +129,10 @@ internal sealed class AnimService : IAnimStage, IDisposable
 
     private IReadOnlyList<AnimTile> tiles = [];
     private IReadOnlyList<AnimTile>? sortedFrom;
-    private (bool Adult, bool? NoPart, int Hearts) sortedFor;
+    private (bool Adult, bool Own, bool? NoPart, int Hearts) sortedFor;
+
+    /// <summary> There are some, but none that may be shown: they are for adults, and adult content is off. </summary>
+    private bool onlyAdult;
     private readonly HashSet<string> hearts = new(StringComparer.Ordinal);
     private int heartChanges;
 
@@ -128,7 +150,7 @@ internal sealed class AnimService : IAnimStage, IDisposable
     private Round? before;
 
     /// <summary> One that was chosen came to nothing: why, in words for the user, and since when that is said. </summary>
-    private (AnimTile Tile, string Why, long At)? sorry;
+    private (AnimTile? Tile, string Why, long At)? sorry;
 
     private AnimSide me, other;
 
@@ -146,6 +168,8 @@ internal sealed class AnimService : IAnimStage, IDisposable
     {
         this.plugin = plugin;
         (deformer, layer, kept) = (plugin.Deformer, plugin.Deformer.Anims, keeps);
+        Pairs = plugin.Pairing?.Anims;
+        Lones = plugin.Pairing?.Lones;
         hearts.UnionWith(Config.AnimHearts ?? []);
         Plugin.ClientState.TerritoryChanged += OnZone;
         Plugin.ClientState.Logout += OnLogout;
@@ -155,9 +179,10 @@ internal sealed class AnimService : IAnimStage, IDisposable
 
     // ---- the list ----
 
-    public bool Ready => library?.Ready ?? false;
+    /// <summary> With those for two only as long as there are any to be seen: that there are none is said once all were looked for. </summary>
+    public bool Ready => library is { Ready: true } found && (tiles.Count > 0 || found.Complete || found.Failed != null);
     public float Progress => library?.Progress ?? 0f;
-    public string Problem => meNoPart == true ? NotForYou : library == null ? problem : meNoPart == null ? NotHere : library.Away && !library.Ready ? ModsAway : library.Failed != null && !library.Ready ? "Your mods could not be read. The log says why." : string.Empty;
+    public string Problem => meNoPart == true ? NotForYou : library == null ? problem : meNoPart == null ? NotHere : library.Away && !library.Ready ? ModsAway : library.Failed != null && !library.Ready ? "Your mods could not be read. The log says why." : onlyAdult && Ready ? OnlyAdult : string.Empty;
 
     /// <summary> Read in every frame while the tab is open and never otherwise: the first time after a while it was opened. </summary>
     public IReadOnlyList<AnimTile> Tiles
@@ -177,11 +202,11 @@ internal sealed class AnimService : IAnimStage, IDisposable
         }
     }
 
-    /// <summary> Those for two that may be shown, hearts first; made anew only when something of that changed. A body that takes no part gets none at all. </summary>
+    /// <summary> Those for two and for the user alone that may be shown, hearts first; made anew only when something of that changed. A body that takes no part gets none at all. </summary>
     private void Sort()
     {
         var all = library?.Tiles;
-        var sort = (Config.AdultContent, meNoPart, heartChanges);
+        var sort = (Config.AdultContent, Config.DeveloperTools, meNoPart, heartChanges);
         if (ReferenceEquals(all, sortedFrom) && sort == sortedFor)
             return;
 
@@ -190,10 +215,14 @@ internal sealed class AnimService : IAnimStage, IDisposable
             parts.Clear();
             fits.Clear();
             unreadable.Clear();
+            tooLong.Clear();
+            plainly.Clear();
         }
 
         (sortedFrom, sortedFor) = (all, sort);
-        tiles = all == null || meNoPart != false ? [] : [.. all.Where(tile => tile.People == 2 && (!tile.Adult || Config.AdultContent)).OrderBy(tile => Loved(tile) ? 0 : 1)];
+        // Entwine's own are behind those of the mods, and only there for whoever has Developer tools on.
+        tiles = all == null || meNoPart != false ? [] : [.. (Config.DeveloperTools ? all.Concat(OwnAnims.Tiles) : all).Where(tile => tile.People <= 2 && (!tile.Adult || Config.AdultContent)).OrderBy(tile => Loved(tile) ? 0 : 1)];
+        onlyAdult = all != null && meNoPart == false && tiles.Count == 0 && all.Any(tile => tile.People <= 2);
         FindLately();
     }
 
@@ -284,7 +313,10 @@ internal sealed class AnimService : IAnimStage, IDisposable
         if (library == null || now != folder)
         {
             library?.Dispose();
-            (library, folder) = (new AnimLibrary(now, kept, BodyOf), now);
+            (library, folder) = (cues is { } ready && cuesOf == now ? ready : new AnimLibrary(now, kept, BodyOf) { GameFile = OfGame }, now);
+            if (!ReferenceEquals(cues, library))
+                cues?.Dispose();
+            cues = null;
         }
 
         // The list can be the same one as before, and what could not be opened then may be there again.
@@ -292,6 +324,19 @@ internal sealed class AnimService : IAnimStage, IDisposable
             unreadable.Clear();
         library.Refresh(onlyMods);
     }
+
+    /// <summary> Where the sounds and effects of one that a pair chose are looked for: the user's own list, or one that nobody looked through yet, as the tab was never opened. Null without Penumbra. </summary>
+    private AnimLibrary? Cues()
+    {
+        if (library != null)
+            return library;
+        if (cues == null && ModsFolder() is { Length: > 0 } now)
+            (cues, cuesOf) = (new AnimLibrary(now, kept, BodyOf) { GameFile = OfGame }, now);
+        return cues;
+    }
+
+    private AnimLibrary? cues;
+    private string cuesOf = string.Empty;
 
     private void SayNotes()
     {
@@ -301,11 +346,11 @@ internal sealed class AnimService : IAnimStage, IDisposable
             FileLog.Write($"animations: the mods could not be looked through: {Kind(failed)}");
         }
 
-        if (library is not { Ready: true } found || ReferenceEquals(found.Notes, notesSaid))
+        if (library is not { Complete: true } found || ReferenceEquals(found.Notes, notesSaid))
             return;
 
         notesSaid = found.Notes;
-        FileLog.Write($"animations: {found.Tiles.Count} for two or more in your mods, {found.Opened} files opened; left out because they could not be read: {found.Notes.Count}");
+        FileLog.Write($"animations: {found.Tiles.Count(tile => !tile.Solo)} for two or more and {found.Tiles.Count(tile => tile.Solo)} for one in your mods, {found.Opened} files opened; left out because they could not be read: {found.Notes.Count}");
         foreach (var note in found.Notes.Take(NotesSaid))
             FileLog.Write($"animations: {note}");
         if (found.NotKept is { } why)
@@ -350,6 +395,24 @@ internal sealed class AnimService : IAnimStage, IDisposable
         }
     }
 
+    /// <summary> For the offline preview, which has no game: its files. </summary>
+    internal Func<string, byte[]?>? PretendFile { get; set; }
+
+    /// <summary> A file of the game itself, whatever a mod has in its place; null for one that is not there. </summary>
+    private byte[]? OfGame(string path)
+    {
+        if (PretendFile is { } pretends)
+            return pretends(path);
+        try
+        {
+            return Plugin.Data?.GetFile(path)?.Data;
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
     private static string? AskModsFolder()
     {
         try
@@ -382,14 +445,14 @@ internal sealed class AnimService : IAnimStage, IDisposable
 
     public void Pick(AnimPerson person)
     {
-        if (person.Name != with.Name)
-            Stop();
+        if ((person.Name != with.Name || person.Pair != with.Pair) && !GoesOnAlone(person))
+            StopAll("somebody else was picked");
         (with, picked, sorry) = (person, true, null);
         look = true;
         See();
     }
 
-    /// <summary> Looks who there is: the companions that are out, then those to summon, then nobody. Other players are not among them yet. </summary>
+    /// <summary> Looks who there is: the companions that are out, then the pairs in sight, then the companions to summon, then nobody. </summary>
     private void Gather()
     {
         gathered.Clear();
@@ -403,7 +466,13 @@ internal sealed class AnimService : IAnimStage, IDisposable
                     continue;
                 gathered.Add(new AnimPerson(config.Name, pass == 0 ? AnimJoins.AtOnce : AnimJoins.Summoned));
             }
+
+            if (pass == 0)
+                GatherPairs();
         }
+
+        if (Config.Companions == null)
+            GatherPairs();
 
         gathered.Add(AnimPerson.Nobody);
         var same = gathered.Count == people.Length;
@@ -412,8 +481,8 @@ internal sealed class AnimService : IAnimStage, IDisposable
         if (!same)
             people = gathered.ToArray();
 
-        // Who was picked stays, also when they went away or came: the same companion. Somebody nobody picked gives way to one who is there.
-        var at = PlaceOf(with.Name);
+        // Who was picked stays, also when they went away or came: the same companion. Somebody nobody picked gives way to one who is there, but never to a pair: a click would ask them by surprise.
+        var at = PlaceOf(with);
         if (round == null && !picked && (at < 0 || people[at].Joins != AnimJoins.AtOnce) || at < 0)
             (at, picked) = (Likeliest(), picked && at >= 0);
         with = people[at];
@@ -436,21 +505,21 @@ internal sealed class AnimService : IAnimStage, IDisposable
 
         if (best >= 0)
             return best;
-        if (PlaceOf(Config.AnimWith) is >= 0 and var last && Config.AnimWith.Length > 0 && !noPart.Contains(Config.AnimWith))
+        if (PlaceOf(new AnimPerson(Config.AnimWith, AnimJoins.Summoned)) is >= 0 and var last && Config.AnimWith.Length > 0 && !noPart.Contains(Config.AnimWith))
             return last;
-        for (best = 0; noPart.Contains(people[best].Name); best++)
+        for (best = 0; people[best].Joins == AnimJoins.SaysYes || noPart.Contains(people[best].Name); best++)
         {
         }
 
         return best;
     }
 
-    /// <summary> Where somebody is among the people, -1 for nowhere. </summary>
-    private int PlaceOf(string name)
+    /// <summary> Where somebody is among the people, whether they are out by now or not, -1 for nowhere. </summary>
+    private int PlaceOf(AnimPerson person)
     {
         for (var i = 0; i < people.Length; i++)
         {
-            if (people[i].Name == name)
+            if (people[i].Name == person.Name && people[i].Pair == person.Pair)
                 return i;
         }
 
@@ -493,11 +562,12 @@ internal sealed class AnimService : IAnimStage, IDisposable
             // With Entwine off the user is not in the scene, and a moment after it goes on not looked at there yet: then as they are drawn.
             meNoPart = own is { Runtime.Race: not 0 } ? TakesNoPart(own) : deformer.ReadOwnSkeleton(myView, out var small) ? small : null;
             var now = Time();
-            var them = with.Name.Length > 0 ? deformer.Find(with.Name) : null;
+            var them = BodyOf(with);
             if (look || now - lookedAt > LookEvery || (own?.Runtime.Race ?? 0) != me.Race || (them?.Runtime.Race ?? 0) != other.Race)
             {
                 (look, lookedAt) = (false, now);
-                var (mine, theirs) = (SideOf(deformer.LocalName, own, myView), SideOf(with.Name, them, theirView));
+                var (mine, theirs) = (SideOf(Config.SavedSetup(deformer.LocalName), own, myView),
+                    SideOf(with.Joins == AnimJoins.SaysYes ? them?.Runtime.Setup : with.Name.Length > 0 ? Config.SavedSetup(with.Name) : null, them, theirView));
                 if (mine != me || theirs != other)
                 {
                     (me, other) = (mine, theirs);
@@ -507,16 +577,18 @@ internal sealed class AnimService : IAnimStage, IDisposable
                 }
             }
 
-            notNow = WhyNotNow(own);
+            (notNow, aloneNot) = (WhyNotNow(own, them), WhyNotNow(own, null));
+            if (notNow.Length == 0 && with.Joins == AnimJoins.Summoned && plugin.Companions.Full)
+                notNow = "No more companions can be out at once.";
+            pairNot = with.Joins == AnimJoins.SaysYes ? WhyNotPair(with) : string.Empty;
         }
     }
 
     /// <summary> Somebody's body as it is drawn takes no part in animations. False as well while it was not looked at yet: nothing is laid on it by then either. </summary>
     private static bool TakesNoPart(SceneMember? member) => member != null && (member.Runtime.NoAdult || member.Runtime.Race != 0 && Bodies.TakesNoPart(member.Runtime.Race));
 
-    private AnimSide SideOf(string name, SceneMember? member, SkeletonView view)
+    private AnimSide SideOf(CharacterSetup? setup, SceneMember? member, SkeletonView view)
     {
-        var setup = name.Length > 0 ? Config.SavedSetup(name) : null;
         var body = BodyHas.Unknown;
         if (member != null && deformer.ReadSkeleton(member, view))
             body = BodyHas.From(view.Names, member.Runtime.Surface?.ShaftHidden, member.Runtime.NoAdult);
@@ -531,11 +603,15 @@ internal sealed class AnimService : IAnimStage, IDisposable
         // The one that plays stays as it is, whatever is learned about the two meanwhile.
         if (round is { } now && now.Tile.Id == tile.Id)
             return now.Mine;
+        if ((coming ?? duo) is { Tile: { } on } both && on.Id == tile.Id)
+            return both.Duet.Mine;
         return MineOf(tile);
     }
 
     private int MineOf(AnimTile tile)
     {
+        if (tile.Solo)
+            return 0;
         if (Config.AnimParts is { Count: > 0 } swapped && Find(tile, swapped.ContainsKey) is { } id)
             return swapped[id] == 1 ? 1 : 0;
         if (!parts.TryGetValue(tile, out var part))
@@ -547,10 +623,16 @@ internal sealed class AnimService : IAnimStage, IDisposable
 
     public string WhyNot(AnimTile tile)
     {
+        if (tile.Solo)
+            return WhyNotAlone(tile);
         if (notNow.Length > 0)
             return notNow;
+        if (pairNot.Length > 0)
+            return pairNot;
         if (unreadable.Contains(tile))
             return NotReadable;
+        if (with.Joins == AnimJoins.SaysYes && tooLong.Contains(tile))
+            return AnimTogether.TooLong;
         if (!fits.TryGetValue(tile, out var why))
             fits[tile] = why = library != null && RacesFor(tile, Mine(tile)) != null ? string.Empty : NotTheseBodies;
         return why;
@@ -583,22 +665,20 @@ internal sealed class AnimService : IAnimStage, IDisposable
         }
     }
 
-    /// <summary> What keeps the user from playing anything right now, for a tooltip; empty for nothing. With the gate held. </summary>
-    private string WhyNotNow(SceneMember? own)
+    /// <summary> What keeps the user from playing anything with this one right now, for a tooltip; empty for nothing. With the gate held. <paramref name="waits"/>: but for what is over in a moment. </summary>
+    private string WhyNotNow(SceneMember? own, SceneMember? them, bool waits = false)
     {
-        if (!Config.Enabled)
-            return "Entwine is off.";
+        if (!Config.Works)
+            return Config.OffWords;
         if (deformer.Fault != null || layer.Failure != null)
             return "Entwine stopped after an error. The log says why.";
         if (own is not { Present: true })
             return NotHere;
-        if (Busy().Not is { Length: > 0 } busy)
-            return busy;
+        if (Busy() is { Not.Length: > 0 } busy && !(waits && busy.Passes))
+            return busy.Not;
         if (InCutscene())
             return "Not in a cutscene.";
-        if (IsHeld(own) || deformer.Find(with.Name) is { } them && IsHeld(them))
-            return AnimHold.Words;
-        return with.Joins == AnimJoins.Summoned && plugin.Companions.Full ? "No more companions can be out at once." : string.Empty;
+        return IsHeld(own) || them != null && IsHeld(them) ? AnimHold.Words : string.Empty;
     }
 
     private bool IsHeld(SceneMember member)
@@ -617,13 +697,14 @@ internal sealed class AnimService : IAnimStage, IDisposable
         return Other.Nothing;
     }
 
-    private static bool InCutscene() => !Plugin.ClientState.IsGPosing && Array.Exists(Cutscenes, flag => Plugin.Condition[flag]);
+    internal static bool InCutscene() => !Plugin.ClientState.IsGPosing && Array.Exists(Cutscenes, flag => Plugin.Condition[flag]);
 
     // ---- playing ----
 
-    public AnimTile? Now => round?.Tile ?? sorry?.Tile;
+    public AnimTile? Now => round != null ? round.Tile : (coming ?? duo) is { } both ? both.Tile : sorry?.Tile;
 
-    public AnimState State => round is not { } now ? AnimState.Nothing
+    public AnimState State => round is not { } now ? (coming ?? duo) is not { } both ? AnimState.Nothing : both.Held.Length > 0 ? AnimState.Waiting : AnimState.Playing
+        : now.Pair.Length > 0 ? AnimState.Waiting
         : now.Plays || AllThere(now) && (before != null || deformer.Find(deformer.LocalName) is not { Walks: true }) ? AnimState.Playing : AnimState.Waiting;
 
     public string Words
@@ -631,9 +712,9 @@ internal sealed class AnimService : IAnimStage, IDisposable
         get
         {
             if (round is not { } chosen)
-                return sorry?.Why ?? string.Empty;
+                return sorry?.Why ?? ((coming ?? duo) is { } both ? both.Held.Length > 0 ? both.Held : both.Says : string.Empty);
 
-            var there = AllThere(chosen);
+            var there = chosen.Pair.Length == 0 && AllThere(chosen);
             var now = (chosen.Tile, State, there, chosen.With);
             if (now != wordsFor)
             {
@@ -652,6 +733,13 @@ internal sealed class AnimService : IAnimStage, IDisposable
         if (WhyNot(tile).Length > 0 || round?.Tile.Id == tile.Id)
             return;
 
+        var (top, along) = (with.Name, tile.Solo ? ForMeAlone(tile) : string.Empty);
+        if (with.Joins == AnimJoins.SaysYes && !tile.Solo)
+        {
+            AskPair(tile);
+            return;
+        }
+
         // Back to the one that still plays, before the other one was ready.
         if (before is { } still && still.Tile.Id == tile.Id)
         {
@@ -661,14 +749,15 @@ internal sealed class AnimService : IAnimStage, IDisposable
 
         // What plays goes on until this one is ready to take its place.
         before = round is { Plays: true } ? round : before;
-        round = new Round { Tile = tile, With = with.Name, Mine = Mine(tile), Since = Time() };
+        round = new Round { Tile = tile, With = tile.Solo ? string.Empty : with.Name, Along = along, OnTop = top, Mine = Mine(tile), Since = Time() };
         sorry = null;
         lock (deformer.Gate)
             layer.Ask();
         ends.Choose();
         lastTick = Time();
-        FileLog.Write($"animations: {Called(tile)} is chosen, {(with.Name.Length > 0 ? $"with {with.Name}" : "alone")}; you are {(round.Mine == 0 ? "the first" : "the second")} of the two");
-        if (with.Joins == AnimJoins.Summoned && Companion(with.Name) is { } config)
+        FileLog.Write(tile.Solo ? $"animations: {Called(tile)} is chosen, for you alone{(along.Length > 0 ? $"; {along} dances along where it stands" : string.Empty)}"
+            : $"animations: {Called(tile)} is chosen, {(with.Name.Length > 0 ? $"with {with.Name}" : "alone")}; you are {(round.Mine == 0 ? "the first" : "the second")} of the two");
+        if (!tile.Solo && with.Joins == AnimJoins.Summoned && Companion(with.Name) is { } config)
             plugin.Companions.AskSummon(config);
     }
 
@@ -677,19 +766,32 @@ internal sealed class AnimService : IAnimStage, IDisposable
 
     public void Stop()
     {
-        if (round != null)
-            End("stopped by hand");
+        // What plays with the pair goes on without that question.
+        if (round is { Pair.Length: > 0 })
+            TakeBack("taken back");
+        else
+            StopAll("stopped by hand");
+    }
+
+    private void StopAll(string why)
+    {
+        End(why);
+        EndDuo(why);
     }
 
     /// <summary> It is over: both go back softly, or <paramref name="atOnce"/>, and the companion to where it stood. </summary>
     private void End(string why, bool atOnce = false)
     {
+        if (round is { Pair.Length: > 0 })
+            TakeBack(why);
         if (round is not { } was)
             return;
 
         FileLog.Write($"animations: {Called(was.Tile)} is over: {why}");
+        KeepApart(Time(), atOnce: true);
         (round, before) = (null, null);
         plugin.Companions?.AskWithYou(string.Empty);
+        plugin.Companions?.AskStay(string.Empty);
         lock (deformer.Gate)
         {
             if (atOnce)
@@ -701,7 +803,16 @@ internal sealed class AnimService : IAnimStage, IDisposable
 
     public void Swap()
     {
-        if (round is not { } now)
+        if (round == null && (coming ?? duo) is { } both)
+        {
+            // Pairing says so to both screens, and the bodies follow what it says.
+            if (both.Tile is { } mine)
+                Keep(mine, 1 - both.Duet.Mine);
+            Pairs?.Swap();
+            return;
+        }
+
+        if (round is not { Pair.Length: 0, Tile.Solo: false } now)
             return;
 
         now.Mine = 1 - now.Mine;
@@ -720,6 +831,55 @@ internal sealed class AnimService : IAnimStage, IDisposable
         Config.Save();
     }
 
+    /// <summary> Where the sounds of an animation go; null for nowhere. </summary>
+    public Sound.ISoundOut? SoundOut { get; set; }
+
+    private readonly AnimSounds sounds = new();
+    private Footsteps? footsteps;
+    private int groundsSaid;
+
+    /// <summary> What the game says of the ground under a place; for the offline preview, which has no ground. </summary>
+    internal Func<Vector3, ulong>? PretendGround { get; set; }
+
+    /// <summary> A foot of somebody in the animation comes down where they are drawn: what that sounds like there, or null. On the game's main thread. </summary>
+    private Task<Sound.ModSound?>? StepOn(int person, Vector3 at)
+    {
+        var ground = Footsteps.GroundOf(PretendGround?.Invoke(at) ?? GameGround(at));
+        if ((groundsSaid & 1 << ground) == 0)
+        {
+            groundsSaid |= 1 << ground;
+            FileLog.Write($"animations: steps on the game's ground {ground}{(Footsteps.FileOf(ground, 101).Length == 0 ? ", which has no sound" : string.Empty)}");
+        }
+
+        footsteps ??= new Footsteps(path =>
+        {
+            // With a mod for steps on it is that one's, as for every other step of the user's.
+            var file = PretendFile == null ? AskFileFor(path) : path;
+            return Path.IsPathRooted(file) && File.Exists(file) ? () => File.ReadAllBytes(file) : () => OfGame(path);
+        });
+        return footsteps.On(ground, layer.BodyOf(person), Time());
+    }
+
+    /// <summary> So far down the ground is looked for, in metres. </summary>
+    private const float GroundWithin = 3f;
+
+    private static ulong GameGround(Vector3 at)
+    {
+        try
+        {
+            return FFXIVClientStructs.FFXIV.Common.Component.BGCollision.BGCollisionModule.RaycastMaterialFilter(at, -Vector3.UnitY, out var hit, GroundWithin) ? hit.Material : 0;
+        }
+        catch (Exception)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary> Where the effects of an animation go; null for nowhere. </summary>
+    public IEffectOut? EffectOut { get; set; }
+
+    private readonly AnimEffects effects = new();
+
     /// <summary> Every frame on the game's main thread, after the companions were looked after. </summary>
     public void Tick()
     {
@@ -735,13 +895,28 @@ internal sealed class AnimService : IAnimStage, IDisposable
         if (sorry is { } said && now - said.At > SaidFor)
             sorry = null;
 
+        if (EffectOut != null && effectShare == null)
+            ownEffects = (effectShare = new EffectShare(EffectOut)).Take();
+        effects.Tick(layer, deformer.Gate, EffectOut != null ? ownEffects : null, Config.AdultContent, dt, Config.AnimEffects);
+        sounds.Steps ??= StepOn;
+        sounds.Tick(layer, deformer.Gate, SoundOut, !Config.AnimSounds || duo is { TheirMods: true } && !Config.AdultContent, dt, effects);
+        TickLones(now, dt);
+
         SayNotes();
-        if (round == null && now - readAt > ClosedAfter)
+        KeepApart(now);
+        TickPairs(now, dt);
+        if (round == null && (coming ?? duo) == null && now - readAt > ClosedAfter)
             return;
 
         See();
         if (round is not { } chosen)
             return;
+        if (chosen.Pair.Length > 0)
+        {
+            if (Pairs is { } pairs)
+                TickAsk(chosen, pairs, now, dt);
+            return;
+        }
 
         var (sees, adult) = (Sees(chosen), chosen.Tile.Adult || before is { Tile.Adult: true });
         if (ends.Why(sees, dt, chosen.Plays || before != null, adult) is { Length: > 0 } why)
@@ -756,9 +931,11 @@ internal sealed class AnimService : IAnimStage, IDisposable
             return;
         }
 
+        KeepAlong(chosen);
         Prepare(chosen, sees);
         if ((before ?? round) is { Plays: true, With.Length: > 0 } shown)
             plugin.Companions.AskWithYou(shown.With);
+        AskAlong();
     }
 
     /// <summary> Everybody it is played by is there: the companion is out and drawn, or it is for the user alone. </summary>
@@ -769,23 +946,33 @@ internal sealed class AnimService : IAnimStage, IDisposable
     {
         lock (deformer.Gate)
         {
-            var own = deformer.Find(deformer.LocalName);
+            if (now.Pair.Length > 0)
+                return Sees(BodyOf(now.Person), false, waits: true);
+
             var them = now.With.Length > 0 ? deformer.Find(now.With) : null;
             var there = Companion(now.With) is { } config ? plugin.Companions.View(config) : default;
             var alone = now.With.Length == 0;
-            return new AnimSees
+            return Sees(them, (before ?? now).Plays) with
             {
-                On = Config.Enabled, Adult = Config.AdultContent,
-                Broke = deformer.Fault != null || layer.Failure != null ? "Entwine stopped after an error" : (before ?? now).Plays && !layer.Plays ? "Entwine let go of every bone" : string.Empty,
-                Busy = Busy().Does, Cutscene = InCutscene(), Posing = Plugin.ClientState.IsGPosing, Walks = own is { Walks: true }, Place = own?.Place ?? new System.Numerics.Vector3(float.NaN),
-                Loop = own?.LoopName ?? string.Empty, Once = own?.EmoteTimeline ?? 0,
-                Held = own != null && IsHeld(own) || them != null && IsHeld(them),
-                MeHere = own is { Present: true }, OtherHere = alone || them is { Present: true },
-                NoPart = TakesNoPart(own) || TakesNoPart(them),
-                OtherOut = alone || there.Out || there.ComingBack || Time() - now.Since < OnItsWay,
-                OtherComes = there.ComingBack || !there.Drawn,
+                OtherHere = alone || them is { Present: true }, OtherOut = alone || there.Out || there.ComingBack || Time() - now.Since < OnItsWay, OtherComes = there.ComingBack || !there.Drawn,
             };
         }
+    }
+
+    /// <summary> What is seen of the user, and of what matters of the other one whoever that is. With the gate held. <paramref name="waits"/>: nothing plays yet, so what is over in a moment does not count. </summary>
+    private AnimSees Sees(SceneMember? them, bool plays, bool waits = false)
+    {
+        var own = deformer.Find(deformer.LocalName);
+        var busy = Busy();
+        return new AnimSees
+        {
+            On = Config.Works, Adult = Config.AdultContent,
+            Broke = deformer.Fault != null || layer.Failure != null ? "Entwine stopped after an error" : plays && !layer.Plays ? "Entwine let go of every bone" : string.Empty,
+            Busy = waits && busy.Passes ? string.Empty : busy.Does, Cutscene = InCutscene(), Posing = Plugin.ClientState.IsGPosing, Walks = own is { Walks: true }, Place = own?.Place ?? new System.Numerics.Vector3(float.NaN),
+            Loop = own?.LoopName ?? string.Empty, Once = own?.EmoteTimeline ?? 0,
+            Held = own != null && IsHeld(own) || them != null && IsHeld(them),
+            MeHere = own is { Present: true }, NoPart = TakesNoPart(own) || TakesNoPart(them),
+        };
     }
 
     /// <summary> Brings what was chosen to the bodies, a step at a time: they are looked at, the files are opened for them on a worker, and then the two begin. The same again when the parts
@@ -808,7 +995,7 @@ internal sealed class AnimService : IAnimStage, IDisposable
 
                 // Asked again as well where the layer forgot it, as it does when Entwine lets go of every bone.
                 if (anew || !layer.Asks)
-                    layer.Ask(now.With.Length > 0 ? [deformer.LocalName, now.With] : [deformer.LocalName]);
+                    layer.Ask(Who(now));
                 now.Bodies = layer.TakeSeen();
                 if (now.Bodies == null)
                     return;
@@ -847,18 +1034,27 @@ internal sealed class AnimService : IAnimStage, IDisposable
 
     private void Begin(Round now, Opened made, in AnimSees sees)
     {
-        string[] who = now.With.Length > 0 ? [deformer.LocalName, now.With] : [deformer.LocalName];
+        var who = Who(now)[..made.Cast!.Count];
+        if (who.Length < 2 && now.Along.Length > 0)
+            (now.CannotAlong, now.Along) = (now.Along, string.Empty);
         var goesOn = now.Plays;
+        var spots = new AnimSpots(made.Mine, false, now.With.Length > 0 ? ApartIn(now.Tile) : default);
+        if (!goesOn)
+            KeepApart(Time(), atOnce: true);
         lock (deformer.Gate)
         {
-            layer.Begin(made.Cast!, who, made.Bodies, goesOn);
+            layer.Begin(made.Cast!, who, made.Bodies, goesOn, spots: spots);
+            layer.Apart.Shared = false;
             var iGive = (made.Mine == 0) == (now.Tile.Anim.Parts[0].Side != PartSide.Takes);
             layer.Meant(now.With.Length > 0 ? made.Opening : string.Empty, iGive ? deformer.LocalName : now.With, iGive ? now.With : deformer.LocalName);
+            layer.Along = now.Tile.Solo;
         }
 
         (now.Plays, playing) = (true, made.Mine);
         if (goesOn)
             return;
+
+        WatchApart(now.With.Length > 0 ? now.Tile : null, spots.Apart);
 
         // One that takes the place of another goes on from where that began: the user has not moved since.
         if (before == null)
@@ -900,6 +1096,9 @@ internal sealed class AnimService : IAnimStage, IDisposable
     /// <summary> On a worker: finds the files for the bodies, reads the movements out of them and makes them to measure. </summary>
     private Opened Open(AnimLibrary from, AnimTile tile, int mine, AnimBody[] bodies)
     {
+        if (tile.Solo)
+            return OpenAlone(from, tile, bodies);
+
         var all = bodies;
         if (bodies.Length < tile.People)
         {
@@ -937,12 +1136,14 @@ internal sealed class AnimService : IAnimStage, IDisposable
     private void Leave(string why)
     {
         End(why);
+        LeavePairs(why);
+        LeaveLones();
         lock (deformer.Gate)
             layer.Drop();
     }
 
     /// <summary> Something in here went wrong: what plays ends, and the rest goes on. </summary>
-    public void Fail() => End("an error");
+    public void Fail() => StopAll("an error");
 
     public void Dispose()
     {
@@ -950,5 +1151,6 @@ internal sealed class AnimService : IAnimStage, IDisposable
         Plugin.ClientState.Logout -= OnLogout;
         Leave("Entwine closed");
         library?.Dispose();
+        cues?.Dispose();
     }
 }

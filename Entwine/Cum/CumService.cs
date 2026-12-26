@@ -77,7 +77,7 @@ internal sealed class CumService : IDisposable
         get
         {
             var config = plugin.Configuration;
-            return config.Enabled && config.AdultContent && config.CumEnabled && Fault.Length == 0;
+            return config.Works && config.AdultContent && config.CumEnabled && Fault.Length == 0;
         }
     }
 
@@ -85,8 +85,8 @@ internal sealed class CumService : IDisposable
     public string Shoot()
     {
         var config = plugin.Configuration;
-        if (!config.Enabled)
-            return "Entwine is off.";
+        if (!config.Works)
+            return config.OffWords;
         if (!config.AdultContent || !config.CumEnabled)
             return "Cum is off. Switch it on in the Intimate tab.";
         if (Fault.Length > 0)
@@ -702,20 +702,20 @@ internal sealed class CumService : IDisposable
             if (r >= 0 && squirts[r])
                 SquirtPulse(r, strength, due[k].Pulse, pulseSeed ^ OtherSeed, gush);
 
-            // Alone, a floating friend that cums comes with the user.
-            if (state.Solo)
-                FriendPulse(strength, due[k].Pulse, pulseSeed ^ FriendSeed);
+            // Floating friends that cum come with the user, alone or with somebody.
+            for (var which = 0; which < Companions.OrbiterGroup.Most; which++)
+                FriendPulse(which, strength, due[k].Pulse, pulseSeed ^ FriendSeed ^ (uint)which * OtherSeed);
         }
     }
 
     /// <summary> Makes the floating friend's shots differ from the user's own, from the same climax seed. </summary>
     private const uint FriendSeed = 0x85EBCA6Bu;
 
-    /// <summary> One pulse of a floating friend that cums, in a round alone: a fill where it is in one of the user's openings, else a shot from its tip, which is out before the
+    /// <summary> One pulse of a floating friend that cums: a fill where it is in one of the user's openings, else a shot from its tip, which is out before the
     /// opening when it pulled out. The scene's climax sound is the pulse's. It is the user's own: nobody else is told, as nobody else sees the friend. </summary>
-    private void FriendPulse(float strength, int pulse, uint seed)
+    private void FriendPulse(int which, float strength, int pulse, uint seed)
     {
-        if (ownKey == 0 || plugin.Orbiter is not { } friend || !friend.Shoots(out var tip, out var way, out var inside, out var aimed))
+        if (ownKey == 0 || plugin.Orbiters is not { } friends || !friends[which].Shoots(out var tip, out var way, out var inside, out var aimed))
             return;
 
         var own = World.IndexOf(ownKey);

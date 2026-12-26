@@ -278,7 +278,7 @@ internal sealed partial class PartsEditor
         if (onBody == null || member == null || part == null)
             return (string.Empty, Theme.Muted);
 
-        if (!Config.Enabled)
+        if (!Config.Works)
             return ("Entwine is off", Theme.Faint);
 
         switch (part)
@@ -513,7 +513,7 @@ internal sealed partial class PartsEditor
 
         ImGui.EndDisabled();
 
-        if (!Config.Enabled)
+        if (!Config.Works)
             Ui.Wrapped("Switch Entwine on to see it on the body.", Theme.Warn);
         else if (member == null || !bodyHere)
             Ui.Wrapped(drawingOwn ? ShowsWhenOn : ShowsWhenClose);

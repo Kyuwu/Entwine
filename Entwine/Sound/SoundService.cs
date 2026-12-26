@@ -12,7 +12,7 @@ using NAudio.Wave.SampleProviders;
 namespace Entwine.Sound;
 
 /// <summary> Intimate mode's sounds, played by the plugin itself on this computer. </summary>
-internal sealed class SoundService : IDisposable
+internal sealed class SoundService : ISoundOut, IDisposable
 {
     public const int MixRate = SoundVoice.MixRate;
 
@@ -198,7 +198,8 @@ internal sealed class SoundService : IDisposable
     /// <summary> Once a frame on the game's own thread: now and then, the game's volume and what each kind plays. </summary>
     public void Tick(float dt)
     {
-        if (!broken && On)
+        neededFor = MathF.Max(0f, neededFor - dt);
+        if (!broken && Awake)
             ReadEar();
 
         lookIn -= dt;
@@ -206,7 +207,7 @@ internal sealed class SoundService : IDisposable
             return;
 
         lookIn = LookEvery;
-        if (!On)
+        if (!Awake)
         {
             Close();
             return;
@@ -215,9 +216,51 @@ internal sealed class SoundService : IDisposable
         try
         {
             ReadGameVolume();
+            if (!On)
+                return;
             ReadPack();
             foreach (var kind in Enum.GetValues<SoundKind>())
                 Look(kind);
+        }
+        catch (Exception e)
+        {
+            Break(e);
+        }
+    }
+
+    private volatile float neededFor;
+
+    /// <summary> An animation of the Animations tab has sounds of its own, also outside of intimate mode: the sound card and the place they are heard from are kept ready for a while. </summary>
+    public void Needed() => neededFor = 2f;
+
+    private bool Awake => On || neededFor > 0f;
+
+    /// <summary> How loud something at this place is, left and right, by the game's own volume. </summary>
+    public (float Left, float Right) HeardAt(Vector3 at)
+    {
+        if (silent || broken)
+            return (0f, 0f);
+        var heard = SoundPlace.From(at, ear, SoundPlace.UsualCarries, true);
+        return (heard.Left * volume * ModGain, heard.Right * volume * ModGain);
+    }
+
+    /// <summary> How loud a mod's sounds are beside the game's: the game plays them a little under the full of the file. </summary>
+    private const float ModGain = 0.75f;
+
+    /// <summary> Lets a sound of an animation go into the mix. </summary>
+    public void Start(ModVoice voice)
+    {
+        if (broken)
+            return;
+
+        try
+        {
+            lock (gate)
+            {
+                var mix = Mixer();
+                Interlocked.Increment(ref voices);
+                mix.AddMixerInput(new Played(voice));
+            }
         }
         catch (Exception e)
         {
@@ -559,6 +602,14 @@ internal sealed class SoundService : IDisposable
             limit.Apply(buffer.AsSpan(offset, read));
             return read;
         }
+    }
+
+    /// <summary> A sound of an animation in the mix. </summary>
+    private sealed class Played(ModVoice voice) : ISampleProvider
+    {
+        public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(MixRate, 2);
+
+        public int Read(float[] buffer, int offset, int count) => voice.Read(buffer, offset, count);
     }
 
     /// <summary> A sound in the mix. </summary>

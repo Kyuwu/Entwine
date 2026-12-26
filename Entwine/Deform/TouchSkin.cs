@@ -456,9 +456,27 @@ internal sealed class TouchSkin
 
     /// <summary> How far a point is from the skin in metres: below zero inside, infinity when no skin is near.
     /// "facing" is the way the skin faces there, zero when none was found. </summary>
-    public float Distance(Vector3 p, out Vector3 facing, int skip = 0)
+    public float Distance(Vector3 p, out Vector3 facing, int skip = 0) => Distance(p, out facing, out _, skip);
+
+    /// <summary> How deep a point lies under the skin in metres: below zero outside, and as deep as the skin is looked for (<see cref="Reach"/>) when none is near.
+    /// <see cref="Distance(Vector3, out Vector3, int)"/> goes by the planes of the points nearest by, which is right at the skin. Deep inside, those points mostly face another way
+    /// (a crease, the edge of an opening), and a point is as deep as the nearest of them is far. </summary>
+    public float Under(Vector3 p, int skip = 0)
     {
-        facing = Vector3.Zero;
+        var under = -Distance(p, out _, out var nearest, skip);
+        if (!float.IsFinite(under))
+            return Reach * size;
+
+        // No place on the skin is further from a point of it than the points are apart: so near the skin the planes alone say it.
+        var width = MathF.Max(Kernel, Skin.Gap * 1.1f) * size;
+        var least = MathF.Sqrt(MathF.Max(nearest * nearest - width * width, 0f));
+        return under >= 0f ? MathF.Max(under, least) : under + least * (1f - DeformMath.SmoothStep(0f, 0.5f * nearest, -under));
+    }
+
+    /// <summary> The same, and how far the nearest point of the skin is, in metres. </summary>
+    private float Distance(Vector3 p, out Vector3 facing, out float away, int skip)
+    {
+        (facing, away) = (Vector3.Zero, float.PositiveInfinity);
         if (!ready || !float.IsFinite(p.X + p.Y + p.Z))
             return float.PositiveInfinity;
 
@@ -470,6 +488,7 @@ internal sealed class TouchSkin
         if (count == 0)
             return float.PositiveInfinity;
 
+        away = MathF.Sqrt(nearest);
         var (sum, weights, way) = (0f, 0f, Vector3.Zero);
         for (var i = 0; i < count; i++)
         {

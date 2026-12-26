@@ -42,6 +42,15 @@ internal sealed class Clip
     /// <summary> The skeleton it was made on, as the file names it: the first bone's name mostly. </summary>
     public string SkeletonName = "";
 
+    /// <summary> The faces its timeline asks for, for whoever read those (<see cref="ClipFaces"/>). </summary>
+    public IReadOnlyList<FaceCue> Faces = [];
+
+    /// <summary> And the sounds (<see cref="ClipSounds"/>). </summary>
+    public IReadOnlyList<SoundCue> Sounds = [];
+
+    /// <summary> And the effects (<see cref="ClipEffects"/>). </summary>
+    public IReadOnlyList<EffectCue> Effects = [];
+
     /// <summary> It is put on top of another movement instead of taking its place. </summary>
     public bool Additive;
 

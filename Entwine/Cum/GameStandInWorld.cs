@@ -14,7 +14,7 @@ namespace Entwine.Cum;
 /// <summary> The game itself, for the cum stand-ins and the thing that circles the user: the client object table, the characters made there, and their bodies. </summary>
 /// <param name="name"> What the characters are named, before their slot: no real player can have it, as a number follows. </param>
 /// <param name="log"> What the log lines begin with. </param>
-internal sealed unsafe class GameStandInWorld(string name = "Entwine Cum", string log = "cum") : IStandInWorld
+internal sealed unsafe class GameStandInWorld(string name = "Entwine Cum", string log = "cum", Func<bool>? waits = null) : IStandInWorld
 {
     /// <summary> Object 200: the first client slot. Posing tools leave it alone in GPose, so a stand-in made there is moved on. </summary>
     private const int SkippedInGPose = 200;
@@ -36,7 +36,7 @@ internal sealed unsafe class GameStandInWorld(string name = "Entwine Cum", strin
         get
         {
             var local = Plugin.ObjectTable.LocalPlayer;
-            if (local == null || !Plugin.ClientState.IsLoggedIn || Plugin.Condition[ConditionFlag.BetweenAreas] || Plugin.Condition[ConditionFlag.BetweenAreas51])
+            if (local == null || waits?.Invoke() == true || !Plugin.ClientState.IsLoggedIn || Plugin.Condition[ConditionFlag.BetweenAreas] || Plugin.Condition[ConditionFlag.BetweenAreas51])
                 return false;
 
             var cutscene = !InGPose && (Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent] || Plugin.Condition[ConditionFlag.WatchingCutscene]

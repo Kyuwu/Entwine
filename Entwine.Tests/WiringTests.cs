@@ -15,13 +15,13 @@ internal static class WiringTests
     /// <summary> What the game's frame update has to step, whatever shows. </summary>
     private static readonly string[] UpdateMust =
     [
-        "Tracker.OnFrameworkUpdate", "Companions.Tick", "Orbiter.Tick", "Sounds.Tick", "drawWatch.Tick", "Acts.TickHidden", "Hotkeys.Tick", "Intimate.Tick", "Deformer.Maintain", "Deformer.KissFaces",
+        "Tracker.OnFrameworkUpdate", "Companions.Tick", "Orbiters.Tick", "Sounds.Tick", "drawWatch.Tick", "Acts.TickHidden", "Hotkeys.Tick", "Intimate.Tick", "Deformer.Maintain", "Deformer.KissFaces",
         "Tools.Tick", "animations.Tick", "Toys.Tick", "Pairing.Tick", "Prompts.Tick", "serverBar.Tick", "Configuration.SaveWhenDue",
     ];
 
     /// <summary> The files that may read the draw pass's own clock: what they time is only seen, or pressed while it is seen (the button of What's new that is held). </summary>
     private static readonly string[] DrawClockMay =
-        ["Plugin.cs", "Windows/ActInput.cs", "Windows/ChangelogWindow.cs", "Windows/IntimateWindow.cs", "Windows/LineUpNudges.cs", "Windows/MainWindow.Animations.cs", "Windows/Toasts.cs", "Windows/Ui.cs"];
+        ["Plugin.cs", "Windows/ActInput.cs", "Windows/ChangelogWindow.cs", "Windows/IntimateWindow.cs", "Windows/IntimateWindow.Moments.cs", "Windows/LineUpNudges.cs", "Windows/MainWindow.Animations.cs", "Windows/Toasts.cs", "Windows/Ui.cs"];
 
     public static void Run(T t)
     {
@@ -74,8 +74,8 @@ internal static class WiringTests
         t.Check($"wiring: the draw pass only draws and listens for a key being chosen ({(odd.Length == 0 ? "nothing else" : "also " + string.Join(", ", odd))}). It stops while the game's interface is hidden: anything that has to go on belongs in the frame update",
             draw.Length > 0 && odd.Length == 0);
 
-        t.Check("wiring: the floating friend is placed in the render hook, after the bones", Body(plugin, "private void OnAfterPoseEdits()") is var hook && hook.Contains("Orbiter.Frame(", StringComparison.Ordinal)
-            && hook.IndexOf("Deformer.Run(", StringComparison.Ordinal) < hook.IndexOf("Orbiter.Frame(", StringComparison.Ordinal));
+        t.Check("wiring: the floating friends are placed in the render hook, after the bones", Body(plugin, "private void OnAfterPoseEdits()") is var hook && hook.Contains("Orbiters.Frame(", StringComparison.Ordinal)
+            && hook.IndexOf("Deformer.Run(", StringComparison.Ordinal) < hook.IndexOf("Orbiters.Frame(", StringComparison.Ordinal));
         t.Check("wiring: the game's effects and the hearts both ask whether effects may show now", Read("Interop/GameVfx.cs").Contains("NoEffectsNow", StringComparison.Ordinal) && Read("Windows/Bursts.cs").Contains("NoEffectsNow", StringComparison.Ordinal));
         var missing = UpdateMust.Where(call => !update.Contains(call + "(", StringComparison.Ordinal)).ToArray();
         t.Check($"wiring: the game's frame update steps everything that goes on unseen ({(missing.Length == 0 ? "all there" : "missing " + string.Join(", ", missing))})",
@@ -146,7 +146,10 @@ internal static class WiringTests
         t.Check("wiring: an animation is laid on the bodies after they were gathered and before anything looks at them, once a frame",
             lays > runLocked.LastIndexOf("stepping.Add(", StringComparison.Ordinal) && looks.All(look => look > lays) && runLocked.LastIndexOf("LayAnimation(", StringComparison.Ordinal) == lays);
 
-        t.Check("wiring: switched off, the bodies are still stepped until an animation has shown its way back", Regex.IsMatch(runLocked, @"if \(!enabled && [^)]*&& !Anims\.Shows\)"));
+        t.Check("wiring: switched off, the bodies are still stepped until an animation has shown its way back", Regex.IsMatch(runLocked, @"if \(!enabled && [^)]*&& !Anims\.Shows && !Others\.Exists\(static other => other\.Shows \|\| other\.Asks\)\)"));
+
+        t.Check("wiring: a penis' size is taken for the animation's own while the game plays one, however long an emote lasts, and not for one of the Animations tab, which changes no sizes",
+            Regex.IsMatch(runLocked, @"member\.Runtime\.InAnimation = member\.Looping \|\| member\.EmoteTimeline != 0 \|\| member\.PoseKept;") && Regex.IsMatch(runLocked, @"member\.Runtime\.Posed = inGPose && actor != null && actor->ObjectIndex >= ActorSlot\.GPoseFirst;"));
 
         // What the safety page promises, as far as the source can say it: nothing of the tab sends, plays or writes anything of the user's.
         var service = Read("Anims/AnimService.cs");
@@ -154,13 +157,24 @@ internal static class WiringTests
             service.Length > 0 && !Regex.IsMatch(service, @"SetPosition|SetRotation|SetMode|PlayTimeline|ProcessCommand|ExecuteCommand|ExecuteEmote|\.Position\s*=|\.Rotation\s*=|unsafe")
             && Regex.Matches(service, @"GetIpcSubscriber<[^>]*>\(""([^""]+)""\)").Select(m => m.Groups[1].Value).Order().SequenceEqual(["Penumbra.GetModDirectory", "Penumbra.ResolveGameObjectPath"]));
 
+        // The same of what the user plays alone: it asks a companion for no more than to stay, and has no word of its own for a pair.
+        var alone = Read("Anims/AnimService.Solo.cs");
+        t.Check("wiring: one for the user alone summons nobody, puts nobody anywhere, and says nothing to a pair",
+            alone.Length > 0 && !Regex.IsMatch(alone, @"SetPosition|SetRotation|SetMode|PlayTimeline|ProcessCommand|ExecuteCommand|ExecuteEmote|\.Position\s*=|\.Rotation\s*=|unsafe|GetIpcSubscriber|AskSummon|AskLineUp|\bPairs\b|\bpairs\b[.?]")
+            && Regex.Matches(alone, @"AskWithYou\(([^)]*)\)").Select(m => m.Groups[1].Value).SequenceEqual(["string.Empty"]));
+
         // Where a companion is put for one is in code only the game runs; the rule itself is checked in AnimsServiceTests.
         var companions = Read("Companions/CompanionService.cs");
+        t.Check("wiring: a companion that dances along stays where it is, does not turn its head to the user, and its pairs are told no new place of it",
+            Regex.IsMatch(Body(companions, "private void Move("), @"var held = [^;]*AskedStay\(companion\);") && Regex.IsMatch(companions, @"GazeAtLocal = there &&[^;]*!AskedStay\(companion\)[^;]*;") && Regex.IsMatch(companions, @"if \(companion\.Pair == null && !companion\.With\.Away && !AskedStay\(companion\)\)\s*\{\s*var following"));
         var (stands, posed) = (Body(companions, "private bool StandsWithYou("), Body(companions, "private void PosedWithYou("));
         t.Check("wiring: for an animation a companion is put as high as the user is drawn, in group pose too, and there wherever a tool has put the user",
             stands.IndexOf("with.Height(", StringComparison.Ordinal) is >= 0 and var high && high < stands.IndexOf("with.Step(", StringComparison.Ordinal)
             && posed.Contains("with.Pose(", StringComparison.Ordinal) && !posed.Contains("with.Put(", StringComparison.Ordinal) && !posed.Contains("GamePlaceOf(", StringComparison.Ordinal)
             && stands.IndexOf("DrawnAt(", StringComparison.Ordinal) is >= 0 and var where && where < high && posed.Contains("DrawnOff(&chara->GameObject).Y, OnFeet(companion)", StringComparison.Ordinal));
+        var others = Read("Companions/CompanionService.Pairs.cs");
+        t.Check("wiring: a companion never keeps the seat of whoever it is made after, the user's own and a pair's",
+            Regex.IsMatch(companions, @"CopyFlags\.None\);\s*OnItsFeet\(chara, name\);") && Regex.IsMatch(others, @"CopyFlags\.None\);\s*OnItsFeet\(chara, name\);") && Regex.Matches(companions + others, @"CopyFlags\.None\)").Count == 2);
 
         var lastStep = steps.Count > 0 ? steps[^1].Index : -1;
         inOrder &= lastStep > runLocked.IndexOf("engine.Step(", StringComparison.Ordinal) && lastStep > runLocked.IndexOf("Tools?.Bake()", StringComparison.Ordinal);

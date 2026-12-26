@@ -40,6 +40,24 @@ internal static class AnimParts
         return files < 0 ? 1 : 0;
     }
 
+    /// <summary> The user is the giver of the two, wherever no animation says it better: by the role somebody picked, then by what the two bodies have. With two alike the user is, or
+    /// not (<paramref name="alike"/>). </summary>
+    public static bool Gives(in AnimSide me, in AnimSide other, bool alike = true)
+    {
+        var gives = Picked(me) - Picked(other);
+        if (gives == 0)
+            gives = Built(me) - Built(other);
+        return gives != 0 ? gives > 0 : alike;
+    }
+
+    /// <summary> The user is the giver in this one, where they play the part <paramref name="mine"/>. In one for adults whose names say who gives, that is who does it there, swapped or not. In every
+    /// other one nobody gives anything, so the two are what they are to each other anyway. </summary>
+    public static bool Gives(AnimTile tile, int mine, in AnimSide me, in AnimSide other)
+        => NamesSay(tile) ? (mine == 0) == (tile.Anim.Parts[0].Side == PartSide.Gives) : Gives(me, other);
+
+    /// <summary> It is one for adults, and its names say who gives in it. </summary>
+    public static bool NamesSay(AnimTile tile) => tile.Adult && tile.Anim.Parts is [{ Side: not PartSide.Unknown, SideSure: >= Told }, ..];
+
     private static int Picked(in AnimSide side) => !side.Picked ? 0 : side.Role switch { PlayRole.Give => 1, PlayRole.Receive => -1, _ => 0 };
 
     private static int Built(in AnimSide side) => !side.Body.Read ? 0 : side.Body.Penis ? 1 : -1;

@@ -1405,7 +1405,7 @@ internal static unsafe partial class LineUpTests
         (view.Offset, view.MoveMe) = (LineUpOffset.Zero, true);
         t.Check($"line-up words: Line up and Reset say what they do and when there is nothing to do: \"{lineUp}\" / \"{reset}\" / \"{view.LineUpTip()}\" / \"{view.ResetTip()}\"",
             lineUp == "Puts Mira exactly on your spot, facing your way." && reset == "You are both where you really are."
-            && view.LineUpTip() == "You are exactly on Mira's spot, facing the same way already." && view.ResetTip() == "Back to where you both really are.");
+            && view.LineUpTip() == "You are exactly on Mira's spot, facing the same way. Click to go back to where you both really are." && view.ResetTip() == "Back to where you both really are.");
     }
 
     private static LineUpOffset RandomOffset(Random random) => new(

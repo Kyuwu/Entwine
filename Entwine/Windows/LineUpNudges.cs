@@ -69,8 +69,8 @@ internal sealed class LineUpNudges
                 var at = side == 0 ? leftAt : rightAt;
                 var id = i * 2 + side;
                 NudgeAt[id] = at + new Vector2(button * 0.5f);
-                var limit = LineUpMath.AtEdge(axis, way, line.Offset, line.Real);
-                var tip = !line.May ? line.ButtonTip() : limit ? "As far as the game can draw it." : LineUpView.NudgeTip(axis, way, line.Partner, line.MoveMe);
+                var limit = line.AtEdge(axis, way);
+                var tip = !line.May ? line.ButtonTip() : limit ? line.InAnimation ? LineUpView.AsFar : "As far as the game can draw it." : LineUpView.NudgeTip(axis, way, line.Partner, line.MoveMe);
                 ImGui.SetCursorScreenPos(at);
                 if (Button(id, side == 0 ? LeftIcon(axis) : RightIcon(axis), button, line.May && !limit, tip, ref anyHeld))
                     line.Nudge?.Invoke(axis, way, step);
@@ -82,7 +82,7 @@ internal sealed class LineUpNudges
                 var size = new Vector2(ImGui.CalcTextSize(half).X + 12f * S, button);
                 var at = new Vector2(leftAt.X - 3f * S - size.X, leftAt.Y);
                 HalfTurnAt = at + size * 0.5f;
-                if (Chip("half-turn", null, half, at, size, line.May && line.Place != null, line.HalfTurnTip()))
+                if (Chip("half-turn", null, half, at, size, line.MayHalfTurn && line.Place != null, line.HalfTurnTip()))
                     line.Place!(line.Offset.With(axis, value + 180f), true);
             }
 
@@ -105,7 +105,7 @@ internal sealed class LineUpNudges
         (ExactAt, ResetAt, ExactBegins) = (exactMin + exactSize * 0.5f, resetMin + resetSize * 0.5f, exactMin.X);
 
         var room = exactMin.X - 6f * S - last.X;
-        if (line.Companion || !line.On)
+        if (line.Companion || line.InAnimation || !line.On)
         {
             var reach = Ui.Fit(line.Reach(), room);
             MoverEnds = last.X + ImGui.CalcTextSize(reach).X;
@@ -117,8 +117,25 @@ internal sealed class LineUpNudges
             DrawMover(line, last, rowHeight, button, room);
         }
 
-        if (Chip("line-up-exact", FontAwesomeIcon.Crosshairs, exactLabel, exactMin, exactSize, line.May && !line.Exact, line.LineUpTip()))
-            line.LineUp?.Invoke();
+        // On and off: exactly on the other's spot, and back to where the one who moves was before that, or else to where both really are.
+        var undoes = before is { } was && was.With == line.Partner && was.Me == line.MoveMe && was.At != LineUpOffset.Zero ? was.At : (LineUpOffset?)null;
+        if (Chip("line-up-exact", FontAwesomeIcon.Crosshairs, exactLabel, exactMin, exactSize, line.May && !line.InAnimation && (!line.Exact || undoes != null || !line.AtReal), line.LineUpTip(undoes != null), line.Exact && !line.AtReal))
+        {
+            if (!line.Exact)
+            {
+                before = (line.Partner, line.MoveMe, line.Offset);
+                line.LineUp?.Invoke();
+            }
+            else
+            {
+                before = null;
+                if (undoes is { } back)
+                    line.Place?.Invoke(back, true);
+                else
+                    line.Reset?.Invoke();
+            }
+        }
+
         if (Chip("nudge-reset", FontAwesomeIcon.UndoAlt, resetLabel, resetMin, resetSize, line.May && !line.AtReal, line.ResetTip()))
             line.Reset?.Invoke();
 
@@ -126,8 +143,11 @@ internal sealed class LineUpNudges
         ImGui.Dummy(new Vector2(width, rows * rowHeight + 4f * S + rowHeight));
     }
 
+    /// <summary> Where the one who moves was before Line up put them exactly on the other's spot: with whom, whether that was the user, and where. </summary>
+    private (string With, bool Me, LineUpOffset At)? before;
+
     /// <summary> A small button with a word, and a sign before it or none; true when it was pressed. </summary>
-    private static bool Chip(string id, FontAwesomeIcon? icon, string label, Vector2 min, Vector2 size, bool can, string tooltip)
+    private static bool Chip(string id, FontAwesomeIcon? icon, string label, Vector2 min, Vector2 size, bool can, string tooltip, bool lit = false)
     {
         var list = ImGui.GetWindowDrawList();
         ImGui.SetCursorScreenPos(min);
@@ -138,12 +158,14 @@ internal sealed class LineUpNudges
         var down = can && ImGui.IsItemActive();
         var strength = can ? 1f : 0.45f;
         list.AddRectFilled(min, min + size, Theme.U32(down ? Theme.PinkDeep : hovered ? Theme.RaisedHover : Theme.Raised, strength), 6f * S);
+        if (lit)
+            list.AddRect(min, min + size, Theme.U32(Theme.Pink, 0.85f * strength), 6f * S, ImDrawFlags.None, 1.2f * S);
         var text = ImGui.CalcTextSize(label);
         var x = min.X + (size.X - text.X) * 0.5f;
         if (icon is { } sign)
         {
             x = min.X + 27f * S;
-            Ui.IconAt(list, sign, new Vector2(min.X + 14f * S, min.Y + size.Y * 0.5f), Theme.U32(down ? Theme.OnAccent : hovered ? Theme.Text : Theme.Muted, strength));
+            Ui.IconAt(list, sign, new Vector2(min.X + 14f * S, min.Y + size.Y * 0.5f), Theme.U32(down ? Theme.OnAccent : lit ? Theme.Pink : hovered ? Theme.Text : Theme.Muted, strength));
         }
 
         list.AddText(new Vector2(MathF.Round(x), MathF.Round(min.Y + (size.Y - text.Y) * 0.5f)), Theme.U32(down ? Theme.OnAccent : Theme.Text, strength), label);
@@ -293,12 +315,12 @@ internal sealed class LineUpNudges
         if (axis == LineUpAxis.Turn)
             return LineUpOffset.Wrap(value);
 
-        var (least, most) = LineUpMath.Range(axis, line.Offset, line.Real);
+        var (least, most) = line.Range(axis);
         return float.IsFinite(value) ? Math.Clamp(value, least, most) : line.Offset.Of(axis);
     }
 
     /// <summary> Where the one who moves is, in a few words, for a line while the rows are hidden: "3 cm ahead, 14 degrees left", or "on your spot, facing your way". </summary>
-    public static string Summary(LineUpOffset offset, bool me = false)
+    public static string Summary(LineUpOffset offset, bool me = false, bool inAnimation = false)
     {
         var parts = new System.Collections.Generic.List<string>(4);
         foreach (var axis in LineUpView.Rows)
@@ -308,7 +330,7 @@ internal sealed class LineUpNudges
                 parts.Add(LineUpView.Words(axis, value));
         }
 
-        return parts.Count == 0 ? me ? "on their spot, facing their way" : "on your spot, facing your way" : string.Join(", ", parts);
+        return parts.Count == 0 ? inAnimation ? "as the animation has you" : me ? "on their spot, facing their way" : "on your spot, facing your way" : string.Join(", ", parts);
     }
 
     /// <summary> A small square button with an icon. </summary>

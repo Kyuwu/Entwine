@@ -547,7 +547,7 @@ internal static partial class Finder
         {
             var parts = new AnimPart[slots.Count];
             for (var i = 0; i < slots.Count; i++)
-                parts[i] = new AnimPart(picked[i].Mod.Files.Folder, picked[i].Path, slots[i].Emote, picked[i].Files, slots[i].Side, slots[i].SideSure, slots[i].Label) { MadeFor = MadeFor(picked[i], slots[i], slots) };
+                parts[i] = new AnimPart(picked[i].Mod.Files.Folder, picked[i].Path, slots[i].Emote, picked[i].Files, slots[i].Side, slots[i].SideSure, slots[i].Label) { Starts = picked[i].Starts ?? new Dictionary<int, string>(), MadeFor = MadeFor(picked[i], slots[i], slots) };
             return (new AnimVariant(first.O.Text.Trim(), parts), Good(picked));
         }
     }

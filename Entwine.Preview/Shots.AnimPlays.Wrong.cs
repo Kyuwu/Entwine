@@ -119,6 +119,24 @@ internal static partial class Shots
             AnimCheck($"picked once more with the body that takes no part, nothing is ever laid (\"{asked}\", then \"{scene.Service.Words}\")", !laid && asked == "Waiting for Tali" && scene.Service is { State: AnimState.Nothing, Words: "Not with Tali." });
         }
 
+        // Mods with nothing but animations for adults, and adult content off: there are some, so it is not said that there are none.
+        var only = Path.Combine(root, "only");
+        MadeUpMod(Path.Combine(only, "mods"), AnimJoined, "Gsit 3 4", ("j_pose03", AnimPap(new Vector3(0f, 0f, -0.10f), 0f, 1f, 0.012f)), ("j_pose04", AnimPap(new Vector3(0f, 0.05f, 0.02f), 180f, 1f, 0.001f)));
+        using (var scene = new AnimScene(only))
+        {
+            (int, string) Wall(bool adult, bool small)
+            {
+                (scene.Game.Config.AdultContent, scene.Aria.Member.Runtime.NoAdult) = (adult, small);
+                scene.Run(0.1f);
+                scene.Hand.Frames(3);
+                return (scene.Hand.Seen.Tiles.Count, scene.Hand.Seen.Quiet);
+            }
+
+            var (on, off, none, again) = (Wall(true, false), Wall(false, false), Wall(false, true), Wall(true, false));
+            AnimCheck($"mods with none but for adults, and adult content off: that is said, and not that there are none (\"{off.Item2}\"); to a body that takes no part it is not (\"{none.Item2}\"), and with it on they are there ({on.Item1}, {again.Item1})",
+                on == (1, string.Empty) && again == on && off.Item1 == 0 && off.Item2.Contains("Adult content is off", StringComparison.Ordinal) && none == (0, "There are none for this body."));
+        }
+
         // The user's own body, in the scene and out of it, as with Entwine off.
         using (var scene = new AnimScene(root))
         {
@@ -310,6 +328,33 @@ internal static partial class Shots
             var height = memory->GameObject.Position.Y - scene.At.Y;
             var stands = Shod();
             var satStands = Sat();
+
+            // She was made while the user sat, and is drawn as far off her own place as they are: whether the game says so or not, she comes to lie where they do.
+            var own = NativeMemory.AllocZeroed((nuint)sizeof(FFXIVClientStructs.FFXIV.Client.Graphics.Scene.DrawObject));
+            float Made(bool told)
+            {
+                var seat = new Vector3(-0.42f, -0.48f, 0.05f);
+                var shown = (FFXIVClientStructs.FFXIV.Client.Graphics.Scene.DrawObject*)own;
+                memory->GameObject.DrawOffset = told ? seat : default;
+                memory->GameObject.DrawObject = shown;
+                (user->GameObject.DrawOffset, body->Object.Position) = (default, scene.At + seat);
+                for (var k = 0; k < 60; k++)
+                {
+                    // Drawn where the frame before put her.
+                    shown->Object.Position = (Vector3)memory->GameObject.Position + seat;
+                    Stands(AnimScene.Dt);
+                }
+
+                var off = Vector3.Distance((Vector3)memory->GameObject.Position + seat, scene.At + seat);
+                memory->GameObject.DrawOffset = default;
+                memory->GameObject.DrawObject = null;
+                return off;
+            }
+
+            var (madeTold, madeUntold) = (Made(true), Made(false));
+            NativeMemory.Free(own);
+            AnimCheck(FormattableString.Invariant($"one that was made while the user sat, and is drawn off her place as they are, lies where they do all the same ({madeTold * 100f:F1} cm off, and {madeUntold * 100f:F1} where the game does not say so)"),
+                madeTold < 0.005f && madeUntold < 0.005f);
             AnimCheck(FormattableString.Invariant($"the user sits on a chair and is drawn 42 cm before their place and 48 cm below it: she is put there and not on the seat ({sat.X:F2} {sat.Y:F2} {sat.Z:F2}; one that stands {satStands.X:F2} {satStands.Y:F2} {satStands.Z:F2})"),
                 Vector3.Distance(sat, new Vector3(-0.42f, -0.48f, 0.05f)) < 1e-4f && Vector3.Distance(satStands, sat) < 1e-4f && user->GameObject.Position == default(FFXIVClientStructs.FFXIV.Common.Math.Vector3));
             AnimCheck(FormattableString.Invariant($"beside a user in high shoes she is put as high as they are drawn ({held * 1000f:F0} mm), on the ground where she stands on her own feet ({stands * 1000f:F0}), and the user's place is not written"),

@@ -46,7 +46,8 @@ internal sealed class PairPrompts : IDisposable
     public void Tick()
     {
         var pairing = plugin.Pairing;
-        if (pairing.TakeRequestNews())
+        // Not over a fight or in a duty: they are there after it.
+        if (plugin.Configuration.Paused.Length == 0 && pairing.TakeRequestNews())
         {
             ShowRequests(pairing);
         }
@@ -122,6 +123,26 @@ internal sealed class PairPrompts : IDisposable
         FileLog.Write(request.Auto ? $"pairing: asked whether to auto-pair with {request.Name} (synced through {via})" : $"pairing: {request.Name} asks to pair");
         return toast.Id;
     }
+
+    /// <summary> A pair would like to play an animation with the user: the toast that asks. Only its title is known of it. </summary>
+    /// <param name="adult"> It is for adults, by the user's own Entwine: that is said, as a title need not. </param>
+    /// <param name="answer"> Gets the answer, null when it ran out. </param>
+    /// <param name="not"> What was in the way when Accept was pressed; empty for nothing. </param>
+    internal static Toast ToPlay(string id, string name, string title, bool adult, Action<bool?> answer, string not = "") => new()
+    {
+        Id = id,
+        Title = adult ? "Play together (18+)" : "Play together",
+        Message = $"{(not.Length > 0 ? $"{not} " : string.Empty)}{name} wants to play {title} with you.",
+        Kind = ToastKind.Request,
+        Icon = FontAwesomeIcon.Film,
+        Duration = AnimSession.AskedFor,
+        Actions =
+        [
+            new ToastAction { Label = "Accept", Icon = FontAwesomeIcon.Check, Primary = true, OnClick = () => answer(true) },
+            new ToastAction { Label = "Decline", Icon = FontAwesomeIcon.Times, OnClick = () => answer(false) },
+        ],
+        RanOut = () => answer(null),
+    };
 
     /// <summary> What an auto-pair toast says, the same on the side that asks and the side that is asked. </summary>
     internal static string AutoText(string name, string via) => $"{name} (synced through {via}) also uses Entwine. Pair with them?";

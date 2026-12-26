@@ -24,11 +24,15 @@ internal sealed partial class LinkEngine
     /// <summary> The acts that began in the last step, each with the hand that does it. </summary>
     public readonly List<(HandState Hand, ActRun Act)> Began = new();
 
-    /// <summary> True for an act pairs may hear of: one of the user's own hands or feet on somebody else; one on a thing goes by <see cref="ThingForPairs"/>. </summary>
-    public static bool ForPairs(HandState hand, ActRun act) => hand.Owner.IsLocal && (hand.Standard || hand.Foot) && act.World == null && !ReferenceEquals(act.Target, hand.Owner);
+    /// <summary> True for an act pairs may hear of: one of the user's own hands or feet on somebody else, or on the user's own body, wherever it is: how close others may get says what others may do there,
+    /// not what they see (see <see cref="Member.HasTold"/>). One on a thing goes by <see cref="ThingForPairs"/>. </summary>
+    public static bool ForPairs(HandState hand, ActRun act) => hand.Owner.IsLocal && (hand.Standard || hand.Foot) && act.World == null;
 
     /// <summary> How long a hold goes on without a word from whoever asked for it, in seconds. </summary>
     public const float HoldQuietMost = 3f;
+
+    /// <summary> How long a pair's hand that was let go of here has been free before it goes back to where it still is on their own screen, in seconds. </summary>
+    public const float GoesBackAfter = 1f;
 
     /// <summary> How long a pet that cannot be had just now is kept, in seconds. </summary>
     public const float AskKeptFor = 0.25f;
@@ -96,7 +100,8 @@ internal sealed partial class LinkEngine
         var own = ReferenceEquals(target, owner);
         if (hand.Foot && (own || !target.Setup.FeetToo))
             return own ? "no such place" : "no feet there";
-        if ((own && !(owner.Played && AllowSelfActs)) || !Contains(members, target) || !target.Spots.Contains(spot) || (own && !owner.OwnPlaces && owner.IsClosed(spot.Setup)))
+        // On itself: the bodies played here by this computer's own switch. A pair's is only ever asked for by their own Entwine, where theirs is.
+        if ((own && !(owner.Played ? AllowSelfActs : owner.Kin == Kin.Pair)) || !Contains(members, target) || !target.Spots.Contains(spot) || (own && !owner.OwnPlaces && owner.IsClosed(spot.Setup)))
             return "no such place";
         if (!target.Ready || !spot.Found)
             return going ? null : "not here";
@@ -235,6 +240,7 @@ internal sealed partial class LinkEngine
                 if (ask != null)
                     ask.Quiet += dt;
                 hand.RefusedFor += dt;
+                hand.FreeFor = hand.Act == null ? hand.FreeFor + dt : 0f;
 
                 if (hand.Act is { } act)
                 {
@@ -257,10 +263,10 @@ internal sealed partial class LinkEngine
                                 (act.Point, act.Normal) = (act.World.Point, act.World.Normal);
                             }
                             else if (ReferenceEquals(ask.Spot, act.Spot))
-                                (act.On, act.Pull) = (Within(ask.On), ask.Pull);
+                                (act.StillFor, act.On, act.Pull) = (Vector2.Distance(act.On, Within(ask.On)) < StillWithin ? act.StillFor + dt : 0f, Within(ask.On), ask.Pull);
                             else if (ReferenceEquals(ask.Target, act.Target) && WhyNot(hand, ask.Target, ask.Spot, ActKind.Hold, members, enabled, going: true) == null
                                      && !(!own && ask.Spot.Found && hand.Found && FarSideOf(ask.Spot, hand)))
-                                (act.Spot, act.On, act.Pull) = (ask.Spot, Within(ask.On), ask.Pull);
+                                (act.StillFor, act.Spot, act.On, act.Pull) = (0f, ask.Spot, Within(ask.On), ask.Pull);
 
                             var both = act.World == null && BothHands(hand, act.Target);
                             // A pair's limb on a thing stays as far as it reaches here: their own screen said it gets there.
@@ -684,8 +690,10 @@ internal sealed partial class LinkEngine
             return;
         }
 
+        // A pair's hand may be on themself for minutes and not be shown here all that time: the log hears of the same ask and the same reason twice a minute.
+        var again = hand.RefusedSerial == ask.Serial;
         hand.RefusedSerial = ask.Serial;
-        if (hand.Refused == why && hand.RefusedFor < 2f)
+        if (hand.Refused == why && hand.RefusedFor < (again ? 30f : 2f))
             return;
 
         (hand.Refused, hand.RefusedFor) = (why, 0f);
@@ -1033,7 +1041,7 @@ internal sealed partial class LinkEngine
                     else
                     {
                         var away = Vector3.Distance(act.SkinModel, wanted) * theirs.WorldPerModel / HoldLongWay;
-                        var pace = (hand.Owner.Played ? HoldFollow : HoldFollowFar) / (1f + away * away);
+                        var pace = FollowPace(hand, act) / (1f + away * away);
                         DeformMath.Spring(ref act.SkinModel, ref act.SkinVelocity, wanted, pace, 1f, dt);
                         var turned = Vector3.Lerp(act.SkinOut, facing, 1f - MathF.Exp(-pace * dt));
                         act.SkinOut = turned.LengthSquared() > 1e-8f ? Vector3.Normalize(turned) : facing;
@@ -1339,6 +1347,15 @@ internal sealed partial class LinkEngine
 
     /// <summary> How quickly a held hand follows where it is asked to be on the skin, in radians a second. </summary>
     private const float HoldFollow = 20f, HoldFollowFar = 9f;
+
+    /// <summary> So little of a move is none, in metres; and from how long at the same place on a pair's hand follows that pair's own body as at home, to fully, in seconds. </summary>
+    private const float StillWithin = 0.002f, StillFrom = 0.4f, StillTo = 1.2f;
+
+    /// <summary> How quickly this hand follows. What a pair's plugin says of a hand comes a few times a second, so it goes there softly. One that stays where it is on their own body has only that body to go along
+    /// with, which moves here every frame: as softly as that it would trail behind a dance by a hand's width, which it does not at home. </summary>
+    private static float FollowPace(HandState hand, ActRun act)
+        => hand.Owner.Played ? HoldFollow : !ReferenceEquals(act.Target, hand.Owner) ? HoldFollowFar
+            : HoldFollowFar + (HoldFollow - HoldFollowFar) * DeformMath.SmoothStep(StillFrom, StillTo, act.StillFor);
 
     /// <summary> A way so long, in metres, that a held hand asked to be that far off follows at half its usual pace; shorter ways hardly slow it. </summary>
     private const float HoldLongWay = 0.15f;

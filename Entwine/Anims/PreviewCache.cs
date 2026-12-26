@@ -35,12 +35,21 @@ internal sealed class PreviewCache(string folder)
     {
         try
         {
-            return Unwrap(unwritten.TryGetValue(key, out var bytes) ? bytes : File.ReadAllBytes(PathOf(key)));
+            return Unwrap(unwritten.TryGetValue(key, out var bytes) ? bytes : Bytes(PathOf(key)));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             return null;
         }
+    }
+
+    /// <summary> Somebody else may put the same one there at this very moment, for another mod with the same animation: shut to that, it would not be there for whoever looks for it. </summary>
+    private static byte[] Bytes(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+        var bytes = new byte[file.Length];
+        file.ReadExactly(bytes);
+        return bytes;
     }
 
     /// <summary> Written beside its place first and then put there, so that nobody finds half a file. On a disk that is full or not there it stays in memory, and is made again the next time. </summary>

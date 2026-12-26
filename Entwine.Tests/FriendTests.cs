@@ -27,6 +27,8 @@ internal static class FriendTests
             Engine(t);
             Gates(t);
             FingersFirst(t);
+            Three(t);
+            Taken(t);
             Strokes(t);
             Flights(t);
             BuiltIn(t);
@@ -122,6 +124,7 @@ internal static class FriendTests
             world.Run(300);
             t.Check($"{what}: no longer asked, it is out and the opening closes ({socket.Enter.Open:F2})", !world.Engine.FriendIn(me, out _, out _, out _) && socket.Enter.Open < 0.05f
                 && socket.Enter.Plug == null && !world.Engine.FriendShaped(me));
+            t.Check($"{what}: out, it knows nothing any more of the opening it was in, nor how deep there was room", friend.Plug is { Target: null, RoomIn: null, RoomSkin: 0f });
         }
     }
 
@@ -174,6 +177,94 @@ internal static class FriendTests
         }
 
         t.Check("friend: once they are gone it does", world.Engine.FriendIn(me, out _, out _, out _));
+    }
+
+    private static void AskOf(FriendState friend, FriendSocket which, float depth, float radius = 0.018f)
+        => (friend.Asked, friend.Socket, friend.Depth, friend.Most, friend.Radius, friend.Seated) = (true, which, depth, 0.2f, radius, true);
+
+    /// <summary> Three at once, one to each opening: each is a plug of its own there. Two asked to one: the first has it. </summary>
+    private static void Three(T t)
+    {
+        var (body, world, me) = Stage();
+        using var owned = body;
+        for (var i = 0; i < 180; i++)
+        {
+            foreach (var friend in me.Friends)
+                AskOf(friend, (FriendSocket)(friend.Which + 1), MathF.Min(i * 0.0015f, 0.12f));
+            world.Frame();
+        }
+
+        for (var i = 0; i < FriendState.Count; i++)
+        {
+            t.Check($"friends: the {(FriendSocket)(i + 1)} has the one asked there ({me.Friends[i].InDepth * 100f:F0} cm in) and opens for it ({me.Sockets[i].Enter.Open:F2})",
+                world.Engine.FriendIn(me, i, out var at, out var depth, out _) && ReferenceEquals(at, me.Sockets[i]) && depth > 0.06f && ReferenceEquals(me.Sockets[i].Enter.Plug, me.Friends[i].Plug)
+                && me.Sockets[i].Enter.Open > 0.4f && world.Engine.FriendShaped(me, i));
+        }
+
+        t.Check("friends: with three in, intimate mode still sees nobody", LinkEngine.IntimateLinkOf(me) is { In: false, Partner: null });
+        world.Run(300);
+        for (var i = 0; i < 60; i++)
+        {
+            foreach (var friend in me.Friends)
+                AskOf(friend, FriendSocket.Anus, 0.04f);
+            world.Frame();
+        }
+
+        t.Check("friends: all asked to one opening, the first has it", world.Engine.FriendIn(me, 0, out _, out _, out _) && !world.Engine.FriendIn(me, 1, out _, out _, out _) && !world.Engine.FriendIn(me, 2, out _, out _, out _));
+    }
+
+    /// <summary> An opening a person's plug comes to is theirs: the friend that was in goes out along the way it lay and counts for nothing meanwhile, the others go on, and it stays the person's for a moment after. </summary>
+    private static void Taken(T t)
+    {
+        var (body, world, me) = Stage();
+        using var owned = body;
+        void Frames(int count, float depth)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                foreach (var friend in me.Friends)
+                    AskOf(friend, (FriendSocket)(friend.Which + 1), depth);
+                world.Frame();
+            }
+        }
+
+        Frames(120, 0.1f);
+        using var other = FakeCharacter.WithPlug(new Vector3(0f, 0f, 0.17f), 180f);
+        var them = world.Add(other, "Them");
+        them.Setup.Adult = true;
+        var came = -1;
+        for (var i = 0; i < 300 && came < 0; i++)
+        {
+            Frames(1, 0.1f);
+            for (var k = 0; k < 3; k++)
+                came = me.Sockets[k].Taken ? k : came;
+        }
+
+        t.Check($"friends: a person's plug takes an opening ({(came >= 0 ? (FriendSocket)(came + 1) : FriendSocket.None)})", came >= 0);
+        if (came < 0)
+            return;
+
+        // As the host does: on its way out from there on.
+        var overlap = 0;
+        for (var i = 0; i < 90; i++)
+        {
+            foreach (var friend in me.Friends)
+                AskOf(friend, (FriendSocket)(friend.Which + 1), friend.Which == came ? 0.1f - i * 0.0033f : 0.1f);
+            world.Frame();
+            overlap += ReferenceEquals(me.Sockets[came].Enter.Plug, me.Friends[came].Plug) ? 1 : 0;
+        }
+
+        var link = LinkEngine.IntimateLinkOf(me);
+        t.Check($"friends: from then on the plug in it is the person's ({overlap} frames the friend's), and they are the one it is with", overlap == 0 && link.In && ReferenceEquals(link.Partner, them));
+        t.Check("friends: the one that was in is out, and asked again it does not go back in", !world.Engine.FriendAnswered(me, came) && !world.Engine.FriendIn(me, came, out _, out _, out _));
+        t.Check("friends: the other two go on", Enumerable.Range(0, 3).Where(k => k != came).All(k => world.Engine.FriendIn(me, k, out _, out _, out _)));
+
+        foreach (var plug in them.Setup.Plugs!)
+            plug.Enabled = false;
+        Frames(30, 0.02f);
+        var still = me.Sockets[came].Taken;
+        Frames(120, 0.02f);
+        t.Check("friends: their plug gone, the opening is theirs for a moment more, and then the friend's again", still && !me.Sockets[came].Taken && world.Engine.FriendIn(me, came, out _, out _, out _));
     }
 
     // ---- in and out ----

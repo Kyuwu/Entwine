@@ -17,6 +17,7 @@ internal static class AnimsKindTests
         Choices(t);
         Moves(t);
         Odd(t);
+        Alone(t);
         Kept(t);
     }
 
@@ -263,6 +264,48 @@ internal static class AnimsKindTests
         }
 
         t.Check($"odd: joints anywhere are always in one folder, and never calm and lively at once ({fine} of {all})", fine == all);
+    }
+
+    // ---- somebody alone ----
+
+    private static void Alone(T t)
+    {
+        LoneSigns Signs(PreviewClip clip) => LoneLook.Of(clip).Signs;
+        void Is(string what, PreviewClip clip, LoneSigns signs) => t.Check($"alone: {what} ({Signs(clip)})", Signs(clip) == signs);
+        const LoneSigns dances = LoneSigns.Moves | LoneSigns.Dances;
+
+        Is("who stands and hardly moves is calm, and that is all", Still(Stands(0f, 0f, 0f)), LoneSigns.Calm);
+        Is("who moves on their feet dances", Moving(Stands(0f, 0f, 0f), 0.3f), dances | LoneSigns.Lively);
+        Is("...a little is no dance unless it is called one", Moving(Stands(0f, 0f, 0f), 0.15f), LoneSigns.Moves | LoneSigns.Gentle);
+        Is("a slow dance is a calm one for a dance", Moving(Stands(0f, 0f, 0f), 0.2f), dances | LoneSigns.Gentle);
+        Is("and a wild one is lively for a dance too", Moving(Stands(0f, 0f, 0f), 0.9f), dances | LoneSigns.Lively | LoneSigns.Swift);
+        Is("...and neither is who moves on the floor", Moving(Sits(0f, 0f, 0f), 0.3f), LoneSigns.Moves | LoneSigns.Lively);
+        Is("still beside the spot is made for whoever is on it", Still(Stands(0f, 0.45f, 0f)), LoneSigns.Calm | LoneSigns.Aside);
+        Is("a dance can go there", Moving(Stands(0f, 0.45f, 0f), 0.3f), dances | LoneSigns.Lively);
+        Is("still a step away is away", Still(Stands(0f, 0.9f, 0f)), LoneSigns.Calm | LoneSigns.Aside | LoneSigns.Away);
+        Is("nobody goes four metres off", Moving(Stands(0f, 4f, 0f), 0.3f), dances | LoneSigns.Lively | LoneSigns.Away);
+        Is("up in the air is on something that is not here", Still(Stands(0f, 0f, 0f) with { Hips = new Vector3(0f, 1.4f, 0f) }), LoneSigns.Calm | LoneSigns.Hangs);
+        PreviewClip Seated(float ahead) => Clip((_, joints) =>
+        {
+            Joints(Sits(0f, 0f, 0f, seat: 0.45f), joints);
+            foreach (var foot in new[] { FigureJoint.FootL, FigureJoint.FootR, FigureJoint.ToesL, FigureJoint.ToesR })
+                joints[(int)foot].Z = ahead;
+        });
+        Is("so is who sits with the feet before them, on a chair that is not here", Seated(0.45f), LoneSigns.Calm | LoneSigns.Hangs);
+        Is("but not who squats on them", Seated(0.05f), LoneSigns.Calm);
+        Is("bent over on their knees can be for adults", Still(OnKnees(0f, 0f, 0f, 0.3f)), LoneSigns.Calm | LoneSigns.Grown);
+
+        // The hands of somebody who sits, from the knees to between the legs.
+        PreviewClip Hands(float ahead) => Clip((_, joints) =>
+        {
+            Joints(Sits(0f, 0f, 0f), joints);
+            foreach (var hand in new[] { FigureJoint.HandL, FigureJoint.HandR, FigureJoint.FingersL, FigureJoint.FingersR })
+                joints[(int)hand] = joints[(int)FigureJoint.Hips] + new Vector3(0f, 0f, ahead);
+        });
+        t.Check($"alone: hands on the knees are nothing, and between the legs nobody can tell ({Signs(Hands(0.4f))}; {Signs(Hands(0.1f))})", Signs(Hands(0.4f)) == LoneSigns.Calm && Signs(Hands(0.1f)) == (LoneSigns.Calm | LoneSigns.Grown));
+
+        var point = Clip((_, joints) => joints.Fill(new Vector3(0f, 0.05f, 0f)));
+        t.Check($"alone: all of somebody in one point breaks nothing ({LoneLook.Of(point)})", (Signs(point) & ~LoneSigns.All) == 0);
     }
 
     // ---- kept ----

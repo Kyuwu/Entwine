@@ -153,6 +153,9 @@ if (args is ["carry-saved", ..])
 if (args is ["friend-saved", ..])
     return EnteringTests.FriendSaved(args[1..]);
 
+if (args is ["friends-saved", ..])
+    return EnteringTests.FriendsSaved(args[1..]);
+
 if (args is ["friend-aim", ..])
     return EnteringTests.FriendAims(args[1..]);
 
@@ -167,6 +170,9 @@ if (args is ["anims-facts", var factsTo])
 
 if (args is ["anims-library", var libraryTo, ..])
     return AnimsLibrary.Run(libraryTo, args.Length > 2 ? args[2] : "library");
+
+if (args is ["anims-solo", var soloTo, ..])
+    return AnimsSolo.Run(soloTo, args[2..]);
 
 if (args is ["anims-makes", "facts", var factsOf])
     return AnimsMakes.Facts(factsOf);
@@ -327,6 +333,7 @@ if (args.Contains("only"))
         case "cumstandins": CumStandInTests.Run(only); break;
         case "orbiter": OrbiterTests.Run(only); break;
         case "friend": FriendTests.Run(only); break;
+        case "ownsize": OwnSizeTests.Run(only); break;
         default:
             // Any suite by its own name, as "only RigTests".
             if (Suites.All.FirstOrDefault(s => s.Name.Equals(which, StringComparison.OrdinalIgnoreCase)) is not { } named)
@@ -546,12 +553,6 @@ if (args.Contains("scene-after"))
     foreach (var folder in args.Where(a => System.IO.Directory.Exists(a) && !a.StartsWith("draw=")))
         EnteringTests.SavedBeforeAfter(folder, seen, each);
     return 0;
-}
-
-if (args.FirstOrDefault(a => a.StartsWith("start=")) is { } startAt)
-{
-    var three = startAt[6..].Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-    (Entwine.Deform.PlugSolver.SkinFrom, Entwine.Deform.PlugSolver.SkinFull, Entwine.Deform.PlugSolver.SkinBack) = (three[0], three[1], three[2]);
 }
 
 if (args.Contains("shows-saved"))

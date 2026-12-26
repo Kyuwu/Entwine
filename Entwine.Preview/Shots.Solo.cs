@@ -87,10 +87,19 @@ internal static partial class Shots
 
         // The floating friend out and in the vagina: its row under the menu moves it to the anus or the mouth, and the one it is in takes it out.
         var friend = SoloRun(new SoloTouch(SoloHand.Friend, false, true), loops: false, ring: 0.4f).View;
-        (friend.ShowFriend, friend.FriendPicked, friend.FriendReach[0], friend.FriendReach[1], friend.FriendReach[2]) = (true, 0, true, true, true);
+        (friend.ShowFriend, friend.FriendIn[0], friend.FriendReach[0], friend.FriendReach[1], friend.FriendReach[2]) = (true, true, true, true, true);
         (friend.FriendCums, friend.FriendPullOut, friend.FriendDepth, friend.FriendAim) = (true, true, 0.8f, 1);
         Compose("solo-full-friend", new Vector2(376, 510), 1f, null,
             new Placed(new IntimateWindow(friend, () => true) { WindowName = "Entwine intimate###solo-full-friend" }, menuAt, Look: Palette.Intimate, Before: () => friend.Compact = false));
+
+        // In a round with somebody, who has the vagina: two friends in the others, and hers off in their row.
+        var both = Moment(_ => { });
+        (both.ShowSockets, both.SocketNames[0], both.SocketNames[1], both.SocketIn, both.MayPickSocket, both.SocketReach[0], both.SocketReach[1]) = (true, "Vagina", "Anus", 0, true, true, true);
+        (both.ShowFinish, both.MayFinish) = (true, true);
+        (both.ShowFriend, both.FriendsOut, both.FriendTaken[0], both.FriendIn[1], both.FriendIn[2]) = (true, 3, true, true, true);
+        (both.FriendReach[0], both.FriendReach[1], both.FriendReach[2], both.FriendCums) = (true, true, true, true);
+        Compose("solo-full-friends-with", new Vector2(376, 600), 1f, null,
+            new Placed(new IntimateWindow(both, () => true) { WindowName = "Entwine intimate###solo-full-friends-with" }, menuAt, Look: Palette.Intimate, Before: () => both.Compact = false));
 
         var cell = new Vector2(400, 340);
         var stripTop = 44 + cell.Y + 30;
@@ -250,6 +259,7 @@ internal static partial class Shots
                 !state.Active && game.Plugin.Toasts.All.Count == toasts && hand?.Act == null && ReferenceEquals(Theme.Look, Palette.Entwine) && !mine.Runtime.Spots.Exists(spot => spot.IsShaft && !mine.Runtime.Setup.Spots!.Contains(spot.Setup)));
             scene.Each = service.Tick;
 
+            game.Config.OffInDuty = false;
             busy = ConditionFlag.InCombat;
             scene.Frame();
             game.Command("intimate");

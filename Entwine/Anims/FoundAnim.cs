@@ -25,6 +25,23 @@ internal sealed record AnimPart(string Mod, string Option, EmoteId Emote, IReadO
     /// <summary> The bodies its option says it is made for, a bit each (<see cref="Bodies.Bit"/>); 0 when it does not say. Many emotes have one file for everybody, and then only this tells them apart. </summary>
     public int MadeFor { get; init; }
 
+    /// <summary> The way into it that the same option has, by body as <see cref="Files"/>; empty for one that has none. </summary>
+    public IReadOnlyDictionary<int, string> Starts { get; init; } = NoStarts;
+    private static readonly Dictionary<int, string> NoStarts = [];
+
+    /// <summary> The way in for a body that plays the file for this body, or that of the nearest one that has one; null for none. </summary>
+    public string? StartFor(int race)
+    {
+        if (Starts.Count == 0 || Bodies.TakesNoPart(race))
+            return null;
+        if (Starts.TryGetValue(race, out var own))
+            return own;
+        foreach (var near in Bodies.Nearest(race))
+            if (Starts.TryGetValue(near, out var file))
+                return file;
+        return null;
+    }
+
     /// <summary> The file its picture is drawn from, once somebody looked which are there. </summary>
     public string? Shown { get; init; }
 

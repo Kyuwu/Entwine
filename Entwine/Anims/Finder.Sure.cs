@@ -72,14 +72,14 @@ internal static partial class Finder
     }
 
     /// <summary> The first word for adults in a name, or null. Between brackets "dom" and "sub" are only the names of the parts, of a hug as well. </summary>
-    private static string? LewdIn(Phrase phrase, ModRead mod)
+    private static string? LewdIn(Phrase phrase, Func<bool> counts)
     {
         for (var i = 0; i < phrase.Tokens.Count; i++)
         {
             var token = phrase.Tokens[i];
             if (token.Is(WordKind.Lewd) && !(token.Depth > 0 && token.Text is "dom" or "sub" or "fdom" or "mdom" or "fsub" or "msub"))
                 return token.Text;
-            if (NumberForAdults(phrase.Text, phrase.Tokens, i) is { } number && !(i == 0 && number == "69" && mod.Counts))
+            if (NumberForAdults(phrase.Text, phrase.Tokens, i) is { } number && !(i == 0 && number == "69" && counts()))
                 return number;
         }
 
@@ -222,7 +222,7 @@ internal static partial class Finder
         // One out of a pack stands for itself, also when it is a group of its own there; otherwise everything the mod has is about this one animation. Where its files lie often says what they were called first.
         var pack = scene.Pack || scene.Mod.Scenes > Few;
         var names = scene.Pieces.SelectMany(p => new[] { p.G, p.O }).Distinct().ToList();
-        var lewd = words.Titles.Concat(names).Distinct().Select(n => LewdIn(n, scene.Mod)).FirstOrDefault(w => w != null)
+        var lewd = words.Titles.Concat(names).Distinct().Select(n => LewdIn(n, () => scene.Mod.Counts)).FirstOrDefault(w => w != null)
             ?? LewdIn(scene.Pieces.SelectMany(p => p.Said).Distinct(StringComparer.Ordinal))
             ?? LewdIn(scene.Pieces.SelectMany(p => p.Files.Values).Distinct(StringComparer.Ordinal), places: true)
             ?? (pack ? null : scene.Pieces.Select(p => p.Mod).Distinct().Select(m => m.Lewd).FirstOrDefault(w => w != null));
@@ -230,7 +230,20 @@ internal static partial class Finder
             return (true, $"\"{lewd}\" is for adults", false);
 
         // Its own name: the option's where it has one, otherwise the mod's.
-        var name = words.Titles[0];
+        return ByName(words.Titles[0], names);
+    }
+
+    /// <summary> Whether an animation is an everyday one by its title alone: for one that a pair sends, of which no more is said. One with a word beside "cuddle" that is not known, as somebody's name,
+    /// is as well: how the two move settles that, as the clips do for the user's own (<see cref="Settle.Adults"/>). </summary>
+    public static bool IsEveryday(string title)
+    {
+        var name = new Phrase(title);
+        return LewdIn(name, () => false) == null && ByName(name, []) is { Adult: false } or { Doubt: true };
+    }
+
+    /// <summary> By what an animation is called, and what the options are that it is made of. </summary>
+    private static (bool Adult, string Why, bool Doubt) ByName(Phrase name, List<Phrase> names)
+    {
         var open = name.Tokens.Where((t, i) => !name.IsLabel(i) && t.Depth < 2).ToList();
 
         // "Hug Pound": something two do for adults, whatever stands beside it. Not "hold" and "spoon", which are of every day too.

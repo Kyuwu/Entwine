@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Entwine.Deform;
 
 namespace Entwine.Pairing;
 
@@ -50,6 +51,15 @@ internal readonly record struct PairStatus(bool Published, long PublishedAt, str
 {
     /// <summary> Nothing sent, nothing received, nothing wrong. </summary>
     public static readonly PairStatus Nothing = new(false, 0, null, 0, string.Empty);
+}
+
+/// <summary> How the user's box for a pair and theirs stand, for the page of what pairs get. </summary>
+/// <param name="Any"> The user has anything to say in it now; and <paramref name="Went"/>: the box holds just that. </param>
+/// <param name="SentAt"> When it was written last, in this one's ticks; <see cref="BoxNotes.Never"/> for never. </param>
+/// <param name="Said"> What theirs says, null for nothing read; and how long ago they wrote it, in milliseconds, by their own clock and never less than since it was read. </param>
+internal readonly record struct BoxStanding(bool Any, bool Went, long SentAt, string? Said, long SaidAgo, string Problem)
+{
+    public static readonly BoxStanding Nothing = new(false, false, BoxNotes.Never, null, 0, string.Empty);
 }
 
 /// <summary> What went on with the mailbox lately, for a word of feedback in the window. </summary>
@@ -108,6 +118,7 @@ internal sealed class PairSync
 
         public string? Tag;
         public string? Received;
+        public ToolsWire.Knows Knows;
         public long ReceivedTime;
         public long ReceivedAt;
         public long FetchedAt = LongAgo;
@@ -127,6 +138,9 @@ internal sealed class PairSync
 
     /// <summary> Never writes "nothing" to a box that was not written with something in this session: a user who never has anything to say costs the mailbox nothing. </summary>
     public bool SkipEmpty { get; init; }
+
+    /// <summary> What these boxes say this Entwine knows, for pairs whose live box says nothing yet: in the setup boxes only. </summary>
+    public ToolsWire.Knows Knows { get; init; }
 
     private const int MaxGoodbyes = 64;
     private readonly List<(byte[] Secret, string Sender)> goodbyes = new();
@@ -237,6 +251,13 @@ internal sealed class PairSync
             return states.TryGetValue(identity, out var state) ? state.Received : null;
     }
 
+    /// <summary> What a pair's Entwine knows, as the newest box of theirs says; null while none was read. An Entwine from before says nothing. </summary>
+    public ToolsWire.Knows? KnowsOf(string identity)
+    {
+        lock (gate)
+            return states.TryGetValue(identity, out var state) && state.Received != null ? state.Knows : null;
+    }
+
     public PairStatus StatusOf(string identity)
     {
         lock (gate)
@@ -244,6 +265,18 @@ internal sealed class PairSync
             return states.TryGetValue(identity, out var state)
                 ? new PairStatus(state.Published != null, state.PublishedAt, state.Received, state.ReceivedAt, state.Problem)
                 : PairStatus.Nothing;
+        }
+    }
+
+    public BoxStanding StandingOf(string identity)
+    {
+        lock (gate)
+        {
+            if (!states.TryGetValue(identity, out var state))
+                return BoxStanding.Nothing with { Any = myCode.Length > 0 };
+
+            var ago = state.Received != null ? Math.Max(ticks() - state.ReceivedAt, wallClock() - state.ReceivedTime) : 0;
+            return new BoxStanding(myCode.Length > 0, state.Published == myCode, state.Published != null ? state.PublishedAt : BoxNotes.Never, state.Received, ago, state.Problem);
         }
     }
 
@@ -417,7 +450,7 @@ internal sealed class PairSync
                 continue;
 
             var address = addressOf(secret, identity);
-            var blob = PairCrypto.Seal(secret, identity, address, new BoxContent(wallClock(), identity, wanted, knock));
+            var blob = PairCrypto.Seal(secret, identity, address, new BoxContent(wallClock(), identity, wanted, knock, Knows));
             var result = await mailbox.PutAsync(MailKind.Box, address, blob, PairCrypto.WriteToken(device, address), cancel).ConfigureAwait(false);
             lock (gate)
             {
@@ -605,6 +638,7 @@ internal sealed class PairSync
 
                 state.ReceivedTime = content.Time;
                 state.Received = content.Setup;
+                state.Knows = content.Knows;
                 state.ReceivedAt = now;
                 if (state.Problem.StartsWith("What is in", StringComparison.Ordinal))
                     state.Problem = string.Empty;

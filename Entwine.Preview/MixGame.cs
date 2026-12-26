@@ -16,11 +16,13 @@ using Entwine.Anims;
 using Entwine.Companions;
 using Entwine.Cum;
 using Entwine.Deform;
+using Entwine.Pairing;
 using Entwine.Pairs;
 using Entwine.Tests;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
+using CharacterModes = FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes;
 using Character = FFXIVClientStructs.FFXIV.Client.Game.Character.Character;
 using ObjectType = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType;
 
@@ -53,8 +55,12 @@ internal sealed unsafe class MixGame : IDisposable
 
         /// <summary> A posing tool holds the pose: the game builds none, and what was in memory stays. </summary>
         public bool Posed;
-    }
 
+        /// <summary> How far from their place they are drawn, as who sits on a chair is; and the size of what is for adults on this body, with what an animation of the game makes of it while one plays. </summary>
+        public Vector3 Seat;
+        public float Own = 1f, Shrinks = 1f;
+        public bool Loops;
+    }
 
     public readonly FakeGame Game = new();
     public readonly OrbiterService Friend;
@@ -86,6 +92,10 @@ internal sealed unsafe class MixGame : IDisposable
 
     /// <summary> Where the companion walks to by itself; null while it stays. </summary>
     public Vector3? LinaGoes;
+
+    /// <summary> The pair can be asked for an animation and asks for one, through a made-up seam (<see cref="WithAPair"/>); null where a run is not about that. </summary>
+    public MadeUpPairs? Pair;
+    public const string MiraIs = "mira";
 
     private readonly OrbiterBody body;
     private readonly System.Threading.ManualResetEventSlim over = new();
@@ -165,6 +175,39 @@ internal sealed unsafe class MixGame : IDisposable
 
     private readonly MixLook linaLook;
 
+    /// <summary> From now on the pair plays animations with the user, everybody has a size of their own, and the game asks each character how its sounds count. </summary>
+    public void WithAPair()
+    {
+        Pair = new MadeUpPairs(() => (long)ms);
+        Pair.Seen.Add(new AnimPal(MiraIs, Mira, People[Mira].Index, People[Mira].Id));
+        Anims.Pairs = Pair;
+        CharaMuteChecks.KnownGame();
+        (People[Aria].Own, People[Lina].Own, People[Mira].Own) = (1.25f, 1f, 0.9f);
+        foreach (var one in People.Values)
+            CharaMuteChecks.Born((Character*)one.Actor);
+        (Game.Config.AnimSounds, Game.Config.AnimEffects) = (false, true);
+    }
+
+    /// <summary> Who is no longer in the game's table, with what lay in memory where they were. </summary>
+    public readonly List<(nint At, byte[] Was)> Left = new();
+
+    /// <summary> What is opened, looked at or packed for a pair on a worker is there before the next frame, or some frames later, as drawn by lot. </summary>
+    private void WaitForPair()
+    {
+        foreach (var (field, tasks) in new[] { ("round", new[] { "Pack" }), ("coming", new[] { "Work" }), ("duo", new[] { "Work" }), ("looks", new[] { string.Empty }) })
+        {
+            var on = typeof(AnimService).GetField(field, Any)!.GetValue(Anims);
+            foreach (var name in tasks)
+            {
+                if ((name.Length == 0 ? on : on?.GetType().GetField(name, Any)!.GetValue(on)) is Task { IsCompleted: false } work && opens-- <= 0)
+                {
+                    ((IAsyncResult)work).AsyncWaitHandle.WaitOne(5000);
+                    opens = lot.Next(12);
+                }
+            }
+        }
+    }
+
     private void Hear(string line)
     {
         lock (Log)
@@ -239,6 +282,14 @@ internal sealed unsafe class MixGame : IDisposable
         one.Drawn = (Human*)Block(sizeof(Human));
         *(nint*)one.Drawn = calls[1];
         ((CharacterBase*)one.Drawn)->Skeleton = one.Fake.Skel;
+        if (Pair != null)
+        {
+            // A copy for group pose has the answer the other one has then.
+            CharaMuteChecks.Born((Character*)one.Actor);
+            if (key != null)
+                *((byte*)&((Character*)one.Actor)->SoundVolumeCategoryOverride + 1) = *((byte*)&((Character*)People[name].Actor)->SoundVolumeCategoryOverride + 1);
+        }
+
         People[key ?? name] = one;
         Settle(one);
         return one;
@@ -251,6 +302,8 @@ internal sealed unsafe class MixGame : IDisposable
 
         AnimWorld.Table->Objects.IndexSorted[one.Index] = (GameObject*)null;
         gone.Add(one.Fake);
+        if (Pair != null)
+            Left.Add(((nint)one.Actor, new ReadOnlySpan<byte>(one.Actor, sizeof(Character)).ToArray()));
     }
 
     private readonly List<FakeCharacter> gone = new();
@@ -263,6 +316,12 @@ internal sealed unsafe class MixGame : IDisposable
         one.Actor->Position = one.Place;
         one.Actor->Rotation = one.Facing;
         one.Actor->DrawOffset = new Vector3(0f, one.Up, 0f);
+        ((DrawObject*)one.Drawn)->Object.Position = one.Place + new Vector3(0f, one.Up, 0f);
+        ref var mode = ref ((Character*)one.Actor)->Mode;
+        if (one.Loops)
+            mode = CharacterModes.EmoteLoop;
+        else if (mode == CharacterModes.EmoteLoop)
+            mode = CharacterModes.Normal;
     }
 
     public bool LinaOut => summoned != null;
@@ -327,7 +386,7 @@ internal sealed unsafe class MixGame : IDisposable
 
                 var one = People[name];
                 var copy = Comes(name, one.Look, index, one.Place, one.Facing, $"{name} posed");
-                (copy.Small, copy.Up) = (one.Small, one.Up);
+                (copy.Small, copy.Up, copy.Seat, copy.Own, copy.Shrinks, copy.Loops) = (one.Small, one.Up, one.Seat, one.Own, one.Shrinks, one.Loops);
                 Settle(copy);
             }
         }
@@ -440,6 +499,12 @@ internal sealed unsafe class MixGame : IDisposable
             opens = lot.Next(12);
         }
 
+        if (Pair != null)
+        {
+            WaitForPair();
+            Pair.Step();
+        }
+
         Anims.Tick();
         if (TabOpen)
             _ = Anims.Tiles;
@@ -455,10 +520,12 @@ internal sealed unsafe class MixGame : IDisposable
         foreach (var one in People.Values)
         {
             Settle(one);
-            one.Fake.Place(one.Place + Vector3.UnitY * one.Up, one.Facing * 180f / MathF.PI, one.Look.Size);
+            one.Fake.Place(one.Place + one.Seat + Vector3.UnitY * one.Up, one.Facing * 180f / MathF.PI, one.Look.Size);
             if (one.Posed)
                 continue;
             one.Look.Stand(one.Fake, Time + one.Index);
+            if (Pair != null)
+                Shape(one);
             one.Fake.ResetPose();
         }
 
@@ -467,6 +534,18 @@ internal sealed unsafe class MixGame : IDisposable
         FriendGame.Set(Friend, "lastFrame", FriendGame.Get<System.Diagnostics.Stopwatch>(Friend, "clock").ElapsedMilliseconds - (long)(dt * 1000f) - 1);
         hook.Invoke(Game.Plugin, null);
         Game.Plugin.Intimate.Draw();
+    }
+
+    /// <summary> The size of what is for adults as the body has it; an animation of the game that plays makes its end another size, all along or more and less. Never the same to the bit in two frames, as no bone
+    /// is of a body that breathes. </summary>
+    private void Shape(One one)
+    {
+        var own = one.Own * (1f + 1e-4f * MathF.Sin(7f * Time));
+        foreach (var bone in one.Fake.Partials[0].Bones)
+        {
+            if (bone.Name.StartsWith("iv_ochinko", StringComparison.Ordinal))
+                bone.Scale = new Vector3(own * (one.Loops && bone.Name[^1] >= 'd' ? one.Shrinks + (one.Shrinks > 0.7f ? 0.1f * MathF.Sin(4f * Time) : 0f) : 1f));
+        }
     }
 
     /// <summary> The friend's model that shows this frame, by its id; empty while none does. </summary>

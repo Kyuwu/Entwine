@@ -10,7 +10,7 @@ namespace Entwine.Anims;
 /// main thread, and the deformer has it laid in the render hook before anything else looks at the bodies. Bodies are known by their names, so one that is drawn anew, or made anew as in
 /// group pose, goes on where the others are. Every call with the deformer's gate held; nothing new is made in a frame.
 /// </summary>
-internal sealed class AnimLayer
+internal sealed partial class AnimLayer
 {
     /// <summary> What Sync, Line up and the menu say while they leave the two alone. </summary>
     public const string Words = "An animation plays.";
@@ -28,11 +28,14 @@ internal sealed class AnimLayer
     private IReadOnlyList<FittedMotion>? next;
     private string[] nextNames = [];
     private AnimBody[] nextFits = [];
+    private AnimSpots nextSpots;
 
-    private string[] asked = [];
-    private AnimBody?[] seen = [];
+    private readonly AnimSight sight = new();
 
     private float share, shareVelocity;
+
+    /// <summary> How fast it goes over to the pace that two screens have together: two thirds of the way in this time, in seconds. </summary>
+    private const float SharedEase = 0.15f;
 
     public AnimLayer() => Array.Fill(names, string.Empty);
 
@@ -43,11 +46,38 @@ internal sealed class AnimLayer
     public bool Plays => play.Playing || next != null;
 
     /// <summary> Somebody is still shown in it, if only on the way back. </summary>
-    public bool Shows => play.Shows || next != null;
+    public bool Shows => play.Shows || next != null || Guest.Shows;
 
     /// <summary> How far its clock is, in its own seconds; and how fast that goes: 1 as it was made. </summary>
     public double Clock => play.Clock;
+
+    /// <summary> And how far it will be in the frame that comes, for telling a pair and for what they say: seen from between two frames the clock is a frame behind, and that is another time on a screen
+    /// that makes thirty a second than on one that makes a hundred. </summary>
+    public double Soon => play.Clock + step;
+    private double step;
     public float Speed { get; private set; } = 1f;
+
+    /// <summary> After how many of its seconds everybody begins again together, 0 for never (<see cref="AnimPlay.Round"/>). </summary>
+    public double Round => play.Round;
+
+    /// <summary> How fast this screen alone would let it run: the user's own speed, or intimate mode's pace. For telling a pair, so it says where that is going and not how far on the way it is:
+    /// their screen takes the same steps a moment later, and the two would each correct the other on the way. </summary>
+    public float Wish { get; private set; } = 1f;
+
+    /// <summary> How fast it has to go while it is played with a pair, for both screens to be at the same place in it; null for as this screen alone has it. </summary>
+    public float? Shared { get; set; }
+
+    /// <summary> The one of the two who is only drawn where the other stands, while it is played with a pair. </summary>
+    public AnimGuest Guest { get; } = new();
+
+    /// <summary> How the two are made that a pair would like to play an animation on, whatever plays or is chosen meanwhile. </summary>
+    public AnimSight Pair { get; } = new();
+
+    /// <summary> The other one of the two it plays on, by name; empty while it plays on nobody or on the user alone, and in a dance, where whoever dances along stands on a spot of their own. </summary>
+    public string With => Together && play.Playing && play.People == 2 && next == null ? names[1] : string.Empty;
+
+    /// <summary> How the two are set apart by hand in what plays: it stays as it was until the next one begins. </summary>
+    public AnimApart Apart { get; } = new();
 
     /// <summary> How fast it goes while no pace is set: as the user set the speed of their own animations. </summary>
     public float Rest { get; set; } = 1f;
@@ -66,39 +96,23 @@ internal sealed class AnimLayer
     // ---- the bodies, before it can be made to measure ----
 
     /// <summary> It is still asked how some bodies are made. </summary>
-    public bool Asks => asked.Length > 0;
+    public bool Asks => sight.Asks;
 
     /// <summary> Asks how these bodies are made, and forgets who was asked for before: seen at the next frame that has them all drawn. </summary>
-    public void Ask(params string[] who) => (asked, seen) = (who, new AnimBody?[who.Length]);
+    public void Ask(params string[] who) => sight.Ask(who);
 
     /// <summary> The bodies asked for, in that order, once: null while they were not all seen. </summary>
-    public AnimBody[]? TakeSeen()
-    {
-        if (seen.Length == 0 || Array.Exists(seen, body => body == null))
-            return null;
-
-        var all = Array.ConvertAll(seen, body => body!.Value);
-        (asked, seen) = ([], []);
-        return all;
-    }
-
-    private void Look(IReadOnlyList<Member> members)
-    {
-        for (var i = 0; i < asked.Length; i++)
-        {
-            if (seen[i] == null && Find(members, asked[i]) is { Editor: { Ready: true } editor } member && AnimPose.BonesOf(editor, member.Race) is { } bones)
-                seen[i] = new AnimBody(bones, editor.RootScale.Y, TakesPart(member));
-        }
-    }
+    public AnimBody[]? TakeSeen() => sight.Take();
 
     /// <summary> Whether an animation may ever be laid on this body, everyday ones too: not on a Lalafell or a child, and not on one of which that was not read. </summary>
-    private static bool TakesPart(Member member) => !member.NoAdult && !Bodies.TakesNoPart(member.Race);
+    internal static bool TakesPart(Member member) => !member.NoAdult && !Bodies.TakesNoPart(member.Race);
 
     // ---- playing ----
 
     /// <summary> Plays this from now on in place of what plays: everybody goes there from how they are shown. <paramref name="who"/> has whom each part of the cast is for and <paramref name="bodies"/>
-    /// what it was made to measure for. <paramref name="goesOn"/>: the same animation with the parts or the bodies changed, so it goes on where it is. </summary>
-    public void Begin(IReadOnlyList<FittedMotion> cast, string[] who, AnimBody[] bodies, bool goesOn = false)
+    /// what it was made to measure for. <paramref name="goesOn"/>: the same animation with the parts or the bodies changed, so it goes on where it is; otherwise it begins
+    /// <paramref name="at"/> so many of its seconds. <paramref name="spots"/>: who of two has which part, and how they are set apart as one begins: one that goes on keeps that. </summary>
+    public void Begin(IReadOnlyList<FittedMotion> cast, string[] who, AnimBody[] bodies, bool goesOn = false, double? at = null, AnimSpots spots = default)
     {
         if (Failure != null)
             return;
@@ -111,16 +125,94 @@ internal sealed class AnimLayer
                 continue;
 
             play.Stop();
-            (next, nextNames, nextFits) = (cast, who, bodies);
+            (next, nextNames, nextFits, nextSpots) = (cast, who, bodies, spots);
             return;
         }
 
         for (var i = 0; i < who.Length; i++)
             (names[i], fits[i]) = (who[i], bodies[i]);
         if (goesOn && play.Playing)
+        {
             play.Swap(cast);
+            spots = spots with { Apart = Apart.Kept };
+        }
         else
-            play.Start(cast);
+        {
+            play.Start(cast, at);
+            Turn++;
+        }
+
+        var moved = spots.IMove ? 0 : 1;
+        Apart.Begin(spots, cast.Count == 2 ? cast[moved].Far * bodies[moved].Size : 0f);
+    }
+
+    /// <summary> Nobody else is on their way out of the places these two would have, so they can begin at once. </summary>
+    public bool FreeFor(string[] who, string guest)
+    {
+        for (var i = 0; i < who.Length; i++)
+        {
+            if (names[i].Length > 0 && names[i] != who[i] && play.ShowsOn(i))
+                return false;
+        }
+
+        return Guest.FreeFor(guest);
+    }
+
+    /// <summary> Another number for every animation that begins, for whoever plays its sounds; and whether one is on that may be heard. </summary>
+    public int Turn { get; private set; }
+    public bool Sounds => play.People > 0 && Failure == null;
+
+    private readonly Vector3[] heardAt = new Vector3[AnimPlay.Most];
+
+    /// <summary> Where somebody in it is drawn, a little over the ground, in the world. </summary>
+    public Vector3 PlaceOf(int person) => heardAt[person];
+
+    /// <summary> The body somebody in it has, by its number; 0 for nobody. </summary>
+    public int BodyOf(int person) => person < on.Length && on[person] is { } who ? who.Race : 0;
+
+    /// <summary> The sounds that came up since this was last asked, and who of the animation makes them. </summary>
+    public void TakeSounds(List<(int Person, SoundCue Cue)> into) => play.TakeSounds(into);
+
+    /// <summary> The effects that came up since this was last asked, and who of the animation makes them. </summary>
+    public void TakeEffects(List<(int Person, EffectCue Cue)> into) => play.TakeEffects(into);
+
+    /// <summary> The effects that are out, each to be told where it is. </summary>
+    public List<EffectSpot> Spots { get; } = new();
+
+    /// <summary> Somebody in it takes no part in anything for adults. </summary>
+    public bool Shy
+    {
+        get
+        {
+            for (var i = 0; i < play.People && i < on.Length; i++)
+            {
+                if (on[i] is { NoAdult: true })
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary> Once a frame, after everything is where it ends up: where the effects that are out go. </summary>
+    public void Place()
+    {
+        foreach (var spot in Spots)
+        {
+            if (spot.Person >= on.Length || on[spot.Person] is not { Animated: true, Editor: { Ready: true } editor })
+                continue;
+            if (play.TimeIn(spot.Person, spot.Cue, out var time))
+                spot.Time = time;
+
+            var (at, turn) = spot.On.Of(spot.Time);
+            var bone = spot.On.Bone == AttachPoints.Feet.Bone ? default : editor.Find(spot.On.Bone);
+            if (spot.On.Bone != AttachPoints.Feet.Bone && bone.Valid && editor.TryGet(bone, out var held))
+                (at, turn) = (held.Pos + Vector3.Transform(at, held.Rot), held.Rot * turn);
+
+            at += Vector3.Transform(spot.Cue.Off, turn);
+            (spot.At, spot.Turn, spot.Size) = (editor.ToWorld(at), Quaternion.Normalize(editor.RootRotation * turn * spot.Cue.Turn), spot.Cue.Size * MathF.Abs(editor.RootScale.Y));
+            spot.Known = float.IsFinite(spot.At.X + spot.At.Y + spot.At.Z) && float.IsFinite(spot.Turn.X + spot.Turn.Y + spot.Turn.Z + spot.Turn.W);
+        }
     }
 
     /// <summary> Says which opening it is made for, for as long as it plays; empty for none. </summary>
@@ -129,10 +221,11 @@ internal sealed class AnimLayer
     /// <summary> Everybody goes back to what the game has them do. </summary>
     public void Stop()
     {
-        next = null;
+        (next, Shared, Along) = (null, null, false);
         play.Stop();
+        Guest.Stop();
         Meant(string.Empty, string.Empty, string.Empty);
-        (asked, seen) = ([], []);
+        sight.Forget();
     }
 
     /// <summary> Lets go of everybody at once: the bodies are gone, or Entwine is. </summary>
@@ -140,6 +233,7 @@ internal sealed class AnimLayer
     {
         Stop();
         play.Drop();
+        Guest.Drop();
         Array.Fill(names, string.Empty);
         Array.Clear(on);
         (share, shareVelocity, Speed) = (0f, 0f, Rest);
@@ -152,28 +246,38 @@ internal sealed class AnimLayer
         Drop();
     }
 
-    /// <summary> Once a frame, before <see cref="Frame"/> or after it: the pace of intimate mode while it is on, eased to and back from. </summary>
-    public void Pace(bool paced, float pace, float dt)
+    /// <summary> Once a frame, before <see cref="Frame"/> or after it: the pace of intimate mode while it is on, eased to and back from. <paramref name="goal"/>: what that is on its way to, where it is
+    /// going over from one to another. </summary>
+    public void Pace(bool paced, float pace, float dt, float? goal = null)
     {
         share = Math.Clamp(DeformMath.Ease(share, paced ? 1f : 0f, ref shareVelocity, dt, PaceModel.EaseFor), 0f, 1f);
-        Speed = Rest + (PaceModel.Clamp(pace) - Rest) * share;
+        Wish = paced ? PaceModel.Clamp(goal ?? pace) : Rest;
+        if (Shared == null)
+            Speed = Rest + (PaceModel.Clamp(pace) - Rest) * share;
     }
 
     /// <summary> Once a frame, right after the editors began: time goes on, and everybody it plays on is laid as they have it now. <paramref name="time"/>: how fast the game's own time goes
     /// for the user, 0 while group pose holds everything still. </summary>
-    public void Frame(IReadOnlyList<Member> members, float dt, float time = 1f)
+    /// <param name="other"> This is one of a pair's, after the user's own (<see cref="Deformer.Others"/>): whoever that one has already is left to it. </param>
+    public void Frame(IReadOnlyList<Member> members, float dt, float time = 1f, bool other = false)
     {
-        for (var i = 0; i < members.Count; i++)
+        step = 0.0;
+        for (var i = 0; !other && i < members.Count; i++)
             members[i].Animated = members[i].Laid = members[i].Everyday = false;
         if (Failure != null)
             return;
 
-        if (asked.Length > 0)
-            Look(members);
+        if (sight.Asks)
+            sight.Look(members);
+        if (Pair.Asks)
+            Pair.Look(members);
         if (next != null && !play.Shows)
-            Begin(next, nextNames, nextFits);
+            Begin(next, nextNames, nextFits, spots: nextSpots);
         if (!play.Shows)
             return;
+
+        if (Shared is { } both)
+            Speed += (both - Speed) * (1f - MathF.Exp(-(float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f) / SharedEase));
 
         // Looked at before anybody is laid. Where one of them is drawn as a body that takes no part, as after a redraw, it is over for all in this same frame, without a way back.
         for (var i = 0; i < names.Length; i++)
@@ -182,30 +286,47 @@ internal sealed class AnimLayer
                 continue;
 
             on[i] = Find(members, names[i]);
-            if (!play.ShowsOn(i) || on[i] is not { Editor.Ready: true } drawn || TakesPart(drawn))
+            if (other && on[i] is { Laid: true } or { Animated: true })
+            {
+                Drop();
+                return;
+            }
+
+            if (!play.ShowsOn(i) || on[i] is not { Editor.Ready: true } drawn || TakesPart(drawn) || LetGoOf(i))
                 continue;
 
             Drop();
             return;
         }
 
+        step = -play.Clock;
         play.Step(dt, Speed * (float.IsFinite(time) ? Math.Clamp(time, 0f, 1f) : 1f));
-        var other = false;
+        step += play.Clock;
+        Apart.Step(dt);
+        var changed = false;
         for (var i = 0; i < names.Length; i++)
         {
             if (names[i].Length == 0 || on[i] is not { Editor: { Ready: true } editor } member)
                 continue;
 
-            play.Tell(i, member, play.Lay(i, editor));
+            play.Tell(i, member, play.Lay(i, editor, play.People == 2 && Apart.Moves(user: i == 0) ? Apart.Shown : default));
             if (!member.Animated)
                 continue;
 
-            other |= member.Race != fits[i].Bones.Model || editor.BonesIn(0) != fits[i].Bones.Names.Length || MathF.Abs(editor.RootScale.Y - fits[i].Size) > 0.01f;
+            heardAt[i] = editor.GameRootPosition + new Vector3(0f, 0.8f, 0f);
+            changed |= member.Race != fits[i].Bones.Model || editor.BonesIn(0) != fits[i].Bones.Names.Length || MathF.Abs(editor.RootScale.Y - fits[i].Size) > 0.01f;
             if (member.IsLocal)
                 Spot = (editor.GameRootPosition, LineUpMath.Yaw(editor.GameRootRotation));
         }
 
-        another = other ? another + (float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f) : 0f;
+        another = changed ? another + (float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f) : 0f;
+    }
+
+    /// <summary> Once a frame after <see cref="Frame"/>, before the engine's step: whoever is only drawn where the other one stands goes there (<see cref="AnimGuest"/>). </summary>
+    public void Place(Member? host, Member? guest, float dt)
+    {
+        if (Failure == null && Guest.Name.Length > 0)
+            Guest.Place(host, guest, OnFeet(Guest.Name), dt);
     }
 
     /// <summary> The body of this name that it plays on this frame; null when it does not. </summary>
@@ -227,7 +348,7 @@ internal sealed class AnimLayer
         return at >= 0 && (next != null ? next[at] : play.MotionOf(at)) is { OnFeet: true };
     }
 
-    private static Member? Find(IReadOnlyList<Member> members, string name)
+    internal static Member? Find(IReadOnlyList<Member> members, string name)
     {
         for (var i = 0; i < members.Count; i++)
         {

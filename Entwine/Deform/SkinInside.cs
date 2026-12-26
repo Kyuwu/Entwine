@@ -5,8 +5,11 @@ namespace Entwine.Deform;
 
 internal sealed partial class PlugState
 {
-    /// <summary> How deep the line of each of its bones lies under the skin of the body it is in, in metres, as last asked: below 0 where it is out of it; infinity where that skin is far. </summary>
+    /// <summary> How deep the line of each of its bones lies under the skin of the body it is in, in metres, as last asked: below 0 where it is out of it; infinity where it was not asked. </summary>
     public readonly float[] UnderSkin = new float[PlugSolver.MaxBones];
+
+    /// <summary> How much that skin counts by now, 0 to 1: read while it is in already, it comes over a moment. </summary>
+    public float UnderCounts;
 
     /// <summary> How deep there is room for it in the socket it is in, in metres, eased; 0 while it is in none. </summary>
     public float RoomSkin;
@@ -19,11 +22,15 @@ internal sealed partial class LinkEngine
     /// <summary> In how many steps along each bone the skin round it is asked for. </summary>
     private const int UnderSteps = 2;
 
-    /// <summary> A plug asked a body's skin this step. </summary>
-    private bool skinInsideAsked;
+    /// <summary> The last step in which a plug asked the skin of the body it is in. </summary>
+    private long insideSkinStep = -1;
 
-    /// <summary> The deepest anything goes, in metres on a body of usual size: past the hips, and down a throat. What is longer is packed closer together before that. </summary>
-    private const float DeepestHips = 0.16f, DeepestThroat = 0.20f;
+    /// <summary> How long the skin of a body takes to count for what is in it already, once it was read, and to count no longer, in seconds. </summary>
+    private const float UnderComes = 0.3f;
+
+    /// <summary> The deepest anything goes in a body whose skin was read, in metres on a body of usual size: past the hips, and down a throat. What is longer is packed closer together before that.
+    /// One whose skin was not read has no such end: longer than any way in. </summary>
+    private const float DeepestHips = 0.16f, DeepestThroat = 0.20f, DeepestUnread = 0.6f;
 
     /// <summary> Where the way in runs out of the body, it ends: from this deep on, wholly so from the second, its line has to lie this far under the skin; and it ends this much before the place where it does not.
     /// Nearer the opening the skin is always close, and what is in is only made thinner. In metres on a body of usual size. </summary>
@@ -36,38 +43,68 @@ internal sealed partial class LinkEngine
     private bool SolveInside(PlugState plug, SocketState socket, ReadOnlySpan<Xform> rest, SocketTarget target, in PlugSettings settings, float dt)
     {
         var solver = plug.Solver;
-        if (!ReferenceEquals(plug.RoomIn, socket))
-            (plug.RoomIn, plug.RoomSkin) = (socket, 0f);
-        if (!SkinInside || socket.Setup.Kind != SocketKind.Hole || plug.Owner.Editor is not { Ready: true } editor || socket.Owner.Editor is not { Ready: true } body)
+        var fresh = !ReferenceEquals(plug.RoomIn, socket);
+        if (fresh)
+            (plug.RoomIn, plug.RoomSkin, plug.UnderCounts) = (socket, 0f, 0f);
+        if (!SkinInside || socket.Setup.Kind != SocketKind.Hole || plug.Owner.Editor is not { Ready: true } editor)
             return solver.Solve(rest, target, settings);
+
+        var metres = MathF.Max(editor.WorldPerModel, 1e-4f);
+        if (socket.Owner.Editor is not { Ready: true } body)
+        {
+            // That body is being made anew: what is in it stays as deep and as thin as it was meanwhile.
+            target.RoomMost = plug.RoomSkin / metres;
+            if (!solver.Solve(rest, target, settings))
+                return false;
+
+            KeepUnderSkin(plug, null, 0, editor, settings.SkinRadius);
+            return true;
+        }
 
         var throat = InThroat(socket);
         var size = body.WorldPerModel;
-        var metres = MathF.Max(editor.WorldPerModel, 1e-4f);
-        var most = (throat ? DeepestThroat : DeepestHips) * size;
+        var skin = SkinRound(socket.Owner);
+        var most = (skin == null ? DeepestUnread : throat ? DeepestThroat : DeepestHips) * size;
         target.RoomMost = most / metres;
         if (!solver.Solve(rest, target, settings))
             return false;
 
         // Looked along as deep as it would go: where it ends then does not depend on where it ended a frame ago.
-        var room = solver.Tubed && solver.Depth > 0f && TouchOf(socket.Owner) is { } skin ? MathF.Min(most, RoomUnder(solver, rest.Length, editor, skin, throat, size, most)) : most;
+        // The head's own skin is that of its mouth too, which lies round what is in it: down the throat the neck's counts, and the body's under it.
+        var skip = TouchSkin.SkipArms | (throat ? TouchSkin.SkipHead : 0);
+        plug.UnderCounts = fresh && skin != null ? 1f : Math.Clamp(plug.UnderCounts + (skin != null ? dt : -dt) / UnderComes, 0f, 1f);
+        var room = solver.Tubed && solver.Depth > 0f && skin != null ? MathF.Min(most, RoomUnder(solver, rest.Length, editor, skin, skip, size, most)) : most;
         plug.RoomSkin = plug.RoomSkin > 0f ? plug.RoomSkin + Math.Clamp(room - plug.RoomSkin, -RoomLess * size * dt, RoomMore * size * dt) : room;
-        if (plug.RoomSkin < most - 1e-4f)
+        if (MathF.Abs(plug.RoomSkin - most) > 1e-4f)
         {
             target.RoomMost = plug.RoomSkin / metres;
             if (!solver.Solve(rest, target, settings))
                 return false;
         }
 
-        KeepUnderSkin(plug, socket, settings.SkinRadius);
+        KeepUnderSkin(plug, skin, skip, editor, settings.SkinRadius);
         return true;
     }
 
-    /// <summary> How deep along the chain as solved, in metres past the entrance, its line first comes too near the body's skin, or out of it; "most" where it does not. </summary>
-    private float RoomUnder(PlugSolver solver, int n, PoseEditor editor, TouchSkin skin, bool throat, float size, float most)
+    /// <summary> The skin of a body that something is in, as the body stands now, or null where it was not read: taken anew once a step, for a hug, a kiss and what the body answers a stroke with
+    /// have moved it since the step began. </summary>
+    private TouchSkin? SkinRound(Member body)
     {
-        skinInsideAsked = true;
-        var skip = TouchSkin.SkipArms | (throat ? TouchSkin.SkipHead : 0);
+        if (body.Touch == null)
+            return null;
+
+        if (insideSkinStep != stepCount)
+        {
+            insideSkinStep = stepCount;
+            touchStamp++;
+        }
+
+        return TouchOf(body);
+    }
+
+    /// <summary> How deep along the chain as solved, in metres past the entrance, its line first comes too near the body's skin, or out of it; "most" where it does not. </summary>
+    private static float RoomUnder(PlugSolver solver, int n, PoseEditor editor, TouchSkin skin, int skip, float size, float most)
+    {
         var entrance = solver.EntranceAt * editor.WorldPerModel;
         var (along, lastInto, lastSpare) = (0f, 0f, float.PositiveInfinity);
         for (var i = 0; i < n; i++)
@@ -81,9 +118,7 @@ internal sealed partial class LinkEngine
                 if (into < EndFrom * size)
                     continue;
 
-                // Far from any skin is deep inside.
-                var under = -skin.Distance(Vector3.Lerp(from, to, s / (float)steps), out _, skip);
-                var spare = float.IsFinite(under) ? under - EndUnder * size * DeformMath.SmoothStep(EndFrom * size, EndFull * size, into) : float.PositiveInfinity;
+                var spare = skin.Under(Vector3.Lerp(from, to, s / (float)steps), skip) - EndUnder * size * DeformMath.SmoothStep(EndFrom * size, EndFull * size, into);
                 if (spare < 0f)
                 {
                     var share = float.IsFinite(lastSpare) ? lastSpare / (lastSpare - spare) : 0.5f;
@@ -99,43 +134,44 @@ internal sealed partial class LinkEngine
         return most;
     }
 
-    /// <summary> Right after a plug was solved in its socket: makes thinner what the body's own skin has no room for. Bodies whose skin was not read go by their measured width alone, as before. </summary>
-    private void KeepUnderSkin(PlugState plug, SocketState socket, float radius)
+    /// <summary> Right after a plug was solved in its socket: makes thinner what the body's own skin has no room for. Bodies whose skin was not read go by their measured width alone, as before;
+    /// one whose skin is known no longer goes by what it was last, less and less. </summary>
+    private static void KeepUnderSkin(PlugState plug, TouchSkin? skin, int skip, PoseEditor editor, float radius)
     {
         var solver = plug.Solver;
         var under = plug.UnderSkin;
-        Array.Fill(under, float.PositiveInfinity);
+        if (skin != null || plug.UnderCounts <= 0f)
+            Array.Fill(under, float.PositiveInfinity);
         var n = Math.Min(plug.Count, PlugSolver.MaxBones);
-        if (!SkinInside || n < 2 || socket.Setup.Kind != SocketKind.Hole || !(radius > 0f) || plug.Owner.Editor is not { Ready: true } editor)
+        if (n < 2 || !(radius > 0f) || plug.UnderCounts <= 0f)
             return;
 
         var first = 1;
         while (first < n && !(solver.SkinShare(first) > 0f))
             first++;
-        if (first >= n || TouchOf(socket.Owner) is not { } skin)
+        if (first >= n)
             return;
 
-        // The head's own skin is that of its mouth too, which lies round what is in it: down the throat the neck's counts, and the body's under it.
-        skinInsideAsked = true;
-        var skip = TouchSkin.SkipArms | (InThroat(socket) ? TouchSkin.SkipHead : 0);
         var metres = MathF.Max(editor.WorldPerModel, 1e-4f);
         var last = float.PositiveInfinity;
         for (var i = first - 1; i < n; i++)
         {
-            var (from, to) = (editor.ToWorld(solver.Bones[i].Pos), editor.ToWorld(i + 1 < n ? solver.Bones[i + 1].Pos : solver.TipEnd));
-            var least = last;
-            for (var s = 1; s <= UnderSteps; s++)
+            if (skin != null)
             {
-                // The half of a bone's piece on to the next one is the next one's to carry as well.
-                last = -skin.Distance(Vector3.Lerp(from, to, s / (float)UnderSteps), out _, skip);
-                if (last == float.NegativeInfinity)
-                    last = float.PositiveInfinity;
-                least = MathF.Min(least, last);
+                var (from, to) = (editor.ToWorld(solver.Bones[i].Pos), editor.ToWorld(i + 1 < n ? solver.Bones[i + 1].Pos : solver.TipEnd));
+                var least = last;
+                for (var s = 1; s <= UnderSteps; s++)
+                {
+                    // The half of a bone's piece on to the next one is the next one's to carry as well.
+                    last = skin.Under(Vector3.Lerp(from, to, s / (float)UnderSteps), skip);
+                    least = MathF.Min(least, last);
+                }
+
+                under[i] = least;
             }
 
-            under[i] = least;
-            if (i >= first && float.IsFinite(least))
-                solver.ThinToSkin(i, OwnSkin(plug, i, radius) * solver.AcrossOf(i, plug.Rest[i].Scale), least / metres);
+            if (i >= first && float.IsFinite(under[i]))
+                solver.ThinToSkin(i, OwnSkin(plug, i, radius) * solver.AcrossOf(i, plug.Rest[i].Scale), under[i] / metres, plug.UnderCounts);
         }
     }
 

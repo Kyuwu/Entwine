@@ -2,9 +2,21 @@
   "versions": [
     {
       "number": "1.9.0.0",
-      "date": "December 24th 2026",
-      "tagline": "Animations, and a heart that floats along",
+      "date": "December 26th 2026",
+      "tagline": "Animations together, and a floating heart",
       "sections": [
+        {
+          "title": "Why this is a game changer",
+          "items": [
+            "Until now an animation for two was work: you both install the mod and switch it on, agree who does what, line up, and press the emote at the same time. A sync plugin like Lightless then shows it to the others.",
+            "Now you click it and they say yes. That's it.",
+            "Only one of you needs the mod, and it doesn't even have to be on. Entwine reads the movement out of it and sends just that, a few kilobytes, to the other one.",
+            "Both screens begin at the same moment and stay together, on one spot. No counting down, no lining up.",
+            "A mod is made for one size of body. Entwine fits it to the two of you, so hands still meet when one is a head taller.",
+            "No emote is used and nothing is swapped in your game, so your mods and emotes stay as they are.",
+            "Keep your sync plugin on, though: that is still what shows how you look. Only the two of you see one for two, not everybody you sync with, and a mod's own music and effects you both need the mod for."
+          ]
+        },
         {
           "title": "Animations",
           "picture": "1.9-animations",
@@ -12,38 +24,77 @@
             "New: an Animations tab. It finds the animations for two in your Penumbra mods and shows each as a small moving preview.",
             "Click one and it plays on you and a companion, right where you stand or sit. The mod does not have to be on, and there is nothing to set up.",
             "Each part goes to whoever it fits. The two arrows on a preview swap you round.",
-            "They lie in folders: Loved, Last played, Cuddles, Standing, Sitting, One lying down, Both lying down, Chair or bench, In bed. A large folder narrows to Face to face, From behind, Calm or Lively.",
-            "Give the ones you like a heart. The search finds them by name or by who made them.",
+            "Once there are many they lie in folders: Loved, Last played, Cuddles, Standing, Sitting, One lying down, Both lying down, Chair or bench, In bed. A large folder narrows to Face to face, From behind, Calm or Lively.",
+            "Two more folders are for you alone: Dances and Solo. A click plays one where you stand. Your pairs near you see it too, and don't need the mod for that. In a dance your companion dances along where it stands, if it is out.",
+            "Give the ones you like a heart. The search finds them by name or by who made them, and with your mouse on one you see which mod it is from.",
+            "An animation that has a beginning of its own, like sitting down, plays that first and then goes on, just as in the game.",
+            "Your face goes along with it: the expressions an animation asks for show as they do in the game, and you look at whom you target. Your own expression wins.",
+            "The button beside the search opens a small menu for more, both off from the start. Animation effects shows its lights, smoke or the phone in your hand.",
+            "Animation sounds plays the sounds of the mod, music included, from where you both are. Steps sound like the ground you are on.",
             "It is fitted to both your bodies, so you still meet when one of you is taller. On a chair or a bench your companion comes to where you sit.",
             "Walk away, begin an emote or press Stop and it is over. Your companion goes back to where it stood.",
-            "Your mods are only read, never changed. For now only you see it: your pairs do not yet. It needs Penumbra."
+            "In the same menu you switch off that your pairs see your solos. That is on from the start.",
+            "With a companion only you see it, and your mods are only read, never changed. It needs Penumbra."
           ]
         },
         {
-          "title": "Floating friend",
+          "title": "Animations",
+          "adult": true,
           "items": [
-            "New: a little beating heart that floats round you. Summon it from its own card on the Companions tab, under your companions.",
-            "Set Where to In your hand, and it flies to a hand of yours that is free. The heart floats just over it; your fingers close round a model you can hold.",
+            "In a preview the giver is blue and the receiver pink, as on Body."
+          ]
+        },
+        {
+          "title": "Animations with a pair",
+          "picture": "1.9-together",
+          "items": [
+            "New: play one together. Pick a pair at the top of the Animations tab and click a preview. They get a question, and once they accept it plays on both your screens at the same moment, where you stand.",
+            "They need this version, but not the mod: Entwine sends how the two of you move, locked, and the animation's name.",
+            "Expressions and the animation's own beginning show on both screens. Sounds and effects are for who has them on: those of the game always, and those of a mod when they have that mod as well.",
+            "Then either of you can click the next one. Its speed and a swap go for both. The first one for adults asks again, and with adult content off you are asked for each one.",
+            "A step, Stop or an emote of one of you ends it for both.",
+            "Only the two of you see it. Others see you both where you really are."
+          ]
+        },
+        {
+          "title": "Floating friends",
+          "items": [
+            "New: a little beating heart that floats round you. Summon it on the Companions tab, under Floating friends.",
+            "You can have three at once, each with its own model, place and size; New adds one. They keep apart as they go round you.",
+            "Press Hand on its page, and it flies to a hand of yours that is free. The heart floats just over it; your fingers close round a model you can hold.",
             "It makes way for everything else: when that hand holds, pets, hugs or plays an emote, it flies off and comes back after.",
             "It leans into its bends, bobs, and hangs back a bit when you run. On a mount it goes round wider, and in GPose it hangs still for your picture.",
-            "Under More you set its size, how far out and how high it goes, and how fast.",
-            "Or make it one of your own: pick Your own... under Model and choose an .obj file on your computer, in metres, standing on its base. It then stays in the list by its name. It is read from where it lies; nothing of it is copied or sent anywhere.",
+            "On its page you also set its size, how far out and how high it goes, and how fast.",
+            "Or make it one of your own: pick Your own... under Model and choose an .obj file on your computer, in metres, standing on its base. It then stays in the list by its name. It is read from where it lies and never sent.",
             "Only you see it, also in your hand. It is never sent to your pairs. It needs Penumbra."
           ],
           "picture": "1.9-friend"
         },
         {
-          "title": "Floating friend in a round alone",
+          "title": "A smaller intimate menu",
+          "adult": true,
+          "items": [
+            "New: the intimate menu is less than half as high. It shows what you need at that moment, and nothing else.",
+            "Click the bar where you want the pace. Climax and Pull out are two buttons now, and where it lands is asked once you pressed Pull out.",
+            "One row says who is where. Click a place to go there, to send a friend, or for how deep.",
+            "The button shows what happens: its heart beats faster toward the climax, each pulse swells through it and fills it, and it runs empty while you rest.",
+            "Sync is on from the start and keeps the two of you in step; its sign turns while it does. Stay is on from the start too, so a key does not walk you out of it: press it, or keep trying to walk, and you're free. Adjust opens under the menu, and Cum is the small drop beside Climax. Everything keeps its place while a round goes on. The sounds have their switch on the Intimate tab.",
+            "Liked the old one better? Switch off New menu on the Intimate tab, under More."
+          ]
+        },
+        {
+          "title": "Floating friends in intimate mode",
           "adult": true,
           "items": [
             "New: a dildo among the models, with adult content on: pink silicone on a lilac base, made by Entwine. It floats round you, lies in your hand, and can go into you.",
-            "Set Where to In your vagina, In your anus or In your mouth, and start a round alone in intimate mode. A model of your own goes in the same way.",
-            "While it is out, the menu has a Friend row: switch it between your vagina, anus and mouth there, or press the one it is in to take it out. Its Depth slider says how deep it goes, all the way in at 100 %.",
-            "It flies to you, goes in tip first and slowly, then in and out with the pace, faster and slower with it. When the round ends it comes out and floats round you again.",
-            "It goes in just as a person's penis does: it bends along the way inside you, down your throat too, the opening opens as wide as it is, your belly or throat bulges at its tip, and you react to it. Its strokes are heard and fill the ring, and a toy you have linked feels it.",
+            "It goes in during a round of intimate mode, alone or with somebody: the intimate menu says where. A model of your own goes in the same way.",
+            "While one is out, the menu shows your vagina, anus and mouth: press one and a friend goes there. Press the one it is in for how deep it goes, or to take it out. With three out you can have one in each.",
+            "Where somebody else is, that button is off. A friend that was there comes out and makes room, and goes back in once it is free.",
+            "It flies to you, goes in tip first and slowly, then in and out with the pace, faster and slower with it. When the round ends it comes out and floats round you again, or goes back to your hand.",
+            "It goes in just as a person's penis does: it bends along the way inside you, down your throat too, the opening opens as wide as it is, your belly or throat bulges at its tip, and you react to it. Its strokes are heard, alone they fill the ring, and a toy you have linked feels it.",
             "Toward your climax its last stroke is slow and long: from where a thrust turns, back to just inside. Then it rams in deep as the climax begins, pressing in with each pulse.",
             "Its shaft is measured where it really lies, a little bent or not, so it goes in through the middle and as thick as it is. A .json file beside the model can say how far in it goes and what it looks like, also in glowing colours of your own by its materials.",
-            "And that it cums: then it pumps with each pulse of your climax, a swelling running up its shaft, and fills you, or pulls out just before and cums over you. The menu's Finish row picks which.",
+            "And that it cums: then it pumps with each pulse of your climax, a swelling running up its shaft, and fills you, or pulls out just before and cums over you. Climax or Pull out on the menu picks which.",
             "Pulled out, aim it as a person's pull-out: straight ahead, or at your face, chest, belly or back. It flies there in time for the climax and its shots land there.",
             "And that it has balls: they hang under its shaft and swing with every thrust.",
             "Only you see it. Your pairs see nothing of it, and not a climax it brings on either."
@@ -51,18 +102,35 @@
           "picture": "1.9-friend-menu"
         },
         {
-          "title": "Adjust, and an exact Line up",
+          "title": "Adjust, also in animations",
           "items": [
-            "Line up is now called Adjust, and it starts from where you both are. Sit on someone's lap, press it, and you stay on their lap and move on from there.",
-            "New: a Line up button beside Reset. It puts one of you exactly on the other's spot, facing the same way, as Line up did before. Reset takes you both back to where you really are.",
-            "The old limits are gone: move someone up to 5.5 m from where they really are, up and down too. It lets go with the first step one of you takes, instead of after a whole metre.",
-            "Hold Ctrl for fine steps: 1 mm, or a tenth of a degree. A new small button on the Turn row turns the one who moves half round.",
-            "Swap who moves as often as you like: you both stay where you are, and the arrows move the one you picked, the right way round. Both screens show the same numbers.",
-            "Adjust has a key of its own, and /entwine adjust. The Line up key and /entwine lineup still line you up exactly.",
-            "In GPose a companion stands still for your posing tool, so Adjust does not move one there, and says so.",
-            "A pair on an older version sees it only up to 1.5 m, and 0.5 m up or down. Past that they see you both where you really are, and the row says Only your screen. On their screen you both still shift when you swap."
-          ],
-          "picture": "1.9-adjust"
+            "New: Adjust works while an animation from the Animations tab plays. It moves the other one a bit and the animation goes on. It is kept for that animation, so it fits right away the next time, and a pair on this version sees the same.",
+            "Line up is on or off now: press it again and you are back where you were."
+          ]
+        },
+        {
+          "title": "Size",
+          "adult": true,
+          "picture": "1.9-size",
+          "items": [
+            "New: Keep penis size, on the Intimate tab under More, on from the start. Some animations shrink or stretch it; now everyone keeps their own. Off, it is as the animation has it.",
+            "What goes in goes by the body's real skin now: it gets thinner, and goes in less deep, where there is no room for it."
+          ]
+        },
+        {
+          "title": "Off in duties and combat",
+          "items": [
+            "New: Entwine waits while you're in a duty or in a fight. After it held hands, companions and floating friends come back by themselves. An animation, Adjust and Line up you start again.",
+            "It is on from the start. Want your hugs in a dungeon? Switch off Off in duties and combat, in Settings, General."
+          ]
+        },
+        {
+          "title": "One list for your companions",
+          "items": [
+            "New: the Companions tab is one list now, with what everyone does right under their name: follows you, stays here, at home. Your floating friends are in it too.",
+            "Click one and its page opens beside the list, in parts: Look, With me, Emotes and Body. On top are the two things you use most: Stay here or Come to me, and Emote.",
+            "Collection is called Mods now, and Profile Body shape. The crosshair is a switch under Emotes: Emote wheel is for it."
+          ]
         },
         {
           "title": "Companions come and go nicely",
@@ -76,6 +144,8 @@
         {
           "title": "Fixes",
           "items": [
+            "With Touch myself on, your pairs see your hands wherever you put them on yourself, once they have this version. In 1.8.1 a hand dropped on their screen at a place that is off under How close others may get. That only says what others may do there.",
+            "New, for finding faults: What pairs get, in the settings under Help and fixes, Developer tools. It says for each pair close by what of yours goes to them right now, what does not, and why.",
             "Many animation mods turn your body right round on its spot. Kisses, hugs, holding hands and touches went by where your character faces and not your body, so they did not come or went the wrong way. They go by your body now.",
             "With Rest a hand on, Touch says why your hands don't rest on someone, such as too far away. It never showed before.",
             "The emote wheel's key says so when no companion is out."
@@ -89,6 +159,38 @@
             "Someone who turns into a body that takes no part, as after a redraw, is out of everything adult in that same moment.",
             "A squirt goes out in front of you, also when your character faces the other way.",
             "/entwine climax, faster, slower and again say so when no round is going on."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "1.8.1.0",
+      "date": "December 25th 2026",
+      "tagline": "Touching yourself shows, and Adjust",
+      "sections": [
+        {
+          "title": "Fixes",
+          "items": [
+            "With Touch myself on, your pairs now see your hands on your own body too. Before, only you saw them. A place shows when it is on under How close others may get.",
+            "Both of you need this version for it."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "adult": true,
+          "items": [
+            "Your hands on your private places show only to pairs who have adult content on as well. In a round alone pairs still see only the cum."
+          ]
+        },
+        {
+          "title": "Adjust, and an exact Line up",
+          "items": [
+            "Line up is now called Adjust, and it starts from where you both are, so nobody jumps.",
+            "The Line up button beside Reset puts one of you exactly on the other's spot, as before. Reset takes you both back to where you really are.",
+            "You can move someone up to 5.5 m, up and down too. Hold Ctrl for fine steps; a button on the Turn row turns the one who moves half round.",
+            "Swap who moves as often as you like: you both stay where you are.",
+            "Adjust has a key of its own, and /entwine adjust. The Line up key and /entwine lineup still line you up exactly.",
+            "A pair on an older version sees it only up to 1.5 m, and 0.5 m up or down."
           ]
         }
       ]

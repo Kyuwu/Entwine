@@ -510,7 +510,7 @@ internal sealed class LineUpState
         if (theirs.From != 0)
             Heard = theirs.From;
 
-        // This far off an Entwine from before 1.9 shows nothing and was told "off" (LineUpWire.ForOlder): its "off" is that said back, or its reset command, and lets go of nothing here.
+        // This far off an Entwine from before 1.8.1 shows nothing and was told "off" (LineUpWire.ForOlder): its "off" is that said back, or its reset command, and lets go of nothing here.
         if (theirs is { On: false, Still: null } && (On || theirs.SenderMoves != MoveSelf) && !LineUpWire.OlderReads(Offset))
         {
             Rev = Later(Rev, theirs.Rev);
@@ -608,11 +608,11 @@ internal sealed class LineUpState
     }
 
     /// <summary> Further from one offset to another than any one nudge goes. </summary>
-    private static bool Leaps(in LineUpOffset from, in LineUpOffset to)
+    internal static bool Leaps(in LineUpOffset from, in LineUpOffset to)
         => Vector3.Distance(from.Local, to.Local) > LeapFrom || MathF.Abs(LineUpOffset.Wrap(to.Turn - from.Turn)) > LeapTurn;
 
     /// <summary> Part of the way from one offset to another, round the short way; there, once it is close. </summary>
-    private static LineUpOffset Toward(in LineUpOffset from, in LineUpOffset to, float part)
+    internal static LineUpOffset Toward(in LineUpOffset from, in LineUpOffset to, float part)
     {
         if (part >= 1f)
             return to;
@@ -692,15 +692,15 @@ internal static class LineUpWire
 
     private const byte OnFlag = 1, SenderFrameFlag = 2, SenderMovesFlag = 4, StillFlag = 8;
 
-    /// <summary> The furthest an Entwine before 1.9 reads, ahead or to a side and up or down, in the record's steps. It leaves a record with more in it unread, the "off" in it too. </summary>
+    /// <summary> The furthest an Entwine before 1.8.1 reads, ahead or to a side and up or down, in the record's steps. It leaves a record with more in it unread, the "off" in it too. </summary>
     private const int OlderReach = 1500, OlderUp = 500;
 
-    /// <summary> An Entwine before 1.9 reads a record with this offset in it. </summary>
+    /// <summary> An Entwine before 1.8.1 reads a record with this offset in it. </summary>
     public static bool OlderReads(in LineUpOffset offset)
         => Math.Abs((int)Short(offset.Forward, LineUpOffset.PerMetre)) <= OlderReach && Math.Abs((int)Short(offset.Right, LineUpOffset.PerMetre)) <= OlderReach
            && Math.Abs((int)Short(offset.Up, LineUpOffset.PerMetre)) <= OlderUp;
 
-    /// <summary> What an Entwine before 1.9 is told beside a record it cannot read, null for one it can: that it is off, so there the two stand where they really are, as near to the offset as it can say.
+    /// <summary> What an Entwine before 1.8.1 is told beside a record it cannot read, null for one it can: that it is off, so there the two stand where they really are, as near to the offset as it can say.
     /// It goes behind the record itself: each reads the first one it can, so only that older one gets to it. </summary>
     public static LineUpShared? ForOlder(in LineUpShared shared)
     {

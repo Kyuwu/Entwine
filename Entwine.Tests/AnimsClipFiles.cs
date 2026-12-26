@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Reflection;
 using Entwine.Anims;
 using Entwine.Cum;
 
@@ -59,6 +60,25 @@ internal static class AnimsClipFiles
     }
 
     public static QsTransform At(Vector3 place, Quaternion turn) => new(new Vector4(place, 0f), turn, Vector4.One);
+
+    /// <summary> A movement whose bones are shifted by so much from their rest the whole time, on a body of another height: every number of it is one that is let through by itself. </summary>
+    public static BoneMotion Bent(BoneMotion motion, Func<string, Vector3> by, float? height = null)
+    {
+        const BindingFlags any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
+        var bent = BoneMotion.Read(motion.Write());
+        if (height is { } high)
+            typeof(BoneMotion).GetProperty(nameof(BoneMotion.Height))!.SetValue(bent, high);
+        var moves = (Array)typeof(BoneMotion).GetField("moves", any)!.GetValue(bent)!;
+        for (var i = 0; i < bent.Count; i++)
+        {
+            var line = moves.GetValue(i)!;
+            var kept = line.GetType().GetField("Kept")!;
+            kept.SetValue(line, Enum.Parse(kept.FieldType, "Still"));
+            line.GetType().GetField("At")!.SetValue(line, by(bent.Bone(i)));
+        }
+
+        return BoneMotion.Read(bent.Write());
+    }
 
     // ---- the Havok part ----
 

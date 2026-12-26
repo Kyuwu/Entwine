@@ -188,8 +188,8 @@ internal static partial class EnteringTests
         public readonly string[] Names;
         public readonly float Spacing, Girth, Usual;
 
-        /// <summary> Where the opening was before anything came near, and the way the plug comes at it. </summary>
-        public readonly Vector3 Opening, Way;
+        /// <summary> Where the opening was before anything came near, the way the plug comes at it, and the way into the body. </summary>
+        public readonly Vector3 Opening, Way, Into;
 
         public InsideScene(in InsideCase c, float maxBend = 0f)
         {
@@ -218,7 +218,7 @@ internal static partial class EnteringTests
             Plug = a.Plugs[0];
             Socket = b.Sockets[0];
             Opening = Socket.WorldPos;
-            var into = Socket.HasIntoBody ? Socket.WorldIntoBody : Vector3.UnitZ;
+            var into = Into = Socket.HasIntoBody ? Socket.WorldIntoBody : Vector3.UnitZ;
 
             var side = Vector3.UnitX - into * Vector3.Dot(Vector3.UnitX, into);
             side = side.LengthSquared() > 1e-8f ? Vector3.Normalize(side) : Vector3.UnitY;
@@ -439,6 +439,7 @@ internal static partial class EnteringTests
         InsideSooner(t);
         InsideNeck(t);
         InsideLiveSkin(t);
+        UnderSkin(t);
     }
 
     /// <summary> A tube of skin round a body's penis chain at rest, as a model would have it: so wide to the sides, and so far above and below the chain's line. </summary>

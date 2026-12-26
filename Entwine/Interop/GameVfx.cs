@@ -53,15 +53,17 @@ internal sealed unsafe class GameVfx : IDisposable
     private const int MostShown = 16;
     private const int MostWaiting = 64;
 
-    private const int LongestPath = 200;
+    // Those somebody moves along (Hold) are counted by themselves, so that they never take the place of the others.
+    private const int MostHeld = 40;
 
-    private readonly record struct Request(nint Handle, string Path, Vector3 Position, Quaternion Rotation, float Scale, float Seconds);
+    private readonly record struct Request(nint Handle, string Path, Vector3 Position, Quaternion Rotation, Vector3 Scale, float Seconds, bool Held = false);
 
     private sealed class Shown
     {
         public nint Address;
         public long Until;
         public string Path = string.Empty;
+        public bool Held;
     }
 
     private readonly delegate* unmanaged<byte*, byte*, VfxObject*> make;
@@ -161,7 +163,7 @@ internal sealed unsafe class GameVfx : IDisposable
                 return false;
 
             var handle = (nint)Interlocked.Increment(ref nextHandle);
-            waiting.Enqueue(new Request(handle, path, position, Quaternion.Identity, Math.Clamp(scale, 0.01f, 100f), Math.Clamp(seconds, 0.1f, 60f)));
+            waiting.Enqueue(new Request(handle, path, position, Quaternion.Identity, new Vector3(Math.Clamp(scale, 0.01f, 100f)), Math.Clamp(seconds, 0.1f, 60f)));
             return true;
         }
         catch (Exception e)
@@ -170,6 +172,59 @@ internal sealed unsafe class GameVfx : IDisposable
             return false;
         }
     }
+
+    /// <summary> Shows an effect that is moved along (<see cref="Move"/>) until <see cref="End"/>, or for so long at the most. On the game's main thread. The caller sees to it that the game finds the
+    /// file: nothing is looked up here. 0 when nothing will be shown. </summary>
+    public nint Hold(string path, Vector3 position, Quaternion rotation, Vector3 scale, float seconds)
+    {
+        if (!Ready || Clean(path) != path || !Sound(position, rotation, scale) || !float.IsFinite(seconds) || waiting.Count >= MostWaiting || Plugin.NoHeldEffectsNow)
+            return 0;
+
+        var handle = (nint)Interlocked.Increment(ref nextHandle);
+        waiting.Enqueue(new Request(handle, path, position, rotation, scale, Math.Clamp(seconds, 0.05f, 1800f), true));
+        coming.Add(handle);
+        return handle;
+    }
+
+    /// <summary> Those asked for by <see cref="Hold"/> and not made yet. Only on the game's main thread, as is all about them. </summary>
+    private readonly HashSet<nint> coming = [];
+
+    /// <summary> Puts one that is held somewhere else. False when it is not there any more. </summary>
+    public bool Move(nint handle, Vector3 position, Quaternion rotation, Vector3 scale)
+    {
+        // Between two zones the game has taken its own away, and an address says nothing any more.
+        if (zoned || Plugin.NoHeldEffectsNow)
+            return false;
+        if (coming.Contains(handle))
+            return true;
+        if (!Ready || !shown.TryGetValue(handle, out var effect) || !effect.Held || !Ours(effect.Address))
+            return false;
+        if (Sound(position, rotation, scale))
+            Place((VfxObject*)effect.Address, position, rotation, scale);
+        return true;
+    }
+
+    /// <summary> Takes one that is held away: at once, or before it is made. </summary>
+    public void End(nint handle)
+    {
+        coming.Remove(handle);
+        if (!shown.Remove(handle, out var effect))
+            return;
+        count = shown.Count;
+        try
+        {
+            // In the new zone it is forgotten without being touched, as all others are.
+            if (!zoned)
+                TakeAway(effect);
+        }
+        catch (Exception e)
+        {
+            Off($"an error while taking an effect away ({e.GetType().Name}: {e.Message})");
+        }
+    }
+
+    private static bool Sound(Vector3 position, Quaternion rotation, Vector3 scale)
+        => Finite(position) && Finite(scale) && MathF.Abs(rotation.Length() - 1f) < 0.01f && Vector3.Clamp(scale, new Vector3(0.001f), new Vector3(100f)) == scale;
 
     // ---- the game's main thread ----
 
@@ -204,15 +259,27 @@ internal sealed unsafe class GameVfx : IDisposable
             }
 
             // A zone change or logout has begun: everything goes now, while the old zone is still there. In GPose and cutscenes too.
-            if (Plugin.NoEffectsNow)
+            if (Plugin.NoHeldEffectsNow)
             {
                 waiting.Clear();
+                coming.Clear();
                 TakeAwayAll();
                 return;
             }
 
+            // In group pose only what belongs to an animation stays, as the animation goes on there.
+            var posing = Plugin.NoEffectsNow;
+            if (posing)
+            {
+                foreach (var one in shown.Values)
+                    one.Until = one.Held ? one.Until : 0;
+            }
+
             while (!off && waiting.TryDequeue(out var request))
-                Show(request);
+            {
+                if (request.Held || !posing)
+                    Show(request);
+            }
 
             if (off)
                 return;
@@ -242,8 +309,17 @@ internal sealed unsafe class GameVfx : IDisposable
     /// <summary> Makes the effect, sets where it stands, and starts it. </summary>
     private void Show(in Request request)
     {
-        if (shown.Count >= MostShown)
+        // Ended before it was made.
+        if (request.Held && !coming.Remove(request.Handle))
+            return;
+
+        var alike = 0;
+        foreach (var one in shown.Values)
+            alike += one.Held == request.Held ? 1 : 0;
+        if (alike >= (request.Held ? MostHeld : MostShown))
         {
+            if (request.Held)
+                return;
             Once("full", $"effects: {MostShown} are out already, more are not shown");
             return;
         }
@@ -295,17 +371,19 @@ internal sealed unsafe class GameVfx : IDisposable
             Address = (nint)effect,
             Until = Environment.TickCount64 + (long)(request.Seconds * 1000f),
             Path = request.Path,
+            Held = request.Held,
         };
         count = shown.Count;
-        FileLog.Write($"effects: {request.Path} shown for {request.Seconds:F1} s");
+        if (!request.Held)
+            FileLog.Write($"effects: {request.Path} shown for {request.Seconds:F1} s");
     }
 
     /// <summary> Where the effect stands, how it is turned and how large, and the flag that has the scene take them up. </summary>
-    private static void Place(VfxObject* effect, Vector3 position, Quaternion rotation, float scale)
+    private static void Place(VfxObject* effect, Vector3 position, Quaternion rotation, Vector3 scale)
     {
         effect->Position = position;
         effect->Rotation = rotation;
-        effect->Scale = new Vector3(scale);
+        effect->Scale = scale;
         effect->IsTransformChanged = true;
     }
 
@@ -419,23 +497,7 @@ internal sealed unsafe class GameVfx : IDisposable
     // ---- paths ----
 
     /// <summary> A game path as the game wants it (lower case, forward slashes), or null for anything that is no plain .avfx path. </summary>
-    internal static string? Clean(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-            return null;
-
-        var clean = path.Trim().Replace('\\', '/').ToLowerInvariant();
-        if (clean.Length > LongestPath || clean[0] == '/' || !clean.EndsWith(".avfx", StringComparison.Ordinal) || clean.Contains("..", StringComparison.Ordinal) || clean.Contains("//", StringComparison.Ordinal))
-            return null;
-
-        foreach (var c in clean)
-        {
-            if (c is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '-' or '.' or '/'))
-                return null;
-        }
-
-        return clean;
-    }
+    internal static string? Clean(string? path) => Anims.ClipEffects.Clean(path);
 
     private bool InGame(string path) => inGame.GetOrAdd(path, static p => Plugin.Data.FileExists(p));
 

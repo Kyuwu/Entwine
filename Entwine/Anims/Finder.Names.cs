@@ -133,16 +133,7 @@ internal static partial class Finder
         for (var i = 0; i < sorted.Count; i++)
         {
             var anim = sorted[i];
-            var name = anim.Title;
-            if (!taken.Add(Words.Squeeze(name)))
-            {
-                var tries = new[] { anim.Place is AnimPlace.Ground or AnimPlace.Chair or AnimPlace.Bed ? $"{name} ({PlaceWord(anim.Place)})" : name, anim.Maker.Length is > 1 and < 15 ? $"{name} ({anim.Maker})" : name };
-                var other = tries.FirstOrDefault(t => t.Length <= NameLength + 8 && taken.Add(Words.Squeeze(t)));
-                for (var n = 2; other == null; n++)
-                    if (taken.Add(Words.Squeeze($"{name} {n}")))
-                        other = $"{name} {n}";
-                name = other;
-            }
+            var name = OnlyName(anim, taken);
 
             // Counted by the word: several kinds of emotes have the same one.
             var word = PlaceWord(anim.Place);
@@ -151,6 +142,21 @@ internal static partial class Finder
         }
 
         return sorted;
+    }
+
+    /// <summary> The name of one that no other has, which is taken from then on. </summary>
+    private static string OnlyName(FoundAnim anim, HashSet<string> taken)
+    {
+        var name = anim.Title;
+        if (taken.Add(Words.Squeeze(name)))
+            return name;
+
+        var tries = new[] { anim.Place is AnimPlace.Ground or AnimPlace.Chair or AnimPlace.Bed ? $"{name} ({PlaceWord(anim.Place)})" : name, anim.Maker.Length is > 1 and < 15 ? $"{name} ({anim.Maker})" : name };
+        var other = tries.FirstOrDefault(t => t.Length <= NameLength + 8 && taken.Add(Words.Squeeze(t)));
+        for (var n = 2; other == null; n++)
+            if (taken.Add(Words.Squeeze($"{name} {n}")))
+                other = $"{name} {n}";
+        return other;
     }
 
     private static string PlaceWord(AnimPlace place) => place switch

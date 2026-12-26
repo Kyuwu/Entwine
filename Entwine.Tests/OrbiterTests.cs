@@ -56,6 +56,14 @@ internal static partial class OrbiterTests
         var odd = new OrbiterConfig { Model = null!, Goes = (OrbiterPlace)77, Size = float.NaN, Distance = 99f, Height = float.NegativeInfinity, Speed = -3f };
         odd.Sanitize();
         t.Check("orbiter: odd saved values are put right", odd is { Model: "heart", Goes: OrbiterPlace.Round, Size: OrbiterConfig.SizeUsual, Distance: OrbiterConfig.DistanceMost, Height: OrbiterConfig.HeightUsual, Speed: OrbiterConfig.SpeedLeast });
+        var older = new OrbiterConfig { Goes = OrbiterPlace.Anus };
+        older.Sanitize();
+        var kept = new OrbiterConfig { Goes = OrbiterPlace.Hand, Into = OrbiterPlace.Mouth };
+        kept.Sanitize();
+        var none = new OrbiterConfig { Into = OrbiterPlace.Hand };
+        none.Sanitize();
+        t.Check("orbiter: an opening saved as its place is one for the rounds now, and the rest of the time it floats", older is { Goes: OrbiterPlace.Round, Into: OrbiterPlace.Anus }
+            && kept is { Goes: OrbiterPlace.Hand, Into: OrbiterPlace.Mouth } && none.Into == OrbiterPlace.Round);
         t.Check("orbiter: a model that is not known shows as the first", OrbiterModels.Of("nothing").Id == "heart" && OrbiterModels.Of(null).Id == "heart" && OrbiterModels.Of("DILDO").Id == "dildo");
     }
 

@@ -76,6 +76,23 @@ internal static class Ui
         list.AddText(ImGui.GetFont(), ImGui.GetFontSize() * times, new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y - size.Y * 0.5f)), colour, glyph);
     }
 
+    /// <summary> The same, turned round its own middle by so many radians. </summary>
+    public static unsafe void IconTurned(ImDrawListPtr list, FontAwesomeIcon icon, Vector2 centre, uint colour, float times, float turn)
+    {
+        var first = list.VtxBuffer.Size;
+        IconAt(list, icon, centre, colour, times);
+        var (low, high) = (new Vector2(float.MaxValue), new Vector2(float.MinValue));
+        for (var i = first; i < list.VtxBuffer.Size; i++)
+            (low, high) = (Vector2.Min(low, list.VtxBuffer.Data[i].Pos), Vector2.Max(high, list.VtxBuffer.Data[i].Pos));
+        var (middle, sin, cos) = ((low + high) * 0.5f, MathF.Sin(turn), MathF.Cos(turn));
+        for (var i = first; i < list.VtxBuffer.Size; i++)
+        {
+            ref var corner = ref list.VtxBuffer.Data[i];
+            var off = corner.Pos - middle;
+            corner.Pos = middle + new Vector2(off.X * cos - off.Y * sin, off.X * sin + off.Y * cos);
+        }
+    }
+
     /// <summary> Draws an icon with its middle on a point; returns how large it is. </summary>
     public static Vector2 IconAt(ImDrawListPtr list, FontAwesomeIcon icon, Vector2 centre, uint colour)
     {
@@ -443,6 +460,23 @@ internal static class Ui
         ImGui.BeginTooltip();
         ImGui.PushTextWrapPos(ImGui.GetFontSize() * 24f);
         ImGui.TextUnformatted(text);
+        ImGui.PopTextWrapPos();
+        ImGui.EndTooltip();
+        ImGui.PopStyleVar();
+    }
+
+    /// <summary> One with up to three parts under each other, each quieter than the one before; an empty one is left out. </summary>
+    public static void Tooltip(string text, string second, string third)
+    {
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10f, 8f) * S);
+        ImGui.BeginTooltip();
+        ImGui.PushTextWrapPos(ImGui.GetFontSize() * 24f);
+        if (text.Length > 0)
+            ImGui.TextUnformatted(text);
+        if (second.Length > 0)
+            ImGui.TextColored(Theme.Muted, second);
+        if (third.Length > 0)
+            ImGui.TextColored(Theme.Faint, third);
         ImGui.PopTextWrapPos();
         ImGui.EndTooltip();
         ImGui.PopStyleVar();
@@ -937,6 +971,72 @@ internal static class Ui
         ImGui.SetCursorScreenPos(min);
         ImGui.Dummy(new Vector2(width, height));
         return selected;
+    }
+
+    /// <summary> How wide <see cref="PickBar"/> is at the least with these names. </summary>
+    public static float PickBarWidth(ReadOnlySpan<string> labels)
+    {
+        var width = 0f;
+        foreach (var label in labels)
+            width += ImGui.CalcTextSize(label).X + 18f * S;
+        return width;
+    }
+
+    /// <summary> A low bar of buttons this wide, of which the one picked is lit. One with a reason in <paramref name="whyNot"/> is dim, says it under the mouse and cannot be pressed;
+    /// one marked in <paramref name="dots"/> has a small dot before its name. Says which was pressed, -1 for none. </summary>
+    public static int PickBar(string id, int selected, ReadOnlySpan<string> labels, float width, ReadOnlySpan<string> whyNot = default, ReadOnlySpan<bool> dots = default)
+    {
+        var (height, inset) = (ImGui.GetFrameHeight(), 2f * S);
+        var min = ImGui.GetCursorScreenPos();
+        var list = ImGui.GetWindowDrawList();
+        list.AddRectFilled(min, min + new Vector2(width, height), Theme.U32(Theme.Window), height * 0.5f);
+        list.AddRect(min, min + new Vector2(width, height), Theme.U32(Theme.Line), height * 0.5f, ImDrawFlags.None, S);
+
+        // Names as wide as they need, and what is left shared out.
+        var (from, more) = (min.X, (width - PickBarWidth(labels)) / Math.Max(labels.Length, 1));
+        var pressed = -1;
+        ImGui.PushID(id);
+        for (var i = 0; i < labels.Length; i++)
+        {
+            var size = ImGui.CalcTextSize(labels[i]);
+            var each = MathF.Max(size.X + 18f * S + more, 12f * S);
+            var why = i < whyNot.Length ? whyNot[i] : string.Empty;
+            ImGui.SetCursorScreenPos(new Vector2(from, min.Y));
+            ImGui.PushID(i);
+            var clicked = ImGui.InvisibleButton("pick", new Vector2(each, height));
+            ImGui.PopID();
+            var hovered = ImGui.IsItemHovered();
+            if (clicked && why.Length == 0)
+                pressed = i;
+            if (hovered && why.Length > 0)
+                Tooltip(why);
+
+            var (boxMin, boxMax) = (new Vector2(from + inset, min.Y + inset), new Vector2(from + each - inset, min.Y + height - inset));
+            var rounding = (boxMax.Y - boxMin.Y) * 0.5f;
+            if (i == selected)
+            {
+                list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.Raised), rounding);
+                list.AddRect(boxMin, boxMax, Theme.U32(Theme.Pink, why.Length > 0 ? 0.35f : 0.85f), rounding, ImDrawFlags.None, 1.2f * S);
+            }
+            else if (hovered && why.Length == 0)
+            {
+                list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.RaisedHover, 0.5f), rounding);
+            }
+
+            var dot = i < dots.Length && dots[i] ? 9f * S : 0f;
+            var name = Fit(labels[i], each - 10f * S - dot);
+            var x = MathF.Round(from + (each - ImGui.CalcTextSize(name).X - dot) * 0.5f);
+            if (dot > 0f)
+                list.AddCircleFilled(new Vector2(x + 2.5f * S, min.Y + height * 0.5f), 2.5f * S, Theme.U32(Theme.Good), 12);
+            var ink = why.Length > 0 ? Theme.U32(Theme.Faint, 0.6f) : Theme.U32(i == selected ? Theme.Text : Theme.Muted);
+            list.AddText(new Vector2(x + dot, MathF.Round(min.Y + (height - size.Y) * 0.5f)), ink, name);
+            from += each;
+        }
+
+        ImGui.PopID();
+        ImGui.SetCursorScreenPos(min);
+        ImGui.Dummy(new Vector2(width, height));
+        return pressed;
     }
 
     /// <summary> Where the lit part of <see cref="RoleBar"/> is on its way to its place, and the frame it was drawn in last. </summary>

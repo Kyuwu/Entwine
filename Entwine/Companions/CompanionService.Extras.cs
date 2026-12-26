@@ -95,7 +95,7 @@ internal sealed unsafe partial class CompanionService
             runtime.HandInHandSide = runtime.HandInHand && extra.Side is { } right ? right ? 1 : -1 : 0;
         }
 
-        var free = there && companion.Loop == null && companion.Waiting == null && !companion.StandIn.Active && !companion.With.Away && companion.Steer.Gait == Gait.Idle && companion.RiseUntil == 0;
+        var free = there && companion.Loop == null && companion.Waiting == null && !companion.StandIn.Active && !companion.With.Away && !AskedStay(companion) && companion.Steer.Gait == Gait.Idle && companion.RiseUntil == 0;
         if (extra.Reaction.Due(tick, free))
         {
             if (PetReaction.Pick(Emotes, dice.Next()) is { } happy)

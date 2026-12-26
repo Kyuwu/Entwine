@@ -16,7 +16,7 @@ namespace Entwine.Preview;
 
 /// <summary> Everything of Entwine at once, in orders drawn by lot, in the whole plugin (<see cref="MixGame"/>): nothing throws, nothing for adults is ever on a body that takes no part, the user's
 /// place is never written, no bone leaps, and once all of it is let go every body is the game's own to the bit. Run: preview mix. </summary>
-internal static unsafe class MixChecks
+internal static unsafe partial class MixChecks
 {
     private static int passed, failed;
 
@@ -139,8 +139,8 @@ internal static unsafe class MixChecks
         });
     }
 
-    /// <summary> A movement: the hips at a place against the spot, turned so far, going to and fro; the arms ahead round the other one, and the fingers spread and bent back as some tools leave them. </summary>
-    private static byte[] Pap(ClipBody body, Vector3 at, float turn, float seconds, float sway)
+    /// <summary> A movement: the hips at a place against the spot, turned so far, going to and fro; the arms ahead round the other one, and the fingers spread and bent back as some tools leave them; what is for adults so many times as long. </summary>
+    private static byte[] Pap(ClipBody body, Vector3 at, float turn, float seconds, float sway, float stretch = 1f)
     {
         var hips = body.IndexOf("n_hara");
         var recipe = AnimsClipFiles.Interleaved(Enumerable.Range(0, body.Names.Length).ToArray(), seconds, (bone, time) =>
@@ -154,15 +154,19 @@ internal static unsafe class MixChecks
                 "j_ude_b_l" => Quaternion.CreateFromAxisAngle(Vector3.UnitY, -0.5f - 0.1f * wave), "j_ude_b_r" => Quaternion.CreateFromAxisAngle(Vector3.UnitY, -0.5f - 0.1f * wave),
                 "j_hito_a_l" or "j_hito_a_r" or "j_naka_a_l" or "j_naka_a_r" => Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.5f), _ => No,
             };
-            return AnimsClipFiles.At(new Vector3(rest.Translation.X, rest.Translation.Y, rest.Translation.Z), by * rest.Rotation);
+            var far = name.StartsWith("iv_ochinko", StringComparison.Ordinal) && name[^1] > 'a' ? stretch : 1f;
+            return AnimsClipFiles.At(far * new Vector3(rest.Translation.X, rest.Translation.Y, rest.Translation.Z), by * rest.Rotation);
         });
         return AnimsClipFiles.Pap(AnimsClipFiles.Havok(5, recipe).Write(), (short)body.Model, 0, ("cbem_x_2lp", 0, 0));
     }
 
     private const string Hug = "Long Hug", Bench = "Bench Cuddle", Turned = "Turned Hug", Joined = "Standing Vaginal", JoinedToo = "Slow Doggy";
 
+    /// <summary> And for one person: a dance, one for adults, and a pose. </summary>
+    private const string Dance = "Slow Dance", DanceToo = "Naked Dance", Alone = "Sitting Solo";
+
     /// <summary> Mods as Penumbra has them on the disk: everyday ones, one of them with both turned round inside their characters, and two for adults. </summary>
-    private static void Mods(string root)
+    private static void Mods(string root, float stretch = 1f)
     {
         var body = Person(101);
         foreach (var (name, emotes, first, one, two) in new (string, string, string, byte[], byte[])[]
@@ -170,7 +174,7 @@ internal static unsafe class MixChecks
                      (Hug, "Gsit 1 2", "j_pose0", Pap(body, new(0f, 0f, -0.15f), 0f, 2f, 0.03f), Pap(body, new(0f, 0f, 0.15f), 180f, 2f, 0.03f)),
                      (Bench, "Sit 1 2", "s_pose0", Pap(body, new(-0.16f, -0.02f, 0f), 0f, 3f, 0.02f), Pap(body, new(0.16f, -0.02f, 0f), 0f, 3f, 0.02f)),
                      (Turned, "Gsit 1 2", "j_pose0", Pap(body, new(0.05f, 0f, 0.2f), 175f, 2.5f, 0.02f), Pap(body, new(0f, 0f, -0.1f), 5f, 2.5f, 0.02f)),
-                     (Joined, "Gsit 1 2", "j_pose0", Pap(body, new(0f, 0f, -0.10f), 0f, 1f, 0.012f), Pap(body, new(0f, 0.05f, 0.02f), 180f, 1f, 0.001f)),
+                     (Joined, "Gsit 1 2", "j_pose0", Pap(body, new(0f, 0f, -0.10f), 0f, 1f, 0.012f, stretch), Pap(body, new(0f, 0.05f, 0.02f), 180f, 1f, 0.001f)),
                      (JoinedToo, "Gsit 1 2", "j_pose0", Pap(body, new(0f, 0f, -0.14f), 0f, 1.3f, 0.02f), Pap(body, new(0f, 0.02f, 0.05f), 0f, 1.3f, 0.002f)),
                  })
         {
@@ -179,6 +183,17 @@ internal static unsafe class MixChecks
             File.WriteAllBytes(Path.Combine(place, $"{first}2.pap"), two);
             var list = string.Join(", ", new[] { 1, 2 }.Select(k => $"\"chara/human/c0101/animation/a0001/bt_common/emote/{first}{k}_loop.pap\": \"{first}{k}.pap\""));
             File.WriteAllText(Path.Combine(place, "meta.json"), $$"""{ "FileVersion": 4, "Name": "{{name}} [{{emotes}}]", "Author": "Somebody", "DefaultData": { "Files": { {{list}} } }, "Groups": [] }""", new UTF8Encoding(false));
+        }
+
+        foreach (var (name, emote, pap) in new[]
+                 {
+                     (Dance, "dance01", Pap(body, new(0.05f, 0f, 0f), 0f, 1.6f, 0.15f)), (DanceToo, "dance02", Pap(body, new(-0.05f, 0f, 0.05f), 90f, 1.2f, 0.12f, stretch)),
+                     (Alone, "j_pose02", Pap(body, new(0.05f, 0f, 0.2f), 60f, 3f, 0.05f)),
+                 })
+        {
+            var place = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
+            File.WriteAllBytes(Path.Combine(place, "alone.pap"), pap);
+            File.WriteAllText(Path.Combine(place, "meta.json"), $$"""{ "FileVersion": 4, "Name": "{{name}}", "Author": "Somebody", "DefaultData": { "Files": { "chara/human/c0101/animation/a0001/bt_common/emote/{{emote}}_loop.pap": "alone.pap" } }, "Groups": [] }""", new UTF8Encoding(false));
         }
     }
 
@@ -193,7 +208,8 @@ internal static unsafe class MixChecks
         public string Last = string.Empty;
         public static bool Log;
         private readonly Dictionary<string, (nint Of, Vector3 Place, Vector3[] At)> were = new();
-        private float adultOff, lastDt;
+        private float adultOff, lastDt, dances;
+        private readonly Dictionary<string, int> pairs = new();
         private int quiet;
 
         private static readonly string[] Points = ["j_kosi", "j_kao", "j_te_l", "j_te_r", "j_naka_b_l", "j_naka_b_r", "j_asi_d_l", "j_asi_d_r", "n_sippo_e"];
@@ -283,7 +299,7 @@ internal static unsafe class MixChecks
                 // The game's own of where everybody is: only ever a companion's is written.
                 if (name != MixGame.Lina && ((Vector3)one.Actor->Position != one.Place || one.Actor->Rotation != one.Facing))
                     Say($"{name}'s place in the game was written");
-                if (Vector3.Distance(one.Fake.Skel->Transform.Position, one.Place + Vector3.UnitY * one.Up) > 1e-6f)
+                if (Vector3.Distance(one.Fake.Skel->Transform.Position, one.Place + one.Seat + Vector3.UnitY * one.Up) > 1e-6f)
                     Say($"{name}'s root was written");
                 if (one.Undrawn)
                 {
@@ -346,8 +362,34 @@ internal static unsafe class MixChecks
                     Say($"the {shows} shows for {(config.AdultContent ? "a body that takes no part" : "adult content off")}, after {Last}");
             }
 
+            // In one for the user alone nobody is put anywhere, and nothing of it is on anybody but them and a companion that dances along.
+            var alone = layer is { Along: true, Plays: true } && g.Anims.Now is { Solo: true };
+            dances = alone ? dances + dt : 0f;
+            if (alone && g.Game.Deformer.Find(MixGame.Mira)?.Runtime is { Animated: true })
+                Say($"the pair is in a dance, after {Last}");
+            if (dances > 1.2f && (g.LinaWith is { Away: true } || g.Game.Companions.WithYouNow.Length > 0))
+                Say($"the companion is with the user in a dance, after {Last}");
+            if (alone && (layer.With.Length > 0 || layer.Apart.Kept != LineUpOffset.Zero))
+                Say($"a dance has two set apart, after {Last}");
+            if (config.AnimApart is { } apart && g.Anims.Tiles.Any(t => t.Solo && apart.Exists(one => t.Is(one.Id))))
+                Say($"something is kept of who stands where in a dance, after {Last}");
+            foreach (var name in new[] { MixGame.Lina, MixGame.Mira })
+                pairs[name] = layer.With == name && g.Game.Deformer.Find(name)?.Runtime is { Animated: true } && g.Me is { Animated: true } ? pairs.GetValueOrDefault(name) + 1 : 0;
+            foreach (var (name, frames) in pairs)
+            {
+                if (frames > 2 && g.Game.Plugin.Tools.LineUpWith(name) is { On: true })
+                    Say($"{name} is adjusted beside an animation for the two, after {Last}");
+            }
+
+            Count("dance", alone && g.Me is { Animated: true });
+            Count("danced along", alone && g.Game.Deformer.Find(MixGame.Lina)?.Runtime is { Animated: true });
+            Count("adjusted in a dance", alone && g.Game.Plugin.Tools.LineUpShowing);
+            Count("set apart", layer.With.Length > 0 && layer.Apart.Kept != LineUpOffset.Zero);
+            Count("own hand in a dance", alone && g.Me is { } me && me.Limbs.Any(h => h.Act is { World: null } act && ReferenceEquals(act.Target, me) && h.Weight > 0.5f));
+            Count("own hand in one for two", layer.With.Length > 0 && g.Me is { } own && own.Limbs.Any(h => h.Act is { World: null } act && ReferenceEquals(act.Target, own) && h.Weight > 0.5f));
+
             // One for adults is over in the same frame its being for adults may not be any more.
-            if (layer.Shows && g.Anims.Now is { Adult: true } && !config.AdultContent)
+            if (!config.AdultContent && (g.Pair == null ? layer.Shows && g.Anims.Now is { Adult: true } : g.Game.Deformer.Scene.Any(m => m.Runtime is { Animated: true, Everyday: false })))
                 Say($"one for adults is laid with adult content off, after {Last}");
             Count("friend held", g.Flight.Held);
             Count("friend in", g.Me != null && g.Game.Deformer.FriendIn(g.Me, out _, out _, out _));
@@ -373,7 +415,7 @@ internal static unsafe class MixChecks
         var friend = config.Orbiter!;
 
         // Between its update and its drawing the game may make a body another one, or put it somewhere else. What the user presses comes in the windows, after both.
-        switch (between ? random.Next(3) switch { 0 => 26, 1 => 28, _ => 33 } : random.Next(41))
+        switch (between ? random.Next(3) switch { 0 => 26, 1 => 28, _ => 33 } : random.Next(47))
         {
             case 0 or 1 or 2 or 3:
                 var tiles = g.Anims.Tiles;
@@ -414,8 +456,9 @@ internal static unsafe class MixChecks
                     g.Friend.Summon();
                 return $"friend out {g.Friend.View().Out}";
             case 15 or 16:
-                friend.Goes = (OrbiterPlace)random.Next(5);
-                return $"friend goes {friend.Goes}";
+                var spot = (OrbiterPlace)random.Next(5);
+                (friend.Goes, friend.Into) = OrbiterGroup.IsOpening(spot) ? (friend.Goes, spot) : (spot, OrbiterPlace.Round);
+                return $"friend goes {spot}";
             case 17:
                 (friend.Model, friend.OwnModel) = random.Next(4) == 0 ? ("heart", obj) : random.Next(2) == 0 ? ("dildo", obj) : ("own", obj);
                 friend.PullOut = random.Next(2) == 0;
@@ -493,6 +536,8 @@ internal static unsafe class MixChecks
             case 34 or 35 or 36 or 37 or 38 or 39:
                 // The mouse: a pet, or a hold that goes on for a while, on any place of the other one or of themself.
                 var (from, on) = (deformer.Find(random.Next(3) == 0 ? MixGame.Lina : MixGame.Aria), deformer.Find(random.Next(3) switch { 0 => MixGame.Aria, 1 => MixGame.Lina, _ => MixGame.Mira }));
+                if (config.ActsOnSelf && random.Next(2) == 0)
+                    from = on = deformer.Find(MixGame.Aria);
                 if (from == null || on == null || on.Runtime.Spots.Count == 0)
                     return "nobody to touch";
                 var spots = on.Runtime.Spots.Where(s => s.Found && s.Adult == (random.Next(2) == 0)).DefaultIfEmpty(on.Runtime.Spots[random.Next(on.Runtime.Spots.Count)]).ToArray();
@@ -505,6 +550,28 @@ internal static unsafe class MixChecks
                     return "nothing";
                 deformer.FailOnce((EnginePart)random.Next(1, 5));
                 return "! a part of the engine fails";
+            case 41 or 42:
+                var alone = g.Anims.Tiles.Where(t => t.Solo).ToArray();
+                if (alone.Length == 0)
+                    return "no dances";
+                var dance = alone[random.Next(alone.Length)];
+                g.Anims.Play(dance);
+                return $"dance {dance.Name} with {g.Anims.With.Name} on top";
+            case 43 or 44:
+                // The arrows, on whoever the user is with: on top of an animation while one plays.
+                var mate = tools.Who();
+                if (random.Next(4) == 0)
+                    return $"arrows: {tools.ToggleAdjust(mate).Words}";
+                if (random.Next(4) == 0)
+                    return $"placed {tools.Place(mate, new LineUpOffset(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f, 0.3f * random.NextSingle(), 360f * random.NextSingle()), true)}";
+                return $"moved {tools.Nudge(mate, (LineUpAxis)random.Next(4), random.Next(2) * 2 - 1, (LineUpStep)random.Next(3))}";
+            case 45:
+                config.ActsOnSelf = !config.ActsOnSelf;
+                return $"touch myself {config.ActsOnSelf}";
+            case 46:
+                var (whose, role) = (random.Next(2) == 0 ? MixGame.Aria : MixGame.Lina, (PlayRole)random.Next(1, 4));
+                PlayRoles.Choose(config.SetupFor(whose), role);
+                return $"{whose} is {role} on Body";
             default:
                 g.People[MixGame.Aria].Place += new Vector3(0.06f * random.Next(-3, 4), 0f, 0.06f * random.Next(-3, 4));
                 return "! the user is moved";
@@ -609,7 +676,7 @@ internal static unsafe class MixChecks
         {
             if (!one.Fake.PoseIsUntouched(out var first))
                 left.Add($"{one.Name} {first}");
-            if (Vector3.Distance(one.Fake.Skel->Transform.Position, one.Place + Vector3.UnitY * one.Up) > 0f)
+            if (Vector3.Distance(one.Fake.Skel->Transform.Position, one.Place + one.Seat + Vector3.UnitY * one.Up) > 0f)
                 left.Add($"{one.Name}'s root");
         }
 
@@ -652,9 +719,10 @@ internal static unsafe class MixChecks
             var random = new Random(seed);
             using var g = make();
             g.Fails = seed % 5 == 0;
+            g.Game.Config.ActsOnSelf = seed % 2 == 0;
             var watch = new Watch(g);
             var trail = new List<string>();
-            for (var k = 0; k < 400 && !(g.Anims.Ready && g.Anims.Tiles.Count > 0); k++)
+            for (var k = 0; k < 400 && !(g.Anims.Ready && g.Anims.Tiles.Any(t => t.Solo)); k++)
             {
                 g.Frame(1f / 60f);
                 Thread.Sleep(2);
@@ -732,7 +800,7 @@ internal static unsafe class MixChecks
             MixGame Make() => new(MadeUp(101, 1.03f), MadeUp(801, 0.97f), MadeUp(1401, 1f), () => Path.Combine(root, "mods"), Path.Combine(root, "kept"), Person);
             foreach (var fine in new[] { false, true })
             {
-                if (args.Contains(fine ? "rough" : "fine"))
+                if (args.Contains(fine ? "rough" : "fine") || args.Contains("pair"))
                     continue;
                 var (wrong, leaps, seen) = Lots(Number("seed", 4), Number("runs", 9), Number("frames", 1500), fine, Make, obj, args.Contains("all"));
                 Console.WriteLine($"  {(fine ? "5 ms" : "5 to 400 ms")}: {string.Join(", ", seen.OrderByDescending(s => s.Value).Select(s => $"{s.Key} {s.Value}"))}");
@@ -749,6 +817,7 @@ internal static unsafe class MixChecks
                 Directory.Delete(root, true);
         }
 
+        RunPairs(args);
         Console.WriteLine($"everything at once, whole plugin: {passed} passed, {failed} failed");
         return failed;
     }

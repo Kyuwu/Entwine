@@ -18,14 +18,14 @@ internal readonly record struct BoneTurn(bool Unturned, Quaternion Turn, Vector3
 /// <para> Curves have as few points as keep every joint within a chosen distance (<see cref="Make"/>). Each bone's curve is fitted to where the bone has to point
 /// given how its parent came out, so what a parent is off is taken back by the next bone and does not add up towards the hands and feet. </para>
 /// <para> Hair, breasts, ears, weapons and what a body mod adds for physics are left out: those move by themselves. The helper bones in the elbow and
-/// the wrist are too: <see cref="ArmHelpers"/> has them follow from the arm. The tail and the skirt's own movement is in it on this screen, and left out where bytes count
-/// (<see cref="MakeWithin"/>): without it <see cref="Hangs"/> has them follow from the legs. </para> </summary>
+/// the wrist are too: <see cref="ArmHelpers"/> has them follow from the arm. The tail and the skirt's own movement is in it, and left out only where it is too long to send with it
+/// (<see cref="AnimCast.Pack"/>): without it a skirt follows from the legs (<see cref="Hangs"/>), and a tail stands as it does at rest. </para> </summary>
 internal sealed class BoneMotion
 {
     private const byte Version = 1;
 
-    /// <summary> Longest movement that is packed or read, in seconds, and the points all curves of one may have together. </summary>
-    public const float LongestSeconds = 180f;
+    /// <summary> Longest movement that is sent or read, in seconds, and the points all curves of one may have together. And the longest that is played here only: a dance goes on for the whole song. </summary>
+    public const float LongestSeconds = 180f, LongestHere = 600f;
     private const int MostPoints = 1 << 19;
     private const float PerSecond = 30f;
 
@@ -157,6 +157,34 @@ internal sealed class BoneMotion
     /// <summary> The body it was made on: 801 for c0801. </summary>
     public int Model { get; private set; }
 
+    /// <summary> The faces that go with it. Not sent to a pair: their screen shows the movement alone. </summary>
+    public IReadOnlyList<FaceCue> Faces { get; private set; } = [];
+
+    /// <summary> And the sounds, the same way. </summary>
+    public IReadOnlyList<SoundCue> Sounds { get; private set; } = [];
+
+    /// <summary> And the effects. </summary>
+    public IReadOnlyList<EffectCue> Effects { get; private set; } = [];
+
+    /// <summary> Of one that a pair sent: the sounds and effects that came with it by name, until they are looked for on this computer. </summary>
+    public Pairing.SentCues? Sent { get; private set; }
+
+    /// <summary> What came with one that was sent. </summary>
+    public void Comes(IReadOnlyList<FaceCue> faces, Pairing.SentCues sent) => (Faces, Sent) = (faces, sent);
+
+    /// <summary> And what of that is there on this computer. Once. </summary>
+    public void Found(IReadOnlyList<SoundCue> sounds, IReadOnlyList<EffectCue> effects, bool mods) => (Sounds, Effects, OfMods, Sent) = (sounds, effects, mods, null);
+
+    /// <summary> That was looked for in the user's own mods as well. A pair named it and nobody here looked at what it is, so with adult content off it is silent, for as long as there is this movement. </summary>
+    public bool OfMods { get; private set; }
+
+    /// <summary> Its first sounds are read ahead, so they are there when their moment comes. </summary>
+    public void ReadAhead()
+    {
+        for (var i = 0; i < Math.Min(Sounds.Count, 8); i++)
+            _ = Sounds[i].Sound;
+    }
+
     public int Count => bones.Length;
 
     public string Bone(int i) => Known[bones[i]];
@@ -171,6 +199,30 @@ internal sealed class BoneMotion
             into[i] = new BoneTurn(turns[i].Kept == Kept.Rest, turns[i].Turn(part), moves[i].Move(part));
     }
 
+    /// <summary> The furthest it can shift the hips from their rest at any moment, and any other bone, in metres. Never less than it does: a curve stays between its points. </summary>
+    public (float Hips, float Other) Shifts()
+    {
+        var (hips, other) = (0f, 0f);
+        for (var i = 0; i < bones.Length; i++)
+        {
+            if (Known[bones[i]] is "n_hara" or "j_kosi")
+                hips = MathF.Max(hips, Shift(i));
+            else
+                other = MathF.Max(other, Shift(i));
+        }
+
+        return (hips, other);
+    }
+
+    /// <summary> The same for one bone, against the one it hangs on. </summary>
+    public float Shift(int i)
+    {
+        var (line, most) = (moves[i], Vector3.Zero);
+        for (var k = 0; line.Kept == Kept.Curve && k + 2 < line.Points.Length; k += 3)
+            most = Vector3.Max(most, Vector3.Abs(new Vector3(line.Points[k], line.Points[k + 1], line.Points[k + 2])));
+        return (Vector3.Abs(line.At) + most).Length();
+    }
+
     // ---- making one ----
 
     /// <summary> How far the joints of a packed movement are from the real one, in millimetres: 99 in 100 of all joints and moments within <paramref name="Most99"/>. </summary>
@@ -180,16 +232,16 @@ internal sealed class BoneMotion
     public Error Off { get; private set; }
 
     /// <summary> Packs a clip. <paramref name="near"/> is how far off a joint may be, about, in metres. <paramref name="adult"/> also takes the bones only bodies for adult things have,
-    /// and <paramref name="hanging"/> the tail and the skirt. Null for a clip that is put on top of others, moves no body, or is too long; an <see cref="InvalidDataException"/> for a
+    /// and <paramref name="hanging"/> the tail and the skirt. Null for a clip that is put on top of others, moves no body, or is longer than <paramref name="longest"/>; an <see cref="InvalidDataException"/> for a
     /// movement that turns out to be damaged. </summary>
-    public static BoneMotion? Make(Clip clip, IClipTracks tracks, ClipBody body, float near = 0.001f, bool adult = true, bool hanging = true)
+    public static BoneMotion? Make(Clip clip, IClipTracks tracks, ClipBody body, float near = 0.001f, bool adult = true, bool hanging = true, float longest = LongestSeconds)
     {
         var hips = body.IndexOf("j_kosi");
-        if (clip.Additive || clip.Duration > LongestSeconds || hips < 0)
+        if (clip.Additive || clip.Duration > longest || hips < 0)
             return null;
         near = Math.Clamp(near, 0.0002f, 0.01f);
 
-        var motion = new BoneMotion { Duration = clip.Duration, Model = body.Model };
+        var motion = new BoneMotion { Duration = clip.Duration, Model = body.Model, Faces = clip.Faces, Sounds = clip.Sounds, Effects = clip.Effects };
         var at = new List<int>();
         var sent = new List<int>();
         for (var i = 0; i < Known.Length; i++)
@@ -644,7 +696,7 @@ internal sealed class BoneMotion
     }
 
     /// <summary> Reads a packed movement. It comes from somebody else's computer, so every count is held against what a movement can be: an <see cref="InvalidDataException"/> for the rest. </summary>
-    public static BoneMotion Read(ReadOnlySpan<byte> bytes)
+    public static BoneMotion Read(ReadOnlySpan<byte> bytes, float longest = LongestSeconds)
     {
         var from = new NumberUnpacker(bytes);
         if (from.Plain(4) != Version)
@@ -652,7 +704,7 @@ internal sealed class BoneMotion
 
         var book = new Book();
         var motion = new BoneMotion { Loops = from.Plain(1) != 0, Duration = from.Plain(21) / 10000f, Height = from.Plain(12) / 1000f, Model = (int)from.Plain(14) };
-        if (motion.Duration > LongestSeconds)
+        if (motion.Duration > longest)
             throw new InvalidDataException("a packed movement that is too long");
 
         var known = (int)from.Plain(8);

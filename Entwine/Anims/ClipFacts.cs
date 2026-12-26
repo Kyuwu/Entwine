@@ -91,6 +91,13 @@ internal sealed record ClipFacts(string? Why, string Key, float Seconds, int Mod
         }
     }
 
+    /// <summary> The same as <see cref="Lewd"/>, for a movement nobody kept anything of; also true for one that moves bones nobody can name. </summary>
+    public static bool IsLewd(Clip clip, IClipTracks tracks, ClipBody body)
+    {
+        var (shaft, moves, open, stirs) = Signs(clip, tracks, body);
+        return new ClipFacts(null, "", clip.Duration, 0, shaft, moves, open) { Stirs = stirs }.Lewd || !Array.TrueForAll(clip.Bones, b => b < body.Names.Length);
+    }
+
     /// <summary> How far the bones of a penis are turned from rest and how much they go on turning, added up; how far an opening is from rest at the most; and <see cref="Stirs"/>. </summary>
     private static (float Shaft, float Moves, float Open, bool Stirs) Signs(Clip clip, IClipTracks tracks, ClipBody body)
     {

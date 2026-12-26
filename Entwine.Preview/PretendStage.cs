@@ -96,26 +96,47 @@ internal sealed class PretendStage : IAnimStage
 
     public IReadOnlyList<AnimTile> Lately { get; private set; } = [];
 
-    public int Mine(AnimTile tile) => swapped.Contains(tile.Id) ? 1 : 0;
+    public int Mine(AnimTile tile) => !tile.Solo && swapped.Contains(tile.Id) ? 1 : 0;
+
+    /// <summary> The user picked Receiver on Body. </summary>
+    public bool Receiver { get; set; }
+
+    public bool Gives(AnimTile? tile) => tile is { Adult: true } ? Mine(tile) == 0 : !Receiver;
 
     public IReadOnlyList<AnimPerson> People { get; set; } = [Lina, Mira, Tali, AnimPerson.Nobody];
     public AnimPerson With { get; private set; } = Lina;
 
     public void Pick(AnimPerson person)
     {
+        // One for the user alone goes on.
         Asked.Add($"pick {person.Name}");
-        (With, Now, State) = (person, null, AnimState.Nothing);
+        (With, Now, State) = Now is { Solo: true } alone ? (person, alone, State) : (person, null, AnimState.Nothing);
         Say();
     }
+
+    /// <summary> People nothing can be played with now, and why. </summary>
+    public readonly Dictionary<string, string> NotWith = new(StringComparer.Ordinal);
+
+    public string WhyNotWith(AnimPerson person) => NotWith.GetValueOrDefault(person.Name, string.Empty);
 
     public AnimTile? Now { get; private set; }
     public AnimState State { get; private set; }
     public string WhyNot(AnimTile tile) => Not.GetValueOrDefault(tile.Name, string.Empty);
 
+    /// <summary> What the user is told of a tile before the click, by its name. </summary>
+    public readonly Dictionary<string, string> Notes = new(StringComparer.Ordinal);
+
+    public string ShareNote { get; set; } = string.Empty;
+
+    public string Note(AnimTile tile) => tile.Solo ? With.Joins == AnimJoins.SaysYes ? AnimService.OnlyYou : string.Empty : Notes.GetValueOrDefault(tile.Name, string.Empty);
+
+    /// <summary> One that a pair chose plays: there is no tile for it here. </summary>
+    public void PlaysTheirs(string title) => (Now, State, Words) = (null, AnimState.Playing, $"{title} with {With.Name}");
+
     public void Play(AnimTile tile)
     {
         Asked.Add($"play {tile.Name}");
-        State = With.Joins is AnimJoins.SaysYes or AnimJoins.Summoned && State != AnimState.Playing ? AnimState.Waiting : AnimState.Playing;
+        State = !tile.Solo && With.Joins is AnimJoins.SaysYes or AnimJoins.Summoned && State != AnimState.Playing ? AnimState.Waiting : AnimState.Playing;
         Now = tile;
         if (State == AnimState.Playing)
             Plays(tile);
@@ -163,7 +184,7 @@ internal sealed class PretendStage : IAnimStage
 
     private void Say() => Words = Now is not { } now ? string.Empty
         : State == AnimState.Waiting ? $"Waiting for {With.First}"
-        : With.Joins == AnimJoins.Alone ? now.Name : $"{now.Name} with {With.Name}";
+        : now.Solo || With.Joins == AnimJoins.Alone ? now.Name : $"{now.Name} with {With.Name}";
 
     /// <summary>
     /// The animations out of the mods on this computer that may be seen in a picture: everyday ones by their names, and whose clips leave alone what an everyday one does. Nothing else is

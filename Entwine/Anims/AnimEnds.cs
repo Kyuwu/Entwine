@@ -24,6 +24,9 @@ internal readonly record struct AnimSees()
     public bool Walks { get; init; }
     public Vector3 Place { get; init; }
 
+    /// <summary> Where the game has the other one, when that is another player: they walk by themselves. Not finite for a companion, and while they are not drawn. </summary>
+    public Vector3 OtherPlace { get; init; } = new(float.NaN);
+
     /// <summary> The looping emote the user plays, and the animation of one that is over by itself (0 for none). </summary>
     public string Loop { get; init; } = string.Empty;
     public ushort Once { get; init; }
@@ -65,7 +68,10 @@ internal sealed class AnimEnds
     /// <summary> Whoever was waited for did not come: could not be summoned, or not in time. </summary>
     public const string NotCome = "the other one did not come";
 
-    private Vector3 began;
+    /// <summary> The pair it is played with was seen to walk off, or to be moved. </summary>
+    public const string TheyMoved = "the other one moved";
+
+    private Vector3 began, theirs;
     private string loop = string.Empty;
     private ushort once;
     private float meGone, otherGone, waited, settles, watches;
@@ -76,7 +82,7 @@ internal sealed class AnimEnds
     /// <summary> The two begin to play now. </summary>
     public void Begin(in AnimSees now)
     {
-        (began, loop, once) = (now.Place, now.Loop, now.Once);
+        (began, theirs, loop, once) = (now.Place, now.OtherPlace, now.Loop, now.Once);
         meGone = otherGone = settles = 0f;
     }
 
@@ -115,6 +121,11 @@ internal sealed class AnimEnds
             (loop, once) = (now.Loop, now.Once);
         else if (now.Walks || float.IsFinite(now.Place.X) && Vector3.Distance(now.Place, began) > MovedMost)
             return "you moved";
+
+        if (settles > 0f || !float.IsFinite(theirs.X))
+            theirs = now.OtherPlace;
+        else if (float.IsFinite(now.OtherPlace.X) && Vector3.Distance(now.OtherPlace, theirs) > MovedMost)
+            return TheyMoved;
 
         // A loop goes on from before or is over: only one that begins is the user's wish for something else. The same with one that is over by itself.
         if (now.Loop != loop)

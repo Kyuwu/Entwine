@@ -54,6 +54,7 @@
     <Compile Include="..\Entwine\Deform\Impacts.cs" Link="Plugin\Impacts.cs" />
     <Compile Include="..\Entwine\Deform\GoAlong.cs" Link="Plugin\GoAlong.cs" />
     <Compile Include="..\Entwine\Sound\ScdReader.cs" Link="Plugin\ScdReader.cs" />
+    <Compile Include="..\Entwine\Sound\ModSound.cs" Link="Plugin\ModSound.cs" />
     <Compile Include="..\Entwine\Sound\SoundSynth.cs" Link="Plugin\SoundSynth.cs" />
     <Compile Include="..\Entwine\Sound\SoundVoice.cs" Link="Plugin\SoundVoice.cs" />
     <Compile Include="..\Entwine\Sound\StrokeBeat.cs" Link="Plugin\StrokeBeat.cs" />
@@ -110,6 +111,7 @@
     <Compile Include="..\Entwine\Deform\WorldPlace.cs" Link="Plugin\WorldPlace.cs" />
     <Compile Include="..\Entwine\Deform\ThingPick.cs" Link="Plugin\ThingPick.cs" />
     <Compile Include="..\Entwine\Deform\ShutEyesFace.cs" Link="Plugin\ShutEyesFace.cs" />
+    <Compile Include="..\Entwine\Deform\AnimFace.cs" Link="Plugin\AnimFace.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.World.cs" Link="Plugin\LinkEngine.World.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Log.cs" Link="Plugin\LinkEngine.Log.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Parts.cs" Link="Plugin\LinkEngine.Parts.cs" />
@@ -141,12 +143,15 @@
     <Compile Include="..\Entwine\Pairing\Mailbox.cs" Link="Plugin\Mailbox.cs" />
     <Compile Include="..\Entwine\Pairing\PairingSession.cs" Link="Plugin\PairingSession.cs" />
     <Compile Include="..\Entwine\Pairing\PairSync.cs" Link="Plugin\PairSync.cs" />
+    <Compile Include="..\Entwine\Pairing\BoxNotes.cs" Link="Plugin\BoxNotes.cs" />
     <Compile Include="..\Entwine\Pairing\PairLive.cs" Link="Plugin\PairLive.cs" />
     <Compile Include="..\Entwine\Pairing\ThingWire.cs" Link="Plugin\ThingWire.cs" />
     <Compile Include="..\Entwine\Pairing\PairRequests.cs" Link="Plugin\PairRequests.cs" />
     <Compile Include="..\Entwine\Pairing\AutoPairs.cs" Link="Plugin\AutoPairs.cs" />
     <Compile Include="..\Entwine\Pairing\SyncPlugins.cs" Link="Plugin\SyncPlugins.cs" />
     <Compile Include="..\Entwine\Pairing\LookSync.cs" Link="Plugin\LookSync.cs" />
+    <Compile Include="..\Entwine\Pairing\Anim*.cs" Link="Plugin\%(Filename)%(Extension)" />
+    <Compile Include="..\Entwine\Pairing\Lone*.cs" Link="Plugin\%(Filename)%(Extension)" />
     <Compile Include="..\Entwine\Toys\ToyMapping.cs" Link="Plugin\ToyMapping.cs" />
     <Compile Include="..\Entwine\Toys\ToyLink.cs" Link="Plugin\ToyLink.cs" />
     <Compile Include="..\Entwine\Companions\CompanionData.cs" Link="Plugin\CompanionData.cs" />
@@ -215,7 +220,7 @@
     <Compile Include="..\Entwine\Deform\LinkEngine.Friend.cs" Link="Plugin\LinkEngine.Friend.cs" />
     <Compile Include="..\Entwine\Companions\OwnModels.cs" Link="Plugin\OwnModels.cs" />
     <!-- The animations in the user's mods, read without the game. -->
-    <Compile Include="..\Entwine\Anims\*.cs" Exclude="..\Entwine\Anims\AnimService.cs" Link="Plugin\%(Filename)%(Extension)" />
+    <Compile Include="..\Entwine\Anims\*.cs" Exclude="..\Entwine\Anims\AnimService*.cs" Link="Plugin\%(Filename)%(Extension)" />
     <Compile Include="..\Entwine\Companions\WithYou.cs" Link="Plugin\WithYou.cs" />
   </ItemGroup>
   <ItemGroup>

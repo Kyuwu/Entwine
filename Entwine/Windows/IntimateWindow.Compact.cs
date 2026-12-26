@@ -216,6 +216,7 @@ internal sealed partial class IntimateWindow
             {
                 view.Stay = false;
                 view.SetStay?.Invoke(false);
+                view.KeepStay?.Invoke(false);
             }
 
             DrawnIcon(ImGui.GetItemRectMin(), ImGui.GetItemRectMax());

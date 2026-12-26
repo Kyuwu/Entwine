@@ -11,7 +11,7 @@ using Entwine.Cum;
 namespace Entwine.Tests;
 
 /// <summary> The list for the tab, on a folder of made-up mods with clips written here: what the clips settle, what is kept, and what happens when files are missing, broken or changed. </summary>
-internal static class AnimsLibraryTests
+internal static partial class AnimsLibraryTests
 {
     private const string Head = "chara/human/c0101/animation/a0001/bt_common/emote/";
 
@@ -28,6 +28,7 @@ internal static class AnimsLibraryTests
         Away(t);
         Unwritten(t);
         Damaged(t);
+        ForOne(t);
     }
 
     // ---- made-up people ----

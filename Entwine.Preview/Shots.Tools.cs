@@ -38,6 +38,7 @@ internal static partial class Shots
         ToolsMenuSizes();
         ToolsCardShots();
         ToolsCardChecks();
+        ToolsInAnimation();
         Console.WriteLine($"sync and line up, the menu and the Overview cards: {toolsPassed} passed, {toolsFailed} failed");
         return toolsFailed;
     }
@@ -400,8 +401,11 @@ internal static partial class Shots
         rig.Click(menu.Rows.ExactAt);
         ToolsCheck("menu: Line up reaches what it does once", calls.Take() == "L" && tools.LineUp.Exact);
         rig.Click(menu.Rows.ExactAt);
-        ToolsCheck("menu: Line up while exactly on one spot is dim and does nothing", calls.Take().Length == 0);
-        tools.LineUp.Real = LineUpOffset.Zero;
+        ToolsCheck($"menu: Line up pressed again takes them back to where they were ({tools.LineUp.Offset})", calls.Take() == "P" && tools.LineUp.Offset == Lap);
+        (tools.LineUp.Real, tools.LineUp.Offset) = (LineUpOffset.Zero, LineUpOffset.Zero);
+        rig.Frames(2);
+        rig.Click(menu.Rows.ExactAt);
+        ToolsCheck("menu: Line up where they really stand on one spot, with nothing to go back to, is dim and does nothing", calls.Take().Length == 0);
 
         rig.Screen.Press(menu.NudgeAt[1]);
         rig.Frames(21);

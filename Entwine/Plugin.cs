@@ -62,14 +62,23 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> The user's companions: characters made on this computer that are summoned beside them and follow them. </summary>
     internal Companions.CompanionService Companions { get; }
 
-    /// <summary> The little thing that circles the user, on this screen alone. </summary>
-    internal Companions.OrbiterService Orbiter { get; }
+    /// <summary> Customize+ tells here that it changed somebody's body. </summary>
+    private readonly Dalamud.Plugin.Ipc.ICallGateSubscriber<ushort, Guid, object> reshaped;
+
+    /// <summary> The little things that circle the user, on this screen alone. </summary>
+    internal Companions.OrbiterGroup Orbiters { get; }
 
     /// <summary> The game's own effects, for companions that come and go. </summary>
     internal GameVfx Vfx { get; }
+    private readonly GameEffects? effectsOut;
 
     /// <summary> True while none of those effects may show (see <see cref="Entwine.Companions.Appearing.NoEffects"/>). </summary>
-    internal static bool NoEffectsNow => Entwine.Companions.Appearing.NoEffects(ClientState.IsLoggedIn && !Condition[ConditionFlag.LoggingOut], ClientState.IsGPosing,
+    internal static bool NoEffectsNow => NoEffects(ClientState.IsGPosing);
+
+    /// <summary> The same for those that are part of an animation: they go on in group pose, as the animation does. </summary>
+    internal static bool NoHeldEffectsNow => NoEffects(false);
+
+    private static bool NoEffects(bool gpose) => Entwine.Companions.Appearing.NoEffects(ClientState.IsLoggedIn && !Condition[ConditionFlag.LoggingOut], gpose,
         Condition[ConditionFlag.OccupiedInCutSceneEvent] || Condition[ConditionFlag.WatchingCutscene] || Condition[ConditionFlag.WatchingCutscene78],
         Condition[ConditionFlag.BetweenAreas] || Condition[ConditionFlag.BetweenAreas51]);
 
@@ -100,7 +109,7 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Sets the speed the two characters of intimate mode play their looping animations at, on this computer only. </summary>
     internal AnimSpeed AnimSpeed { get; }
 
-    /// <summary> Finds and plays the animations for two in the user's mods, for the Animations tab; null where there is nobody who does. </summary>
+    /// <summary> Finds and plays the animations in the user's mods, for the Animations tab; null where there is nobody who does. </summary>
     internal Anims.IAnimStage? Animations { get; private set; }
 
     private readonly Anims.AnimService animations;
@@ -155,10 +164,12 @@ public sealed class Plugin : IDalamudPlugin
 
         Configuration.Prepare();
 
-        Theme.Snap(Configuration.Enabled);
+        Theme.Snap(Configuration.Works);
 
         Tracker = new LinkTracker(Configuration);
         Deformer = new Deformer(this);
+        reshaped = PluginInterface.GetIpcSubscriber<ushort, Guid, object>("CustomizePlus.Profile.OnUpdate");
+        reshaped.Subscribe(Deformer.OnReshaped);
 
         System.Threading.Tasks.Task.Run(Deformer.BuildEmotes);
         Pairing = new PairService(Configuration, Deformer, typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0");
@@ -169,9 +180,9 @@ public sealed class Plugin : IDalamudPlugin
         Vfx = new GameVfx();
         Companions = new Companions.CompanionService(this);
         var turns = new Entwine.Cum.StandInTurns();
-        StandIns = new Entwine.Cum.CumStandIns(new Entwine.Cum.GameStandInWorld(), Entwine.Cum.PenumbraTemp.Game,
+        StandIns = new Entwine.Cum.CumStandIns(new Entwine.Cum.GameStandInWorld(waits: () => Configuration.Paused.Length > 0), Entwine.Cum.PenumbraTemp.Game,
             new Entwine.Cum.CumFiles(Entwine.Cum.CumFiles.DefaultFolder, path => Data.GetFile(path)?.Data), Deformer.Gate, FileLog.Write, turns: turns);
-        Orbiter = new Companions.OrbiterService(this, turns);
+        Orbiters = new Companions.OrbiterGroup(this, turns);
         Cum = new Entwine.Cum.CumService(this, StandIns);
 
         Pairing.CompanionsOut = Companions.SharedCode;
@@ -195,12 +206,12 @@ public sealed class Plugin : IDalamudPlugin
         Tools.LoopGame = new LoopClocks();
         Deformer.FaceGame = new FaceSlot(Deformer.BodyOf, Deformer.PoseKeptOf);
 
-        AnimSpeed = new AnimSpeed(() => Configuration.Enabled && ((Configuration.AdultContent && Configuration.IntimateMode) || Tools is { SpeedAsked: true }));
+        AnimSpeed = new AnimSpeed(() => Configuration.Works && ((Configuration.AdultContent && Configuration.IntimateMode) || Tools is { SpeedAsked: true }));
         Intimate.Pace = AnimSpeed;
-        MoveLock = new MoveLock(() => Configuration.Enabled && Configuration.AdultContent && Configuration.IntimateMode);
+        MoveLock = new MoveLock(() => Configuration.Works && Configuration.AdultContent && Configuration.IntimateMode);
         Intimate.StayPut = MoveLock;
 
-        Animations = animations = new Anims.AnimService(this, System.IO.Path.Combine(PluginInterface.GetPluginConfigDirectory(), "animations"));
+        Animations = animations = new Anims.AnimService(this, System.IO.Path.Combine(PluginInterface.GetPluginConfigDirectory(), "animations")) { SoundOut = Sounds, EffectOut = effectsOut = new GameEffects(Vfx) };
 
         changelogWindow = new ChangelogWindow(this);
         windowSystem.AddWindow(changelogWindow);
@@ -256,7 +267,7 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenConfigUi += OpenSettingsUi;
 
         FileLog.Write(RenderHook.Failure == null
-            ? $"render hook at ffxiv_dx11.exe+{RenderHook.ModuleOffset:X}; main switch {(Configuration.Enabled ? "on" : "off")}; {Deformer.Scene.Count} character(s) remembered"
+            ? $"render hook at ffxiv_dx11.exe+{RenderHook.ModuleOffset:X}; main switch {(Configuration.Works ? "on" : "off")}; {Deformer.Scene.Count} character(s) remembered"
             : $"render hook NOT installed: {RenderHook.Failure}");
 
         if (RenderHook.Failure != null)
@@ -293,12 +304,21 @@ public sealed class Plugin : IDalamudPlugin
 
         try
         {
-            Orbiter.Dispose();
+            reshaped.Unsubscribe(Deformer.OnReshaped);
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Could not stop listening to Customize+ while unloading.");
+        }
+
+        try
+        {
+            Orbiters.Dispose();
             Bursts.Clear();
         }
         catch (Exception e)
         {
-            Log.Error(e, "Could not take the floating friend away while unloading.");
+            Log.Error(e, "Could not take the floating friends away while unloading.");
         }
 
         Toys.Dispose();
@@ -307,6 +327,7 @@ public sealed class Plugin : IDalamudPlugin
         animations.Dispose();
         Companions.Dispose();
         Vfx.Dispose();
+        effectsOut?.Dispose();
         Cum.Dispose();
         StandIns.Dispose();
 
@@ -367,15 +388,30 @@ public sealed class Plugin : IDalamudPlugin
         MoveLock.Dispose();
     }
 
+    /// <summary> Every frame, before anything asks whether Entwine is on: in a duty and in a fight it waits, unless the user has it otherwise. </summary>
+    internal void WatchBusy()
+    {
+        var busy = !Configuration.OffInDuty ? string.Empty : Condition[ConditionFlag.InCombat] ? "in combat"
+            : Condition[ConditionFlag.BoundByDuty] || Condition[ConditionFlag.BoundByDuty56] || Condition[ConditionFlag.BoundByDuty95] ? "in a duty" : string.Empty;
+        if (busy == Configuration.Paused)
+            return;
+
+        Configuration.Paused = busy;
+        if (busy.Length > 0 && Deformer != null)
+            Deformer.TestRunning = false;
+        FileLog.Write(busy.Length > 0 ? $"paused: {busy}" : "goes on: no duty and no fight any more");
+    }
+
     private void OnFrameworkUpdate(IFramework framework)
     {
         if (updates < int.MaxValue)
             updates++;
 
+        WatchBusy();
         Tracker.OnFrameworkUpdate();
         Companions.Tick();
-        StandIns.Tick(Cum.On, Entwine.Cum.CumStandIns.TestAllowed(Configuration.Enabled, Configuration.AdultContent));
-        Orbiter.Tick();
+        StandIns.Tick(Cum.On, Entwine.Cum.CumStandIns.TestAllowed(Configuration.Works, Configuration.AdultContent));
+        Orbiters.Tick();
         Sounds.Tick((float)framework.UpdateDelta.TotalSeconds);
         try
         {
@@ -498,7 +534,7 @@ public sealed class Plugin : IDalamudPlugin
         if (!Configuration.WriteEarly)
             Deformer.Run();
 
-        Orbiter.Frame();
+        Orbiters.Frame();
         Tracker.OnAfterPoseEdits();
     }
 
@@ -512,7 +548,7 @@ public sealed class Plugin : IDalamudPlugin
     private void Draw()
     {
         drawWatch.Drawn();
-        Theme.Tick(Configuration.Enabled, ImGui.GetIO().DeltaTime);
+        Theme.Tick(Configuration.Works, ImGui.GetIO().DeltaTime);
         try
         {
             if (!Hidden)
@@ -712,7 +748,7 @@ public sealed class Plugin : IDalamudPlugin
                         Chat.Print($"[Entwine] {Intimate.NotNowWords}");
                         break;
                     case IntimateService.MenuAsked.NotOn:
-                        Chat.Print("[Entwine] Entwine is off.");
+                        Chat.Print($"[Entwine] {Configuration.OffWords}");
                         break;
                 }
 
@@ -743,7 +779,7 @@ public sealed class Plugin : IDalamudPlugin
         Configuration.Save();
         FileLog.Write($"main switch {(enabled ? "on" : "off")}");
         if (announce)
-            Chat.Print($"[Entwine] Switched {(enabled ? "on" : "off")}.");
+            Chat.Print($"[Entwine] Switched {(enabled ? "on" : "off")}.{(enabled && Configuration.Paused.Length > 0 ? $" It waits while you're {Configuration.Paused}." : string.Empty)}");
     }
 
     internal void ToggleMainUi() => mainWindow.Toggle();

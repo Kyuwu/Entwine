@@ -153,6 +153,9 @@ internal sealed class IntimateView
     /// <summary> Intimate mode's sounds are on: the speaker in the menu's corner shows it and switches them. </summary>
     public bool Sounds { get; set; } = true;
 
+    /// <summary> The menu shows what the moment needs and nothing else; off: the full menu, or the strip. </summary>
+    public bool Moments { get; set; }
+
     /// <summary> The menu is one slim strip: Slower, the pace, Faster, Climax, Cum and Push out. </summary>
     public bool Compact { get; set; }
 
@@ -197,7 +200,7 @@ internal sealed class IntimateView
     /// <summary> Which of them the plug can go over to right now. </summary>
     public bool[] SocketReach { get; } = [false, false, false];
 
-    /// <summary> Alone, with the floating friend out and a model of it that goes in: the row that sends it into one of the user's own openings, or back round them. </summary>
+    /// <summary> With a floating friend out and a model of it that goes in: the row that sends one into each of the user's own openings, or back round them. </summary>
     public bool ShowFriend { get; set; }
 
     /// <summary> That row's names: the user's own vagina, anus and mouth. </summary>
@@ -206,10 +209,16 @@ internal sealed class IntimateView
     /// <summary> Which of them the user's body has on now. </summary>
     public bool[] FriendReach { get; } = [false, false, false];
 
-    /// <summary> Where it goes: 0, 1, 2, or -1 for round the user. </summary>
-    public int FriendPicked { get; set; } = -1;
+    /// <summary> Which of them have a floating friend sent to them. </summary>
+    public bool[] FriendIn { get; } = [false, false, false];
 
-    /// <summary> Sends it into one of them, or back round the user with -1. </summary>
+    /// <summary> Which of them somebody else has right now: no friend goes there meanwhile. </summary>
+    public bool[] FriendTaken { get; } = [false, false, false];
+
+    /// <summary> How many friends are out that go in. </summary>
+    public int FriendsOut { get; set; } = 1;
+
+    /// <summary> One of them was pressed: sends a friend there, or takes the one that has it out. </summary>
     public Action<int>? PickFriend { get; set; }
 
     /// <summary> Its model cums: the row also has its finish, in the opening or pulled out over it; and which is picked. </summary>
@@ -286,6 +295,9 @@ internal sealed class IntimateView
 
     /// <summary> Staying in place or not, as the user just chose. </summary>
     public Action<bool>? SetStay { get; set; }
+
+    /// <summary> The user pressed the lock, and did not only get free some other way: the next round begins as they have it now. </summary>
+    public Action<bool>? KeepStay { get; set; }
 
     /// <summary> Sounds on or off, as the user just chose with the speaker. </summary>
     public Action<bool>? SetSounds { get; set; }

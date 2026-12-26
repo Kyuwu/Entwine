@@ -28,6 +28,9 @@ internal static class GuideMarks
     /// <summary> Drops a scroll nobody took: left standing it would move a page much later, by itself. </summary>
     public static void ForgetScroll() => scrollTo = null;
 
+    /// <summary> The guide asks for this name just now: what hides it opens. </summary>
+    public static bool Scrolls(string key) => Active && scrollTo == key;
+
     /// <summary> True for a few frames after the guide asked for this name to be brought into view: the window scrolls to where it is about to draw it. </summary>
     public static bool TakeScroll(string key)
     {
@@ -219,23 +222,25 @@ internal sealed class GuideWindow : Window
                 "Walk away, turn round or leave the zone and it lets go."),
 
             new(Chapter.More, FontAwesomeIcon.Crosshairs, "Sync and Adjust",
-                () => "While one of you plays a looping emote, their card on Overview has Sync and Adjust. Sync starts your emotes together. Adjust moves and turns one of you from where you are; its Line up puts one exactly on the other.",
+                () => "While one of you plays a looping emote, their card on Overview has Sync and Adjust. Sync starts your emotes together. Adjust moves and turns one of you from where you are; its Line up puts one exactly on the other. "
+                      + "In an animation from the Animations tab it moves the other one a bit, and that is kept for the next time.",
                 ["overview-emotes"], () => showMain(MainWindow.Tab.Overview), null,
                 "Your pair sees the same."),
 
             new(Chapter.More, FontAwesomeIcon.Walking, "Companions",
-                () => "On Companions, press New for a character of your own. It follows you, holds your hand and sits where you sit. Edit body, under its details, sets its body and touch.",
+                () => "On Companions, press New for a character of your own. It follows you, holds your hand and sits where you sit. Click it in the list for its page; Edit body, under Body there, sets its body and touch.",
                 ["companions-new", "companions-edit"], ShowCompanions, CompanionChecks,
                 "Your pairs see your companions. They work in GPose too."),
 
             new(Chapter.More, FontAwesomeIcon.Film, "Animations",
                 () => "The Animations tab has the animations for two from your Penumbra mods, in folders, each as a small moving preview. Click one: it plays on you and a companion, where you stand or sit. "
-                      + "The two arrows on it swap you round, the heart keeps it under Loved.",
+                      + "With a pair picked it asks them first, and then plays on both your screens. The two arrows on it swap you round, the heart keeps it under Loved. "
+                      + "Those in Dances and Solo are for you alone, and your pairs near you see them; in a dance your companion dances along where it stands.",
                 ["animations-with"], () => showMain(MainWindow.Tab.Animations), AnimationChecks,
-                "Walk away or press Stop and it is over. Only you see it."),
+                "Walk away or press Stop and it is over. The button beside the search has its sounds and effects, both off at first, and whether pairs see your solos."),
 
             new(Chapter.More, FontAwesomeIcon.Meteor, "A floating friend",
-                () => "Summon, on the Floating friend card on Companions, brings a little heart that floats round you. Set Where to In your hand and it goes to a hand that is free. "
+                () => "Summon, under Floating friends on Companions, brings a little heart that floats round you. Click it for its page: Hand sends it to a hand that is free. New adds more, three at the most. "
                       + "Under Model, Your own takes an .obj file of yours.",
                 ["friend-summon"], ShowFriend, FriendChecks,
                 "Only you see it. It needs Penumbra."),
@@ -257,11 +262,9 @@ internal sealed class GuideWindow : Window
                 "Fine-tune, under it, changes single parts."),
 
             new(Chapter.Adult, FontAwesomeIcon.Fire, "The intimate menu",
-                () => "It opens by itself once something goes in, or on your own with Start. Slower and Faster set the pace for you both. Climax brings you there together. "
-                      + "Into picks where, when there is a choice, or Outside to stay out. Finish, for a penis, is Inside or Pull out. "
-                      + "On your own, a floating friend that goes in has a row of its own. "
-                      + "The lock keeps you in place, so a key does not walk you out of it. "
-                      + "The arrows make the menu one slim strip. The cross ends the round; it asks once first.",
+                () => "It opens by itself once something goes in, or on your own with Start. Click its bar to set the pace for you both. Climax brings you there together, "
+                      + "and Pull out does too, but comes out just before. The row under it says who is where: click a place to go there, or to send a floating friend. "
+                      + "Stay keeps you in place, so a key does not walk you out of it; it is on from the start, and keeping at it sets you free. The cross ends the round; it asks once first.",
                 ["intimate-mode", "menu-climax", "menu-into", "menu-stay", "menu-end"], ShowMenu, MenuChecks,
                 "Your pair shares the pace and the climax. Want to see cum? Switch it on in its card on the Intimate tab. It needs Penumbra."),
         ];
@@ -849,7 +852,7 @@ internal sealed class GuideWindow : Window
 
     private Check[] AnimationChecks() => One(new("You played one", "None played yet", Config.AnimLately is { Count: > 0 }));
 
-    private Check[] FriendChecks() => One(new("It is out", "Not out yet", plugin.Orbiter?.View().Out == true));
+    private Check[] FriendChecks() => One(new("It is out", "Not out yet", plugin.Orbiters is { AnyOut: true }));
 
     /// <summary> Intimate mode's switch, and whether a round goes on right now. </summary>
     private Check[] MenuChecks()

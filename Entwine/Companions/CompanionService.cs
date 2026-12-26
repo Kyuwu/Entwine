@@ -161,6 +161,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
         /// <summary> Where it is while an animation plays on it and the user. </summary>
         public readonly WithYou With = new();
+        public readonly DrawnShift Shift = new();
+        public bool ToldWhere;
 
         public string? SharedState;
         public ulong SharedStateHash, PendingStateHash;
@@ -606,11 +608,15 @@ internal sealed unsafe partial class CompanionService : IDisposable
         }
 
         var cutscene = !gpose && (Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent] || Plugin.Condition[ConditionFlag.WatchingCutscene] || Plugin.Condition[ConditionFlag.WatchingCutscene78]);
+
+        // A duty or a fight, with Entwine waiting for it to be over: they are away for so long as well.
+        var waits = !gpose && plugin.Configuration.Paused.Length > 0;
+        cutscene |= waits;
         if (cutscene != inCutscene)
         {
             inCutscene = cutscene;
             if (cutscene && summoned.Count + leaving.Count > 0)
-                RemoveAll("a cutscene began", bringBack: true);
+                RemoveAll(waits ? $"the user is {plugin.Configuration.Paused}" : "a cutscene began", bringBack: true);
         }
 
         var settled = local != null && !gpose && !cutscene && Plugin.ClientState.IsLoggedIn
@@ -816,7 +822,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             Extras(companion, chara, there, tick);
 
             // While an animation has it, its pairs still see it where it came to rest before.
-            if (companion.Pair == null && !companion.With.Away)
+            if (companion.Pair == null && !companion.With.Away && !AskedStay(companion))
             {
                 var following = companion.Mode != CompanionMode.Staying && companion.Loop is not { Holds: true } && companion.RiseUntil == 0
                                 && !companion.StandIn.Active && !companion.Returning;
@@ -825,7 +831,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
             if (companion.Member is { } member)
             {
-                member.Runtime.GazeAtLocal = there && !companion.StandIn.Active && !companion.With.On && companion.Loop?.Pose != PoseKind.Sleep
+                member.Runtime.GazeAtLocal = there && !companion.StandIn.Active && !companion.With.On && !AskedStay(companion) && companion.Loop?.Pose != PoseKind.Sleep
                                              && config.LooksAtMe != CompanionGaze.Never;
             }
         }
@@ -872,7 +878,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
             var posed = Plugin.ClientState.IsGPosing;
             if (inCutscene || (posed && !GPoseReady))
             {
-                Problem(name, posed ? "GPose is starting: it comes in a moment." : "Not in a cutscene: it comes once you are back.");
+                Problem(name, posed ? "GPose is starting: it comes in a moment."
+                    : plugin.Configuration.Paused is { Length: > 0 } waits ? $"Entwine waits while you're {waits}: it comes after that." : "Not in a cutscene: it comes once you are back.");
                 comeBack.Add((name, mode ?? (config.Follows ? CompanionMode.Following : CompanionMode.Staying)));
                 return false;
             }
@@ -954,6 +961,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             var source = (Character*)local.Address;
             chara->CharacterSetup.CopyFromCharacter(source, CharacterSetupContainer.CopyFlags.WeaponHiding);
             chara->CharacterSetup.CopyFromCharacter(chara, CharacterSetupContainer.CopyFlags.None);
+            OnItsFeet(chara, name);
             if (companion.Named && !string.Equals(chara->GameObject.NameString, name, StringComparison.Ordinal))
             {
                 chara->GameObject.SetName(name);
@@ -1821,7 +1829,31 @@ internal sealed unsafe partial class CompanionService : IDisposable
     /// <summary> The companion that is asked to stand with the user now; empty for none. </summary>
     internal string WithYouNow { get; private set; } = string.Empty;
 
+    /// <summary> This companion dances along with the user where it stands: it stays on that spot and faces the same way until nobody is asked for (empty), and then goes on with what it did. </summary>
+    public void AskStay(string name) => StayNow = name;
+
+    /// <summary> The companion that is asked to stay where it is now; empty for none. </summary>
+    internal string StayNow { get; private set; } = string.Empty;
+
+    private bool AskedStay(Summoned companion) => companion.Pair == null && companion.Name == StayNow;
+
     private bool AskedWithYou(Summoned companion) => companion.Pair == null && companion.Name == WithYouNow;
+
+    /// <summary> A companion is made after somebody as they are at that moment, and one who sits on a chair is drawn before their place and below it. It has no chair, and stands: only what shoes raise
+    /// it by stays. </summary>
+    private static void OnItsFeet(Character* chara, string name)
+    {
+        var (off, mode) = (DrawnOff(&chara->GameObject), chara->Mode);
+        var up = Math.Clamp(off.Y, 0f, LinkEngine.LiftMost);
+        var sits = Vector3.Distance(off, new Vector3(0f, up, 0f)) > 1e-3f;
+        if (sits)
+            chara->GameObject.SetDrawOffset(0f, up, 0f);
+        if (mode is not (CharacterModes.None or CharacterModes.Normal))
+            chara->SetMode(CharacterModes.Normal, 0);
+        else if (!sits)
+            return;
+        FileLog.Write(FormattableString.Invariant($"companions: {name} was made after somebody who sits or plays an emote (drawn {off.X:F2} {off.Y:F2} {off.Z:F2} off their place, in mode {mode}): it stands on its own feet"));
+    }
 
     /// <summary> How far off its place somebody is drawn, in metres: by shoes, for one. </summary>
     private static Vector3 DrawnOff(GameObject* actor) => actor != null && (Vector3)actor->DrawOffset is var off && float.IsFinite(off.X + off.Y + off.Z) ? off : Vector3.Zero;
@@ -1845,6 +1877,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
     {
         var (with, steer) = (companion.With, companion.Steer);
         var asked = AskedWithYou(companion);
+
+        // Looked at all the time, so it is known before it is needed.
+        var own = companion.Shift.Step(chara->GameObject.Position, chara->DrawObject != null ? chara->DrawObject->Object.Position : new Vector3(float.NaN), DrawnOff(&chara->GameObject));
         if (!asked && !with.Away)
             return false;
 
@@ -1852,7 +1887,16 @@ internal sealed unsafe partial class CompanionService : IDisposable
         {
             // The animation is laid on both as they are drawn, so that is where the two have to meet; the ground is as far under the user as their shoes raise them.
             var me = (GameObject*)(Plugin.ObjectTable.LocalPlayer?.Address ?? 0);
-            var (drawn, own) = (DrawnAt(me, user), DrawnOff(&chara->GameObject));
+            var drawn = DrawnAt(me, user);
+            if (!with.On)
+                companion.ToldWhere = false;
+            else if (!companion.ToldWhere && with.There && companion.Shift.Known)
+            {
+                companion.ToldWhere = true;
+                var apart = steer.Position + own - drawn;
+                FileLog.Write(FormattableString.Invariant($"companions: {companion.Name} is drawn {new Vector2(apart.X, apart.Z).Length() * 100f:F1} cm beside you and {apart.Y * 100f:F1} cm above you{(OnFeet(companion) ? ", on its own feet" : string.Empty)}; it is drawn {own.X:F2} {own.Y:F2} {own.Z:F2} off its place{(companion.Shift.Beyond != Vector3.Zero ? ", which the game does not say" : string.Empty)}"));
+            }
+
             var shoes = Math.Clamp(DrawnOff(me).Y, 0f, LinkEngine.LiftMost);
             user = new Vector3(drawn.X - own.X, with.Height(drawn.Y - shoes, drawn.Y, own.Y, OnFeet(companion), dt), drawn.Z - own.Z);
         }
@@ -1972,7 +2016,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 chara->Timeline.TimelineSequencer.PlayTimeline(legs.Idle);
         }
 
-        var held = companion.Loop is { Holds: true } || companion.RiseUntil != 0;
+        var held = companion.Loop is { Holds: true } || companion.RiseUntil != 0 || AskedStay(companion);
         if (companion.Pair is { } pair)
         {
             MirrorMotion.Step(steer, heading, pair.State, user, userFacing, dt, held);
