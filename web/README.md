@@ -37,17 +37,19 @@ Entwine.WebPreview/publish.ps1   # each time: builds it and puts it in site/live
 ```
 
 - After a Dalamud update run `setup.ps1` again: it takes the ImGui that belongs to the Dalamud installed here.
-- Each `<canvas data-live="...">` on the page is one picture of it: `stage`, `touch`, `pairs` or `menu` (`Program.Open`).
+- Each `<canvas data-live="...">` on the page is one picture of it: `stage`, `touch`, `pairs`, `anims` or `menu` (`Program.Open`).
   All but `menu` share one plugin, so a switch in one changes the others. Only those in sight run.
 - Adult content is always off on the stage and in the windows that go with it. `menu` is the intimate menu's window alone,
   with nobody in it. No sound or game file is in any of it.
+- The Animations tab there has Entwine's own animations (`Entwine/Anims/OwnAnims.cs`), laid on the two by the plugin's
+  own layer (`StageAnims.cs`). No mod is in it.
 - It walks the two around for show. The page says that the plugin never moves your character; keep that line.
 - The `Caddyfile` allows WebAssembly under `/site/live/` only. `X-Content-Type-Options` needs `.wasm` served as
   `application/wasm`, which Caddy does by itself.
 
 ## Keeping it true
 
-The page was last checked against the plugin at 1.8.0.0. When a feature changes, change its text here too.
+The page was last checked against the plugin at 1.9.0.0. When a feature changes, change its text here too.
 
 - No inline styles or scripts: the `Caddyfile` forbids them. Every style goes in `site.css`, every script in `site.js`.
 - The page is openly 18+. It leads with the two main features, holding hands and parts that go in, in that

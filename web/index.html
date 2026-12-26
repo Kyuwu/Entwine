@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="stylesheet" href="site/site.css?v=9">
+<link rel="stylesheet" href="site/site.css?v=10">
 </head>
 <body>
 
@@ -59,6 +59,7 @@
       <button type="button" value="behind" data-scene aria-pressed="false">hug from behind</button>
       <button type="button" value="side" data-scene aria-pressed="false">side by side</button>
       <button type="button" value="kiss" data-scene aria-pressed="false">kiss</button>
+      <button type="button" value="anim" data-scene aria-pressed="false">animation</button>
       <button type="button" value="apart" data-scene aria-pressed="false">just stand there</button>
     </div>
     <div class="row quiet">
@@ -87,7 +88,7 @@
     <h1>uhhh hi. i made an ffxiv plugin</h1>
     <p class="lead">that up there is not a video. it's the actual plugin, running in your browser on two skeletons. click one, drag the ring under their feet, mess with the settings, you can't break anything</p>
     <p>it mostly does two things. characters actually hold hands now, fingers and all. and on the 18+ side, things finally go where they're supposed to instead of clipping through each other, and the other body reacts. i don't know how to say that more normally</p>
-    <p class="facts">1.8 is out. it's a dalamud plugin. free, open source, 18+</p>
+    <p class="facts">1.9 is out. it's a dalamud plugin. free, open source, 18+</p>
   </div>
   <div class="get" id="get">
     <h2>how to get it</h2>
@@ -109,6 +110,7 @@
     <div><dt>hold</dt><dd>keep the button down and the hand stays on. drag to move it around</dd></div>
     <div><dt>move them</dt><dd>drag the ring under someone's feet. the dot on it turns them. pull two huggers apart and push them back together</dd></div>
     <div><dt>yellow bones</dt><dd>that's entwine moving them. the rest is just the animation</dd></div>
+    <div><dt>animations</dt><dd>open the animations tab and click one. they play it, for real, together. in the game those come out of your own mods</dd></div>
     <div><dt>the windows</dt><dd>they're all real, the ones further down too. switch hugs off in one and they stop hugging</dd></div>
     <div><dt>what's missing</dt><dd>the lewd part, that one stays in the game. and a real body: in the game hands land on your actual skin and clothes. nothing you do up there gets sent anywhere</dd></div>
   </dl>
@@ -128,9 +130,25 @@
     <div><dt>the world</dt><dd>hold alt and keep the mouse button down on the floor, a wall or a table. your hand or foot goes there and stays, and you bend or crouch to reach it. walk off and it lets go</dd></div>
     <div><dt>leaning</dt><dd>arm too short? you lean over to reach. lalafells, this one's for you</dd></div>
     <div><dt>companions</dt><dd>characters of your own that follow you around, hold your hand and hug you. for when nobody's online. it happens</dd></div>
+    <div><dt>a floating heart</dt><dd>it floats round you and leans into its turns. or it comes to your hand. or make it any .obj you have. only you see it, i just think it's neat</dd></div>
     <div><dt>in sync</dt><dd>paired emote out of step, or facing a bit off? sync puts their animation in step with yours, line up draws them right on your spot. <code>/entwine sync</code> and <code>/entwine lineup</code></dd></div>
   </dl>
   <div class="window touch"><canvas data-live="touch" tabindex="0" aria-label="the real touch tab of entwine. what you switch in here changes the two on the stage at the top"></canvas></div>
+</section>
+
+<section class="beside">
+  <h2>animations for two</h2>
+  <dl>
+    <div><dt>one click</dt><dd>you know how it goes. you both get the mod, turn it on, figure out who does what, line up, count to three, and somebody's early. now you click a little moving preview and they say yes</dd></div>
+    <div><dt>one mod</dt><dd>only one of you needs to have it, and it doesn't even have to be on. entwine reads the movement out of it and sends just that. a few kilobytes</dd></div>
+    <div><dt>same moment</dt><dd>it starts on both screens together and stays together. on one spot too</dd></div>
+    <div><dt>it fits</dt><dd>mods are made for one size. this one gets fitted to the two of you, so hands still meet when one of you is a head taller</dd></div>
+    <div><dt>the rest of it</dt><dd>your face joins in. music, footsteps and effects too, once you turn those on. walk off and it's over</dd></div>
+    <div><dt>alone</dt><dd>dances and solos have their own folders. your pairs nearby see those too, unless you turn that off</dd></div>
+    <div><dt>nobody online</dt><dd>a companion does it with you. they always say yes</dd></div>
+    <div><dt>still need a sync plugin?</dt><dd>yeah, for how you look. and one for two is only seen by the two of you</dd></div>
+  </dl>
+  <div class="window anims"><canvas data-live="anims" tabindex="0" aria-label="the real animations tab of entwine, with made-up animations. click one and the two on the stage at the top play it"></canvas></div>
 </section>
 
 <section class="beside">
@@ -146,7 +164,8 @@
       <div><dt>reactions</dt><dd>stuff opens up and bulges and jiggles at the base. every thrust lands now: a jiggle in time with it, and the hips go along and spring back. ears twitch, the tail goes, and the face does the face</dd></div>
       <div><dt>your sliders</dt><dd>you pick how much your body reacts. put it at zero and it just doesn't</dd></div>
       <div><dt>hands</dt><dd>the hand actually closes around it and follows your mouse. stop moving and it keeps going in the rhythm you showed it. yes it learns. one hand or two, only where you're allowed</dd></div>
-      <div><dt>stay put</dt><dd>a little lock in the menu. walking does nothing, keys, mouse or stick, so you don't moonwalk out of the animation halfway. keep trying and you're free again</dd></div>
+      <div><dt>stay put</dt><dd>a little lock in the menu, on by itself. walking does nothing, keys, mouse or stick, so you don't moonwalk out of the animation halfway. keep trying and you're free again</dd></div>
+      <div><dt>floating friends</dt><dd>the floating thing doesn't have to be a heart. it knows what to do</dd></div>
       <div><dt>toys</dt><dd>intiface toys follow along. yes, really</dd></div>
       <div><dt>any bone</dt><dd>tails, tongues, whatever your body has. i'm not asking</dd></div>
     </dl>
@@ -168,6 +187,7 @@
     <li>works in gpose and out in the world, on top of customize+ and posing tools</li>
     <li>lost in the settings? there's a search now. type the thing and it points at where it lives</li>
     <li>don't want a tab? switch it off and it moves into the settings instead of vanishing on you</li>
+    <li>it stays out of your duties and fights by itself, and goes on after. you can change that</li>
     <li><code>/entwine off</code> stops everything at once. for when someone walks in</li>
   </ul>
 </section>
@@ -180,6 +200,6 @@
 </footer>
 
 <script src="site/site.js?v=6" defer></script>
-<script type="module" src="site/live/preview.js?v=1"></script>
+<script type="module" src="site/live/preview.js?v=2"></script>
 </body>
 </html>
