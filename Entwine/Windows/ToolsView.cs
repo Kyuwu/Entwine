@@ -2,13 +2,13 @@ using System;
 
 namespace Entwine.Windows;
 
-/// <summary> Sync and Line up with one partner, as the intimate menu's bottom row and the Overview cards' Sync and Line up row show them. </summary>
+/// <summary> Sync and Adjust with one partner, as the intimate menu's bottom row and the Overview cards' Sync and Adjust row show them. </summary>
 internal sealed class ToolsView
 {
     /// <summary> What Sync does, in the same words wherever it is said: the menu, the Touch card, the chat, the settings. </summary>
     public const string SyncWords = "Puts their animation in step with yours. Yours never jumps.";
 
-    /// <summary> The last line of a tooltip of Sync or Line up while it is not known yet whether the partner's Entwine has them. </summary>
+    /// <summary> The last line of a tooltip of Sync or Adjust while it is not known yet whether the partner's Entwine has them. </summary>
     public const string ReachMaybe = "Their screen too, with Entwine 1.0 or newer.";
 
     /// <summary> Who, by name as the scene has it; empty for nobody. </summary>
@@ -29,6 +29,13 @@ internal sealed class ToolsView
     /// <summary> A sync on this screen a moment ago: the button reads "Synced", lit, for 2 s. </summary>
     public bool SyncLit { get; set; }
 
+    /// <summary> In a round: Sync is on, as it is from the start; and the two are really kept together right now. </summary>
+    public bool SyncKeeps { get; set; }
+    public bool SyncHolds { get; set; }
+
+    /// <summary> Switches that off and on. </summary>
+    public Action? SwitchSync { get; set; }
+
     /// <summary> Puts the partner's looping animation in step with the user's. </summary>
     public Action? Sync { get; set; }
 
@@ -37,7 +44,7 @@ internal sealed class ToolsView
     /// <summary> The nudges show under the row while the line-up is on. </summary>
     public bool NudgesOpen { get; set; } = true;
 
-    /// <summary> Words for the menu's status line and the Emotes row of an Overview card: a press of Sync or Line up here or on the partner's screen ("Animations synced."), or why the line-up let go; empty for none. </summary>
+    /// <summary> Words for the menu's status line and the Emotes row of an Overview card: a press of Sync, Adjust or Line up here or on the partner's screen ("Animations synced."), or why Adjust let go; empty for none. </summary>
     public string ToolNote { get; set; } = string.Empty;
 
     /// <summary> <see cref="ToolNote"/> is about a press: it comes before a pace press. </summary>
@@ -54,11 +61,11 @@ internal sealed class ToolsView
 
     public IntimateMove LastMove { get; set; }
 
-    /// <summary> The Touch card's short status: "with Mira", "synced with Mira", "lined up with Mira", "nobody close". </summary>
+    /// <summary> The Touch card's short status: "with Mira", "synced with Mira", "adjusting with Mira", "lined up with Mira", "nobody close". </summary>
     public string Status()
     {
         var first = FirstName(Partner);
-        return first.Length == 0 ? "nobody close" : LineUp.On ? $"lined up with {first}" : SyncLit ? $"synced with {first}" : $"with {first}";
+        return first.Length == 0 ? "nobody close" : LineUp.On ? LineUp.Exact ? $"lined up with {first}" : $"adjusting with {first}" : SyncLit ? $"synced with {first}" : $"with {first}";
     }
 
     /// <summary> The status line's words for one press or let-go. </summary>
@@ -69,6 +76,7 @@ internal sealed class ToolsView
         return move switch
         {
             IntimateMove.Synced => theirs ? $"{them} synced the animations." : "Animations synced.",
+            IntimateMove.Adjusts => theirs ? $"{them} turned on Adjust." : "Adjust is on.",
             IntimateMove.LinedUp => theirs ? $"{them} lined you up." : "Lined up.",
             IntimateMove.LetGo when by == IntimateBy.Nobody => why.Length > 0 ? $"Let go: {why}." : "Let go.",
             IntimateMove.LetGo => theirs ? $"{them} let go." : "Let go.",

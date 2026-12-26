@@ -327,6 +327,16 @@ internal sealed partial class LinkEngine
                 }
             }
 
+            // The floating friends', bent into the user's own openings just before: taken as a person's plug is, by no body of the scene.
+            foreach (var member in members)
+            {
+                foreach (var friend in member.Friends)
+                {
+                    if (friend is { Plug: { } theirs, At.Taken: false } && friend.ShapeStep == stepCount)
+                        Offer(theirs);
+                }
+            }
+
             foreach (var member in members)
             {
                 foreach (var plug in member.Plugs)

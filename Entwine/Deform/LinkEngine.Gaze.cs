@@ -19,7 +19,7 @@ internal sealed partial class LinkEngine
         {
             if (member.IsLocal && member.Ready)
                 local = member;
-            any |= member.GazeAtLocal || member.Gaze.Weight > 0f;
+            any |= member.GazeAtLocal || member.LookAt != null || member.Gaze.Weight > 0f;
         }
 
         if (!any)
@@ -36,6 +36,16 @@ internal sealed partial class LinkEngine
         {
             var state = member.Gaze;
             var wanted = enabled && member.GazeAtLocal && hasTarget && !ReferenceEquals(member, local);
+            var aim = target;
+
+            // In an animation of the tab whoever plays it looks at whom they target, as in one the game plays: at their eyes where those are known.
+            if (enabled && member is { Animated: true, LookAt: { } there } && !MouthTaken(member))
+            {
+                (wanted, aim) = (true, there);
+                if (member.LookWho is { Ready: true, Editor: { } theirs } other && EyesOf(theirs, out var eyes, out _, out _, out _))
+                    aim = other.Moved(eyes);
+            }
+
             if (!wanted && state.Weight <= 0f)
             {
                 state.Told = false;
@@ -56,14 +66,14 @@ internal sealed partial class LinkEngine
                 : GazeFrame.Model;
 
             var most = (1f - Math.Clamp(member.HugWeight, 0f, 1f)) * (1f - Math.Clamp(member.KissWeight, 0f, 1f)) * (member.Emoting ? 0f : 1f);
-            var input = new GazeInput(chest, Gaze.HeadForward(headAt.Rot), Gaze.HeadUp(headAt.Rot), headAt.Pos, editor.ToModel(eyesWorld), editor.ToModel(target));
+            var input = new GazeInput(chest, Gaze.HeadForward(headAt.Rot), Gaze.HeadUp(headAt.Rot), headAt.Pos, editor.ToModel(eyesWorld), editor.ToModel(aim));
             var turn = Gaze.Step(state, input, wanted, most, dt);
             on |= state.Weight > 0f;
 
             if (wanted && !state.Told && state.Weight > 0.05f)
             {
                 state.Told = true;
-                Note?.Invoke($"{member.Label} turns its head toward you: you are {Words(state.TargetYaw, state.TargetPitch)} of where its chest faces"
+                Note?.Invoke($"{member.Label} turns its head toward {(member.LookAt != null ? "whom they target, who is" : "you: you are")} {Words(state.TargetYaw, state.TargetPitch)} of where its chest faces"
                              + $"{(eyeBones ? string.Empty : "; its body has no eye bones, so its eyes stay as they are")}");
             }
             else if (!wanted && state.Told && state.Weight <= 0.05f)
@@ -102,6 +112,18 @@ internal sealed partial class LinkEngine
         }
 
         return on;
+    }
+
+    /// <summary> Something is in their mouth: then their head is where that is. </summary>
+    private static bool MouthTaken(Member member)
+    {
+        foreach (var socket in member.Sockets)
+        {
+            if (socket.Occupant != null && socket.Setup.Template == PartTemplates.Mouth)
+                return true;
+        }
+
+        return false;
     }
 
     private static readonly string[] EyeBones = ["j_f_eye_l", "j_f_eye_r"];

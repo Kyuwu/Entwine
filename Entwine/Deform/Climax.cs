@@ -830,7 +830,7 @@ internal sealed class IntimateState
     public bool SocketNoteFresh(long now) => refusedAt != long.MinValue && now - refusedAt < (long)(OutOfReachFor * 1_000_000.0);
 
     /// <summary> What the menu says of a socket out of reach. </summary>
-    public static string OutOfReach(string name) => $"{name} is out of reach. Try another emote, or Line up.";
+    public static string OutOfReach(string name) => $"{name} is out of reach. Try another emote, or Adjust.";
 
     /// <summary> The user leaves: off at once, and not on again by itself until nothing has been in for a moment. </summary>
     public void Leave()
@@ -975,7 +975,7 @@ internal sealed partial class LinkEngine
         foreach (var socket in body.Sockets)
         {
             var e = socket.Enter;
-            if (e.Plug is { } plug && !e.Light && IntimateWatch.CountsAsIn(e.Depth, e.Length, e.Strength) && e.Depth > best.Depth)
+            if (e.Plug is { Friend: false } plug && !e.Light && IntimateWatch.CountsAsIn(e.Depth, e.Length, e.Strength) && e.Depth > best.Depth)
                 best = new IntimateLink(true, plug.Owner, false, e.Depth, e.Share, socket);
         }
 

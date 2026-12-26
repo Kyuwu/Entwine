@@ -282,9 +282,10 @@ internal sealed partial class LinkEngine
             return false;
 
         // Both by where they will stand in the kiss: a body bowed for a hand on a thing comes up for it. One who walks through the other has it behind: they are not bent back after each other.
+        // By their chests, not by where the game has their characters face: an animation may turn a body right round on its place.
         (neckA, neckB) = (a.Unmoved(neckA), b.Unmoved(neckB));
         var way = LevelWay(neckB - neckA);
-        if (way == Vector3.Zero || Vector3.Dot(way, LevelWay(ea.DirectionToWorld(Vector3.UnitZ))) <= KissAhead || Vector3.Dot(-way, LevelWay(eb.DirectionToWorld(Vector3.UnitZ))) <= KissAhead)
+        if (way == Vector3.Zero || Vector3.Dot(way, ChestFront(ea)) <= KissAhead || Vector3.Dot(-way, ChestFront(eb)) <= KissAhead)
             return false;
 
         MeasureKissRounds(a, ea, dt);

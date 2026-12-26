@@ -175,6 +175,7 @@ internal static partial class Shots
         SceneNotHolding();
         SceneStops();
         SceneEmoteOver();
+        SceneHeld();
         AnimWorld.FreeAll();
         SceneSameBones();
 
@@ -199,7 +200,7 @@ internal static partial class Shots
         var before = new Configuration { Version = 11, Enabled = true, AdultContent = true, Setups = [mine], SceneNames = ["Aria Vale"] };
         before.Prepare();
         var file = Newtonsoft.Json.Linq.JObject.FromObject(before);
-        foreach (var name in new[] { "IntimateMode", "IntimateCompact", "IntimateKey", "IntimatePullOut", "IntimateAim", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar", "IntimateSounds", "IntimateVolume", "PlapSounds", "MouthSounds", "CumSounds", "ActsOnSelf" })
+        foreach (var name in new[] { "IntimateMode", "IntimateCompact", "IntimateNewMenu", "IntimateStay", "IntimateKey", "IntimatePullOut", "IntimateAim", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar", "IntimateSounds", "IntimateVolume", "PlapSounds", "MouthSounds", "CumSounds", "ActsOnSelf" })
             file.Remove(name);
         foreach (var setup in (Newtonsoft.Json.Linq.JArray)file["Setups"]!)
         {
@@ -215,7 +216,7 @@ internal static partial class Shots
         old.Prepare();
         SceneCheck("settings: settings from before intimate mode are brought to the current version with the same defaults, and every other switch as it was",
             was == 11 && !text.Contains("Intimate") && !text.Contains("Climax") && old.Version == Configuration.CurrentVersion
-            && old is { IntimateMode: true, IntimateCompact: false, IntimateKey: 0, IntimatePullOut: false, IntimateAim: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, IntimateSounds: true, IntimateVolume: 0.7f, PlapSounds: { Source: SoundSource.Own, Files.Count: 0 }, MouthSounds: { Source: SoundSource.Own, Files.Count: 0 }, CumSounds: { Source: SoundSource.Own, Files.Count: 0 }, Enabled: true, AdultContent: true, ActsOnSelf: false }
+            && old is { IntimateMode: true, IntimateCompact: false, IntimateNewMenu: true, IntimateStay: true, IntimateKey: 0, IntimatePullOut: false, IntimateAim: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, IntimateSounds: true, IntimateVolume: 0.7f, PlapSounds: { Source: SoundSource.Own, Files.Count: 0 }, MouthSounds: { Source: SoundSource.Own, Files.Count: 0 }, CumSounds: { Source: SoundSource.Own, Files.Count: 0 }, Enabled: true, AdultContent: true, ActsOnSelf: false }
             && old.ClimaxBuildUp == Deform.Climax.BuildFor
             && old.Setups is [{ Name: "Aria Vale", Climax: true, ClimaxFace: true, ClimaxStrength: 1f }] && old.SceneNames is ["Aria Vale"]);
 

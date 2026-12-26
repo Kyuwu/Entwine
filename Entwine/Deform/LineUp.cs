@@ -20,14 +20,19 @@ internal enum LineUpAxis : byte
     Turn,
 }
 
+/// <summary> How far one nudge goes: a click with Ctrl held, a click, or a click with Shift held. </summary>
+internal enum LineUpStep : byte
+{
+    Fine,
+    Small,
+    Big,
+}
+
 /// <summary> Where the partner is drawn against the user, in the user's own frame: so many metres ahead, to the right and up, and turned so many degrees to the left. </summary>
 internal readonly record struct LineUpOffset(float Forward, float Right, float Up, float Turn)
 {
-    /// <summary> As far as a nudge may take the partner from the user's spot, ahead or behind and to either side, in metres. </summary>
-    public const float MaxReach = 1.5f;
-
-    /// <summary> As far up or down, in metres. </summary>
-    public const float MaxUp = 0.5f;
+    /// <summary> The most the record can say of one way, in metres: whole millimetres in two bytes. How far somebody may really be moved is <see cref="LineUpMath.MostAway"/>. </summary>
+    public const float MaxReach = 30f;
 
     /// <summary> The steps the record keeps: millimetres, and hundredths of a degree. </summary>
     public const float PerMetre = 1000f, PerDegree = 100f;
@@ -50,7 +55,7 @@ internal readonly record struct LineUpOffset(float Forward, float Right, float U
     public LineUpOffset Clamped() => new(
         float.IsFinite(Forward) ? Math.Clamp(Forward, -MaxReach, MaxReach) : 0f,
         float.IsFinite(Right) ? Math.Clamp(Right, -MaxReach, MaxReach) : 0f,
-        float.IsFinite(Up) ? Math.Clamp(Up, -MaxUp, MaxUp) : 0f,
+        float.IsFinite(Up) ? Math.Clamp(Up, -MaxReach, MaxReach) : 0f,
         float.IsFinite(Turn) ? Wrap(Turn) : 0f);
 
     /// <summary> On the steps the record keeps, so both screens hold the very same numbers. </summary>
@@ -65,20 +70,17 @@ internal readonly record struct LineUpOffset(float Forward, float Right, float U
         return FromLocal(-Vector3.Transform(Local, back), -Turn);
     }
 
-    /// <summary> One nudge: a small step, or a big one, one way or the other. </summary>
-    public LineUpOffset Nudged(LineUpAxis axis, int direction, bool big)
-    {
-        var sign = Math.Sign(direction);
-        var step = LineUpSteps.Of(axis, big) * sign;
-        var moved = axis switch
-        {
-            LineUpAxis.Forward => this with { Forward = Forward + step },
-            LineUpAxis.Right => this with { Right = Right + step },
-            LineUpAxis.Up => this with { Up = Up + step },
-            _ => this with { Turn = Turn + step },
-        };
-        return moved.Clamped().Quantized();
-    }
+    /// <summary> Another offset counted from where this one ends, as one offset from where this one begins. </summary>
+    public LineUpOffset Then(in LineUpOffset next) => FromLocal(Local + Vector3.Transform(next.Local, Turning), Turn + next.Turn);
+
+    /// <summary> One nudge: a step of this size, one way or the other. </summary>
+    public LineUpOffset Nudged(LineUpAxis axis, int direction, LineUpStep step)
+        => With(axis, Of(axis) + LineUpSteps.Of(axis, step) * Math.Sign(direction)).Clamped().Quantized();
+
+    /// <summary> The same place and turn, but for what rounding to the record's steps in either one's frame makes of it. </summary>
+    public bool Near(in LineUpOffset other)
+        => MathF.Abs(Forward - other.Forward) < 0.0008f && MathF.Abs(Right - other.Right) < 0.0008f && MathF.Abs(Up - other.Up) < 0.0008f
+           && MathF.Abs(Wrap(Turn - other.Turn)) < 0.06f;
 
     /// <summary> Degrees between -180 (not included) and 180. </summary>
     public static float Wrap(float degrees)
@@ -126,11 +128,14 @@ internal static class LineUpSteps
     /// <summary> A click with Shift held: ten centimetres (five up or down), or fifteen degrees. </summary>
     public const float Big = 0.10f, BigUp = 0.05f, BigTurn = 15f;
 
-    public static float Of(LineUpAxis axis, bool big) => axis switch
+    /// <summary> A click with Ctrl held: a millimetre, or a tenth of a degree. </summary>
+    public const float Fine = 0.001f, FineTurn = 0.1f;
+
+    public static float Of(LineUpAxis axis, LineUpStep step) => step switch
     {
-        LineUpAxis.Turn => big ? BigTurn : SmallTurn,
-        LineUpAxis.Up => big ? BigUp : Small,
-        _ => big ? Big : Small,
+        LineUpStep.Fine => axis == LineUpAxis.Turn ? FineTurn : Fine,
+        LineUpStep.Big => axis switch { LineUpAxis.Turn => BigTurn, LineUpAxis.Up => BigUp, _ => Big },
+        _ => axis == LineUpAxis.Turn ? SmallTurn : Small,
     };
 }
 
@@ -156,6 +161,36 @@ internal static class LineUpMath
     }
 
     public static Quaternion YawTurn(float radians) => Quaternion.CreateFromAxisAngle(Vector3.UnitY, radians);
+
+    /// <summary> How far from where the game has them somebody may be moved, in metres: a little less than they can be drawn (PoseEditor.MaxDrawnAway), as the two screens never have them at quite the same place. </summary>
+    public const float MostAway = 5.5f;
+
+    /// <summary> Where the partner stands against the user right now: the offset that draws the partner right where it is. </summary>
+    public static LineUpOffset Between(in LineUpAnchor user, in LineUpAnchor partner)
+        => LineUpOffset.FromLocal(Vector3.Transform(partner.Spot - user.Spot, YawTurn(-user.Yaw)), (partner.Yaw - user.Yaw) * 180f / MathF.PI);
+
+    /// <summary> The least and the most one axis of an offset may say with the others as they are, so that the one who moves stays within <see cref="MostAway"/> of where they really are (<paramref name="real"/>, in the same frame). </summary>
+    public static (float Least, float Most) Range(LineUpAxis axis, in LineUpOffset at, in LineUpOffset real)
+    {
+        if (axis == LineUpAxis.Turn)
+            return (float.NegativeInfinity, float.PositiveInfinity);
+
+        var middle = real.Of(axis);
+        var others = (at.With(axis, middle).Local - real.Local).LengthSquared();
+        var room = MathF.Sqrt(MathF.Max(MostAway * MostAway - others, 0f));
+        return (middle - room, middle + room);
+    }
+
+    /// <summary> A nudge this way would take the one who moves past <see cref="MostAway"/>. </summary>
+    public static bool AtEdge(LineUpAxis axis, int direction, in LineUpOffset at, in LineUpOffset real)
+    {
+        var (least, most) = Range(axis, at, real);
+        return direction > 0 ? at.Of(axis) >= most - 0.0005f : at.Of(axis) <= least + 0.0005f;
+    }
+
+    /// <summary> A place moved by an offset in its own frame. </summary>
+    public static LineUpAnchor Moved(in LineUpAnchor from, in LineUpOffset offset)
+        => new(from.Spot + Vector3.Transform(offset.Local, YawTurn(from.Yaw)), from.Yaw + offset.Turn * MathF.PI / 180f);
 
     /// <summary> Where the partner's drawn root goes: on the user's spot moved by the offset. </summary>
     public static (Vector3 Position, Quaternion Rotation) Target(in LineUpAnchor user, in LineUpOffset offset, in LineUpAnchor partner, Vector3 partnerRoot, Quaternion partnerRotation)
@@ -227,7 +262,7 @@ internal static class LineUpMath
 }
 
 /// <summary> What the line-up shares with a paired partner: one record (see <see cref="LineUpWire"/>). </summary>
-internal readonly record struct LineUpShared(ushort Rev, bool On, LineUpOffset Offset, bool InSenderFrame, uint Heard = 0, uint From = 0, bool HeardYou = false, bool SenderMoves = false);
+internal readonly record struct LineUpShared(ushort Rev, bool On, LineUpOffset Offset, bool InSenderFrame, uint Heard = 0, uint From = 0, bool HeardYou = false, bool SenderMoves = false, LineUpOffset? Still = null);
 
 /// <summary> What the line-up saw this frame, for its rules of when it ends by itself. </summary>
 internal readonly record struct LineUpSeen(bool Drawn, Vector3 UserPlace, Vector3 PartnerPlace, bool PartnerMoves = true, bool Gone = false);
@@ -238,14 +273,21 @@ internal sealed class LineUpState
     /// <summary> How long the drawing takes to ease in and out, in seconds. </summary>
     public const float EaseTime = 0.3f;
 
-    /// <summary> How quickly a nudge is followed: the time it takes to get about two thirds of the way, in seconds. </summary>
+    /// <summary> How quickly a nudge is followed: the time it takes to get about two thirds of the way, in seconds. Line up and Reset take <see cref="EaseTime"/> instead. </summary>
     public const float NudgeEase = 0.05f;
+
+    /// <summary> A change heard from the partner's screen that is bigger than this, in metres or degrees, is no nudge: it goes as Line up and Reset do. </summary>
+    private const float LeapFrom = 0.25f, LeapTurn = 30f;
 
     /// <summary> It ends by itself once the two real places are further apart than this, in metres. </summary>
     public const float FarEnd = 3f;
 
-    /// <summary> It ends by itself once either of the two has moved this far from where they were when it began, in metres. </summary>
-    public const float MovedEnd = 1f;
+    /// <summary> It ends by itself with the first step the user takes from where they were when it began, in metres: drawn at their spot any longer they would stick to it. The partner's own
+    /// Entwine does the same and says so; an older one waits for a whole metre, so here it ends once they are seen this far off. </summary>
+    public const float YouStep = 0.05f, TheyStep = 0.3f;
+
+    /// <summary> One who has moved this far is not only a step off but away, in metres. </summary>
+    public const float MovedAway = 1f;
 
     /// <summary> It ends by itself once one of the two has not been drawn for this long, in seconds. </summary>
     public const float GoneEnd = 2f;
@@ -261,8 +303,23 @@ internal sealed class LineUpState
     /// <summary> True when <see cref="Offset"/> is in this screen's own frame. </summary>
     public bool Mine { get; private set; } = true;
 
-    /// <summary> True when the user's own character is the one drawn on the other's spot; false when the partner is. Both screens move the same one. </summary>
+    /// <summary> True when the user's own character is the one who moves; false when the partner is. Both screens move the same one. </summary>
     public bool MoveSelf { get; private set; }
+
+    /// <summary> Where the one who does not move is drawn against where the game has them, in their own frame: nothing, until who moves was swapped with that one moved already. </summary>
+    public LineUpOffset Still { get; private set; }
+
+    /// <summary> <see cref="Still"/> as the drawing shows it right now. </summary>
+    public LineUpOffset StillShown { get; private set; }
+
+    /// <summary> Where the game has the partner against the user, as last seen; null before both were drawn. </summary>
+    private LineUpOffset? real;
+
+    /// <summary> Every frame with both drawn: where the game has the partner against the user. </summary>
+    public void See(in LineUpOffset partnerAgainstUser) => real = partnerAgainstUser.IsFinite ? partnerAgainstUser : null;
+
+    /// <summary> Where the one who moves really is, in the frame of <see cref="Rows"/>; from where the partner really is against the user. </summary>
+    public LineUpOffset RealRows(in LineUpOffset partnerAgainstUser) => Still.Inverse().Then(MoveSelf ? partnerAgainstUser.Inverse() : partnerAgainstUser);
 
     public ushort Rev { get; private set; }
 
@@ -281,7 +338,7 @@ internal sealed class LineUpState
     /// <summary> True while there is anything to draw: on, or easing out. </summary>
     public bool Showing => ramp > 0f;
 
-    /// <summary> The offset the drawing shows right now, on its way to <see cref="View"/> after a nudge. </summary>
+    /// <summary> The offset the drawing shows right now, on its way to <see cref="Rows"/> after a nudge, and in the same frame. </summary>
     public LineUpOffset Shown { get; private set; }
 
     /// <summary> Why it last ended by itself, in a few words for the menu; empty when it did not, or since it was turned on again. </summary>
@@ -291,9 +348,14 @@ internal sealed class LineUpState
     public const string YouMoved = "you moved", TheyMoved = "they moved";
 
     /// <summary> It last ended by itself because one of the two moved away. </summary>
-    public bool Moved => Ended is YouMoved or TheyMoved;
+    public bool Moved => away && Ended is YouMoved or TheyMoved;
+    private bool away;
 
     private float ramp;
+
+    /// <summary> Line up and Reset: how far along the drawing is (0 to 1), from where it set out and where it goes, which follows a nudge meanwhile as softly as any; all the way while only nudges move it. </summary>
+    private float glide = 1f;
+    private LineUpOffset glideFrom, stillFrom, glideTo, stillTo;
     private bool placed;
     private Vector3 userStart, partnerStart;
     private float goneFor;
@@ -301,14 +363,34 @@ internal sealed class LineUpState
     /// <summary> The offset as this screen sees it: where the partner is drawn against the user. </summary>
     public LineUpOffset View => Mine ? Offset : Offset.Inverse();
 
+    /// <summary> What the rows show and change: where the one who moves is drawn against where the other is drawn, in the other's frame. The same numbers on both screens. </summary>
+    public LineUpOffset Rows => Mine == MoveSelf ? Offset.Inverse() : Offset;
+
+    /// <summary> The one who moves is exactly on the other's spot, facing the same way. </summary>
+    public bool Exact => Offset == LineUpOffset.Zero;
+
+    /// <summary> They were put exactly on one spot since this was turned on, and Reset did not take them back: nudged from there it is still that line-up, for the key that lets go of it. </summary>
+    public bool Lined { get; private set; }
+
     /// <summary> True when one number of a change comes after another, counting round past 65535. </summary>
     public static bool Newer(ushort a, ushort b) => a != b && (ushort)(a - b) < 0x8000;
 
     /// <summary> The later of two numbers of a change. </summary>
     public static ushort Later(ushort a, ushort b) => Newer(a, b) ? a : b;
 
-    /// <summary> The button: on, or off again. </summary>
+    /// <summary> On with the offset as it was, or off again. </summary>
     public void Toggle() => Set(!On);
+
+    /// <summary> On, with the partner drawn here against the user, as this screen sees it. </summary>
+    public void Begin(LineUpOffset view)
+    {
+        if (On || !view.IsFinite)
+            return;
+
+        (Offset, Mine) = (view.Clamped().Quantized(), true);
+        Glide();
+        Set(true);
+    }
 
     public void Set(bool on)
     {
@@ -316,74 +398,103 @@ internal sealed class LineUpState
             return;
 
         On = on;
+        if (on)
+            (Still, Lined) = (LineUpOffset.Zero, false);
         placed = false;
         goneFor = 0f;
         Ended = string.Empty;
         Changed();
     }
 
-    /// <summary> One nudge of the partner's drawing, in this screen's own frame. </summary>
-    public bool Nudge(LineUpAxis axis, int direction, bool big)
+    /// <summary> One nudge of the one who moves (see <see cref="Rows"/>). </summary>
+    public bool Nudge(LineUpAxis axis, int direction, LineUpStep step) => Place(Rows.Nudged(axis, direction, step));
+
+    /// <summary> The one who moves straight to a spot, as the rows have it: dragged or typed. It is kept in the rows' own frame, so many small steps never add up to a drift. </summary>
+    public bool Place(LineUpOffset rows)
     {
-        var view = View;
-        var next = view.Nudged(axis, direction, big);
-        if (next == view && Mine)
+        if (!rows.IsFinite)
             return false;
 
-        Offset = next;
-        Mine = true;
+        var next = rows.Clamped().Quantized();
+        if (next == Rows && Mine != MoveSelf)
+            return false;
+
+        (Offset, Mine) = (next, !MoveSelf);
         Changed();
         return true;
     }
 
-    /// <summary> Straight to a spot, as this screen sees it: dragged or typed. </summary>
-    public bool Place(LineUpOffset view)
-    {
-        if (!view.IsFinite)
-            return false;
-
-        var next = view.Clamped().Quantized();
-        if (next == View && Mine)
-            return false;
-
-        Offset = next;
-        Mine = true;
-        Changed();
-        return true;
-    }
-
-    /// <summary> Who is drawn on the other's spot: the user's own character, or the partner. </summary>
+    /// <summary> Who moves: the user's own character, or the partner. Both stay drawn where they are. </summary>
     public bool SetMover(bool self)
     {
         if (self == MoveSelf)
             return false;
 
-        MoveSelf = self;
+        Swap();
         Changed();
         return true;
     }
 
-    /// <summary> Back to the same spot, facing the same way. </summary>
-    public bool Reset()
+    /// <summary> The other one moves from now on. The one who moved until now keeps the spot they were moved to, so nobody is drawn anywhere else than before. </summary>
+    private void Swap()
     {
-        if (Offset == LineUpOffset.Zero)
+        if (On && Showing && real is { } seen)
+        {
+            var home = (MoveSelf ? seen.Inverse() : seen).Inverse();
+            var still = home.Then(Still).Then(Rows).Clamped().Quantized();
+            Still = still.Near(LineUpOffset.Zero) ? LineUpOffset.Zero : still;
+            StillShown = home.Then(StillShown).Then(Shown);
+        }
+        else
+        {
+            Still = StillShown = LineUpOffset.Zero;
+        }
+
+        MoveSelf = !MoveSelf;
+        Shown = Shown.Inverse();
+        if (glide < 1f)
+            Glide();
+    }
+
+    /// <summary> Both back where they really are, from where the partner really is against the user. </summary>
+    public bool Back(LineUpOffset partnerAgainstUser)
+    {
+        var rows = MoveSelf ? partnerAgainstUser.Inverse() : partnerAgainstUser;
+        if (!rows.IsFinite || (Still == LineUpOffset.Zero && Rows.Near(rows)))
             return false;
 
-        Offset = LineUpOffset.Zero;
-        Mine = true;
+        (Still, Lined) = (LineUpOffset.Zero, false);
+        if (!Place(rows))
+            Changed();
+        Glide();
+        return true;
+    }
+
+    /// <summary> The one who moves exactly on the other's spot, facing the same way. </summary>
+    public bool LineUp()
+    {
+        if (Exact)
+            return false;
+
+        (Offset, Mine) = (LineUpOffset.Zero, true);
+        Glide();
         Changed();
         return true;
     }
+
+    /// <summary> The drawing goes from where it is now to where it was just set, as softly as when this is turned on: a big step at the pace of a nudge looks like a snap. </summary>
+    private void Glide() => (glide, glideFrom, stillFrom, glideTo, stillTo) = (0f, Shown, StillShown, Rows, Still);
 
     private void Changed()
     {
         Rev++;
         Dirty = true;
         Touched = true;
+        Lined |= On && Exact;
     }
 
     /// <summary> What to tell the partner right now. </summary>
-    public LineUpShared Share() => new(Rev, On, Offset, Mine, Heard, SenderMoves: MoveSelf);
+    public LineUpShared Share() => new(Rev, On, Offset, Mine, Heard, SenderMoves: MoveSelf, Still: Still);
 
     /// <summary> True when the partner's number was counted apart from this screen's, so it says nothing of which change came later. </summary>
     public bool CountedApart(in LineUpShared theirs) => theirs.From != 0 && theirs.From != Heard && !theirs.HeardYou;
@@ -391,7 +502,7 @@ internal sealed class LineUpState
     /// <summary> The partner's screen said this. </summary>
     public bool Hear(in LineUpShared theirs, bool theirsWinsTies)
     {
-        if (!theirs.Offset.IsFinite)
+        if (!theirs.Offset.IsFinite || theirs.Still is { IsFinite: false })
             return false;
 
         var apart = CountedApart(theirs);
@@ -399,9 +510,16 @@ internal sealed class LineUpState
         if (theirs.From != 0)
             Heard = theirs.From;
 
+        // This far off an Entwine from before 1.8.1 shows nothing and was told "off" (LineUpWire.ForOlder): its "off" is that said back, or its reset command, and lets go of nothing here.
+        if (theirs is { On: false, Still: null } && (On || theirs.SenderMoves != MoveSelf) && !LineUpWire.OlderReads(Offset))
+        {
+            Rev = Later(Rev, theirs.Rev);
+            return false;
+        }
+
         var mine = !theirs.InSenderFrame;
         var self = !theirs.SenderMoves;
-        var same = theirs.On == On && theirs.Offset == Offset && mine == Mine && self == MoveSelf;
+        var same = theirs.On == On && theirs.Offset == Offset && mine == Mine && self == MoveSelf && (theirs.Still ?? Still) == Still;
         var rev = theirs.Rev;
         if (apart && Touched)
         {
@@ -428,14 +546,25 @@ internal sealed class LineUpState
             placed = false;
             goneFor = 0f;
             Ended = string.Empty;
+            Lined = false;
         }
+
+        // An Entwine from before says nothing of the one who does not move: swapped there, both stay where they are on this screen all the same.
+        if (self != MoveSelf)
+            Swap();
+        else if (theirs.On && !On)
+            Still = LineUpOffset.Zero;
+        var (rowsWere, stillWas) = (Rows, Still);
+        Still = theirs.Still?.Clamped() ?? Still;
 
         Rev = rev;
         On = theirs.On;
         Offset = theirs.Offset.Clamped();
         Mine = mine;
-        MoveSelf = self;
         Touched = true;
+        Lined |= On && Exact;
+        if (Leaps(rowsWere, Rows) || Leaps(stillWas, Still))
+            Glide();
         return !same;
     }
 
@@ -456,27 +585,44 @@ internal sealed class LineUpState
             }
         }
 
+        // Nothing showed until now: it begins at the offset itself, not on its way from an older one.
+        var fresh = ramp <= 0f;
+        var k = 1f - MathF.Exp(-dt / NudgeEase);
         ramp = Math.Clamp(ramp + (On ? dt : holdOut ? 0f : -dt) / EaseTime, 0f, 1f);
-
-        var view = View;
-        if (ramp <= 0f)
+        if (fresh || ramp <= 0f)
         {
-            Shown = view;
+            (Shown, StillShown, glide) = (Rows, Still, 1f);
+        }
+        else if (glide < 1f)
+        {
+            (glide, glideTo, stillTo) = (MathF.Min(glide + dt / EaseTime, 1f), Toward(glideTo, Rows, k), Toward(stillTo, Still, k));
+            var way = LineUpMath.Ease(glide);
+            (Shown, StillShown) = (Toward(glideFrom, glideTo, way), Toward(stillFrom, stillTo, way));
         }
         else
         {
-            var k = 1f - MathF.Exp(-dt / NudgeEase);
-            var turn = LineUpOffset.Wrap(view.Turn - Shown.Turn);
-            var next = new LineUpOffset(
-                Shown.Forward + (view.Forward - Shown.Forward) * k,
-                Shown.Right + (view.Right - Shown.Right) * k,
-                Shown.Up + (view.Up - Shown.Up) * k,
-                LineUpOffset.Wrap(Shown.Turn + turn * k));
-
-            Shown = Close(next, view) ? view : next;
+            (Shown, StillShown) = (Toward(Shown, Rows, k), Toward(StillShown, Still, k));
         }
 
         return ended;
+    }
+
+    /// <summary> Further from one offset to another than any one nudge goes. </summary>
+    internal static bool Leaps(in LineUpOffset from, in LineUpOffset to)
+        => Vector3.Distance(from.Local, to.Local) > LeapFrom || MathF.Abs(LineUpOffset.Wrap(to.Turn - from.Turn)) > LeapTurn;
+
+    /// <summary> Part of the way from one offset to another, round the short way; there, once it is close. </summary>
+    internal static LineUpOffset Toward(in LineUpOffset from, in LineUpOffset to, float part)
+    {
+        if (part >= 1f)
+            return to;
+
+        var next = new LineUpOffset(
+            from.Forward + (to.Forward - from.Forward) * part,
+            from.Right + (to.Right - from.Right) * part,
+            from.Up + (to.Up - from.Up) * part,
+            LineUpOffset.Wrap(from.Turn + LineUpOffset.Wrap(to.Turn - from.Turn) * part));
+        return Close(next, to) ? to : next;
     }
 
     private static bool Close(in LineUpOffset a, in LineUpOffset b)
@@ -500,11 +646,9 @@ internal sealed class LineUpState
 
         if (Across(seen.UserPlace, seen.PartnerPlace) > FarEnd)
             return "you are too far apart";
-        if (Across(seen.UserPlace, userStart) > MovedEnd)
-            return YouMoved;
-        if (seen.PartnerMoves && Across(seen.PartnerPlace, partnerStart) > MovedEnd)
-            return TheyMoved;
-        return string.Empty;
+        var (you, they) = (Across(seen.UserPlace, userStart), seen.PartnerMoves ? Across(seen.PartnerPlace, partnerStart) : 0f);
+        away = MathF.Max(you, they) > MovedAway;
+        return you > YouStep ? YouMoved : they > TheyStep ? TheyMoved : string.Empty;
     }
 
     private static float Across(Vector3 a, Vector3 b) => LineUpMath.Across(a, b);
@@ -534,7 +678,7 @@ internal sealed class LineUpState
         ramp = 0f;
         placed = false;
         goneFor = 0f;
-        Shown = View;
+        (Shown, StillShown, glide) = (Rows, Still, 1f);
         return was;
     }
 }
@@ -546,7 +690,27 @@ internal static class LineUpWire
 
     public const int Bytes = 30;
 
-    private const byte OnFlag = 1, SenderFrameFlag = 2, SenderMovesFlag = 4;
+    private const byte OnFlag = 1, SenderFrameFlag = 2, SenderMovesFlag = 4, StillFlag = 8;
+
+    /// <summary> The furthest an Entwine before 1.8.1 reads, ahead or to a side and up or down, in the record's steps. It leaves a record with more in it unread, the "off" in it too. </summary>
+    private const int OlderReach = 1500, OlderUp = 500;
+
+    /// <summary> An Entwine before 1.8.1 reads a record with this offset in it. </summary>
+    public static bool OlderReads(in LineUpOffset offset)
+        => Math.Abs((int)Short(offset.Forward, LineUpOffset.PerMetre)) <= OlderReach && Math.Abs((int)Short(offset.Right, LineUpOffset.PerMetre)) <= OlderReach
+           && Math.Abs((int)Short(offset.Up, LineUpOffset.PerMetre)) <= OlderUp;
+
+    /// <summary> What an Entwine before 1.8.1 is told beside a record it cannot read, null for one it can: that it is off, so there the two stand where they really are, as near to the offset as it can say.
+    /// It goes behind the record itself: each reads the first one it can, so only that older one gets to it. </summary>
+    public static LineUpShared? ForOlder(in LineUpShared shared)
+    {
+        if (OlderReads(shared.Offset))
+            return null;
+
+        const float reach = OlderReach / LineUpOffset.PerMetre, up = OlderUp / LineUpOffset.PerMetre;
+        var at = shared.Offset;
+        return shared with { On = false, Still = null, Offset = at with { Forward = Math.Clamp(at.Forward, -reach, reach), Right = Math.Clamp(at.Right, -reach, reach), Up = Math.Clamp(at.Up, -up, up) } };
+    }
 
     public static void Write(Span<byte> record, in LineUpShared shared)
     {
@@ -560,6 +724,17 @@ internal static class LineUpWire
         BinaryPrimitives.WriteInt16LittleEndian(record[12..], Short(offset.Up, LineUpOffset.PerMetre));
         BinaryPrimitives.WriteInt16LittleEndian(record[14..], Short(offset.Turn, LineUpOffset.PerDegree));
         BinaryPrimitives.WriteUInt32LittleEndian(record[16..], shared.Heard);
+        if (shared.Still is not { } said)
+            return;
+
+        // The one who does not move, in bytes 20 to 26 and 29: 27 and 28 are a pet's age in every record and stay 0.
+        var still = said.Clamped();
+        record[5] |= StillFlag;
+        BinaryPrimitives.WriteInt16LittleEndian(record[20..], Short(still.Forward, LineUpOffset.PerMetre));
+        BinaryPrimitives.WriteInt16LittleEndian(record[22..], Short(still.Right, LineUpOffset.PerMetre));
+        BinaryPrimitives.WriteInt16LittleEndian(record[24..], Short(still.Up, LineUpOffset.PerMetre));
+        var turned = Short(still.Turn, LineUpOffset.PerDegree);
+        (record[26], record[29]) = (unchecked((byte)turned), unchecked((byte)(turned >> 8)));
     }
 
     /// <summary> Reads one record. </summary>
@@ -569,20 +744,32 @@ internal static class LineUpWire
         if (record.Length < Bytes || record[4] != Kind || BinaryPrimitives.ReadUInt32LittleEndian(record) != 0)
             return false;
 
-        int forward = BinaryPrimitives.ReadInt16LittleEndian(record[8..]);
-        int right = BinaryPrimitives.ReadInt16LittleEndian(record[10..]);
-        int up = BinaryPrimitives.ReadInt16LittleEndian(record[12..]);
-        int turn = BinaryPrimitives.ReadInt16LittleEndian(record[14..]);
-        var reach = (int)(LineUpOffset.MaxReach * LineUpOffset.PerMetre);
-        var lift = (int)(LineUpOffset.MaxUp * LineUpOffset.PerMetre);
-        if (Math.Abs(forward) > reach || Math.Abs(right) > reach || Math.Abs(up) > lift || turn <= -18000 || turn > 18000)
+        var flags = record[5];
+        if (!TryOffset(record[8..], BinaryPrimitives.ReadInt16LittleEndian(record[14..]), out var offset))
             return false;
 
-        var flags = record[5];
-        var offset = new LineUpOffset(forward / LineUpOffset.PerMetre, right / LineUpOffset.PerMetre, up / LineUpOffset.PerMetre, turn / LineUpOffset.PerDegree);
+        LineUpOffset? still = null;
+        if ((flags & StillFlag) != 0)
+        {
+            if (!TryOffset(record[20..], unchecked((short)(record[26] | (record[29] << 8))), out var said))
+                return false;
+            still = said;
+        }
+
         shared = new LineUpShared(BinaryPrimitives.ReadUInt16LittleEndian(record[6..]), (flags & OnFlag) != 0, offset, (flags & SenderFrameFlag) != 0,
-            BinaryPrimitives.ReadUInt32LittleEndian(record[16..]), SenderMoves: (flags & SenderMovesFlag) != 0);
+            BinaryPrimitives.ReadUInt32LittleEndian(record[16..]), SenderMoves: (flags & SenderMovesFlag) != 0, Still: still);
         return true;
+    }
+
+    /// <summary> An offset as the record has it: three numbers of two bytes, and the turn. False for one nobody writes. </summary>
+    private static bool TryOffset(ReadOnlySpan<byte> bytes, int turn, out LineUpOffset offset)
+    {
+        int forward = BinaryPrimitives.ReadInt16LittleEndian(bytes);
+        int right = BinaryPrimitives.ReadInt16LittleEndian(bytes[2..]);
+        int up = BinaryPrimitives.ReadInt16LittleEndian(bytes[4..]);
+        var reach = (int)(LineUpOffset.MaxReach * LineUpOffset.PerMetre);
+        offset = new LineUpOffset(forward / LineUpOffset.PerMetre, right / LineUpOffset.PerMetre, up / LineUpOffset.PerMetre, turn / LineUpOffset.PerDegree);
+        return Math.Abs(forward) <= reach && Math.Abs(right) <= reach && Math.Abs(up) <= reach && turn is > -18000 and <= 18000;
     }
 
     private static short Short(float value, float per)

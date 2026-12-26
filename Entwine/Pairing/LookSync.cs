@@ -187,6 +187,21 @@ internal sealed class LookSync
         }
     }
 
+    /// <summary> An exact look of the user's that this pair is to have could not go into its box: they see that companion plain. For the page of what pairs get. </summary>
+    public bool Stuck(string pair)
+    {
+        lock (gate)
+        {
+            for (var slot = 0; slot < Slots; slot++)
+            {
+                if (mine[slot] is { Length: > 0 } && putFailedAt.ContainsKey((pair, slot)))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
     /// <summary> Writes each look into the boxes of the pairs in sight that do not hold it yet. </summary>
     public async Task PublishAsync(CancellationToken cancel)
     {

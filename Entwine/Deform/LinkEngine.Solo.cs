@@ -4,20 +4,22 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary> What a hand does at somebody's own private places: nothing, resting there, stroking, or two fingers playing: rubbing in front or in. </summary>
+/// <summary> What a hand does at somebody's own private places: nothing, resting there, stroking, or two fingers playing: rubbing in front or in.
+/// Or no hand at all: the user's floating friend is in one of their openings, which only they see. </summary>
 internal enum SoloHand : byte
 {
     None,
     Rests,
     Strokes,
     Fingers,
+    Friend,
 }
 
 /// <summary> What goes on at a body's own places right now. Penis: at that, else at the other side. Own: by the body's own hand; and which of its two. Along: how far up the shaft it is, in metres. Pet: it is a pet, no hold. </summary>
 internal readonly record struct SoloTouch(SoloHand Does, bool Penis, bool Own, bool Right = true, float Along = 0f, bool Pet = false)
 {
-    /// <summary> It goes on: a hand strokes or fingers play. </summary>
-    public bool Moves => Does is SoloHand.Strokes or SoloHand.Fingers;
+    /// <summary> It goes on: a hand strokes, fingers play, or the floating friend goes in and out. </summary>
+    public bool Moves => Does is SoloHand.Strokes or SoloHand.Fingers or SoloHand.Friend;
 
     /// <summary> The user's own held hand is at it: no pet, which is over by itself. </summary>
     public bool Holds => Moves && Own && !Pet;
@@ -61,28 +63,126 @@ internal sealed partial class Member
     private readonly List<SpotSetup> spotsWithOwn = [];
     private SpotSetup[]? closedPlaces;
 
-    /// <summary> The places of this body now: the setup's, and with <see cref="OwnPlaces"/> the private ones it does not have, open to no other hand. </summary>
+    /// <summary> Every ready-made place, closed: for a pair's body while its player's own hand is on it. At home that hand goes over all of its body, and how close others may get only says which places
+    /// come with the setup. Made here, as every Entwine has them, and the same ones for every body: nothing is ever changed on them. </summary>
+    private static readonly SpotSetup[] everyPlace = EveryPlace();
+    private bool telling;
+
+    private static SpotSetup[] EveryPlace()
+    {
+        var places = new List<SpotSetup>();
+        foreach (var template in PartTemplates.Spots)
+            places.AddRange(PartTemplates.NewSpots(template.Id));
+        foreach (var place in places)
+            (place.Enabled, place.Grab, place.Pet) = (false, false, false);
+        return [.. places];
+    }
+
+    /// <summary> The places of this body now: the setup's, with <see cref="OwnPlaces"/> the private ones it does not have, and with a pair's own hand on themself (<see cref="HasTold"/>) every other ready-made one;
+    /// both open to no other hand. </summary>
     private List<SpotSetup>? SpotsNow()
     {
-        if (NoAdult || !(OwnPlaces || HandAtClosed()))
+        var alone = !NoAdult && (OwnPlaces || HandAtClosed());
+        var told = !Played && (telling || HandOnItself());
+        if (!alone && !told)
             return Setup.Spots;
 
-        closedPlaces ??= [.. PartTemplates.NewSpots(PartTemplates.Shaft), .. PartTemplates.NewSpots(PartTemplates.Crotch)];
         spotsWithOwn.Clear();
         if (Setup.Spots is { } spots)
             spotsWithOwn.AddRange(spots);
-        foreach (var closed in closedPlaces)
+        if (alone)
         {
-            (closed.Enabled, closed.Grab, closed.Pet) = (false, false, false);
-            if (!Has(Setup.Spots, closed.Template))
-                spotsWithOwn.Add(closed);
+            closedPlaces ??= [.. PartTemplates.NewSpots(PartTemplates.Shaft), .. PartTemplates.NewSpots(PartTemplates.Crotch)];
+            foreach (var closed in closedPlaces)
+            {
+                (closed.Enabled, closed.Grab, closed.Pet) = (false, false, false);
+                if (!Has(Setup.Spots, closed.Template))
+                    spotsWithOwn.Add(closed);
+            }
         }
 
+        if (told)
+            AddOthers(spotsWithOwn);
         return spotsWithOwn;
     }
 
+    /// <summary> Every ready-made place that did not come with the setup and that a hand may be told to be on. </summary>
+    private void AddOthers(List<SpotSetup> into)
+    {
+        foreach (var place in everyPlace)
+        {
+            if (MayHave(place.Template) && !HasNamed(Setup.Spots, place.Name))
+                into.Add(place);
+        }
+    }
+
+    /// <summary> Not one for adults on a body that takes no part, or whose own player has none of it on. </summary>
+    private bool MayHave(string template) => !PartTemplates.IsAdult(template) || (!NoAdult && Setup.Adult);
+
     /// <summary> True for one of the places that are there only for the round alone. </summary>
     public bool IsClosed(SpotSetup spot) => closedPlaces != null && Array.IndexOf(closedPlaces, spot) >= 0;
+
+    /// <summary> True for one of the places that are there only for a pair's own hand on themself. </summary>
+    public static bool IsTold(SpotSetup spot) => !spot.IsOffered() && Array.IndexOf(everyPlace, spot) >= 0;
+
+    /// <summary> The places whose skin is read: this body's own, and for a pair's every other ready-made one as well, before a hand of theirs is ever there. Read only then, the hand would go to where the
+    /// guess has the place, off by a hand's width at a chest, and the body be read anew with every such hold. </summary>
+    public List<SpotSetup> PlacesToRead()
+    {
+        var places = new List<SpotSetup>();
+        foreach (var spot in Spots)
+        {
+            if (!IsTold(spot.Setup))
+                places.Add(spot.Setup);
+        }
+
+        if (OthersToRead > 0)
+            AddOthers(places);
+        return places;
+    }
+
+    /// <summary> Which places are read besides this body's own: none where its player's own hand is never told of, as that is no pair's; a pair's everyday ones; or those for adults as well. </summary>
+    public int OthersToRead => Played || Kin != Kin.Pair ? 0 : MayHave(PartTemplates.Chest) ? 2 : 1;
+
+    /// <summary> This pair's own hand goes to this ready-made place of their body, by its name: it is there now, also where it did not come with their setup. False for a name no ready-made place has, and
+    /// for one for adults on a body that takes no part or whose player has none of it on. </summary>
+    public bool HasTold(string template, string name)
+    {
+        if (!HasNamed(Setup.Spots, name) && (Played || !MayHave(template) || !Array.Exists(everyPlace, place => place.Name == name)))
+            return false;
+
+        // Also one of a setup that came this very moment.
+        telling = true;
+        Sync();
+        return true;
+    }
+
+    /// <summary> The hand that was asked for that place has it from here on, or there was none: the places stay for as long as a hand is there. </summary>
+    public void ToldEnds() => telling = false;
+
+    /// <summary> One of the body's own hands is asked to be on it, is there, or is on its way back from a place that would go with it. </summary>
+    private bool HandOnItself()
+    {
+        foreach (var hand in Hands)
+        {
+            if ((hand.Asked is { World: null } asked && ReferenceEquals(asked.Target, this))
+                || (hand.Act is { World: null } act && ReferenceEquals(act.Target, this) && (act.Phase != ActPhase.Return || IsTold(act.Spot.Setup))))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasNamed(List<SpotSetup>? spots, string name)
+    {
+        foreach (var spot in spots ?? [])
+        {
+            if (spot.Name == name)
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary> One of the body's own hands is still on its way back from such a place: it stays until then, or the arm would jump. </summary>
     private bool HandAtClosed()
@@ -177,10 +277,42 @@ internal sealed partial class LinkEngine
     /// <summary> How near a body that takes no part in anything for adults may stand to one that is at it alone, in metres: a companion that follows keeps 1.15 off and counts as with it. </summary>
     public const float KeptOutRoom = 1.3f;
 
-    /// <summary> How a body that takes no part in anything for adults is with another: they hug, kiss, hold or touch, either way round; or it stands right there; or not at all. </summary>
+    /// <summary> How a body that takes no part in anything for adults is with another: they hug, kiss, hold or touch, either way round; or it stands right there, itself or its character; or not at all. </summary>
     public static KeptOut KeptOutBy(Member other, Member body)
         => AreTogether(other, body) ? KeptOut.With
-            : other.Editor is { } one && body.Editor is { } two && Vector3.Distance(one.RootPosition, two.RootPosition) < KeptOutRoom ? KeptOut.Near : KeptOut.No;
+            : other.Editor is { } one && body.Editor is { } two && MathF.Min(Vector3.Distance(one.RootPosition, two.RootPosition), Vector3.Distance(one.StandsAt, two.StandsAt)) < KeptOutRoom ? KeptOut.Near : KeptOut.No;
+
+    /// <summary> A body that takes no part in anything for adults from this step on, as after a redraw: nothing is in it or along it any more, its own is as the animation has it, and no hand
+    /// is on a place for adults, its own nor another's. All else lets go softly; this is over in the very frame. </summary>
+    private void OutAtOnce(List<Member> members)
+    {
+        foreach (var member in members)
+        {
+            // What such a hand has pressed in or pulled along does not swing back on it either.
+            if (member.NoAdult && !member.WasNoAdult)
+                member.Give.Clear();
+            member.WasNoAdult = member.NoAdult;
+            foreach (var hand in member.Limbs)
+            {
+                if ((hand.Act?.Spot ?? hand.Spot ?? hand.PinOwner) is not { Adult: true } spot || !member.NoAdult && !spot.Owner.NoAdult)
+                    continue;
+
+                if (hand.Act is { } act)
+                    EndAct(hand, act, "adults only");
+                (hand.Act, hand.Spot, hand.PinOwner) = (null, null, null);
+                (hand.Weight, hand.WeightVelocity, hand.FingerStep, hand.FingerShare) = (0f, 0f, -10, 0f);
+            }
+
+            foreach (var plug in member.Plugs)
+            {
+                if (!member.NoAdult && plug.Target is not { Owner.NoAdult: true } && plug.OutLast is not { Owner.NoAdult: true })
+                    continue;
+
+                Take(plug, null);
+                ComeOff(plug);
+            }
+        }
+    }
 
     private static bool Holds(Member body, Member other)
     {

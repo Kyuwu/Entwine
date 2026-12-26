@@ -116,7 +116,7 @@ internal sealed partial class ActInput
         deformer.MarkSkinOf(named);
         var fresh = !ReferenceEquals(named, lastMarkBody);
         lastMarkBody = named;
-        if (!config.Enabled || deformer.LastStepAt == 0 || Environment.TickCount64 - deformer.LastStepAt > StaleAfterMs)
+        if (!config.Works || deformer.LastStepAt == 0 || Environment.TickCount64 - deformer.LastStepAt > StaleAfterMs)
             return;
 
         // Nothing is drawn then, but a limb that stays is still picked up and clicked off where it is.

@@ -25,7 +25,7 @@ internal static class ChangelogTests
 
     /// <summary> Words that only belong in what adult content shows. </summary>
     private static readonly Regex AdultWords = new(
-        @"\b(cum|penis|vagina|anus|plugs?|sockets?|climax|intimate|moans?|toys?|nsfw|sex|crotch|balls|build-up|bulges?|mouth|strap|gags?|thrust|ahegao|squirts?|pussy)\b",
+        @"\b(cum|penis|vagina|anus|plugs?|sockets?|climax|intimate|moans?|toys?|nsfw|sex|crotch|balls|build-up|bulges?|mouth|strap|gags?|thrust|ahegao|squirts?|pussy|givers?|receivers?)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary> With adult content off the window shows the plain tagline and only the sections not marked adult, and says how many points it hid. </summary>

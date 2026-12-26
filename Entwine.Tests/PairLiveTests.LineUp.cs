@@ -18,6 +18,7 @@ internal static partial class PairLiveTests
         LineUpRoom(t);
         LineUpOld019(t);
         LineUpRestart(t);
+        LineUpOlder(t);
     }
 
     /// <summary> Two screens, each with its line-up with the other, carried by the real PairLive through a mailbox in memory. </summary>
@@ -137,19 +138,19 @@ internal static partial class PairLiveTests
             !before.Contains(LineUpWire.Kind) && beforeInMode.SequenceEqual(new[] { IntimateWire.Kind }));
 
         two.LineA.Toggle();
-        two.LineA.Nudge(LineUpAxis.Forward, 1, true);
-        two.LineA.Nudge(LineUpAxis.Turn, 1, true);
+        two.LineA.Nudge(LineUpAxis.Forward, 1, LineUpStep.Big);
+        two.LineA.Nudge(LineUpAxis.Turn, 1, LineUpStep.Big);
         var tookOn = two.Settle();
         var kinds = two.Kinds();
         t.Check($"line-up through pairing, intimate mode off: after {tookOn:F1} s Mira's screen lines up the mirror way ({two.LineM.View}); the box holds the line-up's record alone ([{string.Join(",", kinds)}])",
             two.Agree() && tookOn <= 2.4f && two.LineM.On && two.LineM.View == two.LineA.View.Inverse() && kinds.SequenceEqual(new[] { LineUpWire.Kind }));
 
-        two.LineM.Nudge(LineUpAxis.Right, 1, false);
+        two.LineM.Nudge(LineUpAxis.Right, 1, LineUpStep.Small);
         var tookNudge = two.Settle();
         t.Check($"line-up through pairing, intimate mode off: Mira nudges on top; after {tookNudge:F1} s Aria's screen holds the very same numbers", two.Agree() && tookNudge <= 2.4f);
 
-        two.LineA.Nudge(LineUpAxis.Up, 1, false);
-        two.LineM.Nudge(LineUpAxis.Up, -1, false);
+        two.LineA.Nudge(LineUpAxis.Up, 1, LineUpStep.Small);
+        two.LineM.Nudge(LineUpAxis.Up, -1, LineUpStep.Small);
         var tookBoth = two.Settle();
         t.Check($"line-up through pairing: both nudge at the same moment: after {tookBoth:F1} s both screens hold the same", two.Agree() && tookBoth <= 2.4f);
 
@@ -318,7 +319,7 @@ internal static partial class PairLiveTests
             var keeps = two.Line(!fresh);
             keeps.Toggle();
             for (var i = 0; i < 30; i++)
-                keeps.Nudge(LineUpAxis.Forward, 1, false);
+                keeps.Nudge(LineUpAxis.Forward, 1, LineUpStep.Small);
             two.Rounds(10);
             var agreed = two.Agree() && two.LineA.On;
             keeps.Toggle();
@@ -340,7 +341,7 @@ internal static partial class PairLiveTests
             var going = on.Line(!fresh);
             going.Toggle();
             for (var i = 0; i < 30; i++)
-                going.Nudge(LineUpAxis.Forward, 1, false);
+                going.Nudge(LineUpAxis.Forward, 1, LineUpStep.Small);
             on.Rounds(10);
             on.Restart(fresh);
             on.Rounds(10);
@@ -356,7 +357,7 @@ internal static partial class PairLiveTests
             var old = race.Line(!fresh);
             old.Toggle();
             for (var i = 0; i < 30; i++)
-                old.Nudge(LineUpAxis.Forward, 1, false);
+                old.Nudge(LineUpAxis.Forward, 1, LineUpStep.Small);
             race.Rounds(10);
             old.Toggle();
             race.Rounds(30);
@@ -374,14 +375,14 @@ internal static partial class PairLiveTests
         var away = new LineUpTwo();
         away.LineA.Toggle();
         for (var i = 0; i < 30; i++)
-            away.LineA.Nudge(LineUpAxis.Forward, 1, false);
+            away.LineA.Nudge(LineUpAxis.Forward, 1, LineUpStep.Small);
         away.Rounds(10);
         away.LineA.Toggle();
         away.Rounds(20);
         away.Aria.Update(Aria, RandomNumberGenerator.GetBytes(32), [], [], Everyone, tellActs: false, hearActs: false);
         away.Mira.Update(Mira, RandomNumberGenerator.GetBytes(32), [], [], Everyone, tellActs: false, hearActs: false);
         away.Rounds(10);
-        away.LineA.Reset();
+        away.LineA.LineUp();
         away.Rounds(70);
         away.Aria.Update(Aria, RandomNumberGenerator.GetBytes(32), [Link(Mira, away.Secret)], [Link(Mira, away.Secret)], Everyone, tellActs: false, hearActs: false);
         away.Mira.Update(Mira, RandomNumberGenerator.GetBytes(32), [Link(Aria, away.Secret)], [Link(Aria, away.Secret)], Everyone, tellActs: false, hearActs: false);

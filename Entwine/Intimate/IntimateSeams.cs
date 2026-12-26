@@ -4,8 +4,8 @@ using Entwine.Deform;
 namespace Entwine.Intimate;
 
 /// <summary> One of the two characters whose looping animation plays at the pace, as the game has it this frame; Moving while it walks or runs;
-/// Ended when its mode says its loop is over, while Loops still holds that loop a moment. </summary>
-internal readonly record struct PaceTarget(nint Character, int ObjectIndex, ulong GameObjectId, bool Loops, bool OneOff, bool Companion, bool Moving = false, bool Ended = false)
+/// Ended when its mode says its loop is over, while Loops still holds that loop a moment; Ours while an animation of Entwine's own is laid on it, whose clock takes the pace itself. </summary>
+internal readonly record struct PaceTarget(nint Character, int ObjectIndex, ulong GameObjectId, bool Loops, bool OneOff, bool Companion, bool Moving = false, bool Ended = false, bool Ours = false)
 {
     /// <summary> Nobody: the place of a character that is not there. </summary>
     public static readonly PaceTarget None = new(0, -1, 0, false, false, false);
@@ -13,8 +13,8 @@ internal readonly record struct PaceTarget(nint Character, int ObjectIndex, ulon
     /// <summary> True while its loop is on this frame: false at once when it is over. </summary>
     public bool LoopsNow => Loops && !Ended;
 
-    /// <summary> True when its animation plays at a speed of Entwine's: a loop, not an emote that is over by itself, and never while it walks. </summary>
-    public bool Paced => LoopsNow && !OneOff && !Moving;
+    /// <summary> True when the game's animation on it plays at a speed of Entwine's: a loop, not an emote that is over by itself, never while it walks, and never under an animation of Entwine's own. </summary>
+    public bool Paced => LoopsNow && !OneOff && !Moving && !Ours;
 }
 
 /// <summary> One character that plays its looping animation at a speed of its own (1: as the game has it). </summary>

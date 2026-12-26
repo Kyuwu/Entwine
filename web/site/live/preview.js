@@ -206,9 +206,9 @@ try {
   // Nobody listens yet while the pictures are set up: each is opened as the worker begins.
   worker = { postMessage() {}, terminate() {} };
   pictures = [...document.querySelectorAll('canvas[data-live]')].map((canvas) => new Picture(canvas));
-  // It is about 11 MB: with data saver on, only for who asks.
+  // It is about 13 MB: with data saver on, only for who asks.
   if (navigator.connection?.saveData) {
-    note.textContent = 'tap here to start the live preview (11 MB)';
+    note.textContent = 'tap here to start the live preview (13 MB)';
     stage.addEventListener('pointerdown', begin, { once: true });
   } else begin();
   document.addEventListener('visibilitychange', () => pictures.forEach((picture) => picture.run()));

@@ -57,6 +57,7 @@ internal sealed class Overlay
         if (config.LogStats || tracker.Frame - DiagnosticsSeenFrame <= 1)
             RunLagProbe(snap);
 
+        plugin.Bursts?.Draw(ImGui.GetBackgroundDrawList());
         plugin.Picker.DrawOverlay();
         plugin.Acts.DrawOverlay();
 
@@ -68,7 +69,7 @@ internal sealed class Overlay
         if (config.ShowGuides)
             DrawGuides(list, hands: tracker.Frame - DiagnosticsSeenFrame <= 1);
 
-        if (config.Enabled && spotParts.Count > 0 && tracker.Frame - spotFrame <= 1)
+        if (config.Works && spotParts.Count > 0 && tracker.Frame - spotFrame <= 1)
             DrawSpots(list);
 
         if (!config.ShowOverlay)
@@ -273,7 +274,7 @@ internal sealed class Overlay
             $"errA={w.ErrorA * 1000f:F3}mm errB={w.ErrorB * 1000f:F3}mm " +
             $"moveA={w.MoveA * 1000f:F3}mm moveB={w.MoveB * 1000f:F3}mm " +
             $"dist={distance:F4}m A={snap.A.Status}(obj {tracker.A.ResolvedIndex}) B={snap.B.Status}(obj {tracker.B.ResolvedIndex}) " +
-            $"hookCalls={plugin.RenderHook.Calls} gpose={Plugin.ClientState.IsGPosing} enabled={plugin.Configuration.Enabled}");
+            $"hookCalls={plugin.RenderHook.Calls} gpose={Plugin.ClientState.IsGPosing} enabled={plugin.Configuration.Works}");
     }
 
     private static void Axes(ImDrawListPtr list, in BoneSample bone, string label, float length)

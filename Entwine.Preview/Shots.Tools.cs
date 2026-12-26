@@ -38,6 +38,7 @@ internal static partial class Shots
         ToolsMenuSizes();
         ToolsCardShots();
         ToolsCardChecks();
+        ToolsInAnimation();
         Console.WriteLine($"sync and line up, the menu and the Overview cards: {toolsPassed} passed, {toolsFailed} failed");
         return toolsFailed;
     }
@@ -54,7 +55,11 @@ internal static partial class Shots
         tools.SyncTip = companion ? ToolsView.SyncWords + "\nOnly on your screen." : SyncReady;
         var line = tools.LineUp;
         (line.May, line.Both, line.Alone, line.Partner, line.WhyNot) = (true, !companion, companion, ToolsView.FirstName(partner), string.Empty);
+        (line.Place, line.Mover) = ((_, _) => { }, _ => { });
     }
+
+    /// <summary> On a lap, face to face: 22 cm ahead, 12 cm up, turned round. </summary>
+    private static readonly LineUpOffset Lap = new(0.22f, 0f, 0.12f, 180f);
 
     /// <summary> Lined up, nudged a little: 3 cm ahead, 2 cm left, level, 14 degrees left. </summary>
     private static readonly LineUpOffset Nudged = new(0.03f, -0.02f, 0f, 14f);
@@ -81,9 +86,9 @@ internal static partial class Shots
             ("intimate-menu-tools-3-synced", "3  Synced here", ToolsMoment(t => (t.SyncLit, t.ToolNote, t.ToolNoteFresh, t.PressNumber) = (true, "Animations synced.", true, 1))),
             ("intimate-menu-tools-4-partner-synced", "4  Synced on Mira's screen", ToolsMoment(t => (t.SyncLit, t.ToolNote, t.ToolNoteFresh, t.PressNumber) = (true, "Mira synced the animations.", true, 1))),
             ("intimate-menu-tools-5-sync-dim-no-loop", "5  Sync dim: no loop", ToolsMoment(t => (t.MaySync, t.SyncTip) = (false, "They need a looping emote or pose."))),
-            ("intimate-menu-tools-6-lined-up-open", "6  Lined up, nudged", ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen, t.ToolNote, t.ToolNoteFresh) = (true, Nudged, true, "Lined up.", true))),
-            ("intimate-menu-tools-7-lined-up-folded", "7  Lined up, nudges hidden", ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, Nudged, false))),
-            ("intimate-menu-tools-8-companion-your-screen-only", "8  Companion: your screen only", ToolsMoment(t => (t.LineUp.On, t.NudgesOpen) = (true, true), partner: "Lina Faye", paired: false)),
+            ("intimate-menu-tools-6-adjust-open", "6  Adjust, just turned on", ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.LineUp.Real, t.NudgesOpen, t.ToolNote, t.ToolNoteFresh) = (true, Lap, Lap, true, "Adjust is on.", true))),
+            ("intimate-menu-tools-7-adjust-folded", "7  Adjust, rows hidden", ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, Nudged, false))),
+            ("intimate-menu-tools-8-companion-your-screen-only", "8  Companion, lined up", ToolsMoment(t => (t.LineUp.On, t.LineUp.Companion, t.LineUp.Real, t.NudgesOpen) = (true, true, Lap, true), partner: "Lina Faye", paired: false)),
             ("intimate-menu-tools-9-let-go", "9  Let go by itself", ToolsMoment(t => (t.LineUp.Ended, t.ToolNote, t.ToolNoteFresh) = ("you moved", ToolsView.NoteFor(IntimateMove.LetGo, IntimateBy.Nobody, "Mira Sol", "you moved"), false))),
             ("intimate-menu-tools-10-climax-dim", "10  During the climax", ToolsMoment(t =>
             {
@@ -94,13 +99,13 @@ internal static partial class Shots
         };
 
         var menuAt = new Vector2(24, 24);
-        var size = new Vector2(376, 560);
+        var size = new Vector2(376, 600);
         foreach (var (file, _, view) in shots)
             Compose(file, size, 1f, null, new Placed(new IntimateWindow(view, () => true) { WindowName = $"Entwine intimate###{file}" }, menuAt, Look: Palette.Intimate));
 
         var dim = shots[4];
         var measured = new IntimateWindow(dim.View, () => true) { WindowName = "Entwine intimate###tools-dim-tip" };
-        DrawOnce(measured, menuAt, new Vector2(376, 560), 1f);
+        DrawOnce(measured, menuAt, size, 1f);
         hoverNext = measured.SyncAt;
         Compose(dim.File, size, 1f, null, new Placed(measured, menuAt, Look: Palette.Intimate));
 
@@ -140,7 +145,7 @@ internal static partial class Shots
         DrawOnce(climaxMenu, menuAt, size, 1f);
         Compose("intimate-menu-tools-15-climax-hidden", size, 1f, null, new Placed(climaxMenu, menuAt, Look: Palette.Intimate));
         ToolsCheck($"menu: during the climax with Line up off, the grey line says when they are back (\"{climaxMenu.ToolsWhyShown}\"); with Line up on the row stays (shot 10)",
-            climaxMenu.ToolsWhyShown == "Sync and Line up are back after the climax." && climaxMenu.SyncAt == Vector2.Zero);
+            climaxMenu.ToolsWhyShown == "Sync and Adjust are back after the climax." && climaxMenu.SyncAt == Vector2.Zero);
 
         var large = ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, Nudged, true));
         Compose("intimate-menu-tools-12-large", size * 1.5f, 1.5f, null, new Placed(new IntimateWindow(large, () => true) { WindowName = "Entwine intimate###tools-large" }, menuAt * 1.5f, Look: Palette.Intimate));
@@ -212,8 +217,10 @@ internal static partial class Shots
         }
 
         /// <summary> A click: down for two frames, up, and the mouse away. </summary>
-        public void Click(Vector2 where, bool shift = false)
+        public void Click(Vector2 where, bool shift = false, bool ctrl = false)
         {
+            if (ctrl)
+                ImGui.GetIO().AddKeyEvent(ImGuiKey.ModCtrl, true);
             if (shift)
                 ImGui.GetIO().AddKeyEvent(ImGuiKey.ModShift, true);
             Screen.Press(where);
@@ -222,6 +229,8 @@ internal static partial class Shots
             Frames(3);
             if (shift)
                 ImGui.GetIO().AddKeyEvent(ImGuiKey.ModShift, false);
+            if (ctrl)
+                ImGui.GetIO().AddKeyEvent(ImGuiKey.ModCtrl, false);
             Screen.MoveMouse(new Vector2(-10_000f, -10_000f));
             Frames(1);
         }
@@ -229,11 +238,11 @@ internal static partial class Shots
         public void Dispose() => Theme.Snap(Palette.Entwine);
     }
 
-    /// <summary> What the buttons of a view called, as letters and numbers in order: "S" Sync, "T" Line up, "R" Reset, "N" a nudge. </summary>
+    /// <summary> What the buttons of a view called, as letters and numbers in order: "S" Sync, "T" Adjust, "L" Line up, "R" Reset, "N" a nudge. </summary>
     private sealed class ToolsCalls
     {
         public readonly List<string> Said = new();
-        public readonly List<(LineUpAxis Axis, int Way, bool Big)> Nudges = new();
+        public readonly List<(LineUpAxis Axis, int Way, LineUpStep Step)> Nudges = new();
 
         /// <summary> Wires a view's buttons to write here, and to change the view as the plugin would. </summary>
         public void Wire(ToolsView tools)
@@ -244,16 +253,21 @@ internal static partial class Shots
                 Said.Add("T");
                 tools.LineUp.On = !tools.LineUp.On;
             };
-            tools.LineUp.Nudge = (axis, way, big) =>
+            tools.LineUp.Nudge = (axis, way, step) =>
             {
                 Said.Add("N");
-                Nudges.Add((axis, way, big));
-                tools.LineUp.Offset = tools.LineUp.Offset.Nudged(axis, way, big);
+                Nudges.Add((axis, way, step));
+                tools.LineUp.Offset = tools.LineUp.Offset.Nudged(axis, way, step);
+            };
+            tools.LineUp.LineUp = () =>
+            {
+                Said.Add("L");
+                tools.LineUp.Offset = LineUpOffset.Zero;
             };
             tools.LineUp.Reset = () =>
             {
                 Said.Add("R");
-                tools.LineUp.Offset = LineUpOffset.Zero;
+                tools.LineUp.Offset = tools.LineUp.Real;
             };
             tools.LineUp.Place = (offset, done) =>
             {
@@ -354,7 +368,7 @@ internal static partial class Shots
         ToolsCheck($"menu: Sync reaches what it does once (\"{string.Concat(calls.Said)}\")", calls.Take() == "S");
         rig.Click(menu.LineUpAt);
         rig.Frames(1);
-        ToolsCheck($"menu: Line up reaches what it does once, and the nudges show (\"{string.Concat(calls.Said)}\")", calls.Take() == "T" && tools.LineUp.On && menu.NudgesShown);
+        ToolsCheck($"menu: Adjust reaches what it does once, and the nudges show (\"{string.Concat(calls.Said)}\")", calls.Take() == "T" && tools.LineUp.On && menu.NudgesShown);
 
         rig.Click(menu.FoldAt);
         ToolsCheck("menu: the chevron hides the nudges, and calls nothing", !tools.NudgesOpen && !menu.NudgesShown && calls.Take().Length == 0 && tools.LineUp.On);
@@ -364,17 +378,34 @@ internal static partial class Shots
         for (var i = 0; i < 8; i++)
             rig.Click(menu.NudgeAt[i]);
         ToolsCheck($"menu: each of the eight nudges reaches what it does once, the right way ({string.Join(", ", calls.Nudges.Select(n => $"{n.Axis} {n.Way}"))})",
-            calls.Take() == "NNNNNNNN" && calls.Nudges.Select(n => (n.Axis, n.Way)).SequenceEqual(NudgeOrder) && calls.Nudges.All(n => !n.Big));
+            calls.Take() == "NNNNNNNN" && calls.Nudges.Select(n => (n.Axis, n.Way)).SequenceEqual(NudgeOrder) && calls.Nudges.All(n => n.Step == LineUpStep.Small));
         calls.Nudges.Clear();
 
         rig.Click(menu.NudgeAt[1], shift: true);
-        ToolsCheck($"menu: with Shift a nudge is a big step ({tools.LineUp.Offset})", calls.Take() == "N" && calls.Nudges is [{ Big: true }] && MathF.Abs(tools.LineUp.Offset.Forward - 0.10f) < 0.0005f);
+        ToolsCheck($"menu: with Shift a nudge is a big step ({tools.LineUp.Offset})", calls.Take() == "N" && calls.Nudges is [{ Step: LineUpStep.Big }] && MathF.Abs(tools.LineUp.Offset.Forward - 0.10f) < 0.0005f);
         calls.Nudges.Clear();
 
+        rig.Click(menu.NudgeAt[1], ctrl: true);
+        ToolsCheck($"menu: with Ctrl a nudge is a fine step ({tools.LineUp.Offset})", calls.Take() == "N" && calls.Nudges is [{ Step: LineUpStep.Fine }] && MathF.Abs(tools.LineUp.Offset.Forward - 0.101f) < 0.0002f);
+        calls.Nudges.Clear();
+
+        tools.LineUp.Real = Lap;
         rig.Click(menu.ResetAt);
-        ToolsCheck("menu: Reset reaches what it does once", calls.Take() == "R" && tools.LineUp.Offset == LineUpOffset.Zero);
+        ToolsCheck($"menu: Reset reaches what it does once, back to where they really are ({tools.LineUp.Offset})", calls.Take() == "R" && tools.LineUp.Offset == Lap);
         rig.Click(menu.ResetAt);
-        ToolsCheck("menu: Reset on the spot already is dim and does nothing", calls.Take().Length == 0);
+        ToolsCheck("menu: Reset where they really are already is dim and does nothing", calls.Take().Length == 0);
+        rig.Click(menu.Rows.HalfTurnAt);
+        var turned = tools.LineUp.Offset;
+        rig.Click(menu.Rows.HalfTurnAt);
+        ToolsCheck($"menu: the half turn turns them round, and round again ({turned.Turn:F1}, {tools.LineUp.Offset.Turn:F1})", calls.Take() == "PP" && turned == Lap with { Turn = 0f } && tools.LineUp.Offset == Lap);
+        rig.Click(menu.Rows.ExactAt);
+        ToolsCheck("menu: Line up reaches what it does once", calls.Take() == "L" && tools.LineUp.Exact);
+        rig.Click(menu.Rows.ExactAt);
+        ToolsCheck($"menu: Line up pressed again takes them back to where they were ({tools.LineUp.Offset})", calls.Take() == "P" && tools.LineUp.Offset == Lap);
+        (tools.LineUp.Real, tools.LineUp.Offset) = (LineUpOffset.Zero, LineUpOffset.Zero);
+        rig.Frames(2);
+        rig.Click(menu.Rows.ExactAt);
+        ToolsCheck("menu: Line up where they really stand on one spot, with nothing to go back to, is dim and does nothing", calls.Take().Length == 0);
 
         rig.Screen.Press(menu.NudgeAt[1]);
         rig.Frames(21);
@@ -394,12 +425,12 @@ internal static partial class Shots
         calls.Nudges.Clear();
         ValueClicks(rig, menu.ValueAt, tools, calls, "menu");
 
-        tools.LineUp.Offset = new LineUpOffset(LineUpOffset.MaxReach, 0f, 0f, 0f);
+        tools.LineUp.Offset = new LineUpOffset(LineUpMath.MostAway, 0f, 0f, 0f);
         rig.Frames(1);
         rig.Click(menu.NudgeAt[1]);
         rig.Click(menu.NudgeAt[0]);
         ToolsCheck($"menu: at the edge the nudge further is dim and does nothing; back works ({string.Join(", ", calls.Nudges.Select(n => $"{n.Axis} {n.Way}"))})",
-            calls.Take() == "N" && calls.Nudges is [(LineUpAxis.Forward, -1, false)]);
+            calls.Take() == "N" && calls.Nudges is [(LineUpAxis.Forward, -1, LineUpStep.Small)]);
         calls.Nudges.Clear();
 
         (tools.MaySync, tools.LineUp.May) = (false, false);
@@ -409,7 +440,9 @@ internal static partial class Shots
         for (var i = 0; i < 8; i++)
             rig.Click(menu.NudgeAt[i]);
         rig.Click(menu.ResetAt);
-        ToolsCheck("menu: dim, Sync, Line up, the nudges and Reset do nothing", calls.Take().Length == 0 && tools.LineUp.On);
+        rig.Click(menu.Rows.ExactAt);
+        rig.Click(menu.Rows.HalfTurnAt);
+        ToolsCheck("menu: dim, Sync, Adjust, the nudges, the half turn, Line up and Reset do nothing", calls.Take().Length == 0 && tools.LineUp.On);
         rig.Click(menu.FoldAt);
         ToolsCheck("menu: dim, the chevron still hides the nudges", !tools.NudgesOpen && calls.Take().Length == 0);
     }
@@ -445,7 +478,7 @@ internal static partial class Shots
         run.Wait(0.1f);
         run.PickSocket(SocketPick.Anus);
         var socket = Shown(() => { });
-        ToolsCheck($"status: a socket press of a moment ago comes before a press of Sync (\"{socket}\")", socket == "Anus is out of reach. Try another emote, or Line up.");
+        ToolsCheck($"status: a socket press of a moment ago comes before a press of Sync (\"{socket}\")", socket == "Anus is out of reach. Try another emote, or Adjust.");
 
         run.Sockets = BothInReach;
         run.Wait(5f);
@@ -536,7 +569,7 @@ internal static partial class Shots
             ("companion", t =>
             {
                 Ready(t, Juno, companion: true);
-                (t.LineUp.On, t.NudgesOpen) = (true, true);
+                (t.LineUp.On, t.LineUp.Companion, t.LineUp.Real, t.NudgesOpen) = (true, true, Lap, true);
             }, 760f),
             ("long-name", t =>
             {
@@ -601,7 +634,7 @@ internal static partial class Shots
             SetPage(settings, SettingsWindow.Page.About, Juno);
             Shoot("settings-about-in-chat", settings, new Vector2(800, 1500));
             var listed = SettingsWindow.CommandsSeen.Select(row => row.Command).ToList();
-            string[] wanted = ["/entwine", "/entwine companion Name", "/entwine dismiss", "/entwine touch", "/entwine speed 70", "/entwine lineup reset"];
+            string[] wanted = ["/entwine", "/entwine companion Name", "/entwine dismiss", "/entwine touch", "/entwine speed 70", "/entwine adjust", "/entwine adjust reset", "/entwine lineup"];
             string[] adult = ["/entwine role give", "/entwine cum", "/entwine cum push", "/entwine clean", "/entwine clean all", "/entwine toys stop"];
             ToolsCheck($"About lists the commands{(others.Config.AdultContent ? ", the adult ones too" : string.Empty)}, each once, and summon no more beside companion ({string.Join(", ", listed)})",
                 wanted.All(listed.Contains) && (!others.Config.AdultContent || adult.All(listed.Contains)) && listed.Distinct().Count() == listed.Count && !listed.Any(c => c.Contains("summon", StringComparison.Ordinal)));
@@ -690,7 +723,8 @@ internal static partial class Shots
                     var right = 20f + size.X - 14f * scale;
                     var inside = lined.NudgeAt.All(p => p.X > 20f && p.X < right) && lined.ResetAt.X < right && lined.FoldAt.X < right && lined.FoldAt.X > lined.ResetAt.X;
                     ToolsCheck($"card at {scale * 100f:0} %: a long name fits, cut short where it must (\"{lined.Status}\"), and the nudges, Reset and the chevron sit inside the card",
-                        lined.NudgesShown && inside && lined.LineUpLit && lined.Status.StartsWith("lined up with Maxi", StringComparison.Ordinal));
+                        lined.NudgesShown && inside && lined.LineUpLit && lined.Status.StartsWith("adjusting with Maxi", StringComparison.Ordinal)
+                        && lined.ExactAt.X < lined.ResetAt.X && lined.MoverEnds < lined.ExactBegins);
                 }
             }
 
@@ -705,7 +739,7 @@ internal static partial class Shots
                 ToolsCheck($"card: someone close is named by first name (\"{row.Status}\")", row is { Status: "with Juno", SyncPressable: true, LineUpPressable: true });
 
                 var said = new List<string>();
-                foreach (var (move, by, why) in new[] { (IntimateMove.Synced, IntimateBy.Them, ""), (IntimateMove.LinedUp, IntimateBy.Them, ""), (IntimateMove.Synced, IntimateBy.You, ""), (IntimateMove.LetGo, IntimateBy.Nobody, "you moved") })
+                foreach (var (move, by, why) in new[] { (IntimateMove.Synced, IntimateBy.Them, ""), (IntimateMove.LinedUp, IntimateBy.Them, ""), (IntimateMove.Synced, IntimateBy.You, ""), (IntimateMove.Adjusts, IntimateBy.Them, ""), (IntimateMove.LetGo, IntimateBy.Nobody, "you moved") })
                 {
                     tools.ToolNote = ToolsView.NoteFor(move, by, Juno, why);
                     (_, row) = CardSeen(rig);
@@ -715,12 +749,12 @@ internal static partial class Shots
                 tools.ToolNote = string.Empty;
                 (_, row) = CardSeen(rig);
                 ToolsCheck($"card: the row says what the menu says of a press or a let-go, then who it is with again ({string.Join(" / ", said)} / {row.Status})",
-                    said.SequenceEqual(["Juno synced the animations.", "Juno lined you up.", "Animations synced.", "Let go: you moved."]) && row.Status == "with Juno");
+                    said.SequenceEqual(["Juno synced the animations.", "Juno lined you up.", "Animations synced.", "Juno turned on Adjust.", "Let go: you moved."]) && row.Status == "with Juno");
                 rig.Click(row.SyncAt);
                 ToolsCheck("card: Sync reaches what it does once", calls.Take() == "S");
                 rig.Click(row.LineUpAt);
                 (_, row) = CardSeen(rig);
-                ToolsCheck($"card: Line up reaches what it does once; lit, with the nudges open under it (\"{row.Status}\")", calls.Take() == "T" && row is { LineUpLit: true, NudgesShown: true, Status: "lined up with Juno" });
+                ToolsCheck($"card: Adjust reaches what it does once; lit, with the nudges open under it (\"{row.Status}\")", calls.Take() == "T" && row is { LineUpLit: true, NudgesShown: true, Status: "lined up with Juno" });
 
                 for (var i = 0; i < 8; i++)
                     rig.Click(row.NudgeAt[i]);
@@ -728,11 +762,16 @@ internal static partial class Shots
                     calls.Take() == "NNNNNNNN" && calls.Nudges.Select(n => (n.Axis, n.Way)).SequenceEqual(NudgeOrder));
                 calls.Nudges.Clear();
 
+                tools.LineUp.Real = Lap;
                 rig.Click(row.NudgeAt[1]);
                 rig.Click(row.ResetAt);
-                ToolsCheck("card: Reset reaches what it does once", calls.Take() == "NR" && tools.LineUp.Offset == LineUpOffset.Zero);
+                ToolsCheck("card: Reset reaches what it does once", calls.Take() == "NR" && tools.LineUp.Offset == Lap);
                 rig.Click(row.ResetAt);
-                ToolsCheck("card: Reset on the spot already is dim and does nothing", calls.Take().Length == 0);
+                ToolsCheck("card: Reset where they really are already is dim and does nothing", calls.Take().Length == 0);
+                rig.Click(row.HalfTurnAt);
+                rig.Click(row.ExactAt);
+                ToolsCheck("card: the half turn and Line up reach what they do once", calls.Take() == "PL" && tools.LineUp.Exact);
+                tools.LineUp.Real = LineUpOffset.Zero;
                 calls.Nudges.Clear();
 
                 rig.Screen.Press(row.NudgeAt[3]);

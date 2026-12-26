@@ -1,0 +1,113 @@
+using System;
+using System.Threading.Tasks;
+using Entwine.Deform;
+using Entwine.Pairing;
+
+namespace Entwine.Anims;
+
+/// <summary> How the two are set apart by hand while an animation plays (Adjust, <see cref="AnimApart"/>): kept for each animation, so that it is so from the first moment the next time, and with a pair the
+/// same on both screens. </summary>
+internal sealed partial class AnimService
+{
+    /// <summary> It is kept once nobody has moved anybody for this long, in milliseconds. </summary>
+    private const long ApartRests = 1000;
+
+    /// <summary> Which one the bodies have now, when it is one of the user's own; how the two were set apart in it when that was last looked at, since when, and whether it is kept so. </summary>
+    private AnimTile? apartIn;
+    private LineUpOffset apartSeen;
+    private long apartSince;
+    private bool apartNews;
+
+    /// <summary> And as pairing was told it last, or said it. </summary>
+    private LineUpOffset apartSaid;
+
+    /// <summary> How the two are set apart in this one, as it was left the last time. </summary>
+    private LineUpOffset ApartIn(AnimTile tile)
+        => Config.AnimApart is { Count: > 0 } kept && kept.FindLast(one => tile.Is(one.Id)) is { } last ? last.Offset() : LineUpOffset.Zero;
+
+    /// <summary> The bodies have this one from now on, with the two set apart so. Null for one that is not the user's own, or that they play alone: nothing is kept of it. </summary>
+    private void WatchApart(AnimTile? tile, in LineUpOffset apart)
+    {
+        (apartIn, apartNews, layer.Apart.Stays) = (tile, false, tile != null);
+
+        // Seen from how it was kept: a pair who had it on a moment earlier may have moved somebody already.
+        (apartSeen, apartSaid) = (tile != null ? ApartIn(tile) : default, AnimApart.Within(apart));
+    }
+
+    /// <summary> Every frame: keeps what was set a moment ago. <paramref name="atOnce"/>: it is over, or another one takes its place. </summary>
+    private void KeepApart(long now, bool atOnce = false)
+    {
+        if (apartIn is not { } tile)
+            return;
+
+        LineUpOffset set;
+        lock (deformer.Gate)
+            set = layer.With.Length > 0 ? layer.Apart.Kept : apartSeen;
+        // On its way to a pair and back it is rounded, and that is no news.
+        if (!set.Near(apartSeen))
+            (apartSeen, apartSince, apartNews) = (set, now, true);
+        if (atOnce)
+            apartIn = null;
+        if (!apartNews || !atOnce && now - apartSince < ApartRests)
+            return;
+
+        apartNews = false;
+        var kept = Config.AnimApart ??= [];
+        var had = kept.RemoveAll(one => tile.Is(one.Id)) > 0;
+        if (set == LineUpOffset.Zero && !had)
+            return;
+
+        if (set != LineUpOffset.Zero)
+            kept.Add(new AnimSetApart { Id = tile.Id, Ahead = set.Forward, Right = set.Right, Up = set.Up, Turn = set.Turn });
+        AnimSetApart.Tidy(kept);
+        Config.Save();
+        FileLog.Write($"animations: in {Called(tile)} the second is now {(set == LineUpOffset.Zero ? "as the animation has them" : LineUpMath.Describe(set) + " of where the animation has them")}, and that is kept");
+    }
+
+    /// <summary> With a pair both screens have the two the same way, as with the pace: whoever set it last counts. With the gate held, while it plays. </summary>
+    private void ShareApart(IAnimPairs pairs, Duo on)
+    {
+        var apart = layer.Apart;
+        apart.Shared = pairs.ApartShared;
+        if (apart.Kept != apartSaid)
+        {
+            pairs.SetApart(apart.Kept);
+        }
+        else if (pairs.Apart != apartSaid)
+        {
+            if (MayBeApart(on, pairs.Apart, apartSaid) is not { } may)
+                return;
+            if (may)
+            {
+                apart.Follow(pairs.Apart);
+            }
+            else
+            {
+                // Then it is as it was on their screen too.
+                FileLog.Write($"animations: {on.With.Name} set the two in {on.Called} as is not shown with adult content off, so they are back as they were");
+                pairs.SetApart(apart.Kept);
+            }
+        }
+
+        apartSaid = apart.Kept;
+    }
+
+    /// <summary> How a pair would like the two to be, being looked at on a worker. </summary>
+    private (Duo On, LineUpOffset At, Task<bool> Shows)? apartLooks;
+
+    /// <summary> With adult content off a pair does not set the two so that it shows what is for adults: only the movements were looked at before the yes, a step from each other perhaps. Null while that is
+    /// looked at. What shows it as the two are now, <paramref name="now"/>, is the user's own, who chose it. </summary>
+    private bool? MayBeApart(Duo on, LineUpOffset theirs, LineUpOffset now)
+    {
+        if (Config.AdultContent || theirs.Near(now) || on.Bodies is not { } bodies)
+            return true;
+
+        if (apartLooks is not { } looks || !ReferenceEquals(looks.On, on) || looks.At != theirs)
+        {
+            var parcel = on.Duet.Parcel;
+            apartLooks = looks = (on, theirs, Task.Run(() => AnimTogether.ShowsAdult(parcel, bodies[0], bodies[1], BodyOf, theirs) && !AnimTogether.ShowsAdult(parcel, bodies[0], bodies[1], BodyOf, now)));
+        }
+
+        return looks.Shows.IsCompleted ? looks.Shows is { IsCompletedSuccessfully: true, Result: false } : null;
+    }
+}

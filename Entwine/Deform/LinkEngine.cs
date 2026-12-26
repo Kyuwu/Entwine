@@ -674,6 +674,9 @@ internal sealed partial class HandState
     /// <summary> The serial number of the ask last taken, so one ask is never taken twice. </summary>
     public int ActSerial = int.MinValue;
 
+    /// <summary> How long no act has had the hand, in seconds. </summary>
+    public float FreeFor;
+
     /// <summary> Why the last act asked of this hand could not begin, as the log was told, and how long ago that was in seconds: so the log hears of it once, not every frame. </summary>
     public string? Refused;
     public float RefusedFor;
@@ -795,6 +798,9 @@ internal sealed partial class Member
     /// <summary> Set by the host: this body takes no part in anything for adults, whatever the setups say: no plug, no socket, no adult place, neither its own nor anybody else's with it. </summary>
     public bool NoAdult;
 
+    /// <summary> And whether it was so in the last step: the first in which it is, all that is for adults ends on it at once (see LinkEngine.OutAtOnce). </summary>
+    public bool WasNoAdult;
+
     /// <summary> The bones of this body that give under a hand right now, each with its springs. </summary>
     public readonly List<GiveState> Give = new();
 
@@ -840,6 +846,12 @@ internal sealed partial class Member
 
     /// <summary> Set by the host, from the game's main thread: this character looks at the user's own character, turning its head toward theirs (see <see cref="Gaze"/>). </summary>
     public volatile bool GazeAtLocal;
+
+    /// <summary> While an animation of the tab plays on them: the face it asks for right now, by the game's name for it, empty for none; and where whom they target is, in the world, as the game
+    /// itself has a head turn toward a target, with that character when it is in the scene. </summary>
+    public string FaceCue = string.Empty;
+    public Vector3? LookAt;
+    public Member? LookWho;
 
     /// <summary> How far that look has gone. </summary>
     public readonly GazeState Gaze = new();
@@ -1191,8 +1203,13 @@ internal sealed partial class LinkEngine
         {
             (member.BowWritten, member.BowNeck) = (Quaternion.Identity, 0f);
             member.Sync();
+            if (member.Editor?.FaceAsBody(dt) is { IsIdentity: false } stays)
+                StayPut(member, members, stays);
         }
 
+        KeepSizes(members, enabled, dt);
+        OutAtOnce(members);
+        SetThingsAside(members);
         EaseSurfaces(members, dt);
         ReadTouchSkins(members);
 
@@ -1282,6 +1299,10 @@ internal sealed partial class LinkEngine
                 UpdatePlug(plug, members, enabled, blendTime, dt);
         }
 
+        // Asked where the plugs are in; whoever asks from here on takes the bodies as the plugs' own bones leave them.
+        if (insideSkinStep == stepCount)
+            touchStamp++;
+
         foreach (var member in members)
         {
             foreach (var plug in member.Plugs)
@@ -1290,6 +1311,7 @@ internal sealed partial class LinkEngine
 
         RereadShafts(members);
 
+        FriendSockets(members, dt);
         SenseEntering(members, enabled, dt);
         PairHands(members, enabled && handsEnabled, dt);
         PairSpots(members, enabled && handsEnabled, dt);
@@ -1355,9 +1377,10 @@ internal sealed partial class LinkEngine
 
             any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active || member.Climax.Shows || member.React.Peak > 0f || member.Sway.Count > 0 || member.KissLift != 0f
                    || member.KissWeight > 0f || member.KissEyes > 0f || member.KissFace > 0f || member.Stands || member.Glad > 0f || member.React.Pleased > 0f || CumEyesShow(member)
-                   || member.Along != Vector3.Zero || member.AlongVelocity != Vector3.Zero || member.LateKicks.Count > 0;
+                   || member.Along != Vector3.Zero || member.AlongVelocity != Vector3.Zero || member.LateKicks.Count > 0 || member.Size is { Shows: true };
         }
 
+        CarryThings(members, dt);
         any |= FinishFingers(members, dt);
         BeginMarkSkin(members);
 
@@ -1365,6 +1388,148 @@ internal sealed partial class LinkEngine
         ReadRims(members);
 
         HasWeight = any;
+    }
+
+    /// <summary> A body's own space is turning round after an animation that turned the body (see <see cref="PoseEditor.FaceAsBody"/>), and round its character: a body may stand a metre from that. What is
+    /// carried there from step to step, as a place, a way or a pace, stays where it is meanwhile: taken along, a hand that holds the body would swing off it, and what is told from how far something
+    /// has gone since the last step, as how the soft parts swing, would be told of a body that stands still. </summary>
+    private static void StayPut(Member member, List<Member> members, Quaternion stays)
+    {
+        void Stay(ref Vector3 kept) => kept = Vector3.Transform(kept, stays);
+
+        Stay(ref member.LeanWanted);
+        Stay(ref member.Lean);
+        Stay(ref member.LeanVelocity);
+        Stay(ref member.LeanNeck);
+        Stay(ref member.RockWanted);
+        Stay(ref member.ReachPull);
+        Stay(ref member.ReachPullVelocity);
+        Stay(ref member.StanceAside);
+        Stay(ref member.StanceAsideVelocity);
+        Stay(ref member.HugToward);
+        Stay(ref member.KissBentIn);
+        Stay(ref member.KissLegsTo);
+        Stay(ref member.React.Socket);
+        Stay(ref member.React.Toward);
+        foreach (var sway in member.Sway)
+        {
+            Stay(ref sway.Last);
+            Stay(ref sway.Speed);
+            Stay(ref sway.Lag);
+            Stay(ref sway.LagVelocity);
+        }
+
+        foreach (var give in member.Give)
+        {
+            Stay(ref give.Off);
+            Stay(ref give.OffVelocity);
+            Stay(ref give.OffTarget);
+            Stay(ref give.Turn);
+            Stay(ref give.TurnVelocity);
+            Stay(ref give.TurnTarget);
+        }
+
+        foreach (var plug in member.Plugs)
+        {
+            Stay(ref plug.SpringPos);
+            Stay(ref plug.SpringVel);
+            Stay(ref plug.LagTurn);
+            Stay(ref plug.LagSpin);
+            Stay(ref plug.BendNow);
+            Stay(ref plug.BendPace);
+            Stay(ref plug.BendShaft);
+            Stay(ref plug.BendSeedWay);
+            Stay(ref plug.BendLastWay);
+            Stay(ref plug.OutGoes);
+            plug.FreeRootTurn = Quaternion.Normalize(plug.FreeRootTurn * Quaternion.Conjugate(stays));
+            foreach (ref var seen in plug.SeenCapsules.AsSpan(0, plug.SeenCount))
+                seen = seen with { A = Vector3.Transform(seen.A, stays), B = Vector3.Transform(seen.B, stays) };
+        }
+
+        foreach (var socket in member.Sockets)
+        {
+            var e = socket.Enter;
+            Stay(ref e.BulgeAt);
+            Stay(ref e.BulgeAtVelocity);
+            Stay(ref e.PoseTo);
+            Stay(ref e.PoseWayOwn);
+
+            // Which way the strokes have gone is kept as a table: all of it along the way they go, as when they began.
+            var (way, gone) = (e.PoseWayOwn, e.WayGone.X + e.WayGone.Y + e.WayGone.Z);
+            (e.WayGone, e.WayGoneMixed) = (way * way * gone, new Vector3(way.X * way.Y, way.X * way.Z, way.Y * way.Z) * gone);
+
+            e.MouthFrame = new BodyFrame(Vector3.Transform(e.MouthFrame.Side, stays), Vector3.Transform(e.MouthFrame.Up, stays), Vector3.Transform(e.MouthFrame.Front, stays));
+            Stay(ref e.MouthGuess);
+            Stay(ref e.MouthOwn);
+            Stay(ref e.MouthAim);
+            Stay(ref e.MouthCrossAt);
+            Stay(ref e.MouthCrossVelocity);
+            for (var i = 0; i < e.MouthLipMove.Length; i++)
+            {
+                Stay(ref e.MouthLipMove[i]);
+                Stay(ref e.MouthLipMoveVelocity[i]);
+            }
+
+            for (var i = 0; i < e.MouthDepthOff.Length; i++)
+            {
+                Stay(ref e.MouthDepthOff[i]);
+                Stay(ref e.MouthDepthOffVelocity[i]);
+            }
+        }
+
+        foreach (var limb in member.Limbs)
+        {
+            Stay(ref limb.SteerTarget);
+            Stay(ref limb.SteerReach);
+            Stay(ref limb.SteerGoing);
+            Stay(ref limb.WayPush);
+            Stay(ref limb.Clear);
+            Stay(ref limb.ArmSide);
+            Stay(ref limb.LiePalm);
+            Stay(ref limb.LieFingers);
+            Stay(ref limb.RestlessForearm);
+            Stay(ref limb.RestlessPalm);
+            Stay(ref limb.FoldModel);
+            Stay(ref limb.FoldPalmModel);
+            Stay(ref limb.FoldFingersModel);
+            Stay(ref limb.LetGoModel);
+            Stay(ref limb.LetGoPalm);
+            Stay(ref limb.LetGoFingers);
+            Stay(ref limb.HeldModel);
+            Stay(ref limb.HeldPalm);
+            Stay(ref limb.HeldFingers);
+            Stay(ref limb.ShownGripModel);
+            Stay(ref limb.ShownPalmModel);
+            Stay(ref limb.ShownFingersModel);
+            Stay(ref limb.ShownForearmModel);
+            (limb.ArmUpper, limb.ArmLower) = (stays * limb.ArmUpper, stays * limb.ArmLower);
+            if (limb.Act is not { } act)
+                continue;
+
+            Stay(ref act.FromModel);
+            Stay(ref act.FromPalm);
+            Stay(ref act.FromFingers);
+            Stay(ref act.GoalModel);
+            Stay(ref act.GoalPalm);
+            Stay(ref act.GoalFingers);
+            Stay(ref act.WrapWay);
+        }
+
+        // And where hands are on it, its own too.
+        foreach (var other in members)
+        {
+            foreach (var limb in other.Limbs)
+            {
+                if (limb.Act is not { } act || !ReferenceEquals(act.Target, member))
+                    continue;
+
+                Stay(ref act.SkinModel);
+                Stay(ref act.SkinVelocity);
+                Stay(ref act.SkinOut);
+                Stay(ref act.FingerTipModel);
+                Stay(ref act.FingerFix);
+            }
+        }
     }
 
     private static bool Contains(List<Member> members, Member member)
@@ -1430,7 +1595,7 @@ internal sealed partial class LinkEngine
         {
             var was = spot.Found;
             ReadSpot(spot, ready ? editor : null);
-            if (spot.Found && !was)
+            if (spot.Found && !was && !Member.IsTold(spot.Setup))
                 Note?.Invoke($"{member.Label}: spot \"{spot.Setup.Name}\" found");
         }
 
@@ -1928,6 +2093,7 @@ internal sealed partial class LinkEngine
                 if (!Contains(members, target.Owner) || !target.Owner.Sockets.Contains(target))
                 {
                     plug.Target = null;
+                    (plug.RoomIn, plug.RoomSkin) = (null, 0f);
                     plug.SpringValid = false;
                     plug.Unseen = false;
                     plug.UnseenFor = 0f;
@@ -2215,6 +2381,9 @@ internal sealed partial class LinkEngine
                         continue;
                     }
 
+                    if (owner.Everyday && !IsPicked(plug, socket))
+                        continue;
+
                     if (ReferenceEquals(socket, plug.Target)
                         && scratch.Distance <= settings.RangeFactor * scratch.Length * StayFactor
                         && (scratch.AngleDegrees <= settings.MaxAngleDegrees * 1.15f || held > 0.5f))
@@ -2297,7 +2466,7 @@ internal sealed partial class LinkEngine
             var exact = owner.Editor!.ToModel(active.WorldPos);
             var aim = SoftenedAim(plug, exact, dt);
             settings.SkinRadius = SkinRadius(plug);
-            solved = plug.Solver.Solve(rest, TargetFor(plug, active, aim, inside: true), settings);
+            solved = SolveInside(plug, active, rest, TargetFor(plug, active, aim, inside: true), settings, dt);
         }
 
         var solver = plug.Solver;
@@ -2442,6 +2611,7 @@ internal sealed partial class LinkEngine
             ForgetReach(plug);
 
         plug.Target = socket;
+        (plug.RoomIn, plug.RoomSkin) = (null, 0f);
         plug.SpringValid = false;
         plug.InsideMemory = 0f;
         plug.AwayFor = 0f;
@@ -2504,7 +2674,7 @@ internal sealed partial class LinkEngine
         (plug.SpringPos, plug.SpringVel, plug.SpringValid) = (aim, Vector3.Zero, true);
         var settings = SettingsFor(plug);
         settings.SkinRadius = SkinRadius(plug);
-        var solved = plug.Solver.Solve(plug.Rest.AsSpan(0, plug.Count), TargetFor(plug, target, aim, inside: true), settings);
+        var solved = SolveInside(plug, target, plug.Rest.AsSpan(0, plug.Count), TargetFor(plug, target, aim, inside: true), settings, dt);
         plug.Solver.EaseThin(solved, dt);
         plug.Solved = solved;
         if (!solved)
@@ -2632,6 +2802,10 @@ internal sealed partial class LinkEngine
         var open = enter.Open * socket.Weight;
         var mix = enter.DriveMix;
         if ((amount <= 0f && open * mix <= 0f) || !socket.Found || !socket.Owner.Ready)
+            return;
+
+        // A body that takes no part from this frame on is as the game has it, not eased back to that.
+        if (socket.Owner.NoAdult)
             return;
 
         var reactions = socket.Setup.Reactions;
@@ -3082,7 +3256,7 @@ internal sealed partial class LinkEngine
         if (!hand.Standard || hand.Owner.Editor is not { } editor)
             return;
 
-        var front = editor.DirectionToWorld(Vector3.UnitZ);
+        var front = Vector3.Transform(Vector3.UnitZ, editor.CharacterRotation);
         front.Y = 0f;
         if (!float.IsFinite(front.X + front.Z) || front.LengthSquared() < 1e-8f)
             return;
@@ -4667,7 +4841,7 @@ internal sealed partial class LinkEngine
     /// <summary> The one rule for handing out hands. </summary>
     public static bool MayTake(HandState hand, HandUse use)
     {
-        if (TakenAway(hand))
+        if (TakenAway(hand) || (use > HandUse.Placed && hand.Owner.Laid))
             return false;
 
         var owner = Owner(hand);
@@ -5372,6 +5546,8 @@ internal sealed partial class LinkEngine
     {
         if (!allowed)
             return "hands or Entwine switched off";
+        if (member.Laid || partner.Laid)
+            return "an animation has their hands";
         if (!WayOn(member, partner, member.HugWay))
             return $"{(member.HugWay == HugWay.Front ? "hugs" : member.HugWay == HugWay.Side ? "side by side" : "from behind")} switched off for {(WayOn(member, member, member.HugWay) ? partner.Label : member.Label)}";
         if (!MayLink(member, partner))
@@ -8299,6 +8475,7 @@ internal sealed partial class LinkEngine
             (hand.FingerOff, was) = (off, off);
             (hand.ThumbGrip, hand.ThumbStand, hand.ThumbLean) = (ReferenceEquals(shape, HandShape.ShaftGrip) && hand.ShaftGripStep == stepCount ? hand.ThumbWanted : 0f, HandShape.ThumbStandMost * DeformMath.RadiansPerDegree, 0f);
             Array.Clear(hand.FingerMore);
+            TakenFromThing(hand);
         }
         else if (hand.FingerStep < stepCount)
         {
@@ -8331,6 +8508,7 @@ internal sealed partial class LinkEngine
         {
             TwoFrontNext(hand);
             (hand.TwoIn, hand.Tucked) = (TwoInNext(hand, dt), TuckedNext(hand, dt));
+            FadeFromThing(hand, dt);
             var pace = FingerShareRate * MathF.Max(dt, 0f);
             hand.FingerShare = Math.Clamp(hand.FingerShare + Math.Clamp(Math.Clamp(share, 0f, 1f) - hand.FingerShare, -pace, pace), 0f, 1f);
             if (atOnce)
@@ -8344,7 +8522,7 @@ internal sealed partial class LinkEngine
             Note?.Invoke($"{hand.Owner.Label} \"{hand.Setup.Name}\": the skeleton does not say how the fingers lie at rest; they are straightened from the animation's instead");
         }
 
-        if (!(hand.FingerShare > 0f) || !float.IsFinite(hand.FingerGrip + hand.FingerOff.X + hand.FingerOff.Y + hand.ThumbGrip + hand.ThumbStand + hand.ThumbLean))
+        if (!(hand.FingerShare > 0f || hand.CarryFade > 0f) || !float.IsFinite(hand.FingerGrip + hand.FingerOff.X + hand.FingerOff.Y + hand.ThumbGrip + hand.ThumbStand + hand.ThumbLean))
             return;
 
         for (var finger = HandState.Thumb; finger <= HandState.Little; finger++)
@@ -8368,7 +8546,7 @@ internal sealed partial class LinkEngine
                           + HandShape.Tucked[Math.Min(k, HandShape.Tucked.Length - 1)] * tuck) * DeformMath.RadiansPerDegree;
                 var turned = isThumb ? ThumbTurn(one, k, hand.FingerOff.X, hand.ThumbGrip, hand.ThumbStand, hand.ThumbLean) : Quaternion.CreateFromAxisAngle(one.Hinge, angle);
                 var posed = Quaternion.Normalize(turned * one.Straight[k]);
-                var shown = Quaternion.Normalize(shownBefore * Quaternion.Slerp(one.Animated[k], Quaternion.Normalize(Quaternion.Conjugate(posedBefore) * posed), hand.FingerShare));
+                var shown = Quaternion.Normalize(shownBefore * AsRoundThing(hand, finger * 3 + k, Quaternion.Slerp(one.Animated[k], Quaternion.Normalize(Quaternion.Conjugate(posedBefore) * posed), hand.FingerShare)));
                 if (k > 0)
                     at += Vector3.Transform(one.Sits[k], shownBefore);
 
@@ -8479,6 +8657,7 @@ internal sealed partial class LinkEngine
         {
             foreach (var hand in member.Hands)
             {
+                GoOn(hand);
                 if (hand.FingerStep == stepCount - 1 && hand.FingerShare > 0f && hand.Found && member.Ready && hand.FingerProfile is { } shape
                     && member.Editor is { } editor && RestOf(hand, editor, out var rest))
                     PoseFingers(hand, editor, rest, hand.FingerAsked, shape, 0f, dt, hand.FingerOffAsked);

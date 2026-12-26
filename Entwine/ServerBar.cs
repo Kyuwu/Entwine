@@ -21,7 +21,7 @@ internal sealed class ServerBar : IDisposable
 
     private bool failed;
 
-    private (bool Show, bool On, bool Touch, bool Hidden)? shown;
+    private (bool Show, bool On, bool Touch, bool Hidden, string Waits)? shown;
 
     public ServerBar(Plugin plugin) => this.plugin = plugin;
 
@@ -48,14 +48,14 @@ internal sealed class ServerBar : IDisposable
             }
         }
 
-        (bool Show, bool On, bool Touch, bool Hidden) now = (config.ServerBar, config.Enabled, config.Enabled && plugin.Acts.KeepOn, plugin.Hidden);
+        (bool Show, bool On, bool Touch, bool Hidden, string Waits) now = (config.ServerBar, config.Works, config.Works && plugin.Acts.KeepOn, plugin.Hidden, config.Enabled ? config.Paused : string.Empty);
         if (shown == now)
             return;
 
         shown = now;
         entry.Shown = now.Show;
         entry.Text = Words(now.On, now.Touch, now.Hidden);
-        entry.Tooltip = now.Hidden ? "Everything of Entwine is hidden on screen.\nClick: show it again." : Tip(now.On, now.Touch);
+        entry.Tooltip = now.Hidden ? "Everything of Entwine is hidden on screen.\nClick: show it again." : Tip(now.On, now.Touch, now.Waits);
     }
 
     private static SeString Words(bool on, bool touch, bool hidden)
@@ -81,12 +81,12 @@ internal sealed class ServerBar : IDisposable
         return words.ToReadOnlySeString().ToDalamudString();
     }
 
-    private static string Tip(bool on, bool touch)
+    private static string Tip(bool on, bool touch, string waits)
     {
-        var state = !on ? "Entwine is off: it changes nothing."
+        var state = waits.Length > 0 ? $"Entwine waits while you're {waits}." : !on ? "Entwine is off: it changes nothing."
             : touch ? "Entwine is on. Pet and hold without a key is on: a click on someone pets, holding the button holds."
             : "Entwine is on.";
-        return $"{state}\nClick: switch it {(on ? "off" : "on")}. Right-click: the main window.\nShift-click: pet and hold without a key {(touch ? "off" : "on")}.";
+        return $"{state}\nClick: switch it {(on || waits.Length > 0 ? "off" : "on")}. Right-click: the main window.\nShift-click: pet and hold without a key {(touch ? "off" : "on")}.";
     }
 
     private void OnClick(DtrInteractionEvent click)

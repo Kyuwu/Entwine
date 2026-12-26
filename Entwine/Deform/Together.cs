@@ -157,9 +157,10 @@ internal static class Together
         return false;
     }
 
-    /// <summary> How far apart the two stand, where they were last drawn; infinite while either has never been drawn. </summary>
+    /// <summary> How far apart the two stand, where they were last drawn; infinite while either has never been drawn. By where the last step left them: a window asks between steps, and no body
+    /// has its editor then. </summary>
     public static float Apart(Member me, Member them)
-        => me.Editor is { } a && them.Editor is { } b ? Vector3.Distance(a.RootPosition, b.RootPosition) : float.PositiveInfinity;
+        => me.LastSize > 0f && them.LastSize > 0f ? Vector3.Distance(me.LastRoot, them.LastRoot) : float.PositiveInfinity;
 
     /// <summary> Why nothing goes in between the user and someone close by: the first reason that is true, or None.
     /// "pair" means they sent their role themselves; "mayLink" is the user's own link setting. </summary>

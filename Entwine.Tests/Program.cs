@@ -2,6 +2,13 @@ using System;
 using System.Linq;
 using Entwine.Tests;
 
+if (args.Contains("anims-find"))
+{
+    var atAf = Array.IndexOf(args, "anims-find");
+    AnimsFind.Run(atAf + 1 < args.Length ? args[atAf + 1] : null);
+    return 0;
+}
+
 if (args.Contains("groupchecks"))
 {
     if (args.Contains("overlap"))
@@ -140,6 +147,99 @@ if (args.Contains("touchprobe"))
     return 0;
 }
 
+if (args is ["carry-saved", ..])
+    return EnteringTests.CarrySaved(args[1..]);
+
+if (args is ["friend-saved", ..])
+    return EnteringTests.FriendSaved(args[1..]);
+
+if (args is ["friends-saved", ..])
+    return EnteringTests.FriendsSaved(args[1..]);
+
+if (args is ["friend-aim", ..])
+    return EnteringTests.FriendAims(args[1..]);
+
+if (args is ["friend-fly", ..])
+    return EnteringTests.FriendFly(args[1..]);
+
+if (args is ["orbiter-models", var modelsFolder])
+    return OrbiterTests.Dump(modelsFolder);
+
+if (args is ["anims-facts", var factsTo])
+    return AnimsFacts.Run(factsTo);
+
+if (args is ["anims-library", var libraryTo, ..])
+    return AnimsLibrary.Run(libraryTo, args.Length > 2 ? args[2] : "library");
+
+if (args is ["anims-solo", var soloTo, ..])
+    return AnimsSolo.Run(soloTo, args[2..]);
+
+if (args is ["anims-makes", "facts", var factsOf])
+    return AnimsMakes.Facts(factsOf);
+
+if (args is ["anims-makes", "send", var sendTo])
+    return AnimsMakes.Send(sendTo);
+
+if (args is ["anims-makes", var makesTo])
+    return AnimsMakes.Run(makesTo);
+
+if (args is ["anims-score", ..])
+    return AnimsScore.Run(args.Length > 1 ? args[1] : "now");
+
+if (args is ["anims-clip", "same", ..])
+    return AnimsClipSame.Run(args[2..]);
+
+if (args is ["anims-clip", "pairs", ..])
+    return AnimsClipPairs.Run(args[2..]);
+
+if (args is ["anims-clip", "motion", ..])
+    return AnimsClipMotion.Run(args[2..]);
+
+if (args is ["anims-clip", "look", ..])
+    return AnimsClipLook.Run(args[2..]);
+
+if (args is ["anims-clip", "big", ..])
+    return AnimsClipBig.Run(args[2..]);
+
+if (args is ["anims-clip", "damage", ..])
+    return AnimsClipBig.Damage(args[2..]);
+
+if (args is ["anims-clip", ..])
+    return AnimsClipWord.Run(args[1..]);
+
+if (args is ["anims-play", "saved", var savedList, ..])
+    return EnteringTests.AnimsSaved(savedList, args[3..]);
+
+if (args is ["anims-play", "missing", var missingOf])
+    return AnimsPlay.Missing(missingOf);
+
+if (args is ["anims-play", "one", var oneOf, var oneName])
+    return AnimsPlay.One(oneOf, oneName);
+
+if (args is ["anims-play", "rests"])
+    return AnimsPlay.Rests();
+
+if (args is ["anims-play", "builds", var buildsOf, ..])
+    return AnimsPlay.Builds(buildsOf, args.Length > 3 ? int.Parse(args[3]) : 40);
+
+if (args is ["anims-play", "wild", var wildOf, ..])
+    return EnteringTests.AnimsWild(wildOf, args[3..]);
+
+if (args is ["anims-play", "open", var openOf])
+    return AnimsPlay.Open(openOf);
+
+if (args is ["anims-play", "look", var lookOf, var lookTo, ..])
+    return EnteringTests.AnimsLook(lookOf, lookTo, args.Length > 4 ? int.Parse(args[4]) : 3);
+
+if (args is ["anims-play", "cold"])
+    return AnimsPlayTests.Cold();
+
+if (args is ["anims-play", "shifts", var shiftsOf])
+    return AnimsPlay.Shifts(shiftsOf);
+
+if (args is ["anims-formats", ..])
+    return AnimsFormatsWord.Run(args[1..]);
+
 if (args.Contains("only"))
 {
     var which = args[Array.IndexOf(args, "only") + 1];
@@ -231,6 +331,9 @@ if (args.Contains("only"))
         case "join": EnteringTests.RunJoin(only); break;
         case "cummodel": CumModelTests.Run(only); break;
         case "cumstandins": CumStandInTests.Run(only); break;
+        case "orbiter": OrbiterTests.Run(only); break;
+        case "friend": FriendTests.Run(only); break;
+        case "ownsize": OwnSizeTests.Run(only); break;
         default:
             // Any suite by its own name, as "only RigTests".
             if (Suites.All.FirstOrDefault(s => s.Name.Equals(which, StringComparison.OrdinalIgnoreCase)) is not { } named)
@@ -449,6 +552,30 @@ if (args.Contains("scene-after"))
     var each = args.FirstOrDefault(a => a.StartsWith("every=")) is { } step ? int.Parse(step[6..]) : 12;
     foreach (var folder in args.Where(a => System.IO.Directory.Exists(a) && !a.StartsWith("draw=")))
         EnteringTests.SavedBeforeAfter(folder, seen, each);
+    return 0;
+}
+
+if (args.Contains("shows-saved"))
+{
+    string? Word(string word) => args.FirstOrDefault(a => a.StartsWith(word + "=")) is { } said ? said[(word.Length + 1)..] : null;
+    foreach (var folder in args.Where(System.IO.Directory.Exists))
+        EnteringTests.ShowsInScene(folder, !args.Contains("noskin"), !args.Contains("nosize"), Enum.TryParse<Entwine.Deform.SocketPick>(Word("pick"), true, out var picked) ? picked : Entwine.Deform.SocketPick.None,
+            float.Parse(Word("seconds") ?? "5", System.Globalization.CultureInfo.InvariantCulture), int.Parse(Word("every") ?? "20"));
+    return 0;
+}
+
+if (args.Contains("size-saved"))
+{
+    OwnSizeTests.OnSaved(args.Where(System.IO.Directory.Exists).ToArray());
+    return 0;
+}
+
+if (args.Contains("shows-everywhere"))
+{
+    // "shows-everywhere SCENE.. [thick=1.0,1.35] [angles=0,30,55] [frames=1] [old] [socket=mouth|vagina|anus] [list=3] [moving]": how much of a penis shows through the body it is in.
+    string? Word(string word) => args.FirstOrDefault(a => a.StartsWith(word + "=")) is { } said ? said[(word.Length + 1)..] : null;
+    float[] Many(string word, float[] otherwise) => Word(word)?.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray() ?? otherwise;
+    EnteringTests.ShowsEverywhere(args.Where(System.IO.Directory.Exists).ToArray(), Many("thick", [1f, 1.35f]), Many("angles", [0f, 30f, 55f]), int.Parse(Word("frames") ?? "1"), args.Contains("old"), Word("socket"), int.Parse(Word("list") ?? "3"), args.Contains("moving"), float.Parse(Word("longer") ?? "1", System.Globalization.CultureInfo.InvariantCulture));
     return 0;
 }
 

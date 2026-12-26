@@ -18,6 +18,7 @@ internal static partial class PairLiveTests
         WireOldRecord(t);
         WirePress(t);
         WireTail(t);
+        WireAnims(t);
         WireThisBuild(t);
     }
 
@@ -229,6 +230,9 @@ internal static partial class PairLiveTests
             read && says == IntimateWire.Says.On && flow == new IntimateShared(17, 2, true, 600, true) && press && number == 0 && ago == 0 && knows == ToolsWire.Knows.None);
     }
 
+    /// <summary> What a press says of its sender: Sync and Line up, and nothing of animations, which its bits have no room for. </summary>
+    private const ToolsWire.Knows Both = ToolsWire.Knows.Sync | ToolsWire.Knows.LineUp;
+
     private static void WirePress(T t)
     {
         var read = ToolsWire.TryReadPress(PressRecord(), out var number, out var ago, out var knows);
@@ -236,7 +240,7 @@ internal static partial class PairLiveTests
         ToolsWire.TryReadPress(PressRecord(7, 70_000), out _, out var capped, out _);
         ToolsWire.TryReadPress(PressRecord(7, -1), out _, out var floored, out _);
         t.Check($"wire: the press reads back from the press record ({number}, {ago} ms, {knows}) and from intimate mode's record ({modeNumber}, {modeAgo} ms, {modeKnows}); ages kept within 0 to 65535",
-            read && number == 255 && ago == 65535 && knows == ToolsWire.ThisBuild && fromMode && modeNumber == 255 && modeAgo == 65535 && modeKnows == ToolsWire.ThisBuild
+            read && number == 255 && ago == 65535 && knows == Both && fromMode && modeNumber == 255 && modeAgo == 65535 && modeKnows == Both
             && capped == 65535 && floored == 0);
 
         var pet = ActRecord(5, ActKind.Tap, 60);
@@ -272,10 +276,36 @@ internal static partial class PairLiveTests
         ToolsWire.WriteTail(box, ToolsWire.ThisBuild);
         var junk = new byte[PairCrypto.LiveBytes];
         junk[ToolsWire.TailAt] = 0xFF;
-        t.Check("wire: the last three bytes say both, an old box (0 there) neither, a short box neither, and bits nobody knows are left unread",
-            ToolsWire.ReadTail(box) == ToolsWire.ThisBuild && box[ToolsWire.TailAt] == 3 && box[ToolsWire.TailAt + 1] == 0 && box[ToolsWire.TailAt + 2] == 0
+        t.Check("wire: the last three bytes say all four things this one knows, an old box (0 there) neither, a short box neither, and bits nobody knows are left unread",
+            ToolsWire.ReadTail(box) == ToolsWire.ThisBuild && box[ToolsWire.TailAt] == 15 && box[ToolsWire.TailAt + 1] == 0 && box[ToolsWire.TailAt + 2] == 0
             && ToolsWire.ReadTail(new byte[PairCrypto.LiveBytes]) == ToolsWire.Knows.None && ToolsWire.ReadTail(new byte[100]) == ToolsWire.Knows.None
             && ToolsWire.ReadTail(junk) == ToolsWire.ThisBuild);
+    }
+
+    /// <summary> The animation's record (kind 21) with every bit it can have, in a box that an Entwine from before reads. </summary>
+    private static void WireAnims(T t)
+    {
+        long now = 1_800_000_000_000;
+        var secret = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+        var record = new byte[AnimWire.Bytes];
+        AnimWire.Write(record, new AnimShared(65535, 65534, 3, uint.MaxValue, 65533, AnimReply.Cannot, 255, true, true, new AnimBeat(0, 80_000.0, PaceModel.Most), true, new LineUpOffset(-0.3f, 0.9f, 0.5f, -0.1f)), 0);
+        var (pet, hold) = (ActRecord(5, ActKind.Tap, 60), ActRecord(6, ActKind.Hold));
+        var plain = new Old019(Mira, secret, Everyone, () => now).Read(Content(77, now, 2, pet, hold), 40, now);
+        var with = new Old019(Mira, secret, Everyone, () => now).Read(Content(77, now, 3, record, pet, hold), 40, now);
+        t.Check($"wire: 0.19 reads a box with an animation in it (kind 21) exactly as the box without, 0.20.1 and socket choice skip it ({Old0201Route(record)})", plain == with && Old0201Route(record) == "skipped"
+            && !Old0201.TryRead(record, out _, out _, out _) && !OldPick.TryRead(record, out _, out _, out _));
+
+        // The other way round: a box from before says nothing of an animation, and that its Entwine does not know of any.
+        var scene = new Scene();
+        var address = PairCrypto.LiveAddress(scene.AriaMira, Aria);
+        var before = Content(77, scene.Clock.Now, 2, ActRecord(5, ActKind.Tap, 60), ActRecord(6, ActKind.Hold));
+        before[ToolsWire.TailAt] = (byte)Both;
+        scene.Box.Plant(MailKind.Live, address, PairCrypto.SealLive(scene.AriaMira, Aria, address, before));
+        var acts = scene.Hear(scene.M).Count;
+        var heard = new List<AnimIn>();
+        scene.M.TakeAnims(heard);
+        t.Check($"wire: from yesterday's build this one hears the pet and the hold as ever, that nothing is on there, and that it knows Sync and Line up only ({scene.M.KnowsOf(Aria)})",
+            acts == 2 && heard is [{ From: Aria, Said: null }] && scene.M.KnowsOf(Aria) == Both);
     }
 
     private static void WireThisBuild(T t)
@@ -290,7 +320,7 @@ internal static partial class PairLiveTests
         var mode = Enumerable.Range(0, plain[16]).Select(i => plain.AsSpan(17 + i * 30, 30).ToArray()).FirstOrDefault(r => r[4] == IntimateWire.Kind);
         var flow = default(IntimateShared);
         var read = mode != null && IntimateWire.TryRead(mode, out _, out flow, out _);
-        t.Check($"wire: this build's box ends in both knows bits, and its intimate record carries them too ({flow})",
+        t.Check($"wire: this build's box ends in all its knows bits, and its intimate record carries them too ({flow})",
             ToolsWire.ReadTail(plain) == ToolsWire.ThisBuild && read && flow is { KnowsSync: true, KnowsLineUp: true, Rev: 3, Step: 1 });
 
         (string Heard, ToolsWire.Knows Knows) HeardFrom(byte[] content)

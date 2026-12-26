@@ -22,6 +22,7 @@ internal static class KissPlaceTests
         RunsOffBowed(t);
         LipsGoSoftly(t);
         SaysWhy(t);
+        TurnedRound(t);
     }
 
     private static (World World, Member One, Member Two) Pair(FakeCharacter one, FakeCharacter two, bool hugs = false)
@@ -256,6 +257,47 @@ internal static class KissPlaceTests
             }
 
             t.Check($"kiss, the other {(gone ? "is gone from the scene" : "runs off")}: the lips were out ({full:F2}) and go back {step:F2} of the way in a frame at the most, all of it in the end ({a.KissFace:F2})", full > 0.95f && step < 0.2f && a.KissFace == 0f);
+        }
+    }
+
+    /// <summary> The body turned right round inside its character, as some animations do it: where the game has the character face is behind it then. </summary>
+    private static FakeCharacter Round(FakeCharacter body)
+    {
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI);
+        foreach (var bone in body.Partials.SelectMany(p => p.Bones).Where(b => b.Name != "n_root"))
+            (bone.Pos, bone.Rot) = (Vector3.Transform(bone.Pos, turn), Quaternion.Normalize(turn * bone.Rot));
+        body.ResetPose();
+        return body;
+    }
+
+    /// <summary> Two kiss and hug by how their bodies stand, whatever way an animation has turned those on the place of their characters. </summary>
+    private static void TurnedRound(T t)
+    {
+        (float Kiss, float Lips, float Hug, HugWay Way, KissMiss Miss) Of(bool first, bool second, bool back, bool hugs)
+        {
+            using var one = FakeCharacter.Soft(Vector3.Zero, first ? 180f : 0f);
+            using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.3f), (second ? 0f : 180f) + (back ? 180f : 0f));
+            if (first)
+                Round(one);
+            if (second)
+                Round(two);
+            var (world, a, b) = Pair(one, two, hugs);
+            world.Run(400);
+            return (a.KissWeight, a.KissGap, a.HugWeight, a.HugWay, a.KissMissed);
+        }
+
+        foreach (var hugs in new[] { false, true })
+        {
+            var plain = Of(false, false, false, hugs);
+            foreach (var (first, second, who) in new[] { (true, false, "one body is"), (false, true, "the other body is"), (true, true, "both bodies are") })
+            {
+                var now = Of(first, second, false, hugs);
+                t.Check($"kiss{(hugs ? " in a hug" : string.Empty)}, {who} turned right round by an animation, face to face: they kiss as ever ({now.Kiss:F2}, lips {now.Lips * 100f:F1} cm, else {plain.Lips * 100f:F1}; hug {now.Hug:F2} {now.Way}, else {plain.Hug:F2} {plain.Way})",
+                    plain.Kiss > 0.95f && now.Kiss > 0.95f && MathF.Abs(now.Lips - plain.Lips) < 0.003f && MathF.Abs(now.Hug - plain.Hug) < 0.05f && now.Way == plain.Way);
+            }
+
+            var away = Of(false, true, true, false);
+            t.Check($"kiss, an animation has turned one away though the characters face each other: no kiss ({away.Kiss:F2}, {away.Miss})", away.Kiss == 0f && away.Miss == KissMiss.Turned);
         }
     }
 

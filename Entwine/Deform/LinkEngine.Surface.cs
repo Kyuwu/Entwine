@@ -97,6 +97,9 @@ internal sealed partial class SpotState
     public PlaceMeasure Measured;
     public bool HasMeasured;
 
+    /// <summary> The body's measures were looked at for this place before. </summary>
+    public bool Seen;
+
     /// <summary> How fast each number of the measure in use is changing on its way to the newest one. </summary>
     public MeasurePace Pace;
 
@@ -161,6 +164,11 @@ internal sealed partial class LinkEngine
             foreach (var spot in member.Spots)
             {
                 var has = spot.NewestMeasure(surface, out var target);
+
+                // A place that is only there for a pair's own hand was not there before, and is where the skin is from the start: nothing is on it that would jump.
+                if (has && !spot.Seen && Member.IsTold(spot.Setup))
+                    (spot.SurfaceMix, spot.DomeShare) = (1f, target.Round > 0f ? 1f : 0f);
+                spot.Seen = true;
                 if (has)
                 {
                     if (!spot.HasMeasured || spot.SurfaceMix <= 0f)

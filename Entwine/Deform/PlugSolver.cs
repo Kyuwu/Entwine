@@ -59,6 +59,9 @@ internal struct SocketTarget
     /// <summary> How far beside the socket's spot the chain may cross the entrance, as half the opening's width, in the same units as the bones. 0. </summary>
     public float Opening;
 
+    /// <summary> No deeper than this along the way in is there room, in the same units as the bones, however long the tube: what is longer is placed closer together. 0: as deep as the tube goes. </summary>
+    public float RoomMost;
+
     /// <summary> The way in is narrow right from the opening, as a mouth is: what is too thick for the room inside is made thinner sooner. </summary>
     public bool NarrowSoon;
 
@@ -155,6 +158,9 @@ internal sealed class PlugSolver
 
     /// <summary> In a tube: how much room it had past the entrance, along its line, in the same units as the bones. 0 without a tube. </summary>
     public float Room { get; private set; }
+
+    /// <summary> How far along the chain, as it is placed, the entrance is, in the same units as the bones. </summary>
+    public float EntranceAt { get; private set; }
 
     /// <summary> In a tube: how long the part inside was placed against how long it is. 1: as long as it is. </summary>
     public float Short { get; private set; } = 1f;
@@ -394,6 +400,7 @@ internal sealed class PlugSolver
             BuildPath(root, entrance, length);
 
         var pathLength = tableLength[Table];
+        EntranceAt = pathLength;
         PathLength = MathF.Max(crossing, 0f);
 
         var stretch = 1f;
@@ -404,7 +411,7 @@ internal sealed class PlugSolver
         var need = MathF.Max(length * stretch - pathLength, 0f);
         var turnRadius = socket.InsideRadius > 1e-5f ? socket.InsideRadius : InsideTurn * length;
         if (tubed)
-            BuildTube(need, turnRadius, SkinOf(rest, n, settings.SkinRadius));
+            BuildTube(need, turnRadius, SkinOf(rest, n, settings.SkinRadius), socket.RoomMost);
         else
             BuildInside(socket, need + 0.05f * length, turnRadius);
 
@@ -1002,11 +1009,13 @@ internal sealed class PlugSolver
     }
 
     /// <summary> The way on inside a tube, from the entrance: it sets off the way the chain arrives. </summary>
-    private void BuildTube(float need, float radius, float skin)
+    private void BuildTube(float need, float radius, float skin, float most)
     {
         var total = tubeAlong[tubeCount - 1];
         var from = NearestOnTube(p3, 0f, total);
         var room = MathF.Max(total - from, 1e-5f);
+        if (most > 0f)
+            room = MathF.Min(room, MathF.Max(most, LeadIn * opening));
         Room = room;
 
         var reach = need <= RoomFree * room ? need : room * Eased(need / room, RoomFree);
@@ -1172,6 +1181,56 @@ internal sealed class PlugSolver
             along += piece;
         }
     }
+
+    /// <summary> How far in past the opening a bone begins to be as thin as the real skin round it asks, and from where it is wholly, in opening half widths, told by the place halfway to the joint
+    /// before it (the third), which is how far out it carries the chain's skin: so what is seen at the opening keeps its own thickness. </summary>
+    private const float SkinFrom = 0f, SkinFull = 1.2f, SkinBack = 0.5f;
+
+    /// <summary> Of how deep the chain's line lies under the real skin, the share the chain's own skin may take up, and how much of that depth is left free besides, in opening half widths. </summary>
+    private const float SkinUse = 0.7f, SkinFree = 0.25f;
+
+    /// <summary> After <see cref="Solve"/>: how much a bone goes by the real skin round it, 0 (outside, or at the opening) to 1. </summary>
+    public float SkinShare(int bone)
+    {
+        if (!Valid || bone < 1)
+            return 0f;
+
+        var before = 0f;
+        for (var i = 0; i < bone; i++)
+            before += i + 1 < bone ? restLength[i] : SkinBack * restLength[i];
+        return DeformMath.SmoothStep(SkinFrom * opening, SkinFull * opening, before * Stretch - PathLength);
+    }
+
+    /// <summary> After <see cref="Solve"/>: makes a bone thinner still where the real skin asks it. "own": how far the chain's skin stands from its line there; "under": how deep that line lies
+    /// under the other body's skin (0 or less: out of it), both in the units of the bones; "counts": how much that skin counts by now, 0 to 1. </summary>
+    public void ThinToSkin(int bone, float own, float under, float counts = 1f)
+    {
+        if (!Valid || bone < 0 || bone >= MaxBones || !(own > 1e-9f) || !float.IsFinite(own) || !float.IsFinite(under))
+            return;
+
+        var share = SkinShare(bone) * Math.Clamp(counts, 0f, 1f);
+        if (!(share > 0f))
+            return;
+
+        var fits = MathF.Max(SkinUse * under - SkinFree * opening, 0f);
+        var thin = Math.Clamp(1f + (Fit(fits / own) - 1f) * share, 0.05f, 1f);
+        if (thin >= Thinned[bone])
+            return;
+
+        var by = thin / Thinned[bone];
+        var scale = Bones[bone].Scale;
+        Bones[bone].Scale = lengthAxis[bone] switch
+        {
+            0 => scale with { Y = scale.Y * by, Z = scale.Z * by },
+            1 => scale with { X = scale.X * by, Z = scale.Z * by },
+            _ => scale with { X = scale.X * by, Y = scale.Y * by },
+        };
+        Thinned[bone] = thin;
+        Thin = MathF.Min(Thin, thin);
+    }
+
+    /// <summary> How much thicker a bone's scale makes the chain across. </summary>
+    public float AcrossOf(int bone, Vector3 scale) => Across(scale, lengthAxis[bone]);
 
     /// <summary> True after a solve in a tube: <see cref="Held"/> has something to hold a bone to. </summary>
     public bool Tubed => Valid && tubed;

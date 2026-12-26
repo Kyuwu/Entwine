@@ -13,7 +13,7 @@ internal static class Ui
 {
     private static float S => Theme.Scale;
 
-    private static IDisposable? IconFont() => Theme.PushIconFont?.Invoke();
+    internal static IDisposable? IconFont() => Theme.PushIconFont?.Invoke();
 
     /// <summary> Two icons of Entwine's own, drawn by hand: a peg for what goes into others, a ring for what takes them in. No glyph of the icon font has these numbers. </summary>
     internal const FontAwesomeIcon Peg = (FontAwesomeIcon)0xE0F1, Ring = (FontAwesomeIcon)0xE0F2;
@@ -23,7 +23,17 @@ internal static class Ui
     private static Vector2 IconSize(FontAwesomeIcon icon)
     {
         using var font = IconFont();
-        return ImGui.CalcTextSize(icon is Peg or Ring ? OwnSizeGlyph : icon.ToIconString());
+        return ImGui.CalcTextSize(icon is Peg or Ring ? OwnSizeGlyph : Glyph(icon));
+    }
+
+    private static readonly Dictionary<FontAwesomeIcon, string> Glyphs = new();
+
+    /// <summary> An icon as the letter the icon font has for it: made once and then kept, for icons are drawn in every frame. </summary>
+    private static string Glyph(FontAwesomeIcon icon)
+    {
+        if (!Glyphs.TryGetValue(icon, out var glyph))
+            Glyphs[icon] = glyph = icon.ToIconString();
+        return glyph;
     }
 
     /// <summary> Draws the peg or the ring on a field 24 wide with its middle on a point; <paramref name="side"/> is how large that field is on screen. </summary>
@@ -61,9 +71,26 @@ internal static class Ui
             return;
         }
 
-        var glyph = icon.ToIconString();
+        var glyph = Glyph(icon);
         var size = ImGui.CalcTextSize(glyph) * times;
         list.AddText(ImGui.GetFont(), ImGui.GetFontSize() * times, new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y - size.Y * 0.5f)), colour, glyph);
+    }
+
+    /// <summary> The same, turned round its own middle by so many radians. </summary>
+    public static unsafe void IconTurned(ImDrawListPtr list, FontAwesomeIcon icon, Vector2 centre, uint colour, float times, float turn)
+    {
+        var first = list.VtxBuffer.Size;
+        IconAt(list, icon, centre, colour, times);
+        var (low, high) = (new Vector2(float.MaxValue), new Vector2(float.MinValue));
+        for (var i = first; i < list.VtxBuffer.Size; i++)
+            (low, high) = (Vector2.Min(low, list.VtxBuffer.Data[i].Pos), Vector2.Max(high, list.VtxBuffer.Data[i].Pos));
+        var (middle, sin, cos) = ((low + high) * 0.5f, MathF.Sin(turn), MathF.Cos(turn));
+        for (var i = first; i < list.VtxBuffer.Size; i++)
+        {
+            ref var corner = ref list.VtxBuffer.Data[i];
+            var off = corner.Pos - middle;
+            corner.Pos = middle + new Vector2(off.X * cos - off.Y * sin, off.X * sin + off.Y * cos);
+        }
     }
 
     /// <summary> Draws an icon with its middle on a point; returns how large it is. </summary>
@@ -77,7 +104,7 @@ internal static class Ui
             return own;
         }
 
-        var glyph = icon.ToIconString();
+        var glyph = Glyph(icon);
         var size = ImGui.CalcTextSize(glyph);
         list.AddText(new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y - size.Y * 0.5f)), colour, glyph);
         return size;
@@ -433,6 +460,23 @@ internal static class Ui
         ImGui.BeginTooltip();
         ImGui.PushTextWrapPos(ImGui.GetFontSize() * 24f);
         ImGui.TextUnformatted(text);
+        ImGui.PopTextWrapPos();
+        ImGui.EndTooltip();
+        ImGui.PopStyleVar();
+    }
+
+    /// <summary> One with up to three parts under each other, each quieter than the one before; an empty one is left out. </summary>
+    public static void Tooltip(string text, string second, string third)
+    {
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10f, 8f) * S);
+        ImGui.BeginTooltip();
+        ImGui.PushTextWrapPos(ImGui.GetFontSize() * 24f);
+        if (text.Length > 0)
+            ImGui.TextUnformatted(text);
+        if (second.Length > 0)
+            ImGui.TextColored(Theme.Muted, second);
+        if (third.Length > 0)
+            ImGui.TextColored(Theme.Faint, third);
         ImGui.PopTextWrapPos();
         ImGui.EndTooltip();
         ImGui.PopStyleVar();
@@ -929,6 +973,72 @@ internal static class Ui
         return selected;
     }
 
+    /// <summary> How wide <see cref="PickBar"/> is at the least with these names. </summary>
+    public static float PickBarWidth(ReadOnlySpan<string> labels)
+    {
+        var width = 0f;
+        foreach (var label in labels)
+            width += ImGui.CalcTextSize(label).X + 18f * S;
+        return width;
+    }
+
+    /// <summary> A low bar of buttons this wide, of which the one picked is lit. One with a reason in <paramref name="whyNot"/> is dim, says it under the mouse and cannot be pressed;
+    /// one marked in <paramref name="dots"/> has a small dot before its name. Says which was pressed, -1 for none. </summary>
+    public static int PickBar(string id, int selected, ReadOnlySpan<string> labels, float width, ReadOnlySpan<string> whyNot = default, ReadOnlySpan<bool> dots = default)
+    {
+        var (height, inset) = (ImGui.GetFrameHeight(), 2f * S);
+        var min = ImGui.GetCursorScreenPos();
+        var list = ImGui.GetWindowDrawList();
+        list.AddRectFilled(min, min + new Vector2(width, height), Theme.U32(Theme.Window), height * 0.5f);
+        list.AddRect(min, min + new Vector2(width, height), Theme.U32(Theme.Line), height * 0.5f, ImDrawFlags.None, S);
+
+        // Names as wide as they need, and what is left shared out.
+        var (from, more) = (min.X, (width - PickBarWidth(labels)) / Math.Max(labels.Length, 1));
+        var pressed = -1;
+        ImGui.PushID(id);
+        for (var i = 0; i < labels.Length; i++)
+        {
+            var size = ImGui.CalcTextSize(labels[i]);
+            var each = MathF.Max(size.X + 18f * S + more, 12f * S);
+            var why = i < whyNot.Length ? whyNot[i] : string.Empty;
+            ImGui.SetCursorScreenPos(new Vector2(from, min.Y));
+            ImGui.PushID(i);
+            var clicked = ImGui.InvisibleButton("pick", new Vector2(each, height));
+            ImGui.PopID();
+            var hovered = ImGui.IsItemHovered();
+            if (clicked && why.Length == 0)
+                pressed = i;
+            if (hovered && why.Length > 0)
+                Tooltip(why);
+
+            var (boxMin, boxMax) = (new Vector2(from + inset, min.Y + inset), new Vector2(from + each - inset, min.Y + height - inset));
+            var rounding = (boxMax.Y - boxMin.Y) * 0.5f;
+            if (i == selected)
+            {
+                list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.Raised), rounding);
+                list.AddRect(boxMin, boxMax, Theme.U32(Theme.Pink, why.Length > 0 ? 0.35f : 0.85f), rounding, ImDrawFlags.None, 1.2f * S);
+            }
+            else if (hovered && why.Length == 0)
+            {
+                list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.RaisedHover, 0.5f), rounding);
+            }
+
+            var dot = i < dots.Length && dots[i] ? 9f * S : 0f;
+            var name = Fit(labels[i], each - 10f * S - dot);
+            var x = MathF.Round(from + (each - ImGui.CalcTextSize(name).X - dot) * 0.5f);
+            if (dot > 0f)
+                list.AddCircleFilled(new Vector2(x + 2.5f * S, min.Y + height * 0.5f), 2.5f * S, Theme.U32(Theme.Good), 12);
+            var ink = why.Length > 0 ? Theme.U32(Theme.Faint, 0.6f) : Theme.U32(i == selected ? Theme.Text : Theme.Muted);
+            list.AddText(new Vector2(x + dot, MathF.Round(min.Y + (height - size.Y) * 0.5f)), ink, name);
+            from += each;
+        }
+
+        ImGui.PopID();
+        ImGui.SetCursorScreenPos(min);
+        ImGui.Dummy(new Vector2(width, height));
+        return pressed;
+    }
+
     /// <summary> Where the lit part of <see cref="RoleBar"/> is on its way to its place, and the frame it was drawn in last. </summary>
     private static (uint Id, float From, float Wide, int Frame) roleGlide;
 
@@ -1361,6 +1471,32 @@ internal static class Ui
         var step = 1.5f * S;
         for (var k = 1; k <= reach; k++)
             list.AddCircle(centre, radius + k * step, Theme.U32(tint, 0.2f * glow * (reach + 1 - k) / reach), 64, step);
+    }
+
+    /// <summary> A round-cornered line round a place that goes from one colour at its left to another at its right. </summary>
+    public static unsafe void GradientFrame(ImDrawListPtr list, Vector2 min, Vector2 max, float rounding, float thickness, Vector4 left, Vector4 right)
+    {
+        // Each end keeps its own colour for a while: the line has a corner where the change begins and where it is done.
+        var first = list.VtxBuffer.Size;
+        var width = max.X - min.X;
+        var (from, to) = (min.X + width * 0.19f, max.X - width * 0.19f);
+        var (low, high) = (min + new Vector2(thickness * 0.5f), max - new Vector2(thickness * 0.5f));
+        list.PathArcToFast(low + new Vector2(rounding), rounding, 6, 9);
+        list.PathLineTo(new Vector2(from, low.Y));
+        list.PathLineTo(new Vector2(to, low.Y));
+        list.PathArcToFast(new Vector2(high.X - rounding, low.Y + rounding), rounding, 9, 12);
+        list.PathArcToFast(high - new Vector2(rounding), rounding, 0, 3);
+        list.PathLineTo(new Vector2(to, high.Y));
+        list.PathLineTo(new Vector2(from, high.Y));
+        list.PathArcToFast(new Vector2(low.X + rounding, high.Y - rounding), rounding, 3, 6);
+        list.PathStroke(Theme.U32(Vector4.One), ImDrawFlags.Closed, thickness);
+        for (var i = first; i < list.VtxBuffer.Size; i++)
+        {
+            ref var corner = ref list.VtxBuffer.Data[i];
+            var share = Math.Clamp((corner.Pos.X - from) / MathF.Max(to - from, 1f), 0f, 1f);
+            var (colour, solid) = (Vector4.Lerp(left, right, share), corner.Col >> 24);
+            corner.Col = ImGui.ColorConvertFloat4ToU32(colour with { W = 0f }) & 0x00FFFFFF | (uint)(solid * colour.W) << 24;
+        }
     }
 
     /// <summary> A bar that fills from pink toward blue: how far along a link is. </summary>

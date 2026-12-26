@@ -49,7 +49,7 @@ internal enum MailboxState
 }
 
 /// <summary> Entwine's own pairing, tied to the game: it tells the mailbox work who the user is. </summary>
-internal sealed class PairService : IDisposable
+internal sealed partial class PairService : IDisposable
 {
     /// <summary> The mailbox answers a read for at most 64 boxes; this stays well under it. </summary>
     public const int MaxLinks = 48;
@@ -172,7 +172,6 @@ internal sealed class PairService : IDisposable
     private readonly List<LiveIn> liveIn = new();
 
     private readonly Dictionary<(string From, int Serial), LiveIn> remoteHolds = new();
-    private readonly List<(string From, int Serial)> remoteOver = new();
 
     private readonly Dictionary<(string From, byte Limb), ThingFollow> remoteThings = new();
     private readonly List<ThingIn> thingsIn = new();
@@ -180,6 +179,94 @@ internal sealed class PairService : IDisposable
 
     /// <summary> The engine's serials for pairs' limbs on things: counted down from -1, apart from the pairs' own, which count up from 1. </summary>
     private int thingSerial;
+
+    private readonly AnimSession anims = new();
+    private AnimBoxes? animBoxes;
+    private readonly LoneShare lones = new();
+    private readonly List<(string From, LoneSaid? Said)> lonesIn = new();
+    private readonly List<(AnimPal Pal, PairLink Link)> lonePals = new();
+
+    /// <summary> What the user plays alone, for their pairs, and what those play. </summary>
+    public ILonePairs Lones => lones;
+    private readonly List<AnimIn> animsIn = new();
+    private readonly List<AnimPal> animPals = new();
+    private readonly Dictionary<string, string> animsWhyNot = new(StringComparer.Ordinal);
+    private (string Asks, string On) animsLogged = (string.Empty, string.Empty);
+
+    /// <summary> Playing an animation together with a pair, for the Animations tab. </summary>
+    public IAnimPairs Anims => anims;
+
+    /// <summary> Every frame: what pairs' screens say of an animation is heard, what follows from it is done, and what this one says goes into their boxes. </summary>
+    private void AnimTick(PairLive work)
+    {
+        animsIn.Clear();
+        work.TakeAnims(animsIn);
+        foreach (var heard in animsIn)
+            anims.Hear(heard);
+        anims.Step(animBoxes);
+        foreach (var identity in anims.Known)
+            work.SayAnim(identity, anims.Says(identity, out var news), news);
+        LogAnims();
+
+        lonesIn.Clear();
+        work.TakeLones(lonesIn);
+        foreach (var (from, said) in lonesIn)
+            lones.Hear(from, said);
+        lones.Step();
+        foreach (var identity in lones.Known)
+            work.SayLone(identity, lones.Says(identity, out var news), news);
+    }
+
+    private void LogAnims()
+    {
+        var now = (Asks: anims.Question is { Show: true } asked ? asked.Pal.Identity : string.Empty, On: anims.Duet?.Pal.Identity ?? string.Empty);
+        if (now == animsLogged)
+            return;
+
+        if (now.Asks.Length > 0 && now.Asks != animsLogged.Asks)
+            FileLog.Write($"pairing: {NameOf(now.Asks)} would like to play an animation with you");
+        if (now.On != animsLogged.On)
+            FileLog.Write(now.On.Length > 0 ? $"pairing: an animation is on with {NameOf(now.On)}" : $"pairing: the animation with {NameOf(animsLogged.On)} is over");
+        animsLogged = now;
+    }
+
+    /// <summary> Every look around: who of the pairs in sight an animation can be played with, and why not with the others. </summary>
+    private void AnimsUpdate(PairLive work, List<PairLink> links)
+    {
+        animPals.Clear();
+        animsWhyNot.Clear();
+        foreach (var (identity, seen) in here)
+        {
+            animPals.Add(new AnimPal(identity, seen.Name, seen.ObjectIndex, seen.GameObjectId));
+
+            // A pair who does nothing writes no live box, and one who only pets says it there: either will do.
+            var (setup, box) = (sync?.KnowsOf(identity), work.KnowsOf(identity));
+            if (((setup ?? 0) | (box ?? 0)).HasFlag(ToolsWire.Knows.Anims))
+            {
+                if (!work.Carried)
+                    animsWhyNot[identity] = Answer() == true ? AnimSession.NoLive : AnimSession.NotHeard;
+            }
+            else
+            {
+                animsWhyNot[identity] = setup == null && box == null ? AnimSession.NotHeard : AnimSession.Older;
+            }
+        }
+
+        animPals.Sort(static (a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase) is var by and not 0 ? by : string.CompareOrdinal(a.Identity, b.Identity));
+        anims.See(Identity, device, links, animPals, animsWhyNot);
+
+        lonePals.Clear();
+        foreach (var pal in animPals)
+        {
+            if (work.Carried && ((sync?.KnowsOf(pal.Identity) ?? 0) | (work.KnowsOf(pal.Identity) ?? 0)).HasFlag(ToolsWire.Knows.Lones) && LinkWith(pal.Identity) is { } link)
+                lonePals.Add((pal, link));
+        }
+
+        // Whoever has it keeps it unless somebody is clearly nearer: two who walk about as far off would else take it from each other all the time.
+        float Far(string identity) => here[identity].Distance - (lones.Has(identity) ? 5f : 0f);
+        lonePals.Sort((a, b) => Far(a.Pal.Identity).CompareTo(Far(b.Pal.Identity)));
+        lones.See(Identity, device, lonePals);
+    }
 
     /// <summary> True while the mailbox in use carries what hands are doing to pairs. </summary>
     public bool LiveCarried => live?.Carried == true;
@@ -201,6 +288,7 @@ internal sealed class PairService : IDisposable
         SyncTick(work);
         LineUpTick(work);
         CumTick(work);
+        AnimTick(work);
     }
 
     private int cumSeen;
@@ -240,10 +328,12 @@ internal sealed class PairService : IDisposable
                 continue;
             }
 
-            if (!act.FromOwnPlayer || Named(act.TargetIndex, act.TargetId) is not { Length: > 0 } target)
+            // On the user's own body every pair in sight sees it, as they see what is done to it by others.
+            var target = act.OnSelf ? Identity : act.FromOwnPlayer ? Named(act.TargetIndex, act.TargetId) : string.Empty;
+            if (target.Length == 0)
                 continue;
 
-            work.Did(new LiveOut(act.Serial, act.Right, act.Kind, target, act.Place, act.On, act.Strength, act.Way, act.Pull, act.Watched, act.Strokes, act.Foot));
+            work.Did(new LiveOut(act.Serial, act.Right, act.Kind, target, act.Place, act.On, act.Strength, act.Way, act.Pull, act.Watched || act.OnSelf, act.Strokes, act.Foot, act.Adult));
         }
 
         liveIn.Clear();
@@ -254,23 +344,32 @@ internal sealed class PairService : IDisposable
             if (act.Kind == ActKind.Hold && act.Ended)
                 remoteHolds.Remove(key);
             else if (act.Kind == ActKind.Hold)
-                remoteHolds[key] = act;
+                HoldInstead(key, act);
 
-            if (!Apply(act) && act.Kind == ActKind.Hold && !act.Ended)
-                remoteHolds.Remove(key);
+            Apply(act);
         }
 
-        remoteOver.Clear();
-        foreach (var (key, hold) in remoteHolds)
+        // One that comes to nothing yet is asked for again until it is over: whoever comes into sight with a hand on something is heard of before their setup is here, and a hand that lies still is told once.
+        foreach (var hold in remoteHolds.Values)
         {
-            if (!liveIn.Contains(hold) && !Apply(hold))
-                remoteOver.Add(key);
+            if (!liveIn.Contains(hold))
+                Apply(hold);
         }
-
-        foreach (var key in remoteOver)
-            remoteHolds.Remove(key);
 
         ThingsTick(work);
+    }
+
+    /// <summary> A hand holds one thing at a time: what is said of it last goes, or two holds of one hand would take it from each other every frame. </summary>
+    private void HoldInstead((string From, int Serial) key, in LiveIn act)
+    {
+        foreach (var (other, hold) in remoteHolds)
+        {
+            // Taking one out while going through them is fine, and there is never more than one.
+            if (other.From == key.From && other.Serial != key.Serial && hold.Right == act.Right && hold.Foot == act.Foot)
+                remoteHolds.Remove(other);
+        }
+
+        remoteHolds[key] = act;
     }
 
     /// <summary> Every frame: each pair's hand or foot on a thing goes on their character, from where it stands here; one no longer heard of, out of sight,
@@ -344,6 +443,8 @@ internal sealed class PairService : IDisposable
     private void ThingNotShown(in ThingIn heard, string why)
     {
         var now = Environment.TickCount64;
+        if (why.Length > 0)
+            notShown[(heard.From, BoxParts.OnThings)] = (why, now);
         if (why.Length == 0 || (notShownAt.TryGetValue((heard.From, why), out var said) && now - said < 30_000))
             return;
 
@@ -666,9 +767,14 @@ internal sealed class PairService : IDisposable
                 return NotShown(act, "the one it is done to is not in sight");
         }
 
+        if (act.Kind != ActKind.Hold)
+            petsHeard[(act.From, PartOf(act))] = new PetHeard(act.Serial, act.Right, act.Foot, false);
         return deformer.AskFrom(from.ObjectIndex, from.GameObjectId, act.Right, toMe, target.ObjectIndex, target.GameObjectId, act.Place, act.Kind, act.Serial, act.On, act.Strength, act.Way, act.Pull, act.Ended, act.Strokes, out var why, act.Foot)
                || NotShown(act, why);
     }
+
+    /// <summary> Whose body a pair's hand is on, as the page of what pairs get tells them apart. </summary>
+    private BoxParts PartOf(in LiveIn act) => act.Target == Identity ? BoxParts.OnReader : act.Target == act.From ? BoxParts.OnSelf : BoxParts.OnOthers;
 
     private readonly Dictionary<(string From, string Why), long> notShownAt = new();
 
@@ -679,6 +785,7 @@ internal sealed class PairService : IDisposable
             return false;
 
         var now = Environment.TickCount64;
+        notShown[(act.From, PartOf(act))] = (why, now);
         if (notShownAt.TryGetValue((act.From, why), out var said) && now - said < 30_000)
             return false;
 
@@ -715,6 +822,7 @@ internal sealed class PairService : IDisposable
             inSight.Add(seen.Identity);
         live.Update(Identity, device, inReach, inReach, inSight);
         TellToolsWhatPairsKnow(live);
+        AnimsUpdate(live, links);
     }
 
     /// <summary> Writes what the user's hands are doing whenever there is something new, and otherwise every so often for what is due. </summary>
@@ -948,6 +1056,7 @@ internal sealed class PairService : IDisposable
             }
         }
 
+        NoteArrivals();
         sync!.Update(Identity, deformer.LocalCodeForLinks(), links, device, here.Keys, here.Keys);
 
         var companions = Identity.Length > 0 ? CompanionsOut?.Invoke() ?? string.Empty : string.Empty;
@@ -1049,6 +1158,24 @@ internal sealed class PairService : IDisposable
 
     /// <summary> True while this pair's character is in sight, as of the last look around. </summary>
     public bool InSightNow(string identity) => here.ContainsKey(identity);
+
+    /// <summary> When each pair in sight came into sight, in Environment.TickCount64. </summary>
+    private readonly Dictionary<string, long> hereSince = new(StringComparer.Ordinal);
+
+    /// <summary> True for a pair who came into sight less than this many milliseconds ago, or is not in sight. </summary>
+    public bool JustCame(string identity, long withinMs) => !hereSince.TryGetValue(identity, out var since) || Environment.TickCount64 - since < withinMs;
+
+    private void NoteArrivals()
+    {
+        foreach (var gone in new List<string>(hereSince.Keys))
+        {
+            if (!here.ContainsKey(gone))
+                hereSince.Remove(gone);
+        }
+
+        foreach (var who in here.Keys)
+            hereSince.TryAdd(who, Environment.TickCount64);
+    }
 
     /// <summary> True when a player in sight goes by this name, as of the last look around. </summary>
     public bool SomeoneNamed(string name)
@@ -1170,12 +1297,13 @@ internal sealed class PairService : IDisposable
         device = Device();
         mailboxAddress = address.ToString();
         mailbox = MailboxFactory?.Invoke(address) ?? new HttpMailbox(address, version);
-        sync = new PairSync(mailbox);
+        sync = new PairSync(mailbox) { Knows = ToolsWire.ThisBuild };
         companionSync = new PairSync(mailbox, address: PairCrypto.CompanionAddress) { SightOnly = true, SkipEmpty = true };
         lookSync = new LookSync(mailbox);
         lookWants.Clear();
         lookProblemSaid = string.Empty;
         live = new PairLive(mailbox);
+        animBoxes = new AnimBoxes(mailbox);
         intimateSaid = false;
         intimateTold = intimateFollows = string.Empty;
         requests = new PairRequests(mailbox);
@@ -1189,8 +1317,8 @@ internal sealed class PairService : IDisposable
         lastSentAt = 0;
         lastKnock = Environment.TickCount64;
         knock = true;
-        var (work, hands, asks, auto, box, token, theirs, looks) = (sync, live, requests, autos, mailbox, stop.Token, companionSync, lookSync);
-        loop = Task.Run(() => LoopAsync(work, hands, asks, auto, box, theirs, looks, token));
+        var (work, hands, asks, auto, box, token, theirs, looks, moves) = (sync, live, requests, autos, mailbox, stop.Token, companionSync, lookSync, animBoxes);
+        loop = Task.Run(() => LoopAsync(work, hands, asks, auto, box, theirs, looks, moves, token));
         FileLog.Write($"pairing: switched on, mailbox {address.Host}, {Windows.Words.Count((config.Links ?? []).Count, "pair")}");
     }
 
@@ -1199,7 +1327,7 @@ internal sealed class PairService : IDisposable
     {
         EndSession();
         var (oldSync, oldRequests, oldAutos, oldMailbox, oldStop, oldLoop) = (sync, requests, autos, mailbox, stop, loop);
-        var (oldToken, counted, oldCompanions) = (onlineToken, onlineCount >= 0, companionSync);
+        var (oldToken, counted, oldCompanions, oldMoves) = (onlineToken, onlineCount >= 0, companionSync, animBoxes);
         sync = null;
         companionSync = null;
         lookSync = null;
@@ -1211,6 +1339,14 @@ internal sealed class PairService : IDisposable
         }
 
         live = null;
+        notShown.Clear();
+        petsHeard.Clear();
+        animBoxes = null;
+        anims.See(string.Empty, device, [], [], animsWhyNot);
+        lones.See(string.Empty, device, []);
+        lones.Step();
+        var oldLones = lones.HandOver();
+        LogAnims();
         requests = null;
         autos = null;
         remoteHolds.Clear();
@@ -1260,6 +1396,12 @@ internal sealed class PairService : IDisposable
                 for (var tries = 0; sayGoodbye && oldCompanions is { GoodbyesWaiting: > 0 } && tries < 2; tries++)
                     await oldCompanions.FinishAsync(brief.Token).ConfigureAwait(false);
 
+                // What was sent of an animation is taken away again, whether pairing goes off or all of Entwine.
+                if (oldMoves != null)
+                    await oldMoves.FinishAsync(brief.Token).ConfigureAwait(false);
+                if (oldMailbox != null)
+                    await lones.FinishAsync(oldLones, oldMailbox, brief.Token).ConfigureAwait(false);
+
                 if (oldRequests != null)
                     await oldRequests.FinishAsync(brief.Token).ConfigureAwait(false);
 
@@ -1280,12 +1422,15 @@ internal sealed class PairService : IDisposable
     }
 
     /// <summary> All the rounds with the mailbox side by side, so one that waits holds up no other. </summary>
-    private Task LoopAsync(PairSync work, PairLive hands, PairRequests asks, AutoPairs auto, IMailbox box, PairSync companions, LookSync looks, CancellationToken cancel)
+    private Task LoopAsync(PairSync work, PairLive hands, PairRequests asks, AutoPairs auto, IMailbox box, PairSync companions, LookSync looks, AnimBoxes moves, CancellationToken cancel)
         => Task.WhenAll(
             RoundsAsync("passing on your companions", companions.PublishAsync, cancel),
             RoundsAsync("reading pairs' companions", companions.FetchAsync, cancel),
             RoundsAsync("passing on your companions' looks", looks.PublishAsync, cancel),
             RoundsAsync("reading pairs' companions' looks", looks.FetchAsync, cancel),
+            RoundsAsync("passing on an animation", moves.PutAsync, cancel),
+            RoundsAsync("reading a pair's animation", moves.FetchAsync, cancel),
+            RoundsAsync("what is played alone", token => lones.RoundAsync(box, token), cancel),
             LiveWritesAsync(hands, cancel),
             LiveReadsAsync(hands, cancel),
             RoundsAsync("passing on your setup", async token =>

@@ -45,6 +45,9 @@ internal sealed unsafe class SkinReader
     private readonly List<Ready> ready = new();
     private readonly List<Member> gone = new();
     private readonly SkinFiles files = new();
+
+    /// <summary> So many bodies are read at a time. In a town a dozen pairs come into sight at once, and each takes some fifty megabytes for a moment, which the game stops to clear up. </summary>
+    private readonly SemaphoreSlim few = new(2);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Member, (SurfaceJob Job, string? Table)> shown = new();
 
     /// <summary> The bodies whose whole skin is gathered as well (set by the deformer). </summary>
@@ -72,7 +75,8 @@ internal sealed unsafe class SkinReader
         var places = 0;
         foreach (var spot in member.Spots)
         {
-            if (SurfaceRules.For(spot.Setup.Template).Kind == SurfaceRules.Kind.None && spot.Setup.Template != PartTemplates.Shaft)
+            // One that is only there while a pair's own hand is on them was read with the rest, and does not have the body read again (Member.PlacesToRead).
+            if (Member.IsTold(spot.Setup) || SurfaceRules.For(spot.Setup.Template).Kind == SurfaceRules.Kind.None && spot.Setup.Template != PartTemplates.Shaft)
                 continue;
 
             hash.Add(spot.SurfaceKey);
@@ -118,6 +122,7 @@ internal sealed unsafe class SkinReader
 
         var kind = body->GetModelType() == CharacterBase.ModelType.Human ? ((Human*)body)->RaceSexId : (ushort)0;
         hash.Add(whole);
+        hash.Add(member.OthersToRead);
         hash.Add((nint)body);
         hash.Add((nint)body->Skeleton);
         hash.Add(kind);
@@ -158,9 +163,8 @@ internal sealed unsafe class SkinReader
                 job.Models.Add(new SurfaceJob.ModelSeen(path, string.Empty, model->EnabledAttributeIndexMask));
         }
 
-        foreach (var spot in member.Spots)
+        foreach (var setup in member.PlacesToRead())
         {
-            var setup = spot.Setup;
             if (SurfaceRules.For(setup.Template).Kind == SurfaceRules.Kind.None && setup.Template != PartTemplates.Shaft)
                 continue;
 
@@ -220,7 +224,17 @@ internal sealed unsafe class SkinReader
 
             watch.Busy = true;
             var serial = ++watch.Serial;
-            Task.Run(() => Measure(member, watch, job, who, serial, penumbra, table));
+            few.WaitAsync().ContinueWith(_ =>
+            {
+                try
+                {
+                    Measure(member, watch, job, who, serial, penumbra, table);
+                }
+                finally
+                {
+                    few.Release();
+                }
+            }, TaskScheduler.Default);
         }
 
         ready.Clear();

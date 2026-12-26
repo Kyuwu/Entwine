@@ -262,6 +262,51 @@ internal static unsafe class SyncChecks
             shown.All(Plain) && !game.Plugin.Intimate.View.Active && !game.Plugin.Intimate.Window.IsOpen);
         Check($"the user's own clock was never written ({loops.Bodies[ariaAt].Writes} writes)", loops.Bodies[ariaAt].Writes == 0);
 
+        // In a round: on by itself, told to nobody, off and on as it is pressed, and on again in the next one.
+        void Round(int count, bool calm = true)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                Frames(1);
+                var who = tools.Who("Mira Sol");
+                tools.RoundSync(who, hers = tools.ViewOf(who), calm);
+            }
+        }
+
+        void Drift() => loops.Bodies[miraAt].Time = LoopMath.Wrap(loops.Bodies[ariaAt].Time + 1.7f, 4f);
+        tools.TakePresses(taken);
+        loops.Anew(miraAt);
+        loops.Anew(ariaAt);
+        Drift();
+        Frames(3);
+        loops.Bodies[miraAt].Timeline = loops.Bodies[ariaAt].Timeline = 3140;
+        Frames(3);
+        Drift();
+        var before = loops.Apart(ariaAt, miraAt);
+        Round(6, calm: false);
+        var climax = loops.Apart(ariaAt, miraAt);
+        Round(6);
+        taken.Clear();
+        tools.TakePresses(taken);
+        Check($"a round begins with Sync on: her loop comes into step by itself ({before:F2} s apart before, {climax:F2} during a climax, {loops.Apart(ariaAt, miraAt) * 1000f:F3} ms after), it says so ({hers.SyncKeeps}, {hers.SyncHolds}), and nobody is told ({taken.Count})",
+            before > 1f && climax > 1f && loops.Apart(ariaAt, miraAt) < 1e-3f && hers.SyncKeeps && hers.SyncHolds && taken.Count == 0);
+        hers.SwitchSync!();
+        Drift();
+        Round(6);
+        Check($"switched off it leaves her loop alone ({loops.Apart(ariaAt, miraAt):F2} s apart)", loops.Apart(ariaAt, miraAt) > 1f && !hers.SyncKeeps && !hers.SyncHolds);
+        hers.SwitchSync!();
+        Round(3);
+        tools.TakePresses(taken);
+        Check($"switched on again it is a press, which her screen hears of ({loops.Apart(ariaAt, miraAt) * 1000f:F3} ms apart, {taken.Count} told)", loops.Apart(ariaAt, miraAt) < 1e-3f && hers.SyncKeeps && taken.Count == 1);
+        hers.SwitchSync!();
+        tools.RoundSync(default, null, false);
+        Drift();
+        Round(6);
+        Check("the next round begins with it on, whatever it was in the last", hers.SyncKeeps && hers.SyncHolds && loops.Apart(ariaAt, miraAt) < 1e-3f);
+        Check($"and the user's own clock was still never written ({loops.Bodies[ariaAt].Writes} writes)", loops.Bodies[ariaAt].Writes == 0);
+
+        tools.Command("sync lina");
+        Frames(2);
         game.Config.Enabled = false;
         Frames(3);
         var off = tools.Command("sync");

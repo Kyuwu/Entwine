@@ -86,6 +86,8 @@ internal sealed unsafe class FakeGame
     public readonly Deformer Deformer;
     public readonly List<Body> Bodies = new();
     public readonly Entwine.Companions.CompanionService Companions;
+    public readonly Entwine.Companions.OrbiterGroup Orbiters;
+    public Entwine.Companions.OrbiterService Orbiter => Orbiters[0];
 
     /// <summary> The name of the character the user plays, or empty for "not logged in". </summary>
     public string LocalName = string.Empty;
@@ -93,6 +95,14 @@ internal sealed unsafe class FakeGame
     /// <summary> The user's own body while it is not in the scene, as Body reads it; null for none drawn. <see cref="OwnSmall"/>: drawn as a Lalafell. </summary>
     public FakeCharacter? OwnBody;
     public bool OwnSmall;
+
+    /// <summary> What the made-up game says of the user: what they do, and whether they are in group pose or in PvP. </summary>
+    public readonly HashSet<Dalamud.Game.ClientState.Conditions.ConditionFlag> Conditions = new();
+    public bool GPosing, InPvp;
+
+    /// <summary> What laying an animation took of memory and time, all frames together. </summary>
+    public long LayBytes;
+    public double LayMs;
 
     /// <summary> A made-up camera: where on the picture a point in the world is, or null for "not in view". </summary>
     public Func<Vector3, Vector2?>? Camera;
@@ -115,7 +125,12 @@ internal sealed unsafe class FakeGame
 
     public FakeGame()
     {
-        Service(nameof(Plugin.ClientState), Stand.Make<IClientState>());
+        Service(nameof(Plugin.ClientState), Stand.Make<IClientState>((method, _) => method.Name switch
+        {
+            "get_IsGPosing" => GPosing,
+            "get_IsPvPExcludingDen" => InPvp,
+            _ => null,
+        }));
         Service(nameof(Plugin.Targets), Stand.Make<ITargetManager>());
         Service(nameof(Plugin.GameGui), Stand.Make<IGameGui>((method, args) =>
         {
@@ -137,7 +152,7 @@ internal sealed unsafe class FakeGame
             return null;
         }));
         Service(nameof(Plugin.Party), Stand.Make<IPartyList>());
-        Service(nameof(Plugin.Condition), Stand.Make<ICondition>());
+        Service(nameof(Plugin.Condition), Stand.Make<ICondition>((method, args) => method.Name == "get_Item" && args is [Dalamud.Game.ClientState.Conditions.ConditionFlag flag] ? Conditions.Contains(flag) : null));
         Service(nameof(Plugin.PluginInterface), Stand.Make<IDalamudPluginInterface>());
         Service(nameof(Plugin.ObjectTable), Stand.Make<IObjectTable>((method, _) =>
             method.Name == "get_LocalPlayer" && LocalName.Length > 0 ? LocalPlayer() : null));
@@ -145,6 +160,8 @@ internal sealed unsafe class FakeGame
         Config = new Configuration();
         Config.Prepare();
 
+        // The menu of before, which most checks press; the new one has checks of its own.
+        Config.IntimateNewMenu = false;
         Config.AdultContent = true;
         Config.DebugSetups = true;
 
@@ -171,6 +188,8 @@ internal sealed unsafe class FakeGame
         var standIns = new Entwine.Cum.CumStandIns(new FakeStandInWorld(), new FakePenumbra(),
             new Entwine.Cum.CumFiles(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "entwine-preview-cum"), _ => null), Deformer.Gate, _ => { });
         Part(nameof(Plugin.StandIns), standIns);
+        Orbiters = new Entwine.Companions.OrbiterGroup(Plugin, new Entwine.Cum.StandInTurns());
+        Part(nameof(Plugin.Orbiters), Orbiters);
         Part(nameof(Plugin.Cum), new Entwine.Cum.CumService(Plugin, standIns, _ => 0f, () => new Vector3(float.NaN)));
 
         Pairing = new PairService(Config, Deformer, "preview")
@@ -218,14 +237,35 @@ internal sealed unsafe class FakeGame
 
     private MethodInfo? intimatePartnerName;
 
+    /// <summary> Who finds and plays animations for the Animations tab; nobody unless a scene gives one. </summary>
+    public Entwine.Anims.IAnimStage? Animations { set => Part(nameof(Plugin.Animations), value!); }
+
     private IPlayerCharacter LocalPlayer() => Stand.Make<IPlayerCharacter>((method, _) => method.Name switch
     {
         "get_Name" => (SeString)LocalName,
+        "get_Address" => OwnAddress,
         _ => null,
     });
 
-    private static void Service(string name, object value)
-        => typeof(Plugin).GetProperty(name, BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, value);
+    /// <summary> Where the user's own character lies in memory, for what reads it there; 0 for nowhere. </summary>
+    public nint OwnAddress;
+
+    private readonly List<(PropertyInfo Service, object Is)> services = new();
+
+    private void Service(string name, object value)
+    {
+        var service = typeof(Plugin).GetProperty(name, BindingFlags.NonPublic | BindingFlags.Static)!;
+        services.Add((service, value));
+        service.SetValue(null, value);
+    }
+
+    /// <summary> The game's services are this one's from now on. They are the same for every plugin in one process, so with two of these each says so before its own frame: else what the one user does,
+    /// a fight or group pose, would be the other's too. </summary>
+    public void Front()
+    {
+        foreach (var (service, value) in services)
+            service.SetValue(null, value);
+    }
 
     private void Part(string name, object value)
         => typeof(Plugin).GetField($"<{name}>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(Plugin, value);
@@ -277,6 +317,7 @@ internal sealed unsafe class FakeGame
     /// <summary> Lets the real engine work on the made-up bodies for a while, as the game would frame by frame. </summary>
     public void Play(int frames)
     {
+        Plugin.WatchBusy();
         var members = new List<Member>();
         for (var frame = 0; frame < frames; frame++)
         {
@@ -298,12 +339,14 @@ internal sealed unsafe class FakeGame
             engine.AllowAdult = Config.AdultContent;
             engine.MouthFaces = Config.AdultContent && Config.IntimateMode;
             engine.LinkWith = Config.LinkWith;
-            engine.Step(members, Config.Enabled, Config.BlendTime, default, 1f / 60f, Config.HandsEnabled);
+            engine.Step(members, Config.Works, Config.BlendTime, default, 1f / 60f, Config.HandsEnabled);
 
+            // Between steps no body has its editor, as the deformer leaves it: what a window asks for then has to come from somewhere else.
             foreach (var body in Bodies)
             {
                 if (body.Member.Present)
                     body.Editor.End();
+                body.Member.Runtime.Editor = null;
             }
         }
 
@@ -378,6 +421,7 @@ internal sealed unsafe class FakeGame
     /// <summary> One frame as the deformer runs it in the game, on the made-up bodies. </summary>
     public void Frame(float dt = 1f / 60f)
     {
+        Plugin.WatchBusy();
         lock (Deformer.Gate)
         {
             var members = new List<Member>();
@@ -410,17 +454,22 @@ internal sealed unsafe class FakeGame
             engine.SelfPaced = Plugin.Intimate is { State.Solo: true };
             engine.KeepsGoing = Config.KeepsGoing;
 
-            Deformer.StepIntimate(Config, Config.Enabled, true, dt);
+            var (bytes, began) = (GC.GetAllocatedBytesForCurrentThread(), System.Diagnostics.Stopwatch.GetTimestamp());
+            Deformer.LayAnimation(members, dt);
+            LayBytes += GC.GetAllocatedBytesForCurrentThread() - bytes;
+            LayMs += System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+            Deformer.StepIntimate(Config, Config.Works, true, dt);
 
             if (Plugin.Tools is { } tools)
             {
                 intimatePartnerName ??= typeof(Deformer).GetMethod("IntimatePartnerName", BindingFlags.NonPublic | BindingFlags.Instance)!;
                 var own = LocalName.Length > 0 ? Deformer.Find(LocalName) : null;
-                tools.Frame(scene, own, (string)intimatePartnerName.Invoke(Deformer, null)!, Config.Enabled, dt);
+                tools.Frame(scene, own, (string)intimatePartnerName.Invoke(Deformer, null)!, Config.Works, dt);
             }
 
-            engine.Step(members, Config.Enabled, Config.BlendTime, default, dt, Config.HandsEnabled);
+            engine.Step(members, Config.Works, Config.BlendTime, default, dt, Config.HandsEnabled);
             Plugin.Tools?.Bake();
+            Deformer.PlaceEffects();
             if (StepsCum)
                 Plugin.Cum.Step(dt, scene);
             Stepped();

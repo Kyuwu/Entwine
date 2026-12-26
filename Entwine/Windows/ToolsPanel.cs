@@ -50,14 +50,14 @@ internal sealed class ToolsPanel
         }
 
         ImGui.SameLine();
-        ImGui.BeginDisabled(!Config.Enabled || deformer.TestMover == null);
+        ImGui.BeginDisabled(!Config.Works || deformer.TestMover == null);
         if (Ui.Button(deformer.TestRunning ? "Stop" : "Start", deformer.TestRunning ? FontAwesomeIcon.Stop : FontAwesomeIcon.Play, primary: !deformer.TestRunning))
             deformer.TestRunning = !deformer.TestRunning;
         ImGui.EndDisabled();
 
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, !Config.Enabled ? "switch Entwine on first" : deformer.TestMover == null ? "choose who moves" : deformer.TestStatus);
+        ImGui.TextColored(Theme.Muted, !Config.Works ? "switch Entwine on first" : deformer.TestMover == null ? "choose who moves" : deformer.TestStatus);
 
         if (Ui.Slider("Travel", Config.TestAmplitude, 0.01f, 0.5f, "%.2f m", Configuration.Defaults.TestAmplitude, v => Config.TestAmplitude = v))
             Config.Save();
@@ -300,7 +300,7 @@ internal sealed class ToolsPanel
         plugin.Overlay.DiagnosticsSeenFrame = tracker.Frame;
 
         var sceneFile = plugin.Deformer.SceneFile;
-        ImGui.BeginDisabled(sceneFile.Busy || !Config.Enabled || FileLog.Path.Length == 0);
+        ImGui.BeginDisabled(sceneFile.Busy || !Config.Works || FileLog.Path.Length == 0);
         if (Ui.Button("Save this scene", FontAwesomeIcon.Save,
                 tooltip: "Five seconds after the click, saves four seconds of the scene on this computer.\nEvery bone and which models show. Nothing is sent."))
             sceneFile.Start(System.IO.Path.Combine(FileLog.Home, "scenes", System.DateTime.Now.ToString("yyyyMMdd-HHmmss")));
@@ -366,7 +366,7 @@ internal sealed class ToolsPanel
         if (Config.AdultContent)
         {
             Ui.RowLine();
-            CumDiagnostics.Draw(plugin.StandIns, Config.CumColour, new Entwine.Cum.CumLook(Config.CumColour, 0f, 0f, 0, Config.CumSeeThrough).SeeThroughStep, Entwine.Cum.CumStandIns.TestAllowed(Config.Enabled, Config.AdultContent));
+            CumDiagnostics.Draw(plugin.StandIns, Config.CumColour, new Entwine.Cum.CumLook(Config.CumColour, 0f, 0f, 0, Config.CumSeeThrough).SeeThroughStep, Entwine.Cum.CumStandIns.TestAllowed(Config.Works, Config.AdultContent));
             if (plugin.Cum != null)
                 ImGui.TextUnformatted(plugin.Cum.Fault.Length > 0 ? $"{plugin.Cum.StepWords}; off after an error: {plugin.Cum.Fault}" : plugin.Cum.StepWords);
         }

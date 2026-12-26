@@ -410,7 +410,7 @@ internal sealed partial class MainWindow
         }
 
         var line = OwnLine(own);
-        Ui.Wrapped(line, line is NothingGoingOn or EntwineOff ? Theme.Muted : Theme.Text);
+        Ui.Wrapped(line, line == NothingGoingOn || !Config.Works ? Theme.Muted : Theme.Text);
         if (card != null)
             card.Line = line;
 
@@ -430,13 +430,12 @@ internal sealed partial class MainWindow
     internal const string NotPicked = "not picked";
 
     private const string NothingGoingOn = "Nothing going on.";
-    private const string EntwineOff = "Entwine is off.";
 
     /// <summary> One line of what the user is doing: in someone, held, hugging, touching; or nothing. </summary>
     private string OwnLine(SceneMember? own)
     {
-        if (!Config.Enabled)
-            return EntwineOff;
+        if (!Config.Works)
+            return Config.OffWords;
         if (own == null)
             return "Not here right now.";
         if (!own.Present)
@@ -476,6 +475,8 @@ internal sealed partial class MainWindow
 
         if (adult && plugin.Intimate is { Status: { Running: true, With.Length: 0 } })
             return "Solo.";
+        if (plugin.Animations?.Words is { Length: > 0 } animation)
+            return phrases.Get(82, animation, string.Empty, static (a, _) => a.EndsWith('.') ? a : $"{a}.");
         return NothingGoingOn;
     }
 
@@ -575,7 +576,7 @@ internal sealed partial class MainWindow
     /// <summary> What Edit and Edit body say on a companion: what its pairs see, and what stays on the user's screen. </summary>
     internal const string CompanionEditTip = "Its body, touch and parts. Its parts work only on your screen.";
 
-    /// <summary> The rows of a card: Hold hands, Hug, Sex, what is free, and Sync and Line up while one of the two loops. </summary>
+    /// <summary> The rows of a card: Hold hands, Hug, Sex, what is free, and Sync and Adjust while one of the two loops. </summary>
     private void DrawPersonRows(SceneMember member, SceneMember? own, bool pair, bool mirror, bool iAdult, bool theyAdult, OverviewSeen.CardSeen? card)
     {
         if (!member.Present)
@@ -591,10 +592,10 @@ internal sealed partial class MainWindow
             return;
         }
 
-        // Off: nothing moves, so no live rows; the Emotes row stays, dim, as it says who Sync and Line up are for.
-        if (!Config.Enabled)
+        // Off: nothing moves, so no live rows; the Emotes row stays, dim, as it says who Sync and Adjust are for.
+        if (!Config.Works)
         {
-            PersonRow(card, string.Empty, EntwineOff, Theme.Muted);
+            PersonRow(card, string.Empty, Config.OffWords, Theme.Muted);
             if (own is { Present: true })
                 DrawToolsRow(member, own, card);
             return;
@@ -673,10 +674,8 @@ internal sealed partial class MainWindow
         var into = Possible(me, them, mine: true, first);
         var from = Possible(them, me, mine: false, first);
 
-        // Standing apart or turned away is only worth a word while one of the two plays a looping emote: two who just stand and talk are not trying.
-        // In GPose the bodies stand where they were put, often by a posing tool that plays no emote: there it is always worth a word.
         var geometry = why is WhyNotIn.TurnedAway or WhyNotIn.TooFar;
-        if (geometry && !own.Looping && !member.Looping && !InGPose)
+        if (geometry && !AreTrying(own, member))
             why = WhyNotIn.None;
         if (why != WhyNotIn.None && (close || into.Length + from.Length == 0) && !(geometry && !close))
         {
@@ -696,6 +695,10 @@ internal sealed partial class MainWindow
             card?.Rows.Add((string.Empty, from, string.Empty));
         }
     }
+
+    /// <summary> Standing apart or turned away is only worth a word while one of the two plays a looping emote: two who just stand and talk are not trying. In GPose the bodies stand where they were put,
+    /// often by a posing tool that plays no emote: there it is always worth a word. Never in an everyday animation of Entwine's own: nothing goes in then, however they stand. </summary>
+    private static bool AreTrying(SceneMember own, SceneMember other) => !own.Runtime.Everyday && !other.Runtime.Everyday && (own.Loops || other.Loops || InGPose);
 
     /// <summary> True in the game's group pose; offline, where there is no game, never. </summary>
     private static bool InGPose => Plugin.ClientState?.IsGPosing == true;
@@ -864,14 +867,14 @@ internal sealed partial class MainWindow
         plugin.Deformer.Refresh();
     }
 
-    /// <summary> The Sync and Line up row for this character, shown while either plays a looping animation or they are lined up.
+    /// <summary> The Sync and Adjust row for this character, shown while either plays a looping animation or Adjust is on.
     /// The same row as on the intimate menu. </summary>
     private void DrawToolsRow(SceneMember member, SceneMember own, OverviewSeen.CardSeen? card)
     {
         var tools = PartsEditor.ToolsFor?.Invoke(member.Name) ?? plugin.Tools.ViewOf(plugin.Tools.Who(member.Name));
         var line = tools.LineUp;
-        var live = Config.Enabled;
-        var shows = line.On || tools.SyncLit || tools.MaySync || tools.ToolNote.Length > 0 || own.Looping || member.Looping;
+        var live = Config.Works;
+        var shows = line.On || tools.SyncLit || tools.MaySync || tools.ToolNote.Length > 0 || own.Loops || member.Loops;
         var seen = PartsEditor.InStepSeenFor is null || PartsEditor.InStepSeenFor == member.Name ? PartsEditor.InStepSeen : null;
         if (!shows)
             return;
@@ -879,8 +882,8 @@ internal sealed partial class MainWindow
         var scale = Theme.Scale;
         var start = ImGui.GetCursorPosX() + RowIndent;
         var right = ImGui.GetContentRegionMax().X;
-        // Lit, they say what is on, as the intimate menu does: Synced, Lined up. As wide either way, so nothing moves.
-        var lineWidth = MathF.Max(Ui.ButtonWidth("Line up", FontAwesomeIcon.Crosshairs), Ui.ButtonWidth("Lined up", FontAwesomeIcon.Check));
+        // Lit, they say what is on, as the intimate menu does: Synced, Adjusting. As wide either way, so nothing moves.
+        var lineWidth = MathF.Max(Ui.ButtonWidth("Adjust", FontAwesomeIcon.ArrowsAlt), Ui.ButtonWidth("Adjusting", FontAwesomeIcon.Check));
         var syncWidth = MathF.Max(Ui.ButtonWidth("Sync", FontAwesomeIcon.SyncAlt), Ui.ButtonWidth("Synced", FontAwesomeIcon.Check));
         var buttonsX = right - lineWidth - 4f * scale - syncWidth;
 
@@ -892,7 +895,8 @@ internal sealed partial class MainWindow
         var with = First(tools.Partner.Length > 0 && live ? tools.Partner : member.Name);
         var status = !live ? phrases.Get(23, with, string.Empty, static (a, _) => $"with {a}")
             : tools.ToolNote.Length > 0 ? tools.ToolNote
-            : line.On ? phrases.Get(25, with, string.Empty, static (a, _) => $"lined up with {a}")
+            : line is { On: true, Exact: true } ? phrases.Get(25, with, string.Empty, static (a, _) => $"lined up with {a}")
+            : line.On ? phrases.Get(27, with, string.Empty, static (a, _) => $"adjusting with {a}")
             : tools.SyncLit ? phrases.Get(26, with, string.Empty, static (a, _) => $"synced with {a}")
             : phrases.Get(23, with, string.Empty, static (a, _) => $"with {a}");
         ImGui.PushTextWrapPos(buttonsX - 8f * scale);
@@ -903,13 +907,13 @@ internal sealed partial class MainWindow
             (seen.Drawn, seen.Status) = (true, status);
         if (card != null)
             card.Tools = true;
-        card?.Rows.Add(("Emotes", status, "Sync, Line up"));
+        card?.Rows.Add(("Emotes", status, "Sync, Adjust"));
 
         var maySync = live && tools.MaySync;
         ImGui.SameLine(buttonsX);
         ImGui.BeginDisabled(!maySync);
         var synced = Ui.Button(tools.SyncLit ? "Synced###card-sync" : "Sync###card-sync", tools.SyncLit ? FontAwesomeIcon.Check : FontAwesomeIcon.SyncAlt, primary: tools.SyncLit && maySync, width: syncWidth,
-            tooltip: !live ? "Entwine is off." : tools.SyncTip.Length > 0 ? tools.SyncTip : ToolsView.SyncWords);
+            tooltip: !live ? Config.OffWords : tools.SyncTip.Length > 0 ? tools.SyncTip : ToolsView.SyncWords);
         ImGui.EndDisabled();
         if (seen != null)
             (seen.SyncX, seen.SyncAt, seen.SyncLit, seen.SyncPressable) = (ImGui.GetItemRectMin().X, (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f, tools.SyncLit, maySync);
@@ -919,7 +923,7 @@ internal sealed partial class MainWindow
         var mayLineUp = live && line.May;
         ImGui.SameLine(0f, 4f * scale);
         ImGui.BeginDisabled(!mayLineUp);
-        var lined = Ui.Button(line.On ? "Lined up###card-lineup" : "Line up###card-lineup", line.On ? FontAwesomeIcon.Check : FontAwesomeIcon.Crosshairs, primary: line.On && mayLineUp, width: lineWidth, tooltip: live ? line.ButtonTip() : "Entwine is off.");
+        var lined = Ui.Button(line.On ? "Adjusting###card-lineup" : "Adjust###card-lineup", line.On ? FontAwesomeIcon.Check : FontAwesomeIcon.ArrowsAlt, primary: line.On && mayLineUp, width: lineWidth, tooltip: live ? line.ButtonTip() : "Entwine is off.");
         ImGui.EndDisabled();
         if (seen != null)
             (seen.LineUpX, seen.LineUpAt, seen.LineUpLit, seen.LineUpPressable) = (ImGui.GetItemRectMin().X, (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f, line.On, mayLineUp);
@@ -946,13 +950,16 @@ internal sealed partial class MainWindow
             nudges.Draw(line, width);
             foldAt = nudges.LastRowAt + new Vector2(width + 4f * scale, (nudges.RowHeight - frame) * 0.5f);
             if (seen != null)
-                (seen.NudgeAt, seen.ResetAt) = ((Vector2[])nudges.NudgeAt.Clone(), nudges.ResetAt);
+            {
+                (seen.NudgeAt, seen.HalfTurnAt, seen.ExactAt, seen.ResetAt) = ((Vector2[])nudges.NudgeAt.Clone(), nudges.HalfTurnAt, nudges.ExactAt, nudges.ResetAt);
+                (seen.MoverEnds, seen.ExactBegins) = (nudges.MoverEnds, nudges.ExactBegins);
+            }
         }
         else
         {
             var at = ImGui.GetCursorScreenPos();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, Ui.Fit(line.MoveMe ? phrases.Get(24, LineUpNudges.Summary(line.Offset), string.Empty, static (a, _) => $"you move; {a}") : LineUpNudges.Summary(line.Offset), width));
+            ImGui.TextColored(Theme.Muted, Ui.Fit(line.MoveMe ? phrases.Get(24, LineUpNudges.Summary(line.Offset, me: true), string.Empty, static (a, _) => $"you move; {a}") : LineUpNudges.Summary(line.Offset, inAnimation: line.InAnimation), width));
             foldAt = new Vector2(at.X + width + 4f * scale, at.Y);
         }
 
@@ -973,7 +980,7 @@ internal sealed partial class MainWindow
     /// <summary> For the Intimate tab: why nothing goes in with the one closest within 3 m, in the words its card uses, and the reason; empty when nothing is wrong or nobody is close. </summary>
     private (string Words, WhyNotIn Why) NearestWhy()
     {
-        if (!Config.AdultContent || !Config.IntimateMode || !Config.Enabled)
+        if (!Config.AdultContent || !Config.IntimateMode || !Config.Works)
             return (string.Empty, WhyNotIn.None);
 
         var deformer = plugin.Deformer;
@@ -1003,7 +1010,7 @@ internal sealed partial class MainWindow
             var pair = nearest.Source == SetupSource.Pair;
             var theyAdult = pair ? nearest.Runtime.Setup.Adult : Config.AdultContent;
             var why = Together.WhyNot(own.Runtime, nearest.Runtime, theyAdult, pair, deformer.MayLink(own, nearest), least);
-            if (why is WhyNotIn.TurnedAway or WhyNotIn.TooFar && !own.Looping && !nearest.Looping && !InGPose)
+            if (why is WhyNotIn.TurnedAway or WhyNotIn.TooFar && !AreTrying(own, nearest))
                 why = WhyNotIn.None;
             return why == WhyNotIn.None ? (string.Empty, why) : (WhyWords(why, nearest, First(nearest.Name)), why);
         }
@@ -1018,11 +1025,15 @@ internal sealed partial class MainWindow
         _ => phrases.Get(41, name, after, static (a, b) => $"Hugging {a}{b}"),
     };
 
-    /// <summary> The header's line, in words, in the same order as the user's own card: "With Mira Sol" while one is in the other, then "Holding hands with Juno", "Hugging Juno", "With Mira Sol", "Nobody close". Players not using Entwine are not counted. </summary>
+    /// <summary> The header's line, in words: the animation that plays or is waited for, or else in the same order as the user's own card: "With Mira Sol" while one is in the other, then "Holding hands with Juno", "Hugging Juno", "With Mira Sol", "Nobody close". Players not using Entwine are not counted. </summary>
     private string HeaderStatus()
     {
         if (!Config.Enabled)
             return "Switched off. Nothing moves.";
+        if (Config.Paused.Length > 0)
+            return Config.Paused == "in combat" ? "You're in combat. It goes on after." : "You're in a duty. It goes on after.";
+        if (plugin.Animations?.Words is { Length: > 0 } playing)
+            return playing;
 
         var deformer = plugin.Deformer;
         lock (deformer.Gate)

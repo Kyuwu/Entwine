@@ -1,7 +1,7 @@
 # Entwine
 
-A Dalamud plugin for FFXIV that lets characters touch: hands that hold, hugs, petting, and (18+) parts that go in
-and react.
+A Dalamud plugin for FFXIV that lets characters touch: hands that hold, hugs, petting, the animations for two in your
+mods with one click, and (18+) parts that go in and react.
 
 Website: https://entwine.kyuwu.com · Discord: https://discord.gg/aSdR25rjAg
 
@@ -20,8 +20,11 @@ parts need the IVCS skeleton. Intimate mode has its own switch on the **Intimate
 ## What it sends
 
 Nothing, until you turn on pairing. Then it leaves locked boxes for your pairs in a small mailbox online: your
-setup, the companions you have out, what your hands do, and in intimate mode the pace and
-the climax timing, for that partner only. Only you and that pair can read them. With pair requests on, it also
+setup, the companions you have out, what your hands do, on others and on yourself, and in intimate mode the pace and
+the climax timing, for that partner only. Sync and Adjust go to the one you use them with. So does an animation you play
+together: its title, how the two of you move, and which faces, sounds and effects belong to it, but never the mod or a
+file of it. A solo or a dance goes to the pairs near you in the same way, without its title; one switch turns that off.
+Only you and that pair can read all this. With pair requests on, it also
 looks up the players near you by a hash of their names. The mailbox is never told names, but it does see your IP
 address. Toys talk only to Intiface Central on your own computer. Details: [docs/RELAY.md](docs/RELAY.md).
 

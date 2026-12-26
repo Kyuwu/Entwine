@@ -52,8 +52,8 @@ internal sealed unsafe partial class LinkEngine
 
     private static bool SideOn(Member member) => member.Setup.HugSide && !TouchOff(member.Setup);
 
-    /// <summary> This character holds somebody in one way or another. </summary>
-    private static bool HoldsOn(Member member) => HugsOn(member) || BehindOn(member) || SideOn(member);
+    /// <summary> This character holds somebody in one way or another. Not while an animation of the tab has its arms. </summary>
+    private static bool HoldsOn(Member member) => !member.Laid && (HugsOn(member) || BehindOn(member) || SideOn(member));
 
     /// <summary> Both have this way of holding on. </summary>
     private static bool WayOn(Member a, Member b, HugWay way) => way switch

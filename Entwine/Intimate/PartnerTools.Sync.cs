@@ -71,6 +71,9 @@ internal sealed partial class PartnerTools
         if (!partner.Here)
             return new ToolSaid(false, $"{first} is not here.");
 
+        if (IsHeld(partner.Name))
+            return new ToolSaid(false, heldWords);
+
         lookedAt[partner.Name] = now;
         var sync = SyncOf(partner.Name);
         if (!sync.Press(now))
@@ -87,12 +90,70 @@ internal sealed partial class PartnerTools
     /// <summary> Somebody came into a round in which the pace had moved the user's own loop alone: the two are put in step again, here only. With the gate held. </summary>
     public void InStepAgain(string name)
     {
-        if (syncFailure != null || LoopGame is not { Works: true })
+        if (syncFailure != null || LoopGame is not { Works: true } || IsHeld(name))
             return;
 
         var now = Clock();
         lookedAt[name] = now;
         SyncOf(name).Again(now);
+    }
+
+    // In a round Sync is on from the start and stays on: with whom, whether the user switched it off, and when the two were last put in step for it.
+    private string roundWith = string.Empty;
+    private bool roundKeeps;
+    private long roundTried;
+
+    /// <summary> Once a frame in a round with somebody: Sync is on by itself, and whenever the two play loops that fit and are not kept together yet, they are put in step, on this screen
+    /// alone. The other's Entwine does the same on theirs, so nobody is told. Nobody: the round is over, and the next one begins with it on. </summary>
+    public void RoundSync(in ToolPartner partner, ToolsView? view, bool calm)
+    {
+        lock (gate)
+        {
+            if (view == null || partner.IsNobody)
+            {
+                roundWith = string.Empty;
+                return;
+            }
+
+            if (roundWith != partner.Name)
+                (roundWith, roundKeeps, roundTried) = (partner.Name, true, 0);
+
+            var now = Clock();
+            var held = IsHeld(partner.Name);
+            var reads = syncFailure == null && LoopGame is { Works: true };
+            var sync = SyncOf(partner.Name);
+            if (roundKeeps && calm && reads && !held && sync.May && !sync.Lock.On && !sync.InStep && now - roundTried > 1_500_000)
+            {
+                roundTried = now;
+                sync.Again(now);
+            }
+
+            // An animation of the tab has one clock for the two, so it keeps them together as well.
+            view.SyncKeeps = roundKeeps;
+            view.SyncHolds = roundKeeps && (held ? heldByUs : reads && (sync.InStep || sync.Lock.On));
+        }
+    }
+
+    /// <summary> The user switched Sync off in this round, or on again: on is a press as ever, which a pair's screen hears of. </summary>
+    public ToolSaid SwitchSync(in ToolPartner partner)
+    {
+        if (partner.IsNobody)
+            return new ToolSaid(false, ToolsWho.NobodyWords(null));
+
+        lock (gate)
+        {
+            var first = ToolsView.FirstName(partner.Name);
+            if (roundWith == partner.Name && roundKeeps)
+            {
+                roundKeeps = false;
+                if (syncs.TryGetValue(partner.Name, out var sync))
+                    sync.Reset("Sync was switched off", partner.Name);
+                return new ToolSaid(true, $"Sync is off with {first}.");
+            }
+
+            (roundWith, roundKeeps, roundTried) = (partner.Name, true, Clock());
+            return SyncOf(partner.Name).May ? SyncPressed(partner, roundTried) : new ToolSaid(true, $"Sync is on with {first}.");
+        }
     }
 
     /// <summary> The Sync part of the partner's view: whether it can be pressed, its tooltip, and whether it is lit. </summary>
@@ -118,6 +179,13 @@ internal sealed partial class PartnerTools
         {
             view.MaySync = false;
             view.SyncTip = $"{ToolsView.FirstName(partner.Name)} is not here.";
+            return;
+        }
+
+        if (IsHeld(partner.Name))
+        {
+            view.MaySync = false;
+            view.SyncTip = heldWords;
             return;
         }
 
@@ -182,7 +250,7 @@ internal sealed partial class PartnerTools
         for (var i = 0; i < scene.Count; i++)
         {
             var member = scene[i];
-            if (!ReferenceEquals(member, own) && member.Runtime.Editor != null)
+            if (!ReferenceEquals(member, own) && member.Runtime.Editor != null && !heldNames.Contains(member.Name))
                 targets[member.Name] = TargetOf(member);
         }
 
@@ -255,7 +323,8 @@ internal sealed partial class PartnerTools
 
     /// <summary> A scene character as Sync and whoever sets the animations' speed are told of it; nobody for null. </summary>
     internal static PaceTarget TargetOf(SceneMember? member)
-        => member == null ? PaceTarget.None : new PaceTarget(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1, member.Slot.IsSet ? member.Slot.GameObjectId : 0, member.Looping, member.Runtime.Emoting, member.FromCompanion, member.Moving, member.LoopEnded);
+        => member == null ? PaceTarget.None : new PaceTarget(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1, member.Slot.IsSet ? member.Slot.GameObjectId : 0, member.Loops, member.Runtime.Emoting, member.FromCompanion, member.Moving,
+            member.LoopEnded && !member.Runtime.Animated, member.Runtime.Animated);
 
     /// <summary> Which screens a press reaches. </summary>
     private enum Reach
@@ -282,6 +351,7 @@ internal sealed partial class PartnerTools
     /// <summary> Every frame on the game's main thread: which of the user's companions stand in the user for an emote right now. </summary>
     public void Tick()
     {
+        LetHeldRunOut();
         standingNow.Clear();
         if (plugin.Configuration.Companions is { Count: > 0 } configs && plugin.Companions is { } companions)
         {

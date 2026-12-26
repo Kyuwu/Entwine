@@ -39,7 +39,7 @@ internal static partial class Shots
         plainMain.Show(MainWindow.Tab.Body);
         RowsOf(plainMain, new Vector2(470, 760));
         Check("nothing opened with Edit: no Editing bar, Body is the user's own", MainWindow.WhoSeen.Length == 0);
-        Check($"nothing chosen: the five usual tabs, Overview first ({string.Join(", ", MainWindow.TabsSeen)})", MainWindow.TabsSeen.SequenceEqual(["Overview", "Touch", "Body", "Intimate", "Companions"]));
+        Check($"nothing chosen: the six usual tabs, Overview first ({string.Join(", ", MainWindow.TabsSeen)})", MainWindow.TabsSeen.SequenceEqual(["Overview", "Touch", "Body", "Intimate", "Animations", "Companions"]));
 
         var game = Populated();
         game.Config.DebugSetups = true;
@@ -158,7 +158,7 @@ internal static partial class Shots
         main.Show(MainWindow.Tab.Overview);
         RowsOf(main, new Vector2(470, 660));
         Check($"tabs saved before they were renamed keep their order and switches: Scene is Overview, Mine is Body ({string.Join(", ", MainWindow.TabsSeen)})",
-            MainWindow.TabsSeen.SequenceEqual(["Overview", "Companions", "Touch", "Intimate", "Pairs"]));
+            MainWindow.TabsSeen.SequenceEqual(["Overview", "Companions", "Touch", "Intimate", "Animations", "Pairs"]));
         Shoot("main-menu-from-before", main, new Vector2(470, 660));
 
         game.Config.MainShown = new Dictionary<string, bool> { ["Companions"] = false, ["Pairs"] = true, ["Tools"] = true };
@@ -166,7 +166,7 @@ internal static partial class Shots
         main.Show(MainWindow.Tab.Overview);
         RowsOf(main, new Vector2(470, 660));
         Check($"the tabs follow the menu: Companions gone, Body before Touch, Pairs and Help and fixes at the end ({string.Join(", ", MainWindow.TabsSeen)})",
-            MainWindow.TabsSeen.SequenceEqual(["Overview", "Body", "Touch", "Intimate", "Pairs", "Help and fixes"]));
+            MainWindow.TabsSeen.SequenceEqual(["Overview", "Body", "Touch", "Intimate", "Animations", "Pairs", "Help and fixes"]));
         Shoot("main-menu-custom", main, new Vector2(470, 660));
 
         main.Show(MainWindow.Tab.Pairs);
@@ -223,6 +223,7 @@ internal static partial class Shots
             [MainItem.Body] = Dalamud.Interface.FontAwesomeIcon.User,
             [MainItem.Touch] = Dalamud.Interface.FontAwesomeIcon.HandHoldingHeart,
             [MainItem.Intimate] = Dalamud.Interface.FontAwesomeIcon.Fire,
+            [MainItem.Animations] = Dalamud.Interface.FontAwesomeIcon.Film,
             [MainItem.Pairs] = Dalamud.Interface.FontAwesomeIcon.Handshake,
             [MainItem.Toys] = Dalamud.Interface.FontAwesomeIcon.Bolt,
             [MainItem.Keys] = Dalamud.Interface.FontAwesomeIcon.Keyboard,

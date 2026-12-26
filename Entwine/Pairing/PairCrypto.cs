@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using Entwine.Deform;
 
 namespace Entwine.Pairing;
 
@@ -11,7 +12,8 @@ namespace Entwine.Pairing;
 internal readonly record struct MeetAddresses(string PromiseMine, string PromiseTheirs, string KeyMine, string KeyTheirs);
 
 /// <summary> What a setup box holds once it is opened. </summary>
-internal readonly record struct BoxContent(long Time, string From, string Setup, bool Knock = false);
+/// <param name="Knows"> What the writer's Entwine knows: in a setup box only, and nothing from one before 1.9. </param>
+internal readonly record struct BoxContent(long Time, string From, string Setup, bool Knock = false, ToolsWire.Knows Knows = ToolsWire.Knows.None);
 
 /// <summary> The arithmetic behind pairing. </summary>
 internal static class PairCrypto
@@ -131,7 +133,7 @@ internal static class PairCrypto
 
     public static byte[] Seal(byte[] secret, string sender, string address, BoxContent content)
     {
-        var plain = JsonSerializer.SerializeToUtf8Bytes(new SealedContent { V = 1, T = content.Time, From = content.From, Setup = content.Setup, K = content.Knock ? 1 : 0 });
+        var plain = JsonSerializer.SerializeToUtf8Bytes(new SealedContent { V = 1, T = content.Time, From = content.From, Setup = content.Setup, K = content.Knock ? 1 : 0, N = (int)content.Knows });
         var blob = new byte[1 + GcmNonce + plain.Length + GcmTag];
         blob[0] = BoxVersion;
         var nonce = blob.AsSpan(1, GcmNonce);
@@ -158,7 +160,7 @@ internal static class PairCrypto
             if (read is not { V: 1 } || read.From == null || read.Setup == null)
                 return false;
 
-            content = new BoxContent(read.T, read.From, read.Setup, read.K == 1);
+            content = new BoxContent(read.T, read.From, read.Setup, read.K == 1, (ToolsWire.Knows)read.N & ToolsWire.ThisBuild);
             return true;
         }
         catch (JsonException)
@@ -269,6 +271,53 @@ internal static class PairCrypto
         }
     }
 
+    private const byte AnimVersion = 1;
+
+    /// <summary> What the lock of an animation box adds to what is in it, in bytes. </summary>
+    public const int AnimLock = 1 + GcmNonce + GcmTag;
+
+    /// <summary> The address of one of the boxes one side of a pair puts an animation in for the other: always the same few (<paramref name="slot"/>), whatever is played. </summary>
+    public static string AnimAddress(byte[] secret, string sender, int slot)
+        => Address(HMACSHA256.HashData(secret, Join(Utf8($"entwine/anim/v1/{slot}"), Utf8(sender))));
+
+    private static byte[] AnimKey(byte[] secret, string sender)
+        => HKDF.DeriveKey(HashAlgorithmName.SHA256, secret, 32, Utf8("entwine/animkey/v1"), Utf8(sender));
+
+    /// <summary> Locks a piece of an animation as it is; an empty piece is what an emptied box holds. </summary>
+    public static byte[] SealAnim(byte[] secret, string sender, string address, ReadOnlySpan<byte> piece)
+    {
+        var blob = new byte[AnimLock + piece.Length];
+        blob[0] = AnimVersion;
+        var nonce = blob.AsSpan(1, GcmNonce);
+        RandomNumberGenerator.Fill(nonce);
+
+        Lock(AnimKey(secret, sender), nonce, piece, blob.AsSpan(1 + GcmNonce, piece.Length), blob.AsSpan(1 + GcmNonce + piece.Length, GcmTag), Utf8(address + "|anim"));
+        return blob;
+    }
+
+    /// <summary> Opens a box with a piece of an animation; false for one larger than a box may be, too. </summary>
+    public static bool TryOpenAnim(byte[] secret, string sender, string address, ReadOnlySpan<byte> blob, out byte[] piece)
+    {
+        piece = [];
+        if (blob.Length is < AnimLock or > LookBox.MostBytes || blob[0] != AnimVersion)
+            return false;
+
+        var plain = new byte[blob.Length - AnimLock];
+        try
+        {
+            if (!Unlock(AnimKey(secret, sender), blob.Slice(1, GcmNonce), blob.Slice(1 + GcmNonce, plain.Length), blob[^GcmTag..], plain, Utf8(address + "|anim")))
+                return false;
+
+            piece = plain;
+            return true;
+        }
+        catch (CryptographicException e)
+        {
+            PairLog.Fault("an animation box could not be opened", e);
+            return false;
+        }
+    }
+
     /// <summary> How a live box names a third character somebody's hand is on. </summary>
     public static uint TargetTag(byte[] secret, string identity)
     {
@@ -301,6 +350,9 @@ internal static class PairCrypto
 
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
         public int K { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        public int N { get; set; }
     }
 }
 

@@ -21,6 +21,7 @@ internal static class CompanionMoreTests
         GazeTurns(t);
         GazeSmooth(t);
         GazeOnASkeleton(t);
+        GazeInAnAnimation(t);
         Poses(t);
         MirrorPoses(t);
         StandsIn(t);
@@ -587,6 +588,40 @@ internal static class CompanionMoreTests
         world.Away.Remove(friend);
         world.Frame();
         t.Check("companions, gaze: drawn again after being away, it does not snap to the user in its first frame", Angle(FaceOf(friend), Vector3.Transform(Vector3.UnitZ, Facing(friend))) < 8f);
+    }
+
+    /// <summary> In an animation of the tab whoever plays it looks at whom they target, as the game does it. </summary>
+    private static void GazeInAnAnimation(T t)
+    {
+        using var user = Body(Vector3.Zero, 0f);
+        using var friend = Body(new Vector3(0.7f, 0f, 1.6f), 180f);
+        var world = new World();
+        var mine = world.Add(user, "Aria");
+        var theirs = world.Add(friend, "Lina");
+        mine.IsLocal = true;
+        (mine.Setup.Hands, theirs.Setup.Hands) = ([], []);
+        var there = EyesOf(friend);
+        (mine.LookAt, mine.LookWho) = (there, theirs);
+        world.Run(120);
+        t.Check("target, gaze: with no animation of the tab the head stays the game's own", user.PoseIsUntouched(out _));
+        mine.Animated = true;
+        world.Run(180);
+        var off = Angle(FaceOf(user), Vector3.Normalize(EyesOf(friend) - EyesOf(user)));
+        t.Check($"target, gaze: in one the user looks at whom they target, in the eyes ({off:F2} degrees off), and that one stays as they are", off < 2.5f && friend.PoseIsUntouched(out _));
+        friend.Place(new Vector3(-0.9f, 0f, 1.5f), 180f, 1f);
+        world.Run(180);
+        off = Angle(FaceOf(user), Vector3.Normalize(EyesOf(friend) - EyesOf(user)));
+        t.Check($"target, gaze: also as they move ({off:F2} degrees off)", off < 2.5f);
+        (mine.LookAt, mine.LookWho) = (new Vector3(0.6f, 1.4f, 2f), null);
+        world.Run(180);
+        off = Angle(FaceOf(user), Vector3.Normalize(new Vector3(0.6f, 1.4f, 2f) - EyesOf(user)));
+        t.Check($"target, gaze: at somebody who is not in the scene, by where they stand ({off:F2} degrees off)", off < 2.5f);
+        mine.LookAt = new Vector3(0f, 1.4f, -3f);
+        world.Run(180);
+        t.Check("target, gaze: not at somebody behind", user.PoseIsUntouched(out _));
+        mine.LookAt = null;
+        world.Run(180);
+        t.Check("target, gaze: and with no target the head is the animation's own", user.PoseIsUntouched(out _) && mine.Gaze.Weight == 0f);
     }
 
     private static EmoteAnimation A(ushort id, string key, bool pause = false) => new(id, key, pause);

@@ -237,7 +237,7 @@ internal static class SpeedShareTests
             ok && wasTail == (1 | 2 | 4 | 8) && read.Companions[0].Rest && read.Companions[0].LookHash == 0xABCDEF && read.Companions[0].Speed == 1f && read.Companions[0].LineUp == null);
     }
 
-    /// <summary> Dragged or typed: straight to the spot, within the limits, on the steps both screens keep, and told to the partner. </summary>
+    /// <summary> Dragged or typed: straight to the spot, on the steps both screens keep, and told to the partner. </summary>
     private static void PlacedByHand(T t)
     {
         var state = new LineUpState();
@@ -245,8 +245,8 @@ internal static class SpeedShareTests
         var rev = state.Rev;
         var moved = state.Place(new LineUpOffset(0.1234f, -3f, -0.2f, 200f));
         var view = state.View;
-        t.Check(FormattableString.Invariant($"line-up: placed by hand it goes straight there, within the limits and on whole millimetres ({LineUpMath.Describe(view)}), and the partner is to be told"),
-            moved && MathF.Abs(view.Forward - 0.123f) < 1e-5f && view.Right == -LineUpOffset.MaxReach && MathF.Abs(view.Up + 0.2f) < 1e-5f && MathF.Abs(view.Turn + 160f) < 1e-3f && state.Rev != rev && state.Dirty);
+        t.Check(FormattableString.Invariant($"line-up: placed by hand it goes straight there, on whole millimetres ({LineUpMath.Describe(view)}), and the partner is to be told"),
+            moved && MathF.Abs(view.Forward - 0.123f) < 1e-5f && view.Right == -3f && MathF.Abs(view.Up + 0.2f) < 1e-5f && MathF.Abs(view.Turn + 160f) < 1e-3f && state.Rev != rev && state.Dirty);
 
         var again = state.Place(view);
         var bad = state.Place(new LineUpOffset(float.NaN, 0f, 0f, 0f));

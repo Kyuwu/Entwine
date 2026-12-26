@@ -7,7 +7,7 @@ using Dalamud.Interface.Windowing;
 
 namespace Entwine.Windows;
 
-/// <summary> The window people live in: who is here and what you do together, how you touch, your body, intimate mode, and your companions. </summary>
+/// <summary> The window people live in: who is here and what you do together, how you touch, your body, intimate mode, animations, and your companions. </summary>
 internal sealed partial class MainWindow : Window
 {
     /// <summary> The tabs, as <see cref="MainItem"/> numbers them; the last ones are pages of the settings, shown here when the user adds them. </summary>
@@ -20,6 +20,9 @@ internal sealed partial class MainWindow : Window
 
         /// <summary> Intimate mode, cum and sounds. </summary>
         Intimate = MainItem.Intimate,
+
+        /// <summary> The animations in the user's mods, for two or for the user alone, played with one click. </summary>
+        Animations = MainItem.Animations,
         Companions = MainItem.Companions,
         Pairs = MainItem.Pairs,
         Toys = MainItem.Toys,
@@ -31,7 +34,7 @@ internal sealed partial class MainWindow : Window
     /// <summary> Each tab's icon, one per <see cref="MainItem"/> in its order; the settings window's list of pages uses the same ones. </summary>
     internal static readonly FontAwesomeIcon[] TabIcons =
     [
-        FontAwesomeIcon.Users, FontAwesomeIcon.HandHoldingHeart, FontAwesomeIcon.User, FontAwesomeIcon.Fire, FontAwesomeIcon.Walking,
+        FontAwesomeIcon.Users, FontAwesomeIcon.HandHoldingHeart, FontAwesomeIcon.User, FontAwesomeIcon.Fire, FontAwesomeIcon.Film, FontAwesomeIcon.Walking,
         FontAwesomeIcon.Handshake, FontAwesomeIcon.Bolt, FontAwesomeIcon.Keyboard, FontAwesomeIcon.Wrench, FontAwesomeIcon.SlidersH,
     ];
 
@@ -171,6 +174,9 @@ internal sealed partial class MainWindow : Window
                 break;
             case Tab.Intimate:
                 DrawIntimateTab();
+                break;
+            case Tab.Animations:
+                DrawAnimationsTab();
                 break;
             case Tab.Pairs or Tab.Toys or Tab.Keys or Tab.Tools or Tab.General:
                 DrawSettingsTab();
@@ -354,7 +360,7 @@ internal sealed partial class MainWindow : Window
     private void DrawHeader()
     {
         var scale = Theme.Scale;
-        var on = Config.Enabled;
+        var on = Config.Works;
         var line = ImGui.GetTextLineHeight();
         var height = line * 2f + 6f * scale;
         var width = ImGui.GetContentRegionAvail().X;
@@ -366,15 +372,19 @@ internal sealed partial class MainWindow : Window
         Ui.Rings(list, min + new Vector2(ringsWidth * 0.5f + 2f * scale, height * 0.5f), ringRadius, 3f * scale, 0.6f + 0.4f * Theme.Life);
 
         var textX = min.X + ringsWidth + 14f * scale;
-        var title = on ? "Entwine is on" : "Entwine is off";
+        var title = on ? "Entwine is on" : Config.Enabled ? "Entwine waits" : "Entwine is off";
         list.AddText(new Vector2(textX, min.Y), Theme.U32(on ? Theme.Text : Theme.Muted), title);
         HeaderSeen = HeaderStatus();
-        list.AddText(new Vector2(textX, min.Y + line + 4f * scale), Theme.U32(Theme.Muted), HeaderSeen);
 
         var frame = ImGui.GetFrameHeight();
         var controls = Ui.SwitchSize.X + 6f * scale + frame;
 
         var right = min.X + width - controls - 8f * scale;
+        var statusAt = new Vector2(textX, min.Y + line + 4f * scale);
+        var status = Ui.Fit(HeaderSeen, right - textX);
+        list.AddText(statusAt, Theme.U32(Theme.Muted), status);
+        if (status.Length != HeaderSeen.Length && ImGui.IsMouseHoveringRect(statusAt, statusAt + new Vector2(right - textX, line)))
+            Ui.Tooltip(HeaderSeen);
         var titleEnd = textX + ImGui.CalcTextSize(title).X + 10f * scale;
         if (OnlineText() is { } online)
         {
@@ -405,7 +415,7 @@ internal sealed partial class MainWindow : Window
         if (Ui.IconButton("settings", FontAwesomeIcon.Cog, "Settings"))
             plugin.OpenSettings();
         ImGui.SameLine(0f, 6f * scale);
-        var flipped = on;
+        var flipped = Config.Enabled;
         if (Ui.Switch("##main", ref flipped, Theme.MainSwitch, Theme.MainSwitch))
             plugin.SetEnabled(flipped, announce: false);
         GuideMarks.Item("main-switch");

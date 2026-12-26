@@ -21,10 +21,19 @@ internal static class ToolsWire
         None = 0,
         Sync = 1,
         LineUp = 2,
+
+        /// <summary> Plays an animation of the Animations tab together with a pair (AnimWire). Said in the setup box too, as a pair who does nothing writes no live box. </summary>
+        Anims = 4,
+
+        /// <summary> Shows what a pair plays alone out of the Animations tab on that pair's body (LoneWire). </summary>
+        Lones = 8,
     }
 
-    /// <summary> What this plugin knows: both. </summary>
-    public const Knows ThisBuild = Knows.Sync | Knows.LineUp;
+    /// <summary> What this plugin knows: all of it. </summary>
+    public const Knows ThisBuild = Knows.Sync | Knows.LineUp | Knows.Anims | Knows.Lones;
+
+    /// <summary> What a press says its sender knows: these two only, in the same bits as intimate mode's record has them. </summary>
+    private const Knows WithPress = Knows.Sync | Knows.LineUp;
 
     /// <summary> How old a press may be when it is heard and still acted on, in milliseconds: older ones are logged and do nothing. </summary>
     public const int PressFresh = 3000;
@@ -44,7 +53,7 @@ internal static class ToolsWire
     {
         record[..Bytes].Clear();
         record[4] = PressKind;
-        record[5] = (byte)((byte)(knows & ThisBuild) << 2);
+        record[5] = (byte)((byte)(knows & WithPress) << 2);
         BinaryPrimitives.WriteUInt16LittleEndian(record[6..], (ushort)Math.Clamp(msAgo, 0, ushort.MaxValue));
         record[14] = number;
     }
@@ -71,7 +80,7 @@ internal static class ToolsWire
 
         number = record[14];
         msAgo = BinaryPrimitives.ReadUInt16LittleEndian(record[6..]);
-        knows = (Knows)(record[5] >> 2) & ThisBuild;
+        knows = (Knows)(record[5] >> 2) & WithPress;
         return true;
     }
 

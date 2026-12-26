@@ -73,6 +73,9 @@ internal sealed unsafe partial class CompanionService
     private List<MirrorRow> mirrorRows = new();
 
     private readonly HashSet<string> hiddenMirrors = new(StringComparer.Ordinal);
+
+    /// <summary> Those that were not shown in an earlier plan, as for want of room: they come quietly, or they would pop each time the nearest change. </summary>
+    private readonly HashSet<string> hadNoRoom = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> mirrorNames = new(StringComparer.Ordinal);
     private readonly HashSet<string> heldBack = new(StringComparer.Ordinal);
 
@@ -128,7 +131,16 @@ internal sealed unsafe partial class CompanionService
                 if (companion.Pair != null || !companion.Drawn || (companion.SharedLook == null && tick - companion.DrawnAt < 6000))
                     continue;
 
-                list.Add(SharedOf(companion));
+                var told = SharedOf(companion);
+                list.Add(told);
+                lastTold[companion.Name] = told;
+            }
+
+            // Away for a moment and made anew, as in GPose, a cutscene or after one: to pairs it stays as it was, or it would go and come before their eyes.
+            foreach (var (name, told) in lastTold)
+            {
+                if (list.Count < CompanionShare.MaxCompanions && ComingBack(name) && !list.Exists(other => other.Name == name))
+                    list.Add(told);
             }
         }
 
@@ -144,6 +156,14 @@ internal sealed unsafe partial class CompanionService
         return CompanionShare.Encode(list, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
     }
 
+    /// <summary> What pairs were last told of each of the user's own companions, until it is dismissed or the zone changes. </summary>
+    private readonly Dictionary<string, SharedCompanion> lastTold = new(StringComparer.Ordinal);
+
+    /// <summary> One of the user's own that is taken away for a moment, or made anew and not ready to be told of yet. </summary>
+    private bool ComingBack(string name)
+        => comeBack.Exists(entry => entry.Name == name) || afterGPose.Exists(entry => entry.Name == name)
+           || summoned.Exists(companion => companion.Pair == null && companion.Quiet && companion.Name == name);
+
     /// <summary> One of the user's own companions as their pairs are told. </summary>
     private SharedCompanion SharedOf(Summoned companion)
     {
@@ -155,6 +175,9 @@ internal sealed unsafe partial class CompanionService
 
         var anchored = companion.Mode == CompanionMode.Staying || companion.Loop is { Holds: true };
         var back = companion.StandIn.Active || companion.Returning;
+
+        // Pairs do not see an animation of the Animations tab yet: to them it stays where it stood.
+        var with = companion.With;
         var loop = companion.LoopPicked && companion.Loop is { } playing ? playing.Id : companion.WaitingPicked && companion.Waiting is { } waiting ? waiting.Id : 0u;
 
         var rest = !anchored && companion.Rest.Known;
@@ -168,8 +191,8 @@ internal sealed unsafe partial class CompanionService
             Mode = companion.Mode switch { CompanionMode.Staying => SharedMode.Staying, CompanionMode.Coming => SharedMode.Coming, _ => SharedMode.Following },
             Spot = (byte)Math.Clamp(companion.Spot, 0, FollowSpots.Count - 1),
             Anchored = anchored,
-            At = anchored ? (back ? companion.StoodAt : steer.Position) : Vector3.Zero,
-            Facing = anchored ? steer.Facing : 0f,
+            At = anchored ? (back ? companion.StoodAt : with.Away ? with.Home : steer.Position) : Vector3.Zero,
+            Facing = anchored ? (with.Away ? with.HomeFacing : steer.Facing) : 0f,
             Mirrors = config.Mirrors,
             StandsIn = config.StandsInMe,
             Emote = config.Emote,
@@ -493,7 +516,16 @@ internal sealed unsafe partial class CompanionService
         }
 
         foreach (var companion in mirrorScratch)
-            Remove(companion, WhyGone(companion.Pair!), bringBack: false);
+        {
+            var gone = companion.Pair!;
+            var row = mirrorRows.FindIndex(other => other.Key == gone.Key);
+
+            // Only one that somebody sent away goes nicely: not one out of sight, one there is no room for, or one that only changes its name.
+            if (row >= 0 ? mirrorRows[row].Status == MirrorStatus.Hidden : (plugin.Pairing?.InSightNow(gone.Owner) == true))
+                Leave(companion, WhyGone(gone));
+            else
+                Remove(companion, WhyGone(gone), bringBack: false);
+        }
 
         if (PretendWorld)
         {
@@ -574,6 +606,13 @@ internal sealed unsafe partial class CompanionService
     {
         var plan = MirrorPlan.Decide(owners, Config.PairsCompanionsMost, hiddenMirrors, Taken, mirrorNames,
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), SceneOf);
+        foreach (var row in mirrorRows)
+        {
+            if (row.Status == MirrorStatus.NotShown)
+                hadNoRoom.Add(row.Key);
+        }
+
+        hadNoRoom.RemoveWhere(key => !plan.Rows.Exists(row => row.Key == key));
         mirrorWishes.Clear();
         mirrorWishes.AddRange(plan.Wishes);
         mirrorRows = plan.Rows;
@@ -728,6 +767,8 @@ internal sealed unsafe partial class CompanionService
             if (PairCompanionsOut >= MirrorPlan.MostAllowed)
                 return false;
 
+            FinishLeaving(name, "shown again");
+
             if (!bookTried)
                 ReadSheets();
 
@@ -785,6 +826,7 @@ internal sealed unsafe partial class CompanionService
                 Mode = MirrorMode(wish.State),
                 Spot = wish.State.Spot,
                 Pair = pair,
+                Quiet = hadNoRoom.Remove(wish.Key) || plugin.Pairing?.JustCame(wish.Owner, PairsQuietMs) != false,
             };
 
             chara->GameObject.SetName(name);
@@ -794,6 +836,7 @@ internal sealed unsafe partial class CompanionService
 
             chara->CharacterSetup.CopyFromCharacter((Character*)owner.Address, CharacterSetupContainer.CopyFlags.WeaponHiding);
             chara->CharacterSetup.CopyFromCharacter(chara, CharacterSetupContainer.CopyFlags.None);
+            OnItsFeet(chara, name);
             if (companion.Named && !string.Equals(chara->GameObject.NameString, name, StringComparison.Ordinal))
             {
                 chara->GameObject.SetName(name);

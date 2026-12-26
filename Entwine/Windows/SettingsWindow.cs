@@ -443,6 +443,20 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
+        if (Ui.BeginCard("waits"))
+        {
+            var off = Config.OffInDuty;
+            if (Ui.SwitchRow("Off in duties and combat", "All of Entwine waits while you're in a duty or a fight, and goes on after it. Pairing stays connected.", ref off))
+            {
+                Config.OffInDuty = off;
+                Config.Save();
+                plugin.WatchBusy();
+                deformer.Refresh();
+            }
+        }
+
+        Ui.EndCard();
+
         if (Ui.BeginCard("joins"))
         {
             Ui.Section("Who joins in");
@@ -611,12 +625,12 @@ internal sealed partial class SettingsWindow : Window
             ImGui.Spacing();
 
             var sceneFile = plugin.Deformer.SceneFile;
-            ImGui.BeginDisabled(sceneFile.Busy || !Config.Enabled || FileLog.Path.Length == 0);
+            ImGui.BeginDisabled(sceneFile.Busy || !Config.Works || FileLog.Path.Length == 0);
             if (Ui.Button("Save this scene", FontAwesomeIcon.Save,
                     tooltip: "Five seconds after the click, saves four seconds of the scene on this computer. Nothing is sent."))
                 sceneFile.Start(System.IO.Path.Combine(FileLog.Home, "scenes", DateTime.Now.ToString("yyyyMMdd-HHmmss")));
             ImGui.EndDisabled();
-            if (!Config.Enabled && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            if (!Config.Works && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 Ui.Tooltip("Switch Entwine on first.");
 
             ImGui.SameLine();
@@ -674,6 +688,8 @@ internal sealed partial class SettingsWindow : Window
     private void DrawDeveloperTools()
     {
         var deformer = plugin.Deformer;
+
+        DrawPairsGet();
 
         if (Ui.BeginCard("tools-byhand", Config.DebugSetups ? Theme.Lilac : null))
         {
@@ -954,8 +970,9 @@ internal sealed partial class SettingsWindow : Window
             Ui.RowLine();
             Ui.Section("With someone");
             Command("/entwine sync", "puts their animation in step with yours");
-            Command("/entwine lineup", "draws them on your spot, or lets go");
-            Command("/entwine lineup reset", "clears the nudges");
+            Command("/entwine adjust", "moves and turns one of you from where you are, or lets go");
+            Command("/entwine adjust reset", "back to where you both really are");
+            Command("/entwine lineup", "puts one of you exactly on the other's spot, or lets go");
             ImGui.SetCursorPosX(CommandColumn * S);
             ImGui.PushTextWrapPos(0f);
             ImGui.TextColored(Theme.Faint, $"{Entwine.Intimate.ToolsWho.Whom} Add a name for someone else.");

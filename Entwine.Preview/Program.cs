@@ -52,6 +52,34 @@ internal static class Program
             return RunScene(folder, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
         }
 
+        if (args.Length > 0 && args[0] == "animtab")
+        {
+            var folder = args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "shots");
+            Directory.CreateDirectory(folder);
+            return RunAnimTab(folder, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"), args.Contains("made-up"), args.Contains("alone"));
+        }
+
+        if (args.Length > 0 && args[0] == "held")
+            return RunHeld();
+
+        if (args.Length > 0 && args[0] == "friend")
+            return RunFriend(args.Contains("all"), args.Contains("aimed"));
+
+        if (args.Length > 0 && args[0] == "wiring")
+            return RunWiring(Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
+
+        if (args.Length > 0 && args[0] == "mix")
+            return RunMix(args);
+
+        if (args.Length > 0 && args[0] == "animplay")
+            return RunAnimPlay(Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"), args.Contains("mods"), args.Contains("alone"));
+
+        if (args.Length > 0 && args[0] == "animpair")
+            return RunAnimPair(Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
+
+        if (args.Length > 0 && args[0] == "animtwice")
+            return RunAnimTwice(Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
+
         if (args.Length > 0 && args[0] == "speed")
             return RunSpeed();
 
@@ -118,7 +146,7 @@ internal static class Program
     private const string ExtraTally = "\u0001extra ";
 
     /// <summary> Parts of the whole run that say only how many of their checks failed, in the order of the whole run. </summary>
-    private static readonly string[] Extras = ["intimate", "idle", "speed", "sync", "lineup", "together"];
+    private static readonly string[] Extras = ["intimate", "idle", "speed", "sync", "lineup", "together", "wiring", "solo", "friend", "mix", "animplay", "animtab", "animpair", "animtwice"];
 
     /// <summary> Some parts of the whole run, in the order of the whole run: checks, the mouse, the pictures. </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -156,7 +184,7 @@ internal static class Program
         if (parts.Contains("speed"))
         {
             Console.WriteLine(PairingChecks.PartBegins + "speed");
-            Console.WriteLine($"{ExtraTally}speed {AnimSpeedChecks.Run()}");
+            Console.WriteLine($"{ExtraTally}speed {AnimSpeedChecks.Run() + CharaMuteChecks.Run()}");
         }
 
         if (parts.Contains("sync"))
@@ -174,7 +202,55 @@ internal static class Program
         if (parts.Contains("together"))
         {
             Console.WriteLine(PairingChecks.PartBegins + "together");
-            Console.WriteLine($"{ExtraTally}together {PairingChecks.RunTogether()}");
+            Console.WriteLine($"{ExtraTally}together {PairingChecks.RunTogether() + PairingChecks.RunPairsGet()}");
+        }
+
+        if (parts.Contains("wiring"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "wiring");
+            Console.WriteLine($"{ExtraTally}wiring {Shots.RunOrder(fonts)}");
+        }
+
+        if (parts.Contains("solo"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "solo");
+            Console.WriteLine($"{ExtraTally}solo {PairingChecks.RunSolo()}");
+        }
+
+        if (parts.Contains("friend"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "friend");
+            Console.WriteLine($"{ExtraTally}friend {FriendChecks.Run()}");
+        }
+
+        if (parts.Contains("mix"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "mix");
+            Console.WriteLine($"{ExtraTally}mix {MixChecks.Run([])}");
+        }
+
+        if (parts.Contains("animplay"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "animplay");
+            Console.WriteLine($"{ExtraTally}animplay {Shots.RunAnimPlay(fonts, mods: false)}");
+        }
+
+        if (parts.Contains("animtab"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "animtab");
+            Console.WriteLine($"{ExtraTally}animtab {Shots.RunAnimTab(output, fonts)}");
+        }
+
+        if (parts.Contains("animpair"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "animpair");
+            Console.WriteLine($"{ExtraTally}animpair {Shots.RunAnimPairs(fonts)}");
+        }
+
+        if (parts.Contains("animtwice"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "animtwice");
+            Console.WriteLine($"{ExtraTally}animtwice {Shots.RunAnimTwice(fonts)}");
         }
 
         if (parts.Contains("shots"))
@@ -190,8 +266,9 @@ internal static class Program
     [
         ["spoof"],
         ["shots"],
-        ["auto", "acts", "wine", "lineup", "together"],
+        ["auto", "acts", "wine", "lineup", "together", "wiring", "solo"],
         ["pairs", "online", "stroke", "paircompanions", "settings", "around", "mouse", "intimate", "idle", "speed", "sync"],
+        ["friend", "mix", "animplay", "animtab", "animpair", "animtwice"],
     ];
 
     /// <summary> The whole run with its parts side by side. </summary>
@@ -326,6 +403,38 @@ internal static class Program
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunAnimTab(string folder, string fonts, bool madeUp, bool alone) => alone ? Shots.RunAnimAlone(folder, fonts) : Shots.RunAnimTab(folder, fonts, madeUp);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunHeld() => Shots.RunHeld();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunFriend(bool all, bool aimed)
+    {
+        FriendChecks.Told = all;
+        return FriendChecks.Run(aimed) > 0 ? 1 : 0;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunWiring(string fonts) => Shots.RunOrder(fonts) > 0 ? 1 : 0;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunMix(string[] args) => MixChecks.Run(args) > 0 ? 1 : 0;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunAnimPlay(string fonts, bool mods, bool alone) => Shots.RunAnimPlay(fonts, mods, alone);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunAnimPair(string fonts) => Shots.RunAnimPairs(fonts);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunAnimTwice(string fonts)
+    {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        return Shots.RunAnimTwice(fonts) > 0 ? 1 : 0;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunOpProbe(string[] args, string fonts) => OpProbe.Run(args, fonts);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -352,11 +461,11 @@ internal static class Program
     private static int RunTogetherChecks()
     {
         Console.OutputEncoding = new UTF8Encoding(false);
-        return PairingChecks.RunTogether() + PairingChecks.RunSolo() > 0 ? 1 : 0;
+        return PairingChecks.RunTogether() + PairingChecks.RunPairsGet() + PairingChecks.RunSolo() > 0 ? 1 : 0;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int RunSpeed() => AnimSpeedChecks.Run() > 0 ? 1 : 0;
+    private static int RunSpeed() => AnimSpeedChecks.Run() + CharaMuteChecks.Run() > 0 ? 1 : 0;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunSync() => LoopClocksChecks.Run() + SyncChecks.Run() + ToolsFrameChecks.Run() + PairingChecks.RunSyncPair() > 0 ? 1 : 0;
@@ -378,9 +487,10 @@ internal static class Program
         failed += PairingChecks.RunMouse(output, fonts);
         failed += PairingChecks.RunIntimate(output, fonts);
         failed += PairingChecks.RunIntimateIdle();
-        failed += AnimSpeedChecks.Run();
+        failed += AnimSpeedChecks.Run() + CharaMuteChecks.Run();
         failed += LoopClocksChecks.Run() + SyncChecks.Run() + ToolsFrameChecks.Run() + PairingChecks.RunSyncPair();
         failed += PairingChecks.RunLineUp() + PairingChecks.RunTogether() + PairingChecks.RunSolo();
+        failed += Shots.RunOrder(fonts) + FriendChecks.Run() + MixChecks.Run([]) + Shots.RunAnimPlay(fonts, mods: false) + Shots.RunAnimTab(output, fonts) + Shots.RunAnimPairs(fonts) + Shots.RunAnimTwice(fonts);
         var shots = Shots.Run(output, dalamud, fonts);
         return failed > 0 ? 1 : shots;
     }

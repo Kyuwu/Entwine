@@ -5,13 +5,15 @@ using Dalamud.Interface;
 
 namespace Entwine.Windows;
 
-/// <summary> The bottom of the intimate menu: Sync and Line up side by side, or one grey line while neither works; while the line-up is on, its nudges under them unless they were hidden; then Cum now (just me) and Push out while they can be used. </summary>
+/// <summary> The bottom of the intimate menu: Sync and Adjust side by side, or one grey line while neither works; while Adjust is on, its rows under them unless they were hidden; then Cum now (just me) and Push out while they can be used. </summary>
 internal sealed partial class IntimateWindow
 {
-    /// <summary> For the offline preview's checks: where the middle of Sync, of Line up, of its chevron and of Cum was drawn last (zero while it does not show). </summary>
+    /// <summary> For the offline preview's checks: where the middle of Sync, of Adjust, of its chevron and of Cum was drawn last (zero while it does not show). </summary>
     internal Vector2 SyncAt, LineUpAt, FoldAt, CumAt;
 
-    /// <summary> For the offline preview's checks: where the middle of each nudge button and of Reset was drawn last. </summary>
+    /// <summary> For the offline preview's checks: the rows of Adjust, with where each of their buttons was drawn last. </summary>
+    internal LineUpNudges Rows => nudges;
+
     internal Vector2[] NudgeAt => nudges.NudgeAt;
 
     internal Vector2[] ValueAt => nudges.ValueAt;
@@ -24,12 +26,12 @@ internal sealed partial class IntimateWindow
 
     private readonly LineUpNudges nudges = new();
 
-    /// <summary> For the offline preview's checks: the grey line drawn in place of Sync and Line up while neither works; empty while they show. </summary>
+    /// <summary> For the offline preview's checks: the grey line drawn in place of Sync and Adjust while neither works; empty while they show. </summary>
     internal string ToolsWhyShown = "";
 
     private string toolsWhyFor = string.Empty, toolsWhy = string.Empty;
 
-    /// <summary> A round alone has no Sync and no Line up: nothing of them shows. </summary>
+    /// <summary> A round alone has no Sync and no Adjust: nothing of them shows. </summary>
     private void NoTools()
     {
         SyncAt = LineUpAt = FoldAt = Vector2.Zero;
@@ -61,7 +63,7 @@ internal sealed partial class IntimateWindow
         var gap = 8f * S;
         var min = ImGui.GetCursorScreenPos();
 
-        // Neither can be pressed and Line up is not on: one grey line says why, in a row as high as the buttons so nothing moves.
+        // Neither can be pressed and Adjust is not on: one grey line says why, in a row as high as the buttons so nothing moves.
         if (!tools.MaySync && !line.May && !line.On)
         {
             var why = ToolsWhy(tools.SyncTip, line.WhyNot);
@@ -101,7 +103,7 @@ internal sealed partial class IntimateWindow
         }
 
         DrawBar(list, lineMin, new Vector2(each, height), height * 0.5f, toggle, line.On, line.May);
-        BarLabel(list, lineMin, height, line.On ? FontAwesomeIcon.Check : FontAwesomeIcon.Crosshairs, line.On ? "Lined up" : "Line up", line.On, line.May, toggle.Hovered, each - fold);
+        BarLabel(list, lineMin, height, line.On ? FontAwesomeIcon.Check : FontAwesomeIcon.ArrowsAlt, line.On ? "Adjusting" : "Adjust", line.On, line.May, toggle.Hovered, each - fold);
         if (line.On)
         {
             var foldMin = new Vector2(lineMin.X + each - fold, min.Y);
@@ -131,7 +133,7 @@ internal sealed partial class IntimateWindow
         nudges.Draw(line, width);
     }
 
-    /// <summary> The grey line in place of Sync and Line up: why neither works, made again only when the reasons change. </summary>
+    /// <summary> The grey line in place of Sync and Adjust: why neither works, made again only when the reasons change. </summary>
     private string ToolsWhy(string syncWhy, string lineWhy)
     {
         var key = syncWhy.Length > 0 ? syncWhy : lineWhy;
@@ -143,12 +145,12 @@ internal sealed partial class IntimateWindow
         return toolsWhy;
     }
 
-    /// <summary> Why neither Sync nor Line up works, in one line. </summary>
+    /// <summary> Why neither Sync nor Adjust works, in one line. </summary>
     internal static string WhyNoTools(string syncWhy, string lineWhy)
     {
         const string climax = "Not during the climax.";
         if (syncWhy == climax || lineWhy == climax)
-            return "Sync and Line up are back after the climax.";
+            return "Sync and Adjust are back after the climax.";
         if (syncWhy.Contains("looping", StringComparison.Ordinal))
             return NoLoopWords;
         return syncWhy.Length > 0 ? syncWhy : lineWhy.Length > 0 ? lineWhy : NoLoopWords;

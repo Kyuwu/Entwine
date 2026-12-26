@@ -45,7 +45,7 @@ internal sealed partial class ActInput
         if (AsSelf)
             return;
 
-        var gone = !plugin.Configuration.Enabled || !plugin.Configuration.IsCompanion(playAs) || plugin.Deformer.Find(playAs) is not { FromCompanion: true };
+        var gone = !plugin.Configuration.Works || !plugin.Configuration.IsCompanion(playAs) || plugin.Deformer.Find(playAs) is not { FromCompanion: true };
         if (gone || (playedShown >= 0 && ImGui.GetFrameCount() - playedShown > 1))
             PlayWith(string.Empty);
     }

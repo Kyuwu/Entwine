@@ -1,5 +1,6 @@
 using System;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
@@ -61,6 +62,29 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> The user's companions: characters made on this computer that are summoned beside them and follow them. </summary>
     internal Companions.CompanionService Companions { get; }
 
+    /// <summary> Customize+ tells here that it changed somebody's body. </summary>
+    private readonly Dalamud.Plugin.Ipc.ICallGateSubscriber<ushort, Guid, object> reshaped;
+
+    /// <summary> The little things that circle the user, on this screen alone. </summary>
+    internal Companions.OrbiterGroup Orbiters { get; }
+
+    /// <summary> The game's own effects, for companions that come and go. </summary>
+    internal GameVfx Vfx { get; }
+    private readonly GameEffects? effectsOut;
+
+    /// <summary> True while none of those effects may show (see <see cref="Entwine.Companions.Appearing.NoEffects"/>). </summary>
+    internal static bool NoEffectsNow => NoEffects(ClientState.IsGPosing);
+
+    /// <summary> The same for those that are part of an animation: they go on in group pose, as the animation does. </summary>
+    internal static bool NoHeldEffectsNow => NoEffects(false);
+
+    private static bool NoEffects(bool gpose) => Entwine.Companions.Appearing.NoEffects(ClientState.IsLoggedIn && !Condition[ConditionFlag.LoggingOut], gpose,
+        Condition[ConditionFlag.OccupiedInCutSceneEvent] || Condition[ConditionFlag.WatchingCutscene] || Condition[ConditionFlag.WatchingCutscene78],
+        Condition[ConditionFlag.BetweenAreas] || Condition[ConditionFlag.BetweenAreas51]);
+
+    /// <summary> The hearts that go with them. </summary>
+    internal Bursts Bursts { get; } = new();
+
     /// <summary> The toy link to Intiface Central. </summary>
     internal Toys.ToyService Toys { get; }
 
@@ -79,11 +103,16 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Intimate mode: its state, its menu and its look. </summary>
     internal IntimateService Intimate { get; }
 
-    /// <summary> Sync and Line up with one partner, with or without intimate mode: Overview, the menu's bottom row, /entwine sync and /entwine lineup. </summary>
+    /// <summary> Sync and Adjust with one partner, with or without intimate mode: Overview, the menu's bottom row, /entwine sync, /entwine adjust and /entwine lineup. </summary>
     internal PartnerTools Tools { get; }
 
     /// <summary> Sets the speed the two characters of intimate mode play their looping animations at, on this computer only. </summary>
     internal AnimSpeed AnimSpeed { get; }
+
+    /// <summary> Finds and plays the animations in the user's mods, for the Animations tab; null where there is nobody who does. </summary>
+    internal Anims.IAnimStage? Animations { get; private set; }
+
+    private readonly Anims.AnimService animations;
 
     /// <summary> Keeps the user's own character in place while the intimate menu's lock is on. </summary>
     internal MoveLock MoveLock { get; }
@@ -135,10 +164,12 @@ public sealed class Plugin : IDalamudPlugin
 
         Configuration.Prepare();
 
-        Theme.Snap(Configuration.Enabled);
+        Theme.Snap(Configuration.Works);
 
         Tracker = new LinkTracker(Configuration);
         Deformer = new Deformer(this);
+        reshaped = PluginInterface.GetIpcSubscriber<ushort, Guid, object>("CustomizePlus.Profile.OnUpdate");
+        reshaped.Subscribe(Deformer.OnReshaped);
 
         System.Threading.Tasks.Task.Run(Deformer.BuildEmotes);
         Pairing = new PairService(Configuration, Deformer, typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0");
@@ -146,9 +177,12 @@ public sealed class Plugin : IDalamudPlugin
         Prompts = new PairPrompts(this);
         Toys = new Toys.ToyService(this);
         Sounds = new Sound.SoundService(this);
+        Vfx = new GameVfx();
         Companions = new Companions.CompanionService(this);
-        StandIns = new Entwine.Cum.CumStandIns(new Entwine.Cum.GameStandInWorld(), Entwine.Cum.PenumbraTemp.Game,
-            new Entwine.Cum.CumFiles(Entwine.Cum.CumFiles.DefaultFolder, path => Data.GetFile(path)?.Data), Deformer.Gate, FileLog.Write);
+        var turns = new Entwine.Cum.StandInTurns();
+        StandIns = new Entwine.Cum.CumStandIns(new Entwine.Cum.GameStandInWorld(waits: () => Configuration.Paused.Length > 0), Entwine.Cum.PenumbraTemp.Game,
+            new Entwine.Cum.CumFiles(Entwine.Cum.CumFiles.DefaultFolder, path => Data.GetFile(path)?.Data), Deformer.Gate, FileLog.Write, turns: turns);
+        Orbiters = new Companions.OrbiterGroup(this, turns);
         Cum = new Entwine.Cum.CumService(this, StandIns);
 
         Pairing.CompanionsOut = Companions.SharedCode;
@@ -172,10 +206,12 @@ public sealed class Plugin : IDalamudPlugin
         Tools.LoopGame = new LoopClocks();
         Deformer.FaceGame = new FaceSlot(Deformer.BodyOf, Deformer.PoseKeptOf);
 
-        AnimSpeed = new AnimSpeed(() => Configuration.Enabled && ((Configuration.AdultContent && Configuration.IntimateMode) || Tools is { SpeedAsked: true }));
+        AnimSpeed = new AnimSpeed(() => Configuration.Works && ((Configuration.AdultContent && Configuration.IntimateMode) || Tools is { SpeedAsked: true }));
         Intimate.Pace = AnimSpeed;
-        MoveLock = new MoveLock(() => Configuration.Enabled && Configuration.AdultContent && Configuration.IntimateMode);
+        MoveLock = new MoveLock(() => Configuration.Works && Configuration.AdultContent && Configuration.IntimateMode);
         Intimate.StayPut = MoveLock;
+
+        Animations = animations = new Anims.AnimService(this, System.IO.Path.Combine(PluginInterface.GetPluginConfigDirectory(), "animations")) { SoundOut = Sounds, EffectOut = effectsOut = new GameEffects(Vfx) };
 
         changelogWindow = new ChangelogWindow(this);
         windowSystem.AddWindow(changelogWindow);
@@ -211,8 +247,9 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} role give|receive|both|touch - What you do (18+)\n"
                           + $"    {CommandName} wheel - Opens the companions' emote wheel\n"
                           + $"    {CommandName} sync [name] - Puts their animation in step with yours\n"
-                          + $"    {CommandName} lineup [name] - Draws them onto your spot, or lets go\n"
-                          + $"    {CommandName} lineup reset [name] - Clears the line-up nudges\n"
+                          + $"    {CommandName} adjust [name] - Moves and turns one of you from where you both are, or lets go\n"
+                          + $"    {CommandName} adjust reset [name] - Back to where you both really are\n"
+                          + $"    {CommandName} lineup [name] - Puts one of you exactly on the other's spot, or lets go\n"
                           + $"    {CommandName} toys stop - Stops every toy and turns the toy link off\n"
                           + $"    {CommandName} intimate - Opens the intimate menu, or starts on your own (18+)\n"
                           + $"    {CommandName} intimate off - Ends the round\n"
@@ -221,7 +258,7 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} cum push - Pushes out the cum that fills you\n"
                           + $"    {CommandName} clean - Cleans the cum off you, on your pairs' screens too\n"
                           + $"    {CommandName} clean all - Cleans all cum on your screen\n"
-                          + "Without a name, sync and lineup act on the one you're with, else the nearest within 3 m.",
+                          + "Without a name, sync, adjust and lineup act on the one you're with, else the nearest within 3 m.",
         });
 
         PluginInterface.UiBuilder.DisableGposeUiHide = true;
@@ -230,13 +267,13 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenConfigUi += OpenSettingsUi;
 
         FileLog.Write(RenderHook.Failure == null
-            ? $"render hook at ffxiv_dx11.exe+{RenderHook.ModuleOffset:X}; main switch {(Configuration.Enabled ? "on" : "off")}; {Deformer.Scene.Count} character(s) remembered"
+            ? $"render hook at ffxiv_dx11.exe+{RenderHook.ModuleOffset:X}; main switch {(Configuration.Works ? "on" : "off")}; {Deformer.Scene.Count} character(s) remembered"
             : $"render hook NOT installed: {RenderHook.Failure}");
 
         if (RenderHook.Failure != null)
             Chat.PrintError($"[Entwine] Switched off: {RenderHook.Failure}");
 
-        Ipc = new IpcProvider(PluginInterface, Deformer);
+        Ipc = new IpcProvider(PluginInterface, Deformer, Tools);
         Ipc.AnnounceReady();
     }
 
@@ -265,10 +302,32 @@ public sealed class Plugin : IDalamudPlugin
         serverBar.Dispose();
         Theme.PushIconFont = null;
 
+        try
+        {
+            reshaped.Unsubscribe(Deformer.OnReshaped);
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Could not stop listening to Customize+ while unloading.");
+        }
+
+        try
+        {
+            Orbiters.Dispose();
+            Bursts.Clear();
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Could not take the floating friends away while unloading.");
+        }
+
         Toys.Dispose();
         Sounds.Dispose();
 
+        animations.Dispose();
         Companions.Dispose();
+        Vfx.Dispose();
+        effectsOut?.Dispose();
         Cum.Dispose();
         StandIns.Dispose();
 
@@ -329,14 +388,30 @@ public sealed class Plugin : IDalamudPlugin
         MoveLock.Dispose();
     }
 
+    /// <summary> Every frame, before anything asks whether Entwine is on: in a duty and in a fight it waits, unless the user has it otherwise. </summary>
+    internal void WatchBusy()
+    {
+        var busy = !Configuration.OffInDuty ? string.Empty : Condition[ConditionFlag.InCombat] ? "in combat"
+            : Condition[ConditionFlag.BoundByDuty] || Condition[ConditionFlag.BoundByDuty56] || Condition[ConditionFlag.BoundByDuty95] ? "in a duty" : string.Empty;
+        if (busy == Configuration.Paused)
+            return;
+
+        Configuration.Paused = busy;
+        if (busy.Length > 0 && Deformer != null)
+            Deformer.TestRunning = false;
+        FileLog.Write(busy.Length > 0 ? $"paused: {busy}" : "goes on: no duty and no fight any more");
+    }
+
     private void OnFrameworkUpdate(IFramework framework)
     {
         if (updates < int.MaxValue)
             updates++;
 
+        WatchBusy();
         Tracker.OnFrameworkUpdate();
         Companions.Tick();
-        StandIns.Tick(Cum.On, Entwine.Cum.CumStandIns.TestAllowed(Configuration.Enabled, Configuration.AdultContent));
+        StandIns.Tick(Cum.On, Entwine.Cum.CumStandIns.TestAllowed(Configuration.Works, Configuration.AdultContent));
+        Orbiters.Tick();
         Sounds.Tick((float)framework.UpdateDelta.TotalSeconds);
         try
         {
@@ -382,6 +457,16 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception e)
         {
             Failed("sync", "Entwine could not look at the companions for Sync.", e);
+        }
+
+        try
+        {
+            animations.Tick();
+        }
+        catch (Exception e)
+        {
+            Failed("animations", "Entwine could not go on with an animation.", e);
+            animations.Fail();
         }
 
         if (!Configuration.GuideShown && ClientState.IsLoggedIn && ObjectTable.LocalPlayer != null)
@@ -449,6 +534,7 @@ public sealed class Plugin : IDalamudPlugin
         if (!Configuration.WriteEarly)
             Deformer.Run();
 
+        Orbiters.Frame();
         Tracker.OnAfterPoseEdits();
     }
 
@@ -462,7 +548,7 @@ public sealed class Plugin : IDalamudPlugin
     private void Draw()
     {
         drawWatch.Drawn();
-        Theme.Tick(Configuration.Enabled, ImGui.GetIO().DeltaTime);
+        Theme.Tick(Configuration.Works, ImGui.GetIO().DeltaTime);
         try
         {
             if (!Hidden)
@@ -495,7 +581,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         var words = args.Trim().Split(' ', 2);
         var first = words[0].ToLowerInvariant();
-        if (first is "sync" or "lineup")
+        if (first is "sync" or "adjust" or "lineup")
         {
             Chat.Print($"[Entwine] {Tools.Command(args)}");
             return;
@@ -570,6 +656,12 @@ public sealed class Plugin : IDalamudPlugin
 
         if (first is "climax" or "faster" or "slower" or "again" && words.Length == 1 && Configuration.AdultContent && Configuration.IntimateMode)
         {
+            if (!Intimate.Status.Running)
+            {
+                Chat.Print("[Entwine] Intimate mode isn't going on right now.");
+                return;
+            }
+
             Intimate.Press(first switch
             {
                 "climax" => Deform.IntimateButton.Climax,
@@ -638,7 +730,7 @@ public sealed class Plugin : IDalamudPlugin
                 break;
             case "wheel":
                 if (!Wheel.Flip())
-                    Chat.Print("[Entwine] No companion is out.");
+                    Chat.Print($"[Entwine] {EmoteWheel.NobodyOut}");
                 break;
             case "toys stop":
             case "stop toys":
@@ -656,7 +748,7 @@ public sealed class Plugin : IDalamudPlugin
                         Chat.Print($"[Entwine] {Intimate.NotNowWords}");
                         break;
                     case IntimateService.MenuAsked.NotOn:
-                        Chat.Print("[Entwine] Entwine is off.");
+                        Chat.Print($"[Entwine] {Configuration.OffWords}");
                         break;
                 }
 
@@ -665,7 +757,7 @@ public sealed class Plugin : IDalamudPlugin
                 Chat.Print(Intimate.Leave() ? "[Entwine] Left intimate mode." : "[Entwine] Intimate mode isn't going on right now.");
                 break;
 
-            case "intimate" or "intimate off" when Configuration.AdultContent:
+            case "intimate" or "intimate off" or "climax" or "faster" or "slower" or "again" when Configuration.AdultContent:
                 Chat.Print("[Entwine] Intimate mode is off. Switch it on in the Intimate tab.");
                 break;
             default:
@@ -687,7 +779,7 @@ public sealed class Plugin : IDalamudPlugin
         Configuration.Save();
         FileLog.Write($"main switch {(enabled ? "on" : "off")}");
         if (announce)
-            Chat.Print($"[Entwine] Switched {(enabled ? "on" : "off")}.");
+            Chat.Print($"[Entwine] Switched {(enabled ? "on" : "off")}.{(enabled && Configuration.Paused.Length > 0 ? $" It waits while you're {Configuration.Paused}." : string.Empty)}");
     }
 
     internal void ToggleMainUi() => mainWindow.Toggle();

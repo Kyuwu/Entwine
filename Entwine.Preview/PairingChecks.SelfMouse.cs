@@ -47,11 +47,12 @@ internal static partial class PairingChecks
         Vector2 At(Vector3 point) => Project(point)!.Value;
         game.Camera = Project;
 
-        var told = 0;
+        var (told, others) = (0, 0);
         var (acted, held) = (game.Deformer.Acted, game.Deformer.Held);
         game.Deformer.Acted = act =>
         {
             told++;
+            others += act.OnSelf ? 0 : 1;
             acted?.Invoke(act);
         };
         game.Deformer.Held = (serial, right, place, on, pull) =>
@@ -193,7 +194,7 @@ internal static partial class PairingChecks
         Check($"self mouse: the button held, one's own hand holds one's own belly (\"{status}\"); let go, it lets go",
             holding && status == "holding your own belly" && me.Hands.All(h => h.Act is null or { Phase: ActPhase.Return }));
         Run(200);
-        Check($"self mouse: nothing of it is told to pairs ({told} told)", told == 0);
+        Check($"self mouse: pairs are told of the hand on one's own body ({told} times), as that and not as one on somebody else ({others})", told > 0 && others == 0);
 
         other.Character.Place(-forward * 0.5f, 0f, 1f);
         screen.MoveMouse(click);

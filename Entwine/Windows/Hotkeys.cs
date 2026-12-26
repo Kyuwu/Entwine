@@ -31,7 +31,7 @@ internal readonly record struct HotkeyAction(string Id, string Group, string Lab
 internal sealed class Hotkeys
 {
     public const string Toggle = "toggle", Hide = "hide", Window = "window", Touch = "touch", Feet = "feet", Wheel = "wheel", Menu = "intimate-menu",
-        Climax = "climax", Faster = "faster", Slower = "slower", Again = "again", Leave = "leave", Sync = "sync", LineUp = "lineup", CumNow = "cum", PushOut = "push-out";
+        Climax = "climax", Faster = "faster", Slower = "slower", Again = "again", Leave = "leave", Sync = "sync", Adjust = "adjust", LineUp = "lineup", CumNow = "cum", PushOut = "push-out";
 
     /// <summary> A part of the user's own character switched on or off: this, then the ready-made part's id. </summary>
     public const string PartPrefix = "part:";
@@ -68,7 +68,8 @@ internal sealed class Hotkeys
         new(Feet, GroupEntwine, "Hands, feet or Auto", "Switches what a click pets and holds with: your hands, your feet, or whatever reaches."),
         new(Wheel, GroupCompanions, "Emote wheel", "Opens the companion wheel at the mouse. Let go over a slice to pick it."),
         new(Sync, GroupPartner, "Sync", "Puts their animation in step with yours: the one you're with, or the nearest within 3 m."),
-        new(LineUp, GroupPartner, "Line up", "Draws them onto your spot, or lets go."),
+        new(Adjust, GroupPartner, "Adjust", "Moves and turns one of you from where you both are, or lets go. Also while an animation plays."),
+        new(LineUp, GroupPartner, "Line up", "Puts one of you exactly on the other's spot, or lets go."),
         new(Menu, GroupIntimate, "Intimate menu", "Starts intimate mode on your own; while it goes on, shows or hides its menu."),
         new(Climax, GroupIntimate, "Climax (with the lead-up)", "As the button, with the build-up from the Intimate tab. Again while building up: at once."),
         new(Faster, GroupIntimate, "Faster", "One pace faster."),
@@ -368,7 +369,7 @@ internal sealed class Hotkeys
         {
             case Toggle:
                 plugin.SetEnabled(!config.Enabled, announce: false);
-                plugin.Toasts.Say(config.Enabled ? "Entwine on" : "Entwine off", config.Enabled ? "Switched on." : "It changes nothing now.", ToastKind.Info, TimeSpan.FromSeconds(2));
+                plugin.Toasts.Say(config.Enabled ? "Entwine on" : "Entwine off", config.Works ? "Switched on." : config.Enabled ? config.OffWords : "It changes nothing now.", ToastKind.Info, TimeSpan.FromSeconds(2));
                 break;
             case Window:
                 plugin.ToggleMainUi();
@@ -383,8 +384,9 @@ internal sealed class Hotkeys
                 plugin.FlipFeet(inChat: false);
                 break;
             case Sync:
+            case Adjust:
             case LineUp:
-                plugin.Toasts.Say(id == Sync ? "Sync" : "Line up", plugin.Tools.Command(id == Sync ? "sync" : "lineup"), ToastKind.Info, TimeSpan.FromSeconds(3));
+                plugin.Toasts.Say(id switch { Sync => "Sync", Adjust => "Adjust", _ => "Line up" }, plugin.Tools.Command(id), ToastKind.Info, TimeSpan.FromSeconds(3));
                 break;
             case Menu when intimate:
                 plugin.Intimate.FlipMenu();

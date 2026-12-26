@@ -605,6 +605,34 @@ internal static class ActTests
         t.Check("no adult: no hand rests on an adult place of such a body, by reaching out or put there, nor does such a body's own hand; without the rule it does",
             !reached && !reachedOther && !pinned && a.Hands[Right].PinOwner is { Adult: true });
 
+        // It is there already when one of the two is drawn as such a body from one frame to the next: held with the mouse, resting there by itself, put there.
+        a.Setup.LeanOver = false;
+        var late = new List<string>();
+        foreach (var (how, small) in new[] { ("held", a), ("held", b), ("resting", a), ("resting", b), ("put there", a), ("put there", b) })
+        {
+            (hand.Asked, a.Setup.Hands[Right].Touch, a.Setup.Hands[Right].PinTo) = (null, how == "resting", how == "put there" ? "Two" : string.Empty);
+            world.Run(200);
+            var hold = Ask(b, "Left side of the chest", ActKind.Hold);
+            for (var frame = 0; frame < 60; frame++)
+            {
+                if (how == "held")
+                    (hand.Asked, hold.Quiet) = (hold, 0f);
+                world.Frame();
+            }
+
+            var there = hand.Weight > 0.9f && (hand.Act?.Spot ?? hand.Spot ?? hand.PinOwner) is { Adult: true };
+            small.NoAdult = true;
+            world.Frame();
+
+            // What gave under the hand swings back softly on a body that still takes part, and on the other one it is over as well.
+            var (mine, theirs) = (one.PoseIsUntouched(out var first), two.PoseIsUntouched(out var second));
+            if (!there || !mine || !theirs && small == b)
+                late.Add($"{how}, {(small == a ? "the one whose hand it is" : "the other")}: there {there} {first} {second}");
+            small.NoAdult = false;
+        }
+
+        t.Check($"no adult: a hand on an adult place is off it in the very frame in which one of the two becomes such a body ({(late.Count == 0 ? "held, resting there and put there" : string.Join("; ", late))})", late.Count == 0);
+
         using var plugBody = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var socketBody = FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.30f), 180f);
         var scene = new World();

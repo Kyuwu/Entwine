@@ -8,7 +8,10 @@ namespace Entwine.Sound;
 /// <summary> One sound, decoded: samples from -1 to 1, its channels interleaved. </summary>
 internal sealed record SoundClip(float[] Samples, int Channels, int Rate)
 {
-    public float Seconds => Samples.Length / (float)Math.Max(Channels * Rate, 1);
+    /// <summary> Of a long one the samples as they are kept, half as large, in place of <see cref="Samples"/>. </summary>
+    public short[]? Small { get; init; }
+
+    public float Seconds => (Small?.Length ?? Samples.Length) / (float)Math.Max(Channels * Rate, 1);
 }
 
 /// <summary> Reads the game's sound files (.scd) into plain samples, one clip per sound in the file. </summary>
@@ -16,7 +19,11 @@ internal static class ScdReader
 {
     private const int CodecPcm16 = 0x01, CodecOgg = 0x06, CodecAdpcm = 0x0C;
 
-    public static List<SoundClip> Read(byte[] file, List<string> said)
+    /// <summary> How much of a recording is read when nobody says otherwise, in seconds: a sound of Entwine's own is never that long. </summary>
+    private const float Most = 60f;
+
+    /// <param name="mostSeconds"> For songs: how much of one is read, and then in the small form (<see cref="SoundClip.Small"/>). 0 for sounds. </param>
+    public static List<SoundClip> Read(byte[] file, List<string> said, float mostSeconds = 0f)
     {
         var clips = new List<SoundClip>();
         if (file.Length < 0x40 || !file.AsSpan(0, 8).SequenceEqual("SEDBSSCF"u8))
@@ -69,7 +76,7 @@ internal static class ScdReader
                 {
                     CodecPcm16 => Pcm16(file.AsSpan(start, Math.Min(size, file.Length - start)), channels, rate),
                     CodecAdpcm => Adpcm(file, extra, extraSize, start, size, channels, rate),
-                    CodecOgg => Ogg(file, extra, size, said, i),
+                    CodecOgg => Ogg(file, extra, size, said, i, mostSeconds),
                     _ => null,
                 };
 
@@ -168,7 +175,7 @@ internal static class ScdReader
     }
 
     /// <summary> Ogg Vorbis: after a header of its own and a seek table comes the Ogg stream. </summary>
-    private static SoundClip? Ogg(byte[] file, int extra, int size, List<string> said, int index)
+    private static SoundClip? Ogg(byte[] file, int extra, int size, List<string> said, int index, float mostSeconds)
     {
         var version = file[extra];
         var key = file[extra + 0x02];
@@ -192,7 +199,30 @@ internal static class ScdReader
                 bytes[k] ^= key;
         }
 
-        return OggVorbis(bytes, 60f);
+        return mostSeconds > 0f ? Song(bytes, mostSeconds) : OggVorbis(bytes, Most);
+    }
+
+    /// <summary> The same in the small form, straight into where it stays: a song of minutes is tens of megabytes, and it is not made three times over. </summary>
+    private static SoundClip? Song(byte[] bytes, float mostSeconds)
+    {
+        using var reader = new NVorbis.VorbisReader(new MemoryStream(bytes), true);
+        var channels = Math.Max(reader.Channels, 1);
+        var most = (long)(Math.Max(reader.SampleRate, 1) * mostSeconds) * channels;
+        var samples = new short[Math.Clamp(reader.TotalSamples * channels, 0, most)];
+        var buffer = new float[4096 * channels];
+        var (count, read) = (0, 0);
+        while (count < most && (read = reader.ReadSamples(buffer, 0, buffer.Length)) > 0)
+        {
+            // One that is longer than it says.
+            if (count + read > samples.Length)
+                Array.Resize(ref samples, (int)Math.Min(Math.Max((long)count + read, count * 3L / 2), most));
+            for (var k = 0; k < read && count < samples.Length; k++)
+                samples[count++] = (short)(Math.Clamp(buffer[k], -1f, 1f) * short.MaxValue);
+        }
+
+        if (count < samples.Length)
+            Array.Resize(ref samples, count);
+        return count > 0 ? new SoundClip([], channels, reader.SampleRate) { Small = samples } : null;
     }
 
     /// <summary> An Ogg Vorbis stream as it is, decoded: at most <paramref name="mostSeconds"/> of it. </summary>

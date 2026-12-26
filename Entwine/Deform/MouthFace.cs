@@ -740,6 +740,8 @@ internal sealed partial class LinkEngine
         var surface = owner.Surface;
         float At(int i)
         {
+            if (plug.OwnRadius > 0f)
+                return plug.OwnRadius;
             var name = plug.Names.Length == 0 ? string.Empty : plug.Names[Math.Min(i, plug.Names.Length - 1)];
             if (surface == null || name.Length == 0)
                 return usual;
@@ -983,6 +985,9 @@ internal sealed partial class LinkEngine
 
     /// <summary> The plug's shape at the lips goes by where its skin is (see <see cref="SkinAtLips"/>); off, only by what was measured of it at rest. </summary>
     internal bool SkinLive = true;
+
+    /// <summary> What is in a body is made as thin as the real skin round it asks (see <see cref="KeepUnderSkin"/>); off, only by the measured width of that body. </summary>
+    internal bool SkinInside = true;
 
     /// <summary> How long the shape takes to go over to the plug's skin once it is seen at the lips, and how quickly it follows it then, in seconds. </summary>
     private const float SkinTrust = 0.12f, SkinTime = 0.04f;

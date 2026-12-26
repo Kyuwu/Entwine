@@ -230,14 +230,14 @@ internal sealed class SceneRecorder
     private static void Read(PoseEditor editor, int[] bones, float[] into, float[]? root)
     {
         if (root != null)
-            Values(new Xform(editor.RootPosition, editor.RootRotation, editor.RootScale)).CopyTo(root, 0);
+            Values(new Xform(editor.RootPosition, editor.CharacterRotation, editor.RootScale)).CopyTo(root, 0);
 
         var at = 0;
         for (var p = 0; p < bones.Length; p++)
         {
             for (var i = 0; i < bones[p]; i++, at += Floats)
             {
-                if (!editor.TryGet(new BoneRef(p, i), out var now))
+                if (!editor.TryGetAsGame(new BoneRef(p, i), out var now))
                     now = new Xform(Vector3.Zero, Quaternion.Identity, Vector3.One);
                 Values(now).CopyTo(into, at);
             }

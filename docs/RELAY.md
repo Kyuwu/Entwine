@@ -1,7 +1,7 @@
 # The mailbox (Entwine.Relay)
 
-Entwine's own pairing lets two players share their setups, their companions, what their hands do and intimate
-mode, without any other plugin. The two plugins never talk directly: each leaves what it shares, locked, in a small
+Entwine's own pairing lets two players share their setups, their companions, what their hands do, intimate
+mode and an animation played together, without any other plugin. The two plugins never talk directly: each leaves what it shares, locked, in a small
 mailbox online and picks up the other's from there.
 
 Pairing is off until a player turns it on (Settings, Pairs). While it is off, Entwine sends nothing online.
@@ -41,6 +41,8 @@ same warning as above applies: accept only people you expect.
 - It reads a pair's box while that pair is in sight, with the question held up to 20 seconds, so changes arrive
   within a second. An older box than the one already seen is ignored.
 - Sharing nothing, removing a pair or turning pairing off writes an empty setup as a last word.
+- The setup box also says, in one number, what the plugin can do with a pair, so that nobody is asked for something
+  their Entwine does not know yet.
 
 **Companions** go in a second box per pair (another HMAC label, same lock): which companions are out, their look by
 the game's own numbers (no mods), what they do, and where one came to rest while following (once per stop). Under a
@@ -49,12 +51,13 @@ its exact look (1 to 3 KB) in a look box of its own, written when it changes; on
 sees the plain look.
 
 **Live boxes** carry what happens right now: one per pair and direction, always 349 bytes, locked the same way,
-written only to pairs in sight and read like setups. They are used for pets and holds, for hands and feet kept on things, and for intimate mode. A
+written only to pairs in sight and read like setups. They are used for pets and holds, for hands and feet kept on things, for intimate mode, and for an animation played together. A
 live box nobody writes is gone after 20 seconds.
 
 **What hands do**: the last few pets and the holds going on, with where and how firmly,
 inside the lock. It goes to the one touched and to your other pairs in sight (a pair on an older version
-can still keep their own out of it). Written when something happens and every second during a hold. A pet is played only if it happened within
+can still keep their own out of it). On your own body it goes to every pair in sight, also at a place that is closed to
+others, but not in a round alone. Written when something happens and every second during a hold. A pet is played only if it happened within
 0.4 s by the mailbox's clock, and a hold ends after 3 s without word. So a mailbox can at worst replay a recent pet
 once, keep a hold showing for 3 s or a hand or foot on a thing for 10 s; it can't make one up. The receiver checks its own player's settings before
 anything plays.
@@ -72,6 +75,23 @@ can at worst hold changes back or put the two screens a few seconds apart; it ca
 
 **Hands and feet on things** (kind 20): while you keep a hand or foot on the ground, a wall or furniture, the live box for each pair in sight holds one record of 30 bytes per limb: which limb, a number for the placing, and where, as an offset from your own character's feet and facing (8 m at the most), with the way the surface faces and the way the fingers or toes lie. Never a place in the world, a zone, or what the thing is. Written when a limb is put down, moved or lifted, and every 3 s while it stays; a pair's screen lets go after 10 s without word, and takes a new one only from a box at most 4 s old. Plugins from before skip the record and show the plain animation.
 
+**An animation together**: a click in the Animations tab with a pair picked asks them, and nothing plays on either screen before their yes. What they get for that is the animation's title and the two movements,
+bone by bone, which part whoever asked would like and which of the two gives: not which mod it is from, who made it or where it lies. (A mod with a single animation is often called the same, and then the title is that name.) With them go the two ways into the movements where there is room, and which faces, sounds and effects come when: a sound or effect of the game by its path, one of a mod only as eight bytes of a hash of its path, never the file. It is 2 to 5 KB as a rule and at most 12, locked like a setup, in one to three boxes of their own for each
+pair and direction (HMAC labels `entwine/anim/v1/0` to `2`), always the same ones. It lies there from the question on, so that the other plugin can look at it before it asks its player, and is emptied when the animation
+is over, when the answer is no, and when pairing or Entwine goes off. After a crash it stays, locked, until the next one or until the box runs out.
+
+What goes on between the two is one record of 30 bytes (kind 21) in the live box, for that pair only: which animation is on there, which one is asked for and where it lies, what is said to a question, how far the
+animation is, the pace, whether the parts are swapped, and how far the two were set apart with Adjust: ahead, sideways and up in millimetres and the turn in tenths of a degree, a metre at the most. The first builds that
+play together leave that out and show the two as the animation has them. Written at once when something changes and every second while a question is open or an animation is on; one more box without it says that it is over. The
+receiver opens a question only if its own plugin would play the animation (the bodies, adult content, what its player does), checks every number and how the two bodies move in it, set apart as they are, and refuses the rest; with adult content off it does the same when they are set another way while it plays, and tells the other plugin that they stay as they were. After a no the same pair
+is not let through again for 30 seconds, then 2 minutes, then 10; after a question nobody answered for 30 seconds; and one that is asked and taken back again and again waits 5 seconds, then 10, then 20, up to 10 minutes. A yes
+counts until one of the two stops, moves off or is gone, and never for the first one for adults after everyday ones; given with adult content off it is for that one animation only. Nothing heard for 3 s ends it. The time a box was written is locked into it, so one that took over 3 s longer
+than the quickest counts as not heard, whatever the mailbox says of its age. How long a box is on its way is taken off on either side, by how long the mailbox takes to answer, so both screens are at the same moment. So a mailbox
+can at worst keep one going for 6 s, and by holding boxes back a little more each time for half a second longer for each minute it has been on, hold changes back or put the two screens a little apart; it can't start one.
+Plugins from before skip the record and are never asked.
+
+**A solo or a dance**: what is played from the folders Dances and Solo goes to the pairs in sight whose plugin knows of it, the nearest eight at the most, and nobody is asked: it is only ever laid on whoever plays it. Each pair gets their own copy, locked with the secret of the two, once it has been on for 1.5 s, so clicking through a few sends only the last. In it are the movement, bone by bone, the way into it, whether it is for adults, and the same list of faces, sounds and effects as above; not its title, nor which mod it is from. It is 1 to 5 KB as a rule and at most 24, in one to six boxes of their own (HMAC labels `entwine/anim/v1/3` to `8`), emptied when it is over, when the pair is out of sight, and when the switch, pairing or Entwine goes off. One record of 30 bytes (kind 22) in the live box says which one is on, how far it is and its pace, at once when that changes and every 3 s while it goes on; nothing heard for 9 s ends it. The receiver looks through the whole movement by the same measure as the animations in its own mods: what shows that it is for adults, or is said to be, is shown only with adult content on, and one whose hips go further than 3 m from their spot is not shown at all.
+
 ## What the mailbox sees
 
 - Locked boxes of up to 4096 bytes under addresses that mean nothing to it. No request carries a name, world,
@@ -84,8 +104,10 @@ can at worst hold changes back or put the two screens a few seconds apart; it ca
   half minutes, never on disk, not tied to a box or name. It is kept with your IP address only so one address
   can't add more than 16.
 - When live boxes are written, so roughly when someone touches someone or something, or two players
-  are in intimate mode, and for how long; a hand or foot kept on a thing writes every 3 s while it stays. The boxes look the same either way and say nothing of where or on whom.
+  are in intimate mode or play an animation, and for how long; a hand or foot kept on a thing writes every 3 s while it stays. The boxes look the same either way and say nothing of where or on whom.
   Live boxes live in memory for 20 seconds.
+- When someone asks for an animation, or takes it away again, and about how large it is: its boxes always have the same
+  addresses. Not which animation, and not what for. The same for a solo or a dance, and to how many pairs it goes.
 - It counts what it does for whoever runs it: requests by sort and answer, boxes held, bytes, and check-ins by
   Entwine version. Counts only: no address, token, name or IP is in them. See "Insights" below.
 - It keeps no logs. Only setup boxes are saved to disk.
@@ -171,6 +193,6 @@ their own allowance (60 at once, 15 a second, 256 new per 10 minutes). Over a li
 ## Tests
 
 `Entwine.Tests` pairs two plugins through a mailbox in memory, including someone in the middle, tampered and
-replayed boxes, live boxes, intimate mode, the online count and auto-pair, and once through the real server. It
+replayed boxes, live boxes, intimate mode, animations, the online count and auto-pair, and once through the real server. It
 also checks the mailbox's numbers: that they count, and that nobody's address, token or content is in them.
 `Entwine.Preview` pairs and auto-pairs two whole plugins.

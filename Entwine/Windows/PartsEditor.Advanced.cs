@@ -162,7 +162,7 @@ internal sealed partial class PartsEditor
 
         ImGui.TextColored(Theme.Muted, "Chain bones from base to tip, separated by commas.");
 
-        if (sceneMember != null && Config.Enabled && index < sceneMember.Runtime.Plugs.Count && ReferenceEquals(sceneMember.Runtime.Plugs[index].Setup, plug))
+        if (sceneMember != null && Config.Works && index < sceneMember.Runtime.Plugs.Count && ReferenceEquals(sceneMember.Runtime.Plugs[index].Setup, plug))
         {
             var state = sceneMember.Runtime.Plugs[index];
             if (state.Found)
@@ -203,7 +203,7 @@ internal sealed partial class PartsEditor
         OnAndName(socket.Enabled, v => PartTemplates.Switch(setup, socket, v), socket.Name, v => socket.Name = v);
         BoneField("Bone", socket.Bone, v => socket.Bone = v, bones, null);
 
-        if (sceneMember != null && Config.Enabled && socket.Enabled && index < sceneMember.Runtime.Sockets.Count && ReferenceEquals(sceneMember.Runtime.Sockets[index].Setup, socket))
+        if (sceneMember != null && Config.Works && socket.Enabled && index < sceneMember.Runtime.Sockets.Count && ReferenceEquals(sceneMember.Runtime.Sockets[index].Setup, socket))
         {
             var state = sceneMember.Runtime.Sockets[index];
             if (state.Found)
@@ -281,7 +281,7 @@ internal sealed partial class PartsEditor
         BoneField("Palm", hand.Grip, v => hand.Grip = v, bones,
             "A bone further in, like the middle finger's first: hands meet halfway to it. Empty: at the wrist.");
 
-        if (sceneMember != null && Config.Enabled && hand.Enabled && index < sceneMember.Runtime.Hands.Count && ReferenceEquals(sceneMember.Runtime.Hands[index].Setup, hand))
+        if (sceneMember != null && Config.Works && hand.Enabled && index < sceneMember.Runtime.Hands.Count && ReferenceEquals(sceneMember.Runtime.Hands[index].Setup, hand))
         {
             var state = sceneMember.Runtime.Hands[index];
             if (state.Found)

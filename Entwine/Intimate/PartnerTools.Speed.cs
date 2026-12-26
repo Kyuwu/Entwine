@@ -35,7 +35,12 @@ internal sealed partial class PartnerTools
             for (var i = 0; live && i < scene.Count; i++)
             {
                 var member = scene[i];
-                var speed = SpeedOf(member);
+                var held = Held.Has(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1);
+                if (held && Held.Follows && plugin.Intimate is { Busy: true } && member.Slot.IsSet && speedAsks.Count < PaceModel.MostTracks - 2)
+                    speedAsks.Add(Held.Ask(TargetOf(member), PaceTarget.None, 1f));
+
+                // Under an animation of Entwine's own the game's goes on as it is: that one takes the user's speed itself.
+                var speed = held || member.Runtime.Animated ? 1f : SpeedOf(member);
                 var set = HandSpeed.Set(speed);
                 if (set && member.Slot.IsSet && speedAsks.Count < PaceModel.MostTracks - 2)
                     speedAsks.Add(new PaceAsk(TargetOf(member), speed));
