@@ -161,7 +161,7 @@ memory and processor.
 | Number | Meaning |
 | --- | --- |
 | `entwine_online` | Plugins with pairing on. |
-| `entwine_checkins_total{version}` | Check-ins as online, about one a minute per plugin. At most 24 versions; the rest and anything that is no plain version number count as `other`. |
+| `entwine_checkins_total{version}` | Check-ins as online, about one a minute per plugin. At most 48 versions (a new one takes the place of one not heard from for an hour); the rest and anything that is no plain version number count as `other`. |
 | `entwine_requests_total{route,kind,code}` | Requests answered. `route`: `hello`, `online`, `put`, `read`, `other`. `code` 499: the caller left first. |
 | `entwine_request_seconds` | How long a request took. Held reads are left out. |
 | `entwine_held_reads`, `entwine_held_reads_ended_total{kind,why}` | Reads held now, and how they ended: `written`, `waited`, `left`. |

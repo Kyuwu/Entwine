@@ -26,8 +26,13 @@ public enum HeldEnd
 /// <summary> The mailbox's own numbers: how much it does, never for whom. No address, token or caller goes in. </summary>
 public sealed class Insights
 {
+    private const string OtherVersion = "other";
+
     /// <summary> The most Entwine versions told apart; any more count as "other". </summary>
-    public const int MostVersions = 24;
+    public const int MostVersions = 48;
+
+    /// <summary> A version nobody checked in with for this long gives up its place when a new one needs it. </summary>
+    public const long SilentMs = 60 * 60 * 1000;
 
     /// <summary> The steps a request's time is sorted into, in seconds. </summary>
     private static readonly double[] Steps = [0.001, 0.005, 0.025, 0.1, 0.5, 2.5];
@@ -39,6 +44,7 @@ public sealed class Insights
     private sealed class Count
     {
         public long Value;
+        public long LastTick;
     }
 
     private readonly ConcurrentDictionary<(Route Route, int Kind, int Code), Count> requests = new();
@@ -49,11 +55,15 @@ public sealed class Insights
     private readonly long[] bytesOut = new long[Kinds.Length];
     private readonly long[][] heldEnds = Kinds.Select(_ => new long[Ends.Length]).ToArray();
     private readonly double started = Now();
+    private readonly Func<long> ticks;
+    private readonly Lock newVersion = new();
     private long ranOut;
     private long saves;
     private long savesFailed;
     private long savedAt;
     private long loaded;
+
+    public Insights(Func<long>? ticks = null) => this.ticks = ticks ?? (() => Environment.TickCount64);
 
     private static double Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
 
@@ -140,8 +150,32 @@ public sealed class Insights
     {
         var version = VersionOf(userAgent);
         if (!checkIns.TryGetValue(version, out var count))
-            count = checkIns.Count < MostVersions ? checkIns.GetOrAdd(version, static _ => new Count()) : checkIns.GetOrAdd("other", static _ => new Count());
+            count = Place(version);
+        Interlocked.Exchange(ref count.LastTick, ticks());
         Interlocked.Increment(ref count.Value);
+    }
+
+    /// <summary> A count for a version not seen before: a free place, else that of the longest silent one, else "other". </summary>
+    private Count Place(string version)
+    {
+        lock (newVersion)
+        {
+            if (checkIns.TryGetValue(version, out var known))
+                return known;
+
+            var now = ticks();
+            var named = checkIns.Where(pair => pair.Key != OtherVersion).ToArray();
+            if (version != OtherVersion && named.Length >= MostVersions)
+            {
+                var oldest = named.MinBy(pair => Interlocked.Read(ref pair.Value.LastTick));
+                if (now - Interlocked.Read(ref oldest.Value.LastTick) >= SilentMs)
+                    checkIns.TryRemove(oldest.Key, out _);
+                else
+                    version = OtherVersion;
+            }
+
+            return checkIns.GetOrAdd(version, static (_, tick) => new Count { LastTick = tick }, now);
+        }
     }
 
     public void In(BoxKind kind, int bytes) => Interlocked.Add(ref bytesIn[(int)kind], bytes);
