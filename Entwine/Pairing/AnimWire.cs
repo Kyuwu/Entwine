@@ -98,7 +98,7 @@ internal static class AnimWire
         record[29] = (byte)(bits >> 36);
     }
 
-    private static ulong Packed(in LineUpOffset apart)
+    internal static ulong Packed(in LineUpOffset apart)
     {
         var turn = ((int)MathF.Round(apart.Turn * PerDegree) % Round + Round) % Round;
         return Steps(apart.Forward, Across) | Steps(apart.Right, Across) << AcrossBits | Steps(apart.Up, Up) << (2 * AcrossBits) | (ulong)turn << (2 * AcrossBits + UpBits);
@@ -107,7 +107,7 @@ internal static class AnimWire
     }
 
     /// <summary> False for one that nobody writes. </summary>
-    private static bool TryUnpack(ulong bits, out LineUpOffset apart)
+    internal static bool TryUnpack(ulong bits, out LineUpOffset apart)
     {
         var (forward, right, up, turn) = (Next(ref bits, AcrossBits), Next(ref bits, AcrossBits), Next(ref bits, UpBits), Next(ref bits, TurnBits));
         apart = AnimApart.Within(new LineUpOffset((forward - Across) / (float)PerMetre, (right - Across) / (float)PerMetre, (up - Up) / (float)PerMetre, turn / (float)PerDegree));

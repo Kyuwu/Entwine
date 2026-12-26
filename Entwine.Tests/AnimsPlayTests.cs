@@ -151,7 +151,9 @@ internal static partial class AnimsPlayTests
         Ways(t);
         Clock(t);
         Leads(t);
+        LastThrusts(t);
         Builds(t);
+        Posed(t);
         Meets(t);
         Opens(t);
         Odd(t);

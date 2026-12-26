@@ -471,8 +471,8 @@ internal static unsafe class CharaMuteChecks
             var fresh = new Configuration();
             config.AnimSounds = true;
             g!.Run(0.1f);
-            Check("whole plugin: the sounds of an animation are off as it comes, its effects too, and pairs see what one plays alone; with them on nobody is silent",
-                fresh is { AnimSounds: false, AnimEffects: false, PairsSeeSolo: true } && AsItWas(me));
+            Check("whole plugin: the sounds of an animation are off as it comes, its effects too; with them on nobody is silent",
+                fresh is { AnimSounds: false, AnimEffects: false } && AsItWas(me));
 
             Ends("the animation of the tab is over, and whatever the game plays is heard", () =>
             {

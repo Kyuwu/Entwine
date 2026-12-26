@@ -37,7 +37,7 @@ internal sealed unsafe partial class CompanionService
     }
 
     private readonly Dictionary<Summoned, Extra> extras = new();
-    private readonly VnavPaths paths = new();
+    private readonly RealmPaths paths = new();
     private readonly Random dice = new();
     private bool leftoversCleared;
 
@@ -51,7 +51,7 @@ internal sealed unsafe partial class CompanionService
         return extra;
     }
 
-    /// <summary> vnavmesh answers. </summary>
+    /// <summary> A plugin that finds paths answers. </summary>
     internal bool PathsPresent => paths.Present;
 
     /// <summary> Before the companions are looked after this frame: the pets that landed since, each noted on the companion it landed on. </summary>

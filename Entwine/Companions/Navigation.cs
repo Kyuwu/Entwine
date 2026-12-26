@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 namespace Entwine.Companions;
 
-/// <summary> Where paths come from: the vnavmesh plugin in the game, made-up walls in the offline checks. </summary>
+/// <summary> Where paths come from: the MappingTheRealm plugin in the game, made-up walls in the offline checks. </summary>
 internal interface IPathSource
 {
     /// <summary> It can be asked: the plugin is there and has a mesh for this place. </summary>

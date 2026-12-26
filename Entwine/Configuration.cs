@@ -282,14 +282,17 @@ public class Configuration : IPluginConfiguration
     /// <summary> The user's companions: characters of their own making that can be summoned beside them. </summary>
     public List<Companions.CompanionConfig>? Companions { get; set; }
 
-    /// <summary> Pairs near the user see what they play alone out of the Animations tab, on the user's body (Anims.AnimService.Lones). </summary>
-    public bool PairsSeeSolo { get; set; } = true;
+    /// <summary> An animation of the Animations tab goes on while the user walks, gliding along. With a pair each screen goes by its own, so it takes both. </summary>
+    public bool AnimWalks { get; set; } = false;
 
     /// <summary> The sounds an animation of the Animations tab brings with it are heard, and what the game plays under it. Off: both are silent, on this computer only. </summary>
     public bool AnimSounds { get; set; } = false;
 
     /// <summary> The effects an animation of the Animations tab asks for show (Anims.AnimEffects). </summary>
     public bool AnimEffects { get; set; } = false;
+
+    /// <summary> Toward a climax an animation for two of the Animations tab makes a last thrust: a stroke of its own ends in deep just as it begins, where it stays; pulled out, it stays just outside (Anims.LastThrust). </summary>
+    public bool AnimLastThrust { get; set; } = true;
 
     /// <summary> The Animations tab: the animations with a heart, by their ids. </summary>
     public List<string>? AnimHearts { get; set; }
@@ -309,8 +312,11 @@ public class Configuration : IPluginConfiguration
     /// <summary> How many of the pairs' companions show at once, 1 to 4: the game's slots for such characters are shared with the user's own companions and with GPose tools. </summary>
     public int PairsCompanionsMost { get; set; } = 2;
 
-    /// <summary> Companions walk round walls and take the stairs, by the paths of the vnavmesh plugin when it is installed. </summary>
+    /// <summary> Companions walk round walls and take the stairs, by the paths of the MappingTheRealm plugin when it is installed. </summary>
     public bool CompanionPaths { get; set; } = true;
+
+    /// <summary> A click or a command can make a companion the game's target, outside fights and duties. The game's server is told of nobody then (<see cref="Interop.TargetGuard"/>). </summary>
+    public bool CompanionsTargetable { get; set; } = true;
 
     /// <summary> The little thing that circles the user. On this screen alone, never sent to pairs. </summary>
     public Companions.OrbiterConfig? Orbiter { get; set; }

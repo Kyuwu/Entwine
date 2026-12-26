@@ -234,10 +234,10 @@ internal sealed class GuideWindow : Window
 
             new(Chapter.More, FontAwesomeIcon.Film, "Animations",
                 () => "The Animations tab has the animations for two from your Penumbra mods, in folders, each as a small moving preview. Click one: it plays on you and a companion, where you stand or sit. "
-                      + "With a pair picked it asks them first, and then plays on both your screens. The two arrows on it swap you round, the heart keeps it under Loved. "
+                      + "With a pair picked it asks them first, and then plays on both your screens; whoever is paired with both of you sees it too. The two arrows on it swap you round, the heart keeps it under Loved. "
                       + "Those in Dances and Solo are for you alone, and your pairs near you see them; in a dance your companion dances along where it stands.",
                 ["animations-with"], () => showMain(MainWindow.Tab.Animations), AnimationChecks,
-                "Walk away or press Stop and it is over. The button beside the search has its sounds and effects, both off at first, and whether pairs see your solos."),
+                "Walk away or press Stop and it is over. The button beside the search has its sounds and effects, both off at first, and whether it goes on while you walk."),
 
             new(Chapter.More, FontAwesomeIcon.Meteor, "A floating friend",
                 () => "Summon, under Floating friends on Companions, brings a little heart that floats round you. Click it for its page: Hand sends it to a hand that is free. New adds more, three at the most. "

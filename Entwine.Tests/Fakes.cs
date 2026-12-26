@@ -154,6 +154,43 @@ internal sealed unsafe class FakeCharacter : IDisposable
         }
     }
 
+    /// <summary> The main skeleton as the game has it once it has read an animation and nobody asked for it in model space yet: right against the bones above, and stale in model space from this bone on. </summary>
+    public void OnlyLocal(int from)
+    {
+        var pose = poses[0];
+        var bones = Partials[0].Bones;
+        if (pose->BoneFlags.Data == null)
+        {
+            pose->BoneFlags.Data = (uint*)Alloc(sizeof(uint) * bones.Count);
+            pose->BoneFlags.Length = bones.Count;
+        }
+
+        for (var i = 0; i < bones.Count; i++)
+        {
+            var (pos, rot) = (bones[i].Pos, bones[i].Rot);
+            if (bones[i].Parent >= 0)
+            {
+                var above = bones[bones[i].Parent];
+                var back = Quaternion.Conjugate(above.Rot);
+                (pos, rot) = (Vector3.Transform(pos - above.Pos, back), Quaternion.Normalize(back * rot));
+            }
+
+            Write(pose->LocalPose.Data + i, pos, rot, bones[i].Scale);
+            pose->BoneFlags.Data[i] = i >= from ? 2u : 0u;
+            if (i >= from)
+                Write(pose->ModelPose.Data + i, new Vector3(9f), Quaternion.Identity, Vector3.One);
+        }
+
+        pose->ModelInSync = 0;
+    }
+
+    /// <summary> And once somebody did ask: all of it is right in model space. </summary>
+    public void InModel()
+    {
+        poses[0]->ModelInSync = 1;
+        ResetPose();
+    }
+
     /// <summary> Takes a partial skeleton's pose away, as while a part of the model is being swapped, or gives it back. </summary>
     public void PoseMissing(int partial, bool missing)
         => (Skel->PartialSkeletons + partial)->HavokPoses[0] = missing ? 0UL : (ulong)poses[partial];

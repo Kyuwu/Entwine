@@ -519,13 +519,15 @@ internal sealed partial class PairService
             : unasked ? Missing(ref line.FromSince, now, NotShownWord, "Your Entwine does not ask you: it can't play it now, or you turned one down a moment ago.")
             : theirs.Asks != 0 ? new PairWay(WayState.Went, "asks") : PairWay.Quiet;
 
-        // Nothing between the two: then what each of them plays alone.
-        var (goes, comes) = (lones.Goes(card.Identity), false);
+        // Nothing between the two: then what each of them plays alone, or with somebody else.
+        var (goes, comes, two) = (lones.Goes(card.Identity), false, lones.Goes(card.Identity) && lones.WithSomebody);
         foreach (var heard in lones.Heard)
             comes |= heard.Pal.Identity == card.Identity;
+        foreach (var heard in lones.HeardOfTwo)
+            two |= comes |= heard.Host.Identity == card.Identity || heard.Guest.Identity == card.Identity;
         var alone = (goes || comes) && line.To.State == WayState.Quiet && line.From.State == WayState.Quiet;
         if (alone)
             (line.To, line.From) = (goes ? new PairWay(WayState.Went, "plays") : PairWay.Quiet, comes ? new PairWay(WayState.Went, "plays") : PairWay.Quiet);
-        card.Call(PairThing.Animation, alone ? "Solo or dance" : null);
+        card.Call(PairThing.Animation, alone ? two ? "With somebody else" : "Solo or dance" : null);
     }
 }

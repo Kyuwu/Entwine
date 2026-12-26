@@ -83,7 +83,7 @@ internal static partial class Shots
 
         // What is watched all along: whether anybody's real place is written, whether anybody ever had anything of an animation on, how much further its clock went in a frame than its speed says (a jump),
         // how fast it was let run at the most, and how many questions the user was asked.
-        public bool PlaceWritten, EverLaid;
+        public bool PlaceWritten, EverLaid, EverIn;
         public double Leaps, Fastest;
         public int Questions;
 
@@ -186,6 +186,7 @@ internal static partial class Shots
             for (var i = 0; i < places.Count; i++)
                 PlaceWritten |= GamePlace(Game.Bodies[i]) != places[i];
             EverLaid |= Laid;
+            EverIn |= Own.Editor.Laid;
             if (Playing && clockBefore <= Layer.Clock)
                 Leaps = Math.Max(Leaps, Layer.Clock - clockBefore - went * Layer.Speed);
             Fastest = Playing ? Math.Max(Fastest, Layer.Speed) : Fastest;

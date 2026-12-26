@@ -185,6 +185,7 @@ internal sealed partial class PairService : IDisposable
     private readonly LoneShare lones = new();
     private readonly List<(string From, LoneSaid? Said)> lonesIn = new();
     private readonly List<(AnimPal Pal, PairLink Link)> lonePals = new();
+    private readonly HashSet<string> duoPals = new(StringComparer.Ordinal);
 
     /// <summary> What the user plays alone, for their pairs, and what those play. </summary>
     public ILonePairs Lones => lones;
@@ -256,16 +257,22 @@ internal sealed partial class PairService : IDisposable
         anims.See(Identity, device, links, animPals, animsWhyNot);
 
         lonePals.Clear();
+        duoPals.Clear();
         foreach (var pal in animPals)
         {
-            if (work.Carried && ((sync?.KnowsOf(pal.Identity) ?? 0) | (work.KnowsOf(pal.Identity) ?? 0)).HasFlag(ToolsWire.Knows.Lones) && LinkWith(pal.Identity) is { } link)
-                lonePals.Add((pal, link));
+            var knows = (sync?.KnowsOf(pal.Identity) ?? 0) | (work.KnowsOf(pal.Identity) ?? 0);
+            if (!work.Carried || !knows.HasFlag(ToolsWire.Knows.Lones) || LinkWith(pal.Identity) is not { } link)
+                continue;
+
+            lonePals.Add((pal, link));
+            if (knows.HasFlag(ToolsWire.Knows.Duos))
+                duoPals.Add(pal.Identity);
         }
 
         // Whoever has it keeps it unless somebody is clearly nearer: two who walk about as far off would else take it from each other all the time.
         float Far(string identity) => here[identity].Distance - (lones.Has(identity) ? 5f : 0f);
         lonePals.Sort((a, b) => Far(a.Pal.Identity).CompareTo(Far(b.Pal.Identity)));
-        lones.See(Identity, device, lonePals);
+        lones.See(Identity, device, lonePals, duoPals);
     }
 
     /// <summary> True while the mailbox in use carries what hands are doing to pairs. </summary>

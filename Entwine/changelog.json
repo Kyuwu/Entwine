@@ -1,6 +1,40 @@
 {
   "versions": [
     {
+      "number": "1.9.1.0",
+      "date": "December 27th 2026",
+      "tagline": "Others can watch now",
+      "sections": [
+        {
+          "title": "Animations",
+          "items": [
+            "Play an animation with a pair and the others near you see it too, as long as they are paired with both of you. They don't need the mod.",
+            "Those for adults only show for others who have adult content on as well.",
+            "While pairing is on, pairs near you always see what you play from the Animations tab. The switch for solos and dances is gone.",
+            "New: Keep playing while walking, in the menu beside the search. Off from the start. You glide along in whatever you were doing. With a pair both of you need it on, and to walk together.",
+            "What you change on a body with LivePose or Brio now stays while an animation plays.",
+            "Others need this version too to see the two of you."
+          ]
+        },
+        {
+          "title": "Companions",
+          "items": [
+            "New: you can target a companion, as you would a player, and use emotes at it. Not in fights or duties. The switch is Can be targeted, under Options on the Companions tab, on from the start.",
+            "Only you know: the game's server is told you target nobody, and others don't see it.",
+            "Companions stand on beds and other furniture when you are up there, instead of sinking into it.",
+            "They find their way round walls with MappingTheRealm now, the plugin that takes the place of vnavmesh. Until you switch, vnavmesh works too."
+          ]
+        },
+        {
+          "title": "Intimate mode",
+          "adult": true,
+          "items": [
+            "New: Final thrust. Toward a climax an animation for two slows into one last stroke that ends deep just as it begins, and stays there for every pulse. With Pull out it stays just outside. It is in the same menu, on from the start, and for you and a companion for now."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.9.0.1",
       "date": "December 26th 2026",
       "tagline": "Companions look right again",

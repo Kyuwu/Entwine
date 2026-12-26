@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Numerics;
 using Dalamud.Game.ClientState.Conditions;
 using Entwine.Deform;
+using Entwine.Interop;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Game.Event;
@@ -106,7 +107,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
         public SceneMember? Member;
 
         public bool Targeted;
-        public bool TargetTold;
+        /// <summary> It is the game's target. </summary>
+        public bool Aimed;
         public int TargetNotes;
         public bool TargetFailed;
 
@@ -171,6 +173,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
     }
 
     private readonly Plugin plugin;
+    private readonly TargetGuard guard;
     private readonly List<Summoned> summoned = new();
 
     /// <summary> Dismissed, and fading out where they stand: no companions any more, only bodies that go in a moment. </summary>
@@ -209,6 +212,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
     public CompanionService(Plugin plugin)
     {
         this.plugin = plugin;
+        guard = new TargetGuard(IsCompanionBody, IsCompanionId);
         Plugin.ClientState.TerritoryChanged += OnTerritoryChanged;
         Plugin.ClientState.Logout += OnLogout;
     }
@@ -984,7 +988,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             }
 
             var spot = FollowSpots.Spot(local.Position, heading.Angle, companion.Spot);
-            if (GroundUnder(spot, local.Position.Y, out var ground))
+            if (GroundUnder(spot, local.Position.Y, local.Position.Y, local.Position.Y, out var ground))
                 spot.Y = ground;
             companion.Steer.Place(spot, local.Rotation);
             Write(companion, chara);
@@ -1243,6 +1247,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         companion.Made = 0;
         companion.Member = null;
         companion.Targeted = false;
+        companion.Aimed = false;
         companion.StandIn.Reset();
 
         if (companion.CustomizeProfile is { } profile)
@@ -1292,6 +1297,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             Plugin.Log.Error(e, "Entwine could not take its companions away while unloading.");
         }
 
+        guard.Dispose();
         disposed = true;
     }
 
@@ -1504,7 +1510,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
             companion.Note = string.Empty;
 
         SetBase(companion, chara, companion.Loop is { } playing ? playing.Main : LegsFor(companion.Shown));
-        companion.TargetTold = false;
         return false;
     }
 
@@ -1573,7 +1578,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 : $"companions: {companion.Name}: {what} was refused ({result.Problem}); tried again in {LookPlan.RetryMs} ms");
     }
 
-    /// <summary> Keeps the companion out of the game's own targeting. </summary>
+    /// <summary> Lets the companion be the game's target while that is allowed, and keeps it out of the game's targeting otherwise. </summary>
     private void Targeting(Summoned companion, Character* chara)
     {
         if (companion.TargetFailed)
@@ -1582,36 +1587,43 @@ internal sealed unsafe partial class CompanionService : IDisposable
         try
         {
             var obj = &chara->GameObject;
+            var condition = Plugin.Condition;
+            var allowed = CompanionTargets.Allowed(Config.CompanionsTargetable, !Config.CompanionsTargetable || guard.Stands(), condition[ConditionFlag.InCombat],
+                condition[ConditionFlag.BoundByDuty] || condition[ConditionFlag.BoundByDuty56] || condition[ConditionFlag.BoundByDuty95], Plugin.ClientState.IsPvPExcludingDen, inGPose || inCutscene);
             var flags = obj->TargetableStatus;
-            if ((flags & ObjectTargetableFlags.IsTargetable) != 0)
+            if ((flags & ObjectTargetableFlags.IsTargetable) != 0 != allowed)
             {
-                obj->TargetableStatus = flags & ~ObjectTargetableFlags.IsTargetable;
+                obj->TargetableStatus = allowed ? flags | ObjectTargetableFlags.IsTargetable : flags & ~ObjectTargetableFlags.IsTargetable;
+                if (!allowed)
+                    Untarget(companion, chara);
                 if (companion.TargetNotes < 4)
                 {
                     companion.TargetNotes++;
-                    FileLog.Write($"companions: {companion.Name}: kept out of the game's targeting (flags 0x{(byte)flags:X2} -> 0x{(byte)obj->TargetableStatus:X2})");
+                    FileLog.Write($"companions: {companion.Name}: {(allowed ? "can be targeted" : "kept out of the game's targeting")} (flags 0x{(byte)flags:X2} -> 0x{(byte)obj->TargetableStatus:X2})");
                 }
-            }
-            else if (!companion.TargetTold)
-            {
-                companion.TargetTold = true;
-                FileLog.Write($"companions: {companion.Name}: not targetable in the game; picked in Entwine, the emote wheel plays for it");
             }
 
             var system = TargetSystem.Instance();
-            if (system != null && system->Target == obj)
-            {
-                Plugin.Targets.Target = null;
-                FileLog.Write($"companions: {companion.Name} was the game's target somehow; that is cleared");
-            }
+            var aimed = system != null && system->Target == obj;
+            if (aimed && !allowed)
+                Untarget(companion, chara);
+            else if (aimed && !companion.Aimed && companion.Pair == null && !companion.Targeted)
+                Select(companion);
+            companion.Aimed = aimed && allowed;
         }
         catch (Exception e)
         {
             companion.TargetFailed = true;
-            Plugin.Log.Warning(e, "Entwine could not keep a companion out of the game's targeting.");
-            FileLog.Write($"companions: {companion.Name}: keeping it out of the game's targeting failed: {e.GetType().Name}: {e.Message}");
+            Plugin.Log.Warning(e, "Entwine could not see to whether a companion can be targeted.");
+            FileLog.Write($"companions: {companion.Name}: seeing to whether it can be targeted failed: {e.GetType().Name}: {e.Message}");
         }
     }
+
+    /// <summary> Whether the character at that address is a companion, or one on its way out. </summary>
+    private bool IsCompanionBody(nint address) => summoned.Exists(c => c.Made == address) || leaving.Exists(c => c.Made == address);
+
+    /// <summary> Whether the game's id is that of a companion, or of one on its way out. </summary>
+    private bool IsCompanionId(ulong id) => summoned.Exists(c => CompanionTargets.IdOf(c.ObjectIndex) == id) || leaving.Exists(c => CompanionTargets.IdOf(c.ObjectIndex) == id);
 
     /// <summary> Picks the companion in Entwine, or lets it go when it is picked already; one at a time. </summary>
     private void Select(Summoned companion)
@@ -1628,7 +1640,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
         companion.Targeted = picked;
         FileLog.Write(picked
-            ? $"companions: {companion.Name} is picked in Entwine; the game's own target is left alone"
+            ? $"companions: {companion.Name} is picked in Entwine: the emote wheel plays for it"
             : $"companions: {companion.Name} is not picked any more");
     }
 
@@ -1921,6 +1933,14 @@ internal sealed unsafe partial class CompanionService : IDisposable
             return false;
         }
 
+        // The user walked off with it (Configuration.AnimWalks): it goes on from here, and is not put back where they came from.
+        if (!asked && with.On && companion.Mode != CompanionMode.Staying && Vector3.Distance(with.Home, user) > WithYou.Leaps)
+        {
+            with.Forget();
+            steer.Rouse();
+            return false;
+        }
+
         // A line-up that begins meanwhile does not wait for it: that is gone to once this lets go of it.
         companion.LineRamp = 0f;
         var (was, before, facingBefore) = (with.On, steer.Position, steer.Facing);
@@ -2055,7 +2075,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         if (moved)
         {
             var from = steer.Teleported ? user.Y : steer.Position.Y;
-            var found = GroundUnder(steer.Position, from, out var ground) || GroundUnder(steer.Position, user.Y, out ground);
+            var found = GroundUnder(steer.Position, from, from, user.Y, out var ground) || GroundUnder(steer.Position, user.Y, from, user.Y, out ground);
             var height = found ? ground : user.Y;
             steer.SetHeight(steer.Teleported ? height : Ground.Ease(steer.Position.Y, height, dt));
         }
@@ -2088,23 +2108,12 @@ internal sealed unsafe partial class CompanionService : IDisposable
         companion.Written = true;
     }
 
-    /// <summary> The height of the ground under a point, looked for straight down from a little above a height. </summary>
-    private static bool GroundUnder(Vector3 at, float fromHeight, out float ground)
+    /// <summary> The height to stand at under a point, looked for straight down from a little above a height: the ground, or a thing on it (<see cref="Ground.Under"/>). </summary>
+    private static bool GroundUnder(Vector3 at, float fromHeight, float feet, float user, out float ground)
     {
-        ground = 0f;
-        try
-        {
-            var origin = new Vector3(at.X, fromHeight + Ground.Above, at.Z);
-            if (!BGCollisionModule.RaycastMaterialFilter(origin, new Vector3(0f, -1f, 0f), out var hit, Ground.Reach))
-                return false;
-
-            ground = hit.Point.Y;
-            return float.IsFinite(ground);
-        }
-        catch (Exception)
-        {
-            return false;
-        }
+        var found = Ground.Under(Windows.ActInput.SolidRay, at, fromHeight, feet, user);
+        ground = found ?? 0f;
+        return found != null;
     }
 
     /// <summary> True while the companion's steering walks it, or its legs still show a walk: a place it is put on (Line up, standing in) is no walk. </summary>

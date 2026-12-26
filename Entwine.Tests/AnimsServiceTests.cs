@@ -124,6 +124,15 @@ internal static class AnimsServiceTests
         t.Check("ends: adult content off ends one for adults and no other", After(here with { Adult = false }, adult: true).Length > 0 && After(here with { Adult = false }, 5f).Length == 0);
         t.Check("ends: walking, and being moved without a key, once it plays", After(here with { Walks = true }) == "you moved" && After(here with { Place = here.Place + new Vector3(0f, 0f, 0.35f) }) == "you moved"
             && After(here with { Place = here.Place + new Vector3(0f, 0f, 0.25f) }, 5f).Length == 0 && After(here with { Walks = true }, plays: false).Length == 0);
+        // With the switch for it on: any way there is, and from where it is switched off again it counts from there.
+        var strolls = Begun();
+        var strolled = string.Empty;
+        var at = here with { Walks = true, MayWalk = true, OtherPlace = new Vector3(3f, 0f, 0f) };
+        for (var i = 0; i < 600; i++)
+            strolled += strolls.Why(at = at with { Place = at.Place + new Vector3(0.05f, 0f, 0f), OtherPlace = at.OtherPlace + new Vector3(0f, 0f, 0.05f) }, dt, true, false);
+        var stands = strolls.Why(at with { Walks = false, MayWalk = false }, dt, true, false);
+        t.Check("ends: not by walking, of either of the two, while it is to go on then; and with that switched off by the next step", strolled.Length == 0 && stands.Length == 0
+            && strolls.Why(at with { MayWalk = false }, dt, true, false) == "you moved" && After(here with { MayWalk = true, Busy = "jump" }).Length > 0);
         t.Check("ends: a place that is not known is no way walked", After(here with { Place = new Vector3(float.NaN) }, 3f).Length == 0);
         t.Check("ends: an emote that begins, not one from before nor its end, nor a pose without a name", After(here with { Loop = "Hug" }) == "you began an emote (Hug)" && After(here with { Loop = "" }, 3f).Length == 0
             && After(here with { Loop = "emote #92" }, 3f).Length == 0 && After(here with { Once = 9 }).Length > 0 && After(here with { Once = 0 }, 3f).Length == 0);

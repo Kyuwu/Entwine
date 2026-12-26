@@ -126,7 +126,7 @@ internal sealed partial class MainWindow
         }
 
         var paths = Config.CompanionPaths;
-        if (Ui.SwitchRow("Walk round walls", "With the vnavmesh plugin they take the stairs too. Without it they come straight.", ref paths))
+        if (Ui.SwitchRow("Walk round walls", "With the MappingTheRealm plugin they take the stairs too. Without it they come straight.", ref paths))
         {
             Config.CompanionPaths = paths;
             Config.Save();
@@ -134,7 +134,15 @@ internal sealed partial class MainWindow
         }
 
         if (paths && !service.PathsPresent)
-            Ui.Wrapped("vnavmesh is not installed.", Theme.Muted);
+            Ui.Wrapped("MappingTheRealm is not installed.", Theme.Muted);
+
+        var targetable = Config.CompanionsTargetable;
+        if (Ui.SwitchRow("Can be targeted", "Click one to target it, as you would a player. Not in fights or duties. Only you know: nothing of it is sent.", ref targetable))
+        {
+            Config.CompanionsTargetable = targetable;
+            Config.Save();
+            FileLog.Write(targetable ? "companions: can be targeted: on" : "companions: can be targeted: off");
+        }
 
         var most = Math.Clamp(Config.PairsCompanionsMost, 1, AtOnce.Length) - 1;
         if (Ui.ChoiceRow("My pairs' companions", "How many of your pairs' companions show at once. The game has few slots for them.", ref most, AtOnce))

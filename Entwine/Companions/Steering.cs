@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Entwine.Deform;
 
 namespace Entwine.Companions;
 
@@ -472,6 +473,48 @@ internal static class Ground
 
     /// <summary> How far down from there ground is looked for. </summary>
     public const float Reach = 8f;
+
+    /// <summary> Up onto a thing that only stops a body, such as a bed or a table, it steps when that is no higher above its feet than this, or no further than this from the height the user is at, in metres. </summary>
+    public const float StepUp = 0.3f, UserWithin = 0.35f;
+
+    /// <summary> A thing's side is nothing to stand on: this much of its facing has to be up. </summary>
+    private const float TopFrom = 0.6f;
+
+    /// <summary> So many things are looked through on the way down, and this far past each, in metres. </summary>
+    private const int ThingsMost = 8;
+    private const float Past = 0.02f;
+
+    /// <summary> The height to stand at under a point, looked for straight down from a little above a height; null for none. The ground always counts.
+    /// A thing on it counts when the user is up on something as high or it is no more than a step, so nobody hops over the tables and chairs they pass. </summary>
+    /// <param name="ray"> Meets the ground and what stops a body. </param>
+    public static float? Under(WorldProbe.Ray ray, Vector3 at, float fromHeight, float feet, float user)
+    {
+        var (top, bottom) = (fromHeight + Above, fromHeight + Above - Reach);
+        for (var i = 0; i <= ThingsMost && top > bottom; i++)
+        {
+            if (ray(new Vector3(at.X, top, at.Z), -Vector3.UnitY, top - bottom) is not { } met || !float.IsFinite(met.Point.Y))
+                return null;
+
+            var height = met.Point.Y;
+            if ((met.Material & WorldProbe.CursorBit) != 0)
+                return height;
+
+            if (!WorldProbe.Unseen(met.Material) && Up(met) >= TopFrom && (height - feet <= StepUp || MathF.Abs(height - user) <= UserWithin))
+                return height;
+
+            top = MathF.Min(top, height) - Past;
+        }
+
+        return null;
+    }
+
+    /// <summary> How much of the facing of what was met is up or down, 0 to 1. </summary>
+    private static float Up(WorldProbe.Met met)
+    {
+        var facing = met.Normal.LengthSquared() > 0.25f ? met.Normal : Vector3.Cross(met.B - met.A, met.C - met.A);
+        var length = facing.Length();
+        return length > 1e-9f ? MathF.Abs(facing.Y) / length : 0f;
+    }
 
     public static float Ease(float now, float ground, float dt)
     {

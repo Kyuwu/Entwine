@@ -784,7 +784,11 @@ internal sealed class PairLive
 
         if (anim?.Lone is { } lone)
         {
-            LoneWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), lone, now + (long)trip);
+            var record = plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes);
+            if (lone.Duo is { } two)
+                DuoWire.Write(record, lone, two, now + (long)trip);
+            else
+                LoneWire.Write(record, lone, now + (long)trip);
             count++;
             animated++;
             had |= BoxParts.Anim;
@@ -1443,9 +1447,9 @@ internal sealed class PairLive
                 continue;
             }
 
-            if (record[4] == LoneWire.Kind)
+            if (record[4] is LoneWire.Kind or DuoWire.Kind)
             {
-                if (newer && state is { LoneNew: true, Lone: null } && LoneWire.TryRead(record, state.AnimWritten, out var alone))
+                if (newer && state is { LoneNew: true, Lone: null } && (LoneWire.TryRead(record, state.AnimWritten, out var alone) || DuoWire.TryRead(record, state.AnimWritten, out alone)))
                 {
                     state.Lone = alone;
                     had |= BoxParts.Anim;

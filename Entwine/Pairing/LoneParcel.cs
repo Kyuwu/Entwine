@@ -7,12 +7,53 @@ using Entwine.Anims;
 
 namespace Entwine.Pairing;
 
+/// <summary> What lies in the boxes for those who only watch: one for one, or one for two. </summary>
+internal interface IShownParcel
+{
+    byte[] Bytes { get; }
+    int Boxes { get; }
+    uint Mark { get; }
+}
+
+/// <summary> An animation for two as one of them gives it to those who watch: their half of the key, and the whole of it locked with both halves. </summary>
+internal sealed class CoupleParcel : IShownParcel
+{
+    /// <summary> The most it takes, in bytes and in boxes: the lock and the half come on top of the animation. </summary>
+    public const int MostBytes = PairCrypto.CoupleHalf + PairCrypto.AnimLock + AnimParcel.MostBytes, MostBoxes = AnimParcel.MostBoxes + 1;
+
+    /// <summary> What is in it, for whoever made it; null on the other side. </summary>
+    public AnimParcel? Of { get; private init; }
+    public byte[] Bytes { get; private init; } = [];
+    public int Boxes => (Bytes.Length + AnimParcel.BoxBytes - 1) / AnimParcel.BoxBytes;
+    public uint Mark { get; private init; }
+
+    public static CoupleParcel Make(AnimParcel of, byte[] secret, ushort number, bool here, uint couple)
+    {
+        var (host, guest) = (PairCrypto.AnimHalf(secret, number, of.Bytes, true), PairCrypto.AnimHalf(secret, number, of.Bytes, false));
+        return Read([.. here ? host : guest, .. PairCrypto.SealCouple(host, guest, couple, of.Bytes)], of);
+    }
+
+    /// <summary> Any bytes: whether they are something is seen as they are opened. </summary>
+    public static CoupleParcel Read(byte[] bytes, AnimParcel? of = null) => new() { Of = of, Bytes = bytes, Mark = AnimParcel.MarkOf(bytes) };
+
+    /// <summary> Opens it with the halves of both; null when they do not go together or the two did not put the very same there: each only says what they themself play, and an <see cref="InvalidDataException"/> when what is in it is no animation. For a worker. </summary>
+    public static AnimParcel? Open(CoupleParcel here, CoupleParcel comes, uint couple)
+    {
+        const int half = PairCrypto.CoupleHalf;
+        if (here.Bytes.Length <= half || comes.Bytes.Length <= half)
+            return null;
+        var (one, two) = (here.Bytes[..half], comes.Bytes[..half]);
+        return PairCrypto.TryOpenCouple(one, two, couple, here.Bytes[half..], out var bytes) && PairCrypto.TryOpenCouple(one, two, couple, comes.Bytes[half..], out var same) && bytes.AsSpan().SequenceEqual(same)
+            ? AnimParcel.Read(bytes) : null;
+    }
+}
+
 /// <summary>
 /// An animation for one, as the pairs who see the user play it get it: the movement, the way into it, and which faces, sounds and effects belong to it (<see cref="AnimExtras"/>). Not its title, nor which
 /// mod it is from. It is laid on the body of whoever sent it, and on nobody else.
 /// <para> Bytes: 0 version; 1 bits: 1 for adults; two bytes, how many the movement has; two, how many the way in has, 0 for none; the movement; the way in; what comes with them. </para>
 /// </summary>
-internal sealed class LoneParcel
+internal sealed class LoneParcel : IShownParcel
 {
     private const byte Version = 1, AdultBit = 1;
     private const int Head = 6;

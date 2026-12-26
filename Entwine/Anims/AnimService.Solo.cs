@@ -69,6 +69,13 @@ internal sealed partial class AnimService
             var why = them != null && !AnimLayer.TakesPart(them.Runtime) ? "its body takes no part"
                 : them != null && IsHeld(them) ? "another plugin plays an animation on it"
                 : now.Bodies == null && (them == null || !now.Plays && Time() - now.Since > AlongWithin) ? "it is not drawn" : string.Empty;
+            // The user walks on in it and it stands where it was: it comes after them.
+            if (why.Length == 0 && Config.AnimWalks && them != null && deformer.Find(deformer.LocalName) is { } own && System.Numerics.Vector3.Distance(own.Place, them.Place) > AlongMost)
+            {
+                now.CannotAlong = now.Along;
+                why = "you walked off";
+            }
+
             if (why.Length > 0)
                 LetAlong(now, why);
         }
@@ -92,6 +99,9 @@ internal sealed partial class AnimService
 
         FileLog.Write($"animations: {now.Along} dances along in {Called(now.Tile)} from here on");
     }
+
+    /// <summary> And so far off the user may be, in metres, where they go on while they walk. </summary>
+    private const float AlongMost = 8f;
 
     /// <summary> Nobody dances along any more. With the gate held. </summary>
     private void LetAlong(Round now, string why)

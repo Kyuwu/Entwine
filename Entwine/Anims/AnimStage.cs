@@ -48,9 +48,6 @@ internal interface IAnimStage
     /// <summary> Why there is no list at all, in one short line for the tab; empty while there may be one. </summary>
     string Problem { get; }
 
-    /// <summary> Of what the user plays alone right now: that their pairs see it, or why not, in one short line; empty while nothing of that plays or nobody would see it. </summary>
-    string ShareNote { get; }
-
     /// <summary> What may be shown now, in the order of the wall: hearts first. The same list object until it changes. </summary>
     IReadOnlyList<AnimTile> Tiles { get; }
 

@@ -37,7 +37,7 @@ internal sealed partial class ActInput
     private const int ThingLayers = 1;
     private const ulong ThingMask = WorldProbe.CursorBit | WorldProbe.BodyBit, ThingValue = 0;
 
-    private static readonly WorldProbe.Ray SolidRay = static (from, way, reach) => GameRay(from, way, reach, ThingLayers, ThingMask, ThingValue);
+    internal static readonly WorldProbe.Ray SolidRay = static (from, way, reach) => GameRay(from, way, reach, ThingLayers, ThingMask, ThingValue);
 
     /// <summary> The pointer's ray, of length one: from the preview's hook or the game's camera. </summary>
     private bool Pointer(Vector2 screen, out Vector3 from, out Vector3 way)

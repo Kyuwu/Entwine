@@ -145,6 +145,8 @@ internal static partial class Shots
         };
         var (user, hers) = (scene.OffSpot(scene.Aria), scene.OffSpot(scene.Lina));
         scene.Service.Swap();
+        // Made to measure anew on a worker, which gets its time also on a busy computer.
+        scene.Until(static () => false, 60);
         scene.Run(1.2f);
         var (swapped, after) = (View().Offset, scene.OffSpot(scene.Lina));
         AnimCheck(FormattableString.Invariant($"apart: with the parts swapped the second is as far from the first, so for the user she is now {swapped.Right * 100f:F0} cm to the right ({(hers - user).X * 100f:F1} cm before, {(after - scene.OffSpot(scene.Aria)).X * 100f:F1} after), and nobody leaps ({most * 1000f:F0} mm in a frame)"),

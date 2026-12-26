@@ -857,7 +857,8 @@ internal sealed unsafe partial class CompanionService
             var lead = LeadOf(pair, 0f)!;
             pair.OwnerDrawnAt = lead.BodyNewAt;
             var (spot, facing) = wish.State.Anchored ? (wish.State.At, wish.State.Facing) : (FollowSpots.Spot(lead.Position, lead.Heading.Angle, wish.State.Spot), lead.Facing);
-            if (GroundUnder(spot, wish.State.Anchored ? spot.Y : lead.Position.Y, out var ground))
+            var level = wish.State.Anchored ? spot.Y : lead.Position.Y;
+            if (GroundUnder(spot, level, level, lead.Position.Y, out var ground))
                 spot.Y = ground;
             companion.Steer.Place(spot, facing);
             Write(companion, chara);

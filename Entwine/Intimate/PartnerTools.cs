@@ -342,7 +342,7 @@ internal sealed partial class PartnerTools : IDisposable
             if (!member.Runtime.Animated && !theirs)
                 continue;
 
-            var placed = theirs || plugin.Deformer.Anims.Together;
+            var placed = theirs || plugin.Deformer.Anims.Together || plugin.Deformer.PlacedForOthers(member.Name);
             if (ReferenceEquals(member, own))
                 (ownHeld, ownPlaced) = (true, placed);
             else if (heldNames.Add(member.Name) && placed)

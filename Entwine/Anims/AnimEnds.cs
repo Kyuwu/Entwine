@@ -24,6 +24,9 @@ internal readonly record struct AnimSees()
     public bool Walks { get; init; }
     public Vector3 Place { get; init; }
 
+    /// <summary> And that ends nothing: neither a step of the user nor one of the other's (Configuration.AnimWalks). </summary>
+    public bool MayWalk { get; init; }
+
     /// <summary> Where the game has the other one, when that is another player: they walk by themselves. Not finite for a companion, and while they are not drawn. </summary>
     public Vector3 OtherPlace { get; init; } = new(float.NaN);
 
@@ -119,10 +122,12 @@ internal sealed class AnimEnds
         settles = now.Posing ? SettlesIn : MathF.Max(0f, settles - dt);
         if (settles > 0f)
             (loop, once) = (now.Loop, now.Once);
+        else if (now.MayWalk)
+            began = float.IsFinite(now.Place.X) ? now.Place : began;
         else if (now.Walks || float.IsFinite(now.Place.X) && Vector3.Distance(now.Place, began) > MovedMost)
             return "you moved";
 
-        if (settles > 0f || !float.IsFinite(theirs.X))
+        if (settles > 0f || now.MayWalk || !float.IsFinite(theirs.X))
             theirs = now.OtherPlace;
         else if (float.IsFinite(now.OtherPlace.X) && Vector3.Distance(now.OtherPlace, theirs) > MovedMost)
             return TheyMoved;

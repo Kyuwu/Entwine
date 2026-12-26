@@ -135,10 +135,13 @@ internal sealed partial class AnimLayer
         {
             play.Swap(cast);
             spots = spots with { Apart = Apart.Kept };
+            // Whoever gave may take now: a last thrust that is on knows nothing of these parts.
+            thrust.Reset();
         }
         else
         {
             play.Start(cast, at);
+            thrust.Reset();
             Turn++;
         }
 
@@ -156,6 +159,105 @@ internal sealed partial class AnimLayer
         }
 
         return Guest.FreeFor(guest);
+    }
+
+    // ---- the last thrust toward a climax ----
+
+    private readonly LastThrust thrust = new();
+    private Companions.StrokeCue coming;
+    private int comingAge = int.MaxValue;
+
+    /// <summary> For how many frames what was last said of a climax counts: said every frame while intimate mode goes on, and nothing of it must stay when that stops saying it. </summary>
+    private const int ComingKeeps = 3;
+
+    /// <summary> How a climax of the two in it comes near, as the round of intimate mode has it; nothing outside of one. To be said every frame. </summary>
+    public Companions.StrokeCue Coming
+    {
+        get => comingAge <= ComingKeeps ? coming : default;
+        set => (coming, comingAge) = (value, 0);
+    }
+
+    /// <summary> The last thrust before a climax is the animation's to make (<see cref="LastThrust"/>): the user's switch. </summary>
+    public bool LastThrusts { get; set; } = true;
+
+    /// <summary> It is on its last thrust, or held at the end of that. </summary>
+    public bool Thrusts => thrust.On;
+
+    /// <summary> Which way in is, as the user's body stands, and whether it is the user's own that is in: from the last step in which one was while the last thrust was not on. Kept against the body it
+    /// turns with the two; and once the last thrust is on it stays what it was, as with a pull-out the plug is kept out, and another of theirs may be all that is left to see. </summary>
+    private Vector3 inward;
+    private bool userGives, byPose;
+    private int otherFor;
+
+    /// <summary> The depth is read another way only once it has been for this many frames: for a frame or two another plug may be the deepest, and what was learnt of the strokes is
+    /// not to be forgotten for that. </summary>
+    private const int OtherFor = 3;
+
+    /// <summary> How deep the one of the two is in the other, in metres; not a number while nothing is, and in one for one person or with somebody along. </summary>
+    private float SeeDepth()
+    {
+        if (play.People != 2 || Along || on[0] is not { } user || on[1] is not { } other)
+            return float.NaN;
+
+        var (way, gives) = (Vector3.Zero, false);
+        var depth = LastThrust.DepthOf(user, other, ref way, ref gives, out var posed);
+        if (float.IsFinite(depth) && !thrust.On && user.Editor is { Ready: true } editor)
+            (inward, userGives) = (Vector3.Transform(way, Quaternion.Conjugate(editor.RootRotation)), gives);
+
+        // By the pose where the engine follows the strokes, and else by the plug itself: when that becomes the other, what was learnt of the strokes is of another measure. Until it
+        // has stayed the other, nothing is read: a frame or two of nothing is no end of the strokes.
+        if (!float.IsFinite(depth))
+            return depth;
+        if (posed == byPose)
+        {
+            otherFor = 0;
+            return depth;
+        }
+
+        if (++otherFor < OtherFor)
+            return float.NaN;
+        (byPose, otherFor) = (posed, 0);
+        if (!thrust.On)
+            thrust.Reset();
+        return depth;
+    }
+
+    /// <summary> How much further off this one of the two is drawn while it is pulled out, in the world: the one who is moved, or the other where that one would go into the floor
+    /// (<see cref="LastThrust.Slide(Vector3, bool, bool)"/>). Which of them does not change while anybody is drawn away, as the way in stays what it was for as long as the last
+    /// thrust is on. </summary>
+    private Vector3 Slides(int person, bool moves)
+    {
+        // Drawn anew the user is not there for a moment, and the other one stays where they are meanwhile.
+        if (on[0] is { Editor: { Ready: true } editor })
+            userTurn = editor.RootRotation;
+        return thrust.Slide(Vector3.Transform(inward, userTurn), (person == 0) == userGives, moves);
+    }
+
+    private Quaternion userTurn = Quaternion.Identity;
+
+    /// <summary> Time goes on by a frame: as the last thrust has it while that is on, and else at the animation's own pace. </summary>
+    private void Go(float dt, float runs)
+    {
+        var span = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f;
+        if (play.Leads)
+            thrust.Reset();
+
+        // With a pair both screens go by one clock, and the other one may know of no last thrust: there is none then. Switched off or over to a pair in the middle of one, it lets go softly.
+        // Nor in slow motion, slower than any pace it reckons with: only a standstill is waited out.
+        var cue = LastThrusts && Shared == null && (runs <= 0f || Speed * runs >= PaceModel.Least) ? Coming : default;
+        if (!play.Leads && (LastThrusts || thrust.On) && thrust.Step(play.Clock, SeeDepth(), cue, Speed * runs, runs > 0f ? span : 0f, play.Round) is { } moment)
+        {
+            if (thrust.WayInBegins)
+                play.HearAgain();
+            // The hit of that stroke is told as it lands, and not once the hips have done pressing in.
+            if (thrust.Lands && (userGives ? on[0] : on[1]) is { } gives)
+                gives.ThrustLanded = true;
+            play.Go(moment, span);
+        }
+        else
+        {
+            play.Step(dt, Speed * runs);
+        }
     }
 
     /// <summary> Another number for every animation that begins, for whoever plays its sounds; and whether one is on that may be heard. </summary>
@@ -233,6 +335,7 @@ internal sealed partial class AnimLayer
     {
         Stop();
         play.Drop();
+        thrust.Reset();
         Guest.Drop();
         Array.Fill(names, string.Empty);
         Array.Clear(on);
@@ -262,6 +365,7 @@ internal sealed partial class AnimLayer
     public void Frame(IReadOnlyList<Member> members, float dt, float time = 1f, bool other = false)
     {
         step = 0.0;
+        comingAge = Math.Min(comingAge, ComingKeeps) + 1;
         for (var i = 0; !other && i < members.Count; i++)
             members[i].Animated = members[i].Laid = members[i].Everyday = false;
         if (Failure != null)
@@ -300,7 +404,7 @@ internal sealed partial class AnimLayer
         }
 
         step = -play.Clock;
-        play.Step(dt, Speed * (float.IsFinite(time) ? Math.Clamp(time, 0f, 1f) : 1f));
+        Go(dt, float.IsFinite(time) ? Math.Clamp(time, 0f, 1f) : 1f);
         step += play.Clock;
         Apart.Step(dt);
         var changed = false;
@@ -309,10 +413,12 @@ internal sealed partial class AnimLayer
             if (names[i].Length == 0 || on[i] is not { Editor: { Ready: true } editor } member)
                 continue;
 
-            play.Tell(i, member, play.Lay(i, editor, play.People == 2 && Apart.Moves(user: i == 0) ? Apart.Shown : default));
+            var moves = play.People == 2 && Apart.Moves(user: i == 0);
+            play.Tell(i, member, play.Lay(i, editor, moves ? Apart.Shown : default, play.People == 2 ? Slides(i, moves) : default));
             if (!member.Animated)
                 continue;
 
+            SayEdits(i);
             heardAt[i] = editor.GameRootPosition + new Vector3(0f, 0.8f, 0f);
             changed |= member.Race != fits[i].Bones.Model || editor.BonesIn(0) != fits[i].Bones.Names.Length || MathF.Abs(editor.RootScale.Y - fits[i].Size) > 0.01f;
             if (member.IsLocal)
@@ -327,6 +433,18 @@ internal sealed partial class AnimLayer
     {
         if (Failure == null && Guest.Name.Length > 0)
             Guest.Place(host, guest, OnFeet(Guest.Name), dt);
+    }
+
+    /// <summary> Somebody of this name is shown in it, if only on the way back, or is about to be. </summary>
+    public bool Has(string name)
+    {
+        for (var i = 0; name.Length > 0 && i < names.Length; i++)
+        {
+            if (names[i] == name && play.ShowsOn(i))
+                return true;
+        }
+
+        return next != null && Array.IndexOf(nextNames, name) >= 0 || Guest.Shows && Guest.Name == name;
     }
 
     /// <summary> The body of this name that it plays on this frame; null when it does not. </summary>
