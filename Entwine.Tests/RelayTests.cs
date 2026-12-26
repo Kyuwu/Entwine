@@ -490,11 +490,24 @@ internal static class RelayTests
             && Insights.VersionOf("Entwine/1..2") == "other" && Insights.VersionOf("Entwine/1.2.3.4.5") == "other" && Insights.VersionOf("Entwine/1.2\"}") == "other"
             && Insights.VersionOf("curl/8.0") == "other" && Insights.VersionOf(null) == "other" && Insights.VersionOf("Entwine/" + new string('1', 40)) == "other");
 
-        var many = new Insights();
+        long tick = 0;
+        var many = new Insights(() => tick);
         for (var i = 0; i < 100; i++)
             many.CheckIn($"Entwine/9.{i}");
         var versions = many.Write(new MailboxStore(), new Presence(), 0).Split('\n').Count(line => line.StartsWith("entwine_checkins_total{", StringComparison.Ordinal));
         t.Check($"numbers: no more than {Insights.MostVersions} versions are told apart, the rest count as other ({versions} lines)", versions == Insights.MostVersions + 1);
+
+        string Counted() => many.Write(new MailboxStore(), new Presence(), 0);
+        tick = Insights.SilentMs - 1;
+        for (var i = 1; i < Insights.MostVersions; i++)
+            many.CheckIn($"Entwine/9.{i}");
+        many.CheckIn("Entwine/10.0");
+        t.Check("numbers: a new version does not push out one still heard from lately", !Counted().Contains("version=\"10.0\"") && Counted().Contains("version=\"9.0\""));
+        tick = Insights.SilentMs;
+        many.CheckIn("Entwine/10.0");
+        many.CheckIn("Entwine/10.1");
+        t.Check("numbers: it takes the place of one gone silent, and only of that one",
+            Counted().Contains("version=\"10.0\"") && !Counted().Contains("version=\"9.0\"") && Counted().Contains("version=\"9.1\"") && !Counted().Contains("version=\"10.1\""));
 
         int port;
         using (var free = new TcpListener(IPAddress.Loopback, 0))
