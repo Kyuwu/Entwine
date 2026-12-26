@@ -49,6 +49,9 @@ Entwine.WebPreview/publish.ps1   # each time: builds it and puts it in site/live
 
 The page was last checked against the plugin at 1.8.0.0. When a feature changes, change its text here too.
 
+The section "new in 1.9 (testing)" was written from the notes of the testing build 1.9.0.0. When 1.9 is released to everyone: move
+its lines into the sections they belong to, change "1.8 is out" and the "what's missing" line, and build the live preview again.
+
 - No inline styles or scripts: the `Caddyfile` forbids them. Every style goes in `site.css`, every script in `site.js`.
 - The page is openly 18+. It leads with the two main features, holding hands and parts that go in, in that
   order, as its owner asked (2026-12-08).
