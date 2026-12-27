@@ -591,7 +591,8 @@ internal sealed class CumService : IDisposable
         {
             CumWhat.Shot => "shot",
             CumWhat.Squirt => "squirt",
-            CumWhat.ClimaxSeed => "climax",
+            CumWhat.ClimaxSeed => "climax on its way",
+            CumWhat.Comes or CumWhat.ComesSquirting => "climax",
             _ => "push out",
         };
         if (age > CumWire.Fresh)
@@ -606,6 +607,12 @@ internal sealed class CumService : IDisposable
             case CumWhat.Shot:
             case CumWhat.Squirt:
                 StartTrain(key, now - age / 1000.0, said.News.Seed, said.News.What == CumWhat.Squirt);
+                break;
+            case CumWhat.Comes:
+            case CumWhat.ComesSquirting:
+                // In a round with them its pulses come from the round. Else the user watches, and sees it as a press of Cum.
+                if (plugin.Intimate is not { State.Active: true } || ownPartnerKey != key)
+                    StartTrain(key, now - age / 1000.0, said.News.Seed, said.News.What == CumWhat.ComesSquirting);
                 break;
             case CumWhat.PushVagina:
             case CumWhat.PushAnus:
@@ -628,7 +635,7 @@ internal sealed class CumService : IDisposable
     private bool climaxOn;
     private byte climaxSeed;
 
-    /// <summary> Pairs were told of the climax of a round alone. </summary>
+    /// <summary> Pairs who watch were told that the climax is there. </summary>
     private bool soloTold;
 
     /// <summary> What moved last on the way to the climax of a round alone was the floating friend. One that pulls out for it is out before its first pulse, and brought it on all the same. </summary>
@@ -680,6 +687,15 @@ internal sealed class CumService : IDisposable
             if ((ownSquirts || ownHasPenis) && !byFriend)
                 Tell(ownSquirts ? CumWhat.Squirt : CumWhat.Shot, climaxSeed);
             FileLog.Write($"cum: your climax alone, seed {climaxSeed}");
+        }
+
+        // And in a round with somebody those who watch are told at the same moment, by each of the two for their own body.
+        if (!state.Solo && !soloTold && times.Phase == IntimatePhase.Climax && times.StageTime >= Climax.PulseAt[0])
+        {
+            soloTold = true;
+            var mine = !state.Gives && heardSeedKey == ownPartnerKey && now - heardSeedAt < 30.0 ? heardSeed : climaxSeed;
+            if (ownSquirts || state.Gives && ownHasPenis)
+                Tell(ownSquirts ? CumWhat.ComesSquirting : CumWhat.Comes, mine);
         }
 
         var b = giver != 0 ? World.IndexOf(giver) : -1;

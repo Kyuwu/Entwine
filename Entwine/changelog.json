@@ -1,6 +1,28 @@
 {
   "versions": [
     {
+      "number": "1.9.1.1",
+      "date": "December 27th 2026",
+      "tagline": "Now with sound",
+      "sections": [
+        {
+          "title": "Watching others",
+          "adult": true,
+          "items": [
+            "Two of your pairs who play an animation for adults together are heard too: every stroke as it lands, from where they are. The Sounds switch on the Intimate tab counts for them as well.",
+            "A climax in a round of two is seen by every pair near them now, pulse for pulse. Until now only the two saw it, and others saw only what comes from the Cum button.",
+            "They need this version as well for others to see their climax."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            "What pairs get, under Developer tools, said that an animation with somebody else is not sent to the others, though it was. Now it says whether it goes to them, and whose Entwine is too old when it does not."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.9.1.0",
       "date": "December 27th 2026",
       "tagline": "Others can watch now",

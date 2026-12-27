@@ -1694,6 +1694,7 @@ internal sealed unsafe class Deformer
 
         WatchMoves(dt);
         var switches = enabled && stepped && config.AdultContent && config.IntimateMode;
+        WatchedSounds(switches, dt);
         if (!switches && !service.Busy)
         {
             Anims.Coming = default;
@@ -1907,6 +1908,50 @@ internal sealed unsafe class Deformer
 
         return hard;
     }
+
+    /// <summary> What two others do who play an animation together and whom the user watches is heard as the user's own round is, from where they are: by the hits their strokes land, in the
+    /// opening they are in. No climax and no moans: those are of a round, and nobody here knows of theirs. </summary>
+    private void WatchedSounds(bool on, float dt)
+    {
+        foreach (var other in Others)
+        {
+            var (one, two) = on ? other.Two : default;
+            if (one is not { NoAdult: false } || two is not { NoAdult: false })
+            {
+                other.Strokes.Rest(dt);
+                other.StrokesIn = null;
+                continue;
+            }
+
+            var link = LinkEngine.IntimateLinkOf(one);
+            if (link.In && !ReferenceEquals(link.Partner, two))
+                link = default;
+
+            var (sounds, config) = (plugin.Sounds, plugin.Configuration);
+            var heard = other.Strokes;
+            (heard.WetChoice, heard.Weight, heard.Gags) = (config.SoundWetness, config.SoundWeight, config.GagSounds);
+            (heard.PlapPack, heard.MouthPack) = (sounds?.UsesPack(Sound.SoundKind.Plap) == true, sounds?.UsesPack(Sound.SoundKind.Mouth) == true);
+            heard.CumPack = false;
+            var said = LinkEngine.StrokeHeard(link, ref other.StrokesIn);
+            if (said.Socket != null)
+                other.StrokesAt = said.Socket.WorldPos;
+            var mouth = said.Socket?.Setup.Template == PartTemplates.Mouth;
+            layersNow.Clear();
+            var hard = heard.Step(said.Inside, mouth, said.Depth, said.Share, false, dt, layersNow, said.Told);
+            if (hard > 0f)
+            {
+                WatchedHits++;
+                if (!(mouth ? heard.MouthPack : heard.PlapPack))
+                    sounds?.Play(mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap, hard, other.StrokesAt);
+            }
+
+            foreach (var layer in layersNow)
+                sounds?.PlayLayer(layer, other.StrokesAt);
+        }
+    }
+
+    /// <summary> For the offline checks: how many strokes of others were heard since the plugin started. </summary>
+    internal int WatchedHits;
 
     /// <summary> Intimate mode's sounds for this step, while it is on: a plap each time a stroke of the plug that is in reaches its deepest point, a wet one in a mouth, and a gush for each pulse of the climax as it reaches the tip. </summary>
     private void StepSounds(IntimateState state, Member? own, in IntimateLink link, long now, float dt)

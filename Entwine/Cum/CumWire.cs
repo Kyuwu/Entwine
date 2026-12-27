@@ -21,6 +21,11 @@ internal enum CumWhat : byte
 
     /// <summary> The Cum button, key or command of one who comes from the pussy: six pulses squirted. Plugins from before it do not read the record. </summary>
     Squirt = 5,
+
+    /// <summary> The first pulse of a climax in a round with somebody sets off, for those who only watch: shot, or squirted. Whoever the round is with has its pulses from the round itself.
+    /// Plugins from before it do not read the record. </summary>
+    Comes = 6,
+    ComesSquirting = 7,
 }
 
 /// <summary> One cum record sent to a pair: what happened last, when, its seed, and how often they cleaned.
@@ -54,7 +59,7 @@ internal static class CumWire
     public static bool TryRead(ReadOnlySpan<byte> record, out CumNews news)
     {
         news = default;
-        if (record.Length < Bytes || BinaryPrimitives.ReadUInt32LittleEndian(record) != 0 || record[4] != Kind || record[5] != Version || record[10] > (byte)CumWhat.Squirt)
+        if (record.Length < Bytes || BinaryPrimitives.ReadUInt32LittleEndian(record) != 0 || record[4] != Kind || record[5] != Version || record[10] > (byte)CumWhat.ComesSquirting)
             return false;
 
         news = new CumNews(record[6], BinaryPrimitives.ReadUInt16LittleEndian(record[7..]), record[9], (CumWhat)record[10], record[11]);
@@ -79,7 +84,7 @@ internal static class CumWire
     /// <summary> The record to send with a clean. Older plugins cannot read a spit or a squirt, so they would miss the clean too;
     /// either is sent as the climax's seed instead, with the same number. </summary>
     public static CumNews Cleaned(CumNews news, byte climaxSeed)
-        => news.What is CumWhat.PushMouth or CumWhat.Squirt ? news with { What = CumWhat.ClimaxSeed, Seed = climaxSeed } : news;
+        => news.What is CumWhat.PushMouth or CumWhat.Squirt or CumWhat.Comes or CumWhat.ComesSquirting ? news with { What = CumWhat.ClimaxSeed, Seed = climaxSeed } : news;
 
     /// <summary> The number after this one: 1 to 255 and round to 1 again. </summary>
     public static byte Next(byte number) => number >= 255 ? (byte)1 : (byte)(number + 1);

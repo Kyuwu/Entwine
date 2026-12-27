@@ -595,8 +595,9 @@ internal static partial class PairingChecks
             var came = two.Until(() => Arrived(PairThing.Cum, Logged("cum: heard", 0)), 15000);
             Check($"what pairs get: the climax is on both pages, and the cum once Mira's plugin heard of it ({comes}, {Says(Hers(PairThing.Cum))}; there {Says(There(PairThing.Cum))})", comes && came);
             var others = CardOf(aria, Brio);
-            Check($"what pairs get: the round, Adjust and the animation are between the two, and the card of a third one says so ({Says(others[PairThing.Intimate])}; {Says(others[PairThing.SyncAdjust])}; {Says(others[PairThing.Animation])})",
-                new[] { PairThing.Intimate, PairThing.SyncAdjust, PairThing.Animation }.All(thing => others[thing].To is { State: WayState.Not, Word: "not sent", Why: "Stays between you and the one you are with." }));
+            Check($"what pairs get: the round and Adjust are between the two, and the card of a third one says so, and why the animation does not reach them ({Says(others[PairThing.Intimate])}; {Says(others[PairThing.SyncAdjust])}; {Says(others[PairThing.Animation])})",
+                new[] { PairThing.Intimate, PairThing.SyncAdjust }.All(thing => others[thing].To is { State: WayState.Not, Word: "not sent", Why: "Stays between you and the one you are with." })
+                && others[PairThing.Animation] is { Name: "With somebody else", To: { State: WayState.Waits } or { State: WayState.Not, Word: "not sent", Why: "It is not in their box yet." } });
             shoot?.Invoke("round", aria);
 
             // Set apart in the animation itself, which goes with it and not as Adjust does without one.

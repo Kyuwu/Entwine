@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Entwine.Anims;
+using Entwine.Deform;
 using Entwine.Pairing;
 using Entwine.Tests;
 
@@ -23,6 +24,9 @@ internal static partial class Shots
         yield return Evening.For(4.0);
         var off = Off();
         e.Check($"on the third's screen the two are as on theirs: hips, hands, heads and feet {off * 1000f:F0} mm from there at the most", off < 0.04f);
+        var (says, back) = (CardOf(a, j)[PairThing.Animation], CardOf(j, a)[PairThing.Animation]);
+        e.Check($"What pairs get says so on both sides (\"{says.Name}\": {says.To.Word}, {says.To.Why}; there {back.From.Word})", says is { Name: "With somebody else", To: { State: WayState.Went, Word: "plays" } } && says.To.Why.Contains("Mira", StringComparison.Ordinal)
+            && back is { Name: "With somebody else", From.Word: "plays" });
         e.Check("and on the third's screen nobody's place is written, nor is the third on theirs in anything", !j.PlaceWritten && !a.Of(j).Editor.Laid && !m.Of(j).Editor.Laid);
 
         // The parts changed: so it is there too, without the two standing still for it.
@@ -102,9 +106,34 @@ internal static partial class Shots
         j.With(() => j.Game.Config.AdultContent = true);
         yield return new Wait(() => j.Of(a).Editor.Laid && j.Of(m).Editor.Laid, 12.0);
         e.Check("with it on it is", e.Came);
+        var (off, mine) = (j.Game.Deformer.WatchedHits, j.Game.Deformer.SoundsAsked.Sum());
+        yield return new Wait(() => j.Game.Deformer.WatchedHits >= off + 3, 10.0);
+        var link = LinkEngine.IntimateLinkOf(j.Of(a).Member.Runtime);
+        e.Check($"and their strokes are heard there, and none before ({off}, then {j.Game.Deformer.WatchedHits}; in: {link.In}, {link.Depth * 100f:F1} cm), without the third being in a round", e.Came && off == 0 && j.Game.Deformer.SoundsAsked.Sum() == mine);
+
+        // A round of the two with a climax: the third sees each pulse of it, and whoever the round is with sees none twice.
+        foreach (var one in e.Computers)
+            one.With(() => (one.Game.Config.CumEnabled, one.Game.StepsCum) = (true, true));
+        a.With(() => a.Game.Config.ClimaxBuildUp = 1f);
+        yield return new Wait(() => a.Game.Plugin.Intimate.State.Active && m.Game.Plugin.Intimate.State.Active, 8.0);
+        var round = e.Came;
+        yield return Evening.For(1.0);
+        foreach (var one in e.Computers)
+            one.Log.Clear();
+        a.With(() => a.Game.Plugin.Intimate.View.Climax?.Invoke());
+        static int Fills(Computer on) => on.Log.Count(static line => line.Contains("filled to", StringComparison.Ordinal));
+        yield return new Wait(() => Fills(j) >= Entwine.Deform.Climax.Pulses, 25.0);
+        yield return Evening.For(2.5);
+        e.Check($"a climax of the two is seen by the third, pulse for pulse, and nobody sees one twice ({Fills(a)}, {Fills(m)} and {Fills(j)}; heard {j.Log.Count(static line => line.Contains("cum: heard climax", StringComparison.Ordinal))})",
+            round && Fills(a) > 0 && Fills(m) == Fills(a) && Fills(j) == Fills(a) && !j.Game.Plugin.Intimate.State.Active);
         j.With(() => j.Game.Config.AdultContent = false);
         yield return new Wait(() => !j.Of(a).Editor.Laid && !j.Of(m).Editor.Laid, 0.6);
         e.Check("and gone at once when that is switched off", e.Came && a.Playing && m.Playing);
+        var still = j.Game.Deformer.WatchedHits;
+        yield return Evening.For(2.0);
+        e.Check("nor is anything of it heard then", j.Game.Deformer.WatchedHits == still);
+        foreach (var one in new[] { a, m })
+            one.With(() => one.Game.Command("intimate off"));
         a.Stop();
         yield return new Wait(() => j.Home && a.Home && m.Home, 12.0);
         e.Check("over, all three are as the game has them", e.Came);
