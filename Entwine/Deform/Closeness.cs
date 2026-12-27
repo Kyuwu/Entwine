@@ -19,6 +19,9 @@ public enum Closeness
 /// <summary> The steps of <see cref="Closeness"/> over a setup's places. Nothing extra is saved: the step is read from the places that are on. </summary>
 public static class ClosenessRules
 {
+    /// <summary> Whether hands of somebody the user does not know may go on a place, by its ready-made one: as the step Friendly has it. One a player made themself is for people they know. </summary>
+    public static bool ForStrangers(string? template) => PartTemplates.Find(template ?? string.Empty) is { } place && Allows(Closeness.Friendly, place);
+
     /// <summary> Whether a step allows a place. </summary>
     public static bool Allows(Closeness step, PartTemplate place) => step switch
     {

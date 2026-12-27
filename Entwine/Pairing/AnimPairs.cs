@@ -71,13 +71,19 @@ internal readonly record struct AnimBeat(long At, double Clock, float Speed)
 
     /// <summary> What is added to the speed this frame on a screen that has it at <paramref name="clock"/>, so that the two come together: never a jump. </summary>
     /// <param name="round"> After how many seconds everybody in it begins again together: so many of those the two are apart are nothing to take up. 0 when they never do. </param>
-    public float Catch(double clock, long now, double round = 0.0)
+    /// <param name="most"> How much at the most: more than usual for a screen that left the clock of the two for a while, as for a last thrust, and is to be back soon. </param>
+    public float Catch(double clock, long now, double round = 0.0, float most = CatchUp)
     {
         var off = Where(now) - clock;
         if (round > 0.0)
             off = Math.IEEERemainder(off, round);
-        return !double.IsFinite(off) || Math.Abs(off) < Near ? 0f : Math.Clamp((float)Math.Clamp(off, -1.0, 1.0) * PerSecond, -CatchUp, CatchUp);
+        return !double.IsFinite(off) || Math.Abs(off) < Near ? 0f : Math.Clamp((float)Math.Clamp(off, -1.0, 1.0) * (most > CatchUp ? 2f * PerSecond : PerSecond), -most, most);
     }
+
+    /// <summary> How fast a screen lets it run this frame, on its way to the clock of the two: never under half the pace, so that nobody ever stands still for it. </summary>
+    /// <param name="back"> It left that clock for a while, as for a last thrust, and comes back: as much as the pace itself faster, and never more than the game's own speed. </param>
+    public float Toward(double clock, long now, double round = 0.0, bool back = false)
+        => MathF.Max(0.5f * Speed, Speed + Catch(clock, now, round, back ? Math.Clamp(Speed, CatchUp, 1f) : CatchUp));
 }
 
 /// <summary>

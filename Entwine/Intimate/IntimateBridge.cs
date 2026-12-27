@@ -42,7 +42,7 @@ internal static class IntimateBridge
         {
             view.MaySlower = view.MayFaster = view.MayClimax = view.MayAgain = false;
             view.InStep = false;
-            view.ShowSockets = view.MayPickSocket = view.SocketsHereOnly = false;
+            view.ShowSockets = view.MayPickSocket = view.SocketsHereOnly = view.InMouth = false;
             view.ShowFinish = view.MayFinish = view.FinishHereOnly = false;
             view.SocketUsed = view.SocketNote = view.RoleLine = string.Empty;
             view.SocketNoteFresh = false;
@@ -98,6 +98,7 @@ internal static class IntimateBridge
     {
         var sockets = state.Sockets;
         view.ShowSockets = sockets.Shows;
+        view.InMouth = sockets.Mouth;
         view.SocketNames[0] = sockets.NameOf(SocketPick.Vagina);
         view.SocketNames[1] = sockets.NameOf(SocketPick.Anus);
         view.SocketNames[2] = sockets.Shows ? PickSockets.OutsideName : string.Empty;
@@ -312,7 +313,7 @@ internal static class IntimateBridge
         return state.ShownPartner is Member partner && ReferenceEquals(member, partner) ? For(member, state.BodyOf(own: false)) : default;
     }
 
-    private static ClimaxBody For(Member member, ClimaxBody body)
+    internal static ClimaxBody For(Member member, ClimaxBody body)
     {
         if (!member.Setup.Climax)
             return new ClimaxBody { Gives = body.Gives, Rock = body.Rock, Rate = body.Rate, Shown = body.Shown };

@@ -1,6 +1,64 @@
 {
   "versions": [
     {
+      "number": "1.9.2.0",
+      "date": "December 27th 2026",
+      "tagline": "Everyone near sees it now",
+      "sections": [
+        {
+          "title": "Adjust",
+          "items": [
+            "Use Adjust or Line up with somebody, and your other pairs near see the two of you where you see each other. Until now they saw you where the game has you, up to a few metres apart.",
+            "They need this version and adult content on for it.",
+            "New: with a companion, Adjust moves you as well. Pick who moves beside the arrows, them or you, also while an animation plays. For an animation both are kept for the next time."
+          ]
+        },
+        {
+          "title": "Intimate mode",
+          "adult": true,
+          "picture": "1.9.2-watches",
+          "items": [
+            "What a round does to the two of you now shows for every pair near who has adult content on, as it happens: the pace, the climax and pulling out. There is no switch for it.",
+            "Your two emotes go at your pace and in step on their screen as well.",
+            "They hear it too, with their own sounds and at their own volume.",
+            "A round on your own, or with a companion, is seen by pairs near as well. Until now they saw only the end of it.",
+            "Final thrust now works with a pair, not only with a companion, and others see it too.",
+            "To see a round of others you no longer need intimate mode on. That switch is for your own rounds.",
+            "Everybody needs this version for others to see it."
+          ]
+        },
+        {
+          "title": "Pairing",
+          "picture": "1.9.2-everyone",
+          "items": [
+            "Pairing is one bar now, on the Pairs page of the settings: Off, By hand, Auto-ask or Everyone. Each stage does what the one before does, and more.",
+            "New: Everyone. It pairs you with everyone near you who picked it too, without a question, for as long as you are near each other. Off from the start, and it asks you once before it goes on.",
+            "With Everyone they see your setup, companions and dances. Nothing for adults, unless you both switch on Adult content with Everyone.",
+            "You see who is near you through it, can pair with them for real, or keep them away.",
+            "Back to By hand, the pairs Auto-ask found are no longer deleted. They rest, and are there again when you pick it again.",
+            "Auto-ask says what you do now: one of you is asked to send a request, and the other one gets it."
+          ]
+        },
+        {
+          "title": "Notifications",
+          "items": [
+            "New: you choose how Entwine's notifications come, on the General page of the settings. For requests, new pairs, problems and everything else on its own: a pop-up, a line in chat, both or nothing.",
+            "Each can come with one of the game's chat sounds. They are silent until you pick one.",
+            "You can also put them at the left, lower them, let them stay longer, and close them with a click."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "adult": true,
+          "items": [
+            "The intimate menu shows the mouth. Until now it lit up nothing for it, or the place that was used before.",
+            "Move hips without an animation goes by whoever's hips they are, on both your screens. It could move them on one and not on the other.",
+            "What a pair leaves behind stays on every screen for as long as their own look says, not five minutes at the most."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.9.1.1",
       "date": "December 27th 2026",
       "tagline": "Now with sound",
@@ -341,7 +399,6 @@
         {
           "title": "Solo",
           "adult": true,
-          "picture": "1.8-solo",
           "items": [
             "New: Solo is intimate mode for one, with the same menu, pace and climax. Begin with Start on the Intimate tab, the Intimate menu key or /entwine intimate.",
             "Or just begin: with Touch myself on, stroking or fingering yourself for about three seconds starts it. That round ends a few seconds after your hand is off; one begun with Start goes on until you end it.",
@@ -368,7 +425,6 @@
         {
           "title": "Every thrust lands",
           "adult": true,
-          "picture": "1.8-thrusts",
           "items": [
             "New: the body answers every thrust. Before, only the deep ones that hit home gave a jiggle.",
             "Now each one does, in time with the plap and as hard as it lands: butt first, then thighs, and a small wave up the back. The switch for it, On thrusts on the Jiggle card, was called On deep thrusts.",

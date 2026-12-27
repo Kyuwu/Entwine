@@ -28,6 +28,10 @@ internal static partial class AnimsPlayTests
         private bool iMove;
         private Vector3[] last = [];
 
+        /// <summary> The other one is a companion: the user may move either of the two; and where the user is from the first moment on. </summary>
+        public bool Either;
+        public LineUpOffset Own;
+
         /// <summary> The furthest any bone of theirs went in a frame since this was last set to nothing. </summary>
         public float Most;
 
@@ -46,7 +50,7 @@ internal static partial class AnimsPlayTests
             var roles = new AnimRole[2];
             (roles[mine], roles[1 - mine]) = (new AnimRole(parts[mine], made[mine], bodies[0], sizes[0]), new AnimRole(parts[1 - mine], made[1 - mine], bodies[1], sizes[1]));
             var cast = FittedMotion.For(roles, opposite, iMove ? 1 - mine : mine)!;
-            Layer.Begin([cast[mine], cast[1 - mine]], ["0", "1"], [.. bodies.Select((b, i) => new AnimBody(b, sizes[i], true))], goesOn, spots: new AnimSpots(mine, iMove, apart));
+            Layer.Begin([cast[mine], cast[1 - mine]], ["0", "1"], [.. bodies.Select((b, i) => new AnimBody(b, sizes[i], true))], goesOn, spots: new AnimSpots(mine, iMove, apart, Either, Own));
         }
 
         public void Swap()
@@ -105,6 +109,205 @@ internal static partial class AnimsPlayTests
         ApartExactly(t);
         ApartSoftly(t);
         ApartNumbers(t);
+        ApartEither(t);
+        ApartEitherNumbers(t);
+    }
+
+    /// <summary> With a companion the arrows move the one or the other, and only that one goes. </summary>
+    private static void ApartEither(T t)
+    {
+        var facing = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 40f * MathF.PI / 180f);
+        var spot = new Vector3(3f, 0.2f, -2f);
+
+        // Level, for a tail that lies on the floor does so wherever the body is.
+        var goes = SetTo with { Up = 0f };
+        foreach (var opposite in new float?[] { null, 0.8f })
+        {
+            var (moved, stays, chosen, twice) = (0f, 0f, 0f, 0f);
+            foreach (var mine in new[] { 0, 1 })
+            foreach (var (size, other) in new[] { (1f, 1f), (0.95f, 1.08f) })
+            {
+                using var with = new Two(mine, false, opposite, size, other) { Either = true };
+                using var without = new Two(mine, false, opposite, size, other);
+                with.Begin();
+                without.Begin();
+                with.Run(0.5f);
+                without.Run(0.5f);
+                var apart = with.Layer.Apart;
+                var took = apart.Choose(true) && !apart.Choose(true);
+                with.Frame();
+                without.Frame();
+                chosen = MathF.Max(chosen, MathF.Max(Off(with.Bones(0), without.Bones(0)), Off(with.Bones(1), without.Bones(1))));
+
+                // Where the user is to go by the numbers of the other one, who sees them: that frame is the other one's, a half turn round when they stand opposite each other.
+                took &= apart.Place(apart.Rows.With(LineUpAxis.Forward, goes.Forward)) && apart.Place(apart.Rows.With(LineUpAxis.Right, goes.Right)) && apart.Place(apart.Rows.With(LineUpAxis.Turn, goes.Turn));
+                with.Run(1f);
+                without.Run(1f);
+                Vector3[] Moved(Vector3[] bones, LineUpOffset by) => [.. bones.Select(p => spot + Vector3.Transform(Vector3.Transform(Vector3.Transform(p - spot, Quaternion.Conjugate(facing)), by.Turning) + by.Local, facing))];
+                (moved, stays) = (MathF.Max(moved, took ? Off(with.Bones(0), Moved(without.Bones(0), apart.Own)) : 1f), MathF.Max(stays, Off(with.Bones(1), without.Bones(1))));
+                var across = apart.Own.Local with { Y = 0f };
+                var way = opposite == null ? 1f : -1f;
+                moved = MathF.Max(moved, MathF.Abs(across.Z - way * goes.Forward) + MathF.Abs(across.X + way * goes.Right));
+
+                // And then the other one, with the user moved: the user stays there, and that one goes on from where it was.
+                var (user, was) = (apart.Own, with.Bones(1));
+                took = apart.Choose(false) && apart.Nudge(LineUpAxis.Turn, 1, LineUpStep.Small) && apart.Nudge(LineUpAxis.Turn, -1, LineUpStep.Small);
+                with.Run(2f);
+                without.Run(2f);
+                twice = MathF.Max(twice, took && apart.Own == user ? MathF.Max(Off(with.Bones(0), Moved(without.Bones(0), user)), Off(with.Bones(1), without.Bones(1))) : 1f);
+            }
+
+            var how = opposite == null ? "on one spot" : "opposite each other";
+            t.Check($"apart with a companion, {how}: choosing who moves moves nobody ({chosen * 1000f:F2} mm); moved themselves every bone of the user is just that far off ({moved * 1000f:F2} mm out), and the other one does not move at all ({stays * 1000f:F2} mm)",
+                chosen < 1e-5f && moved < 1.2e-3f && stays < 1e-5f);
+            t.Check($"apart with a companion, {how}: and the other one after that, a click there and back: both are where they were ({twice * 1000f:F2} mm)", twice < 1.5e-3f);
+        }
+
+        // Up and down for both together, as on a chair that is too high for them: they are to each other as the animation has them.
+        using var both = new Two { Either = true };
+        both.Begin();
+        both.Run(0.5f);
+        var set = both.Layer.Apart;
+        for (var k = 0; k < 6; k++)
+            set.Nudge(LineUpAxis.Up, 1, LineUpStep.Small);
+        set.Choose(true);
+        var below = set.Rows;
+        for (var k = 0; k < 6; k++)
+            set.Nudge(LineUpAxis.Up, 1, LineUpStep.Small);
+        both.Run(0.5f);
+        t.Check($"apart with a companion: both 6 cm up, one after the other. The user was 6 cm down from the other one's view ({below}) and is level now ({set.Rows}); neither is where the animation has them, so there is something to reset",
+            below.Near(new LineUpOffset(0f, 0f, -0.06f, 0f)) && set.Rows.Near(LineUpOffset.Zero) && set.Own.Near(new LineUpOffset(0f, 0f, 0.06f, 0f)) && set.Shown.Near(new LineUpOffset(0f, 0f, 0.06f, 0f)) && set.Back() && set.Own == LineUpOffset.Zero && !set.Back());
+
+        // It goes on with the parts swapped: the user stays where they were put, and the two parts are to each other as before. And one that begins with it has it from the first moment.
+        using var swapped = new Two { Either = true, Own = new LineUpOffset(0.1f, 0f, 0.05f, 10f) };
+        swapped.Begin(goes);
+        var atOnce = swapped.Layer.Apart.ShownOf(user: true).Near(swapped.Own) && swapped.Layer.Apart.Kept.Near(goes);
+        swapped.Run(1f);
+        var (kept, me) = (swapped.Layer.Apart.Kept, swapped.Layer.Apart.Own);
+        swapped.Most = 0f;
+        swapped.Swap();
+        swapped.Run(1f);
+        t.Check($"apart with a companion: one that begins with the user set off has it from the first moment; swapped, the user is still set off as they were ({swapped.Layer.Apart.Own}) and the parts are to each other as before; nobody leaps ({swapped.Most * 1000f:F0} mm in a frame)",
+            atOnce && swapped.Layer.Apart.Own == me && swapped.Layer.Apart.Kept == kept && swapped.Most < 0.13f);
+
+        // With a pair there is nothing to choose, and what was the user's own with a companion is nothing there.
+        using var pair = new Two { Own = new LineUpOffset(0.1f, 0f, 0f, 0f) };
+        pair.Begin();
+        t.Check("apart: with a pair nobody is to choose who moves, and the user is where the animation has them", !pair.Layer.Apart.Chooses && !pair.Layer.Apart.Choose(true) && !pair.Layer.Apart.MoveMe && pair.Layer.Apart.Own == LineUpOffset.Zero && pair.Layer.Apart.ShownOf(user: true) == LineUpOffset.Zero);
+
+        // The way there is soft for the user too, in clicks and in a leap.
+        using var soft = new Two { Either = true };
+        soft.Begin();
+        soft.Run(1f);
+        soft.Most = 0f;
+        soft.Run(1f);
+        var plain = soft.Most;
+        soft.Most = 0f;
+        soft.Layer.Apart.Choose(true);
+        for (var k = 0; k < 5; k++)
+        {
+            soft.Layer.Apart.Nudge(LineUpAxis.Forward, 1, LineUpStep.Small);
+            soft.Run(0.125f);
+        }
+
+        var clicks = soft.Most;
+        soft.Most = 0f;
+        soft.Layer.Apart.Place(soft.Layer.Apart.Rows.With(LineUpAxis.Turn, 180f));
+        soft.Run(0.5f);
+        var round = soft.Most;
+        soft.Most = 0f;
+        soft.Layer.Apart.Back();
+        soft.Run(0.5f);
+        t.Check($"apart with a companion: the user goes softly ({(clicks - plain) * 1000f:F1} mm more in a frame for clicks, {round * 1000f:F0} for half round, {soft.Most * 1000f:F0} back), and Reset is nothing at all",
+            clicks - plain < 0.004f && round < 0.32f && soft.Most < 0.32f && soft.Layer.Apart.ShownOf(user: true) == LineUpOffset.Zero);
+    }
+
+    private static void ApartEitherNumbers(T t)
+    {
+        var random = new Random(27);
+        float Some(float most) => (random.NextSingle() * 2f - 1f) * most;
+        var there = true;
+        for (var k = 0; k < 2000; k++)
+        {
+            var far = k % 2 == 0 ? 0f : 0.9f;
+            var (own, view) = (AnimApart.Within(new LineUpOffset(Some(1f), Some(1f), Some(0.5f), Some(180f))), AnimApart.Within(new LineUpOffset(Some(1f), Some(1f), Some(0.5f), Some(180f))));
+            there &= AnimApart.Against(AnimApart.Along(own, view, far), view, far).Near(own) && AnimApart.Along(LineUpOffset.Zero, view, far) == view;
+        }
+
+        t.Check("apart with a companion: the two gone along as one piece and counted back is where the user was", there);
+
+        // Any presses in any order: only the one the arrows move goes, neither goes too far, and what the arrows say of their edges is so.
+        var (drift, out1, wrong, edges, presses) = (0f, 0f, 0, 0, 0);
+        foreach (var far in new[] { 0f, 0.8f })
+        foreach (var mine in new[] { 0, 1 })
+        {
+            for (var run = 0; run < 12; run++)
+            {
+                var apart = new AnimApart();
+                apart.Begin(new AnimSpots(mine, false, default, Either: true), far);
+                for (var k = 0; k < 200; k++, presses++)
+                {
+                    if (random.Next(5) == 0)
+                    {
+                        var (me, it) = (apart.Own, AnimApart.Along(apart.Own, apart.View, far));
+                        apart.Choose(!apart.MoveMe);
+                        wrong += apart.Own == me && AnimApart.Along(apart.Own, apart.View, far) == it ? 0 : 1;
+                        continue;
+                    }
+
+                    var axis = (LineUpAxis)random.Next(4);
+                    var (user, other) = (apart.Own, AnimApart.Along(apart.Own, apart.View, far));
+                    var (least, most) = apart.RangeOf(axis);
+                    wrong += least <= most ? 0 : 1;
+                    if (random.Next(3) == 0 && axis != LineUpAxis.Turn && !apart.Opposite)
+                    {
+                        // To the edge, and no further.
+                        var way = random.Next(2) == 0;
+                        apart.Place(apart.Rows.With(axis, way ? most : least));
+                        edges++;
+                        wrong += MathF.Abs(apart.Rows.Of(axis) - (way ? most : least)) < 1.5e-3f ? 0 : 1;
+                        var before = apart.Rows;
+                        apart.Nudge(axis, way ? 1 : -1, LineUpStep.Big);
+
+                        // At the rim of the round a hair to the one side leaves a little room to the other: that much, and no step.
+                        wrong += Vector3.Distance(before.Local, apart.Rows.Local) < 0.04f ? 0 : 1;
+                    }
+                    else
+                    {
+                        apart.Nudge(axis, random.Next(2) * 2 - 1, (LineUpStep)random.Next(3));
+                    }
+
+                    drift = MathF.Max(drift, apart.MoveMe ? Vector3.Distance(AnimApart.Along(apart.Own, apart.View, far).Local, other.Local) : Vector3.Distance(apart.Own.Local, user.Local));
+                    out1 = MathF.Max(out1, MathF.Max(Vector3.Distance(apart.Own.Local, AnimApart.Within(apart.Own).Local), Vector3.Distance(apart.Kept.Local, AnimApart.Within(apart.Kept).Local)));
+                }
+            }
+        }
+
+        t.Check($"apart with a companion, {presses} presses in any order: the one the arrows do not move never goes ({drift * 1000f:F3} mm), nobody goes past a metre ({out1 * 1000f:F2} mm over), and all {edges} edges are where the arrows say ({wrong} not so)",
+            drift < 1e-3f && out1 < 2e-3f && wrong == 0);
+
+        // Dragged for a long time the other one is where it was, to a hair: it is not worked out anew from rounded numbers each time.
+        var drag = new AnimApart();
+        drag.Begin(new AnimSpots(0, false, new LineUpOffset(0.123f, -0.057f, 0.031f, 23.4f), Either: true, Own: new LineUpOffset(0.05f, 0.02f, 0f, -7.7f)), 0f);
+        drag.Step(1f);
+        var at = drag.Shown;
+        drag.Choose(true);
+        for (var k = 0; k < 6000; k++)
+        {
+            drag.Place(drag.Rows with { Forward = 0.2f * MathF.Sin(k * 0.01f), Right = 0.2f * MathF.Cos(k * 0.013f), Turn = 30f * MathF.Sin(k * 0.007f) });
+            drag.Step(1f / 60f);
+        }
+
+        t.Check($"apart with a companion: the user dragged about for 6000 frames leaves the other one to the last digit where it was ({at} and {drag.Shown})", drag.Shown == at && drag.Own != LineUpOffset.Zero);
+        t.Check("apart with a companion: no number moves nobody", !drag.Place(new LineUpOffset(0f, float.NaN, 0f, 0f)));
+
+        // The settings keep where the user was as well, also with the two as the animation has them to each other; and what an Entwine from before wrote reads as nothing of it.
+        List<AnimSetApart> list = [new() { Id = "me", MeUp = 0.06f }, new() { Id = "none" }, new() { Id = "odd", MeAhead = float.NaN }];
+        AnimSetApart.Tidy(list);
+        var written = System.Text.Json.JsonSerializer.Serialize(new AnimSetApart { Id = "x", Ahead = 0.1f, MeRight = -0.2f, MeTurn = 12f });
+        var read = System.Text.Json.JsonSerializer.Deserialize<AnimSetApart>(written)!;
+        var older = System.Text.Json.JsonSerializer.Deserialize<AnimSetApart>("{\"Id\":\"x\",\"Ahead\":0.1}")!;
+        t.Check("apart with a companion: the settings keep where the user was, and read those from before", list is [{ Id: "me" }] && read.Me().Near(new LineUpOffset(0f, -0.2f, 0f, 12f)) && read.Offset().Near(new LineUpOffset(0.1f, 0f, 0f, 0f)) && older.Me() == LineUpOffset.Zero);
     }
 
     private static void ApartExactly(T t)

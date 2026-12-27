@@ -36,7 +36,7 @@ internal sealed partial class PairService
 
     private readonly record struct PetHeard(int Serial, bool Right, bool Foot, bool Played);
 
-    /// <summary> Whom Adjust is on with, as of when the page was made last; empty for nobody. </summary>
+    /// <summary> Whom Adjust is on with, as of when the page was made last; empty for nobody, and <see cref="PairLive.Nobody"/> where it has the user's own body somewhere else with a companion. </summary>
     private string adjustsWith = string.Empty;
 
     /// <summary> The page as it is now, on the game's main thread. Nothing is asked or written for it. </summary>
@@ -76,6 +76,9 @@ internal sealed partial class PairService
                 adjustsWith = who;
         }
 
+        if (adjustsWith.Length == 0 && deformer.Tools is { } own && own.TryShareSpot(out _, out _, out var companion, out _) && companion)
+            adjustsWith = PairLive.Nobody;
+
         // By name, so that nobody changes places as they walk.
         near.Sort(static (a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
         foreach (var seen in near)
@@ -89,7 +92,7 @@ internal sealed partial class PairService
         names.Clear();
         foreach (var link in config.Links ?? [])
         {
-            if (link.IsFor(Identity) && !here.ContainsKey(link.Identity))
+            if (link.IsFor(Identity) && !config.Rests(link) && !here.ContainsKey(link.Identity))
                 names.Add(link.Name);
         }
 
@@ -117,7 +120,7 @@ internal sealed partial class PairService
             MailboxState.BadAddress => "The mailbox's address is wrong: nothing goes to anybody.",
             MailboxState.Unreachable => "The mailbox does not answer: nothing gets through right now.",
             _ when Identity.Length == 0 => "Log in to a character first.",
-            _ when !(config.Links ?? []).Exists(link => link.IsFor(Identity)) => "You have no pairs: nothing goes to anybody.",
+            _ when !(config.Links ?? []).Exists(link => link.IsFor(Identity) && !config.Rests(link)) => "You have no pairs: nothing goes to anybody.",
             _ when !config.Works && config.Enabled => $"Entwine waits while you're {config.Paused}. Your pairs keep your setup and see nothing else.",
             _ when !config.Works => "Entwine is switched off. Your pairs keep your setup and see nothing else.",
             MailboxState.Reachable when live is { Carried: false } => "This mailbox only carries setups and companions.",
@@ -182,7 +185,7 @@ internal sealed partial class PairService
                 (card[thing].To, card[thing].From) = (PairWay.Quiet, PairWay.Quiet);
         }
 
-        SyncLine(card, look, inLive, now);
+        SyncLine(card, look, inLive, shows.Adult, now);
         AnimLine(card, look, now);
         card.SayQuiet(adult);
     }
@@ -219,7 +222,7 @@ internal sealed partial class PairService
     private static PairWay Stays(string word, string why) => new(WayState.Not, word, why);
 
     private const string NotSentWord = "not sent", NotShownWord = "not shown", InPartWord = "in part", AdultOffThere = "Adult content is off on their side.",
-        ClosedOlder = "Their Entwine shows it only where others may touch you.", OnlyTheTwo = "Stays between you and the one you are with.";
+        ClosedOlder = "Their Entwine shows it only where others may touch you.";
 
     /// <summary> Something of the user's that was over before this pair came into sight: nobody told them, and there was nothing to tell. </summary>
     private bool BeforeTheyCame(string who, long at) => hereSince.TryGetValue(who, out var since) && since > at;
@@ -410,13 +413,15 @@ internal sealed partial class PairService
     private void IntimateLine(PairCard card, in Seen seen, in LiveLook look, bool? adultThere, long now)
     {
         var line = card[PairThing.Intimate];
-        var alone = deformer.Intimate is { State.Solo: true };
         var on = (look.On & BoxParts.Intimate) != 0;
-        if (alone)
+        if (!on && deformer.Intimate is { State.Active: true } kept && !kept.TryShare(out _, true))
             line.To = Stays(NotSentWord, Deformer.KeptAlone);
         else if (!on)
             line.To = deformer.Intimate is { State.Active: true } round && !(round.TryShare(out var with) && with.PartnerIndex == seen.ObjectIndex && with.PartnerId == seen.GameObjectId)
-                ? Stays(NotSentWord, OnlyTheTwo) : PairWay.Quiet;
+                ? ((sync?.KnowsOf(card.Identity) ?? 0) | (live?.KnowsOf(card.Identity) ?? 0)).HasFlag(ToolsWire.Knows.Rounds) ? adultThere switch { true => new PairWay(WayState.Went, "watches", "They see what it does to your body."), false => Stays(NotSentWord, AdultOffThere), _ => Stays(NotSentWord, "Their setup is not here yet.") }
+                    : sync?.KnowsOf(card.Identity) == null && live?.KnowsOf(card.Identity) == null ? Stays(NotSentWord, "Nothing was heard of their Entwine yet.")
+                    : Stays(NotShownWord, "Their Entwine is from before 1.9.2.")
+                : PairWay.Quiet;
         else if (adultThere == false)
             line.To = Stays(NotShownWord, AdultOffThere);
         else if ((line.To = LastingTo(line, look, BoxParts.Intimate, now, 4_000)).State == WayState.Went)
@@ -445,7 +450,18 @@ internal sealed partial class PairService
         line.From = now - heard > EventShown ? PairWay.Quiet : deformer.CumService is { On: true } ? Went(now - heard) : Stays(NotShownWord, "Cum is off on your side.");
     }
 
-    private void SyncLine(PairCard card, in LiveLook look, ToolsWire.Knows? knows, long now)
+    /// <summary> Adjust with somebody else, for a pair who can only watch: they see each of the two where that one's own screen has them (PairService.SpotTick). </summary>
+    private PairWay AdjustWatched(string who, bool? adultThere)
+        => sync?.KnowsOf(who) == null && live?.KnowsOf(who) == null ? Stays(NotSentWord, "Nothing was heard of their Entwine yet.")
+            : !((sync?.KnowsOf(who) ?? 0) | (live?.KnowsOf(who) ?? 0)).HasFlag(ToolsWire.Knows.Rounds) ? Stays(NotShownWord, "Their Entwine is from before 1.9.2.")
+            : adultThere switch
+            {
+                true => new PairWay(WayState.Went, "watches", "They see where Adjust has you."),
+                false => Stays(NotSentWord, config.AdultContent ? AdultOffThere : "Their screen does not show Adjust of others."),
+                _ => Stays(NotSentWord, "Their setup is not here yet."),
+            };
+
+    private void SyncLine(PairCard card, in LiveLook look, ToolsWire.Knows? knows, bool? adultThere, long now)
     {
         var line = card[PairThing.SyncAdjust];
         var adjusts = (look.On & BoxParts.Adjust) != 0;
@@ -465,7 +481,7 @@ internal sealed partial class PairService
             : pressSent < look.PressedAt ? now - look.PressedAt < WayTakes ? new PairWay(WayState.Waits, "...") : Stays(NotSentWord, WhyUnsent(look, BoxParts.Sync))
             : knows is { } a && !a.HasFlag(ToolsWire.Knows.Sync) ? Stays(NotShownWord, "Their Entwine does not know Sync.")
             : Went(now - pressSent);
-        PairWay? adjust = others ? Stays(NotSentWord, OnlyTheTwo)
+        PairWay? adjust = others ? AdjustWatched(card.Identity, adultThere)
             : inIt ? theirAnim is { Apart: null } ? Stays(NotShownWord, "Their Entwine does not show Adjust in an animation.") : LastingTo(line, look, BoxParts.Anim, now, 4_000)
             : !adjusts ? null
             : knows is { } b && !b.HasFlag(ToolsWire.Knows.LineUp) ? Stays(NotShownWord, "Their Entwine does not know Adjust.")

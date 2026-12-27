@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Security.Cryptography;
@@ -952,6 +953,27 @@ internal static class PairingTests
         nym.Update(Nym, "ENT1:nym", [toAriaFromNym], Device(), [Aria]);
         nym.StepAsync(CancellationToken.None).Wait();
         t.Check("coming and going: and is said once it is back", aria.GoodbyesWaiting == 0 && nym.ReceivedOf(Aria) == string.Empty);
+
+        // Auto-pairing off and on again: the same pair, back before its last word got out.
+        aria.Update(Aria, SetupA, [toNym], deviceA, []);
+        clock.Pass(PairSync.RetryAfter + TimeSpan.FromSeconds(1));
+        aria.StepAsync(CancellationToken.None).Wait();
+        box.Reachable = false;
+        aria.Update(Aria, SetupA, [], deviceA, []);
+        aria.StepAsync(CancellationToken.None).Wait();
+        var waited = aria.GoodbyesWaiting == 1;
+        aria.Update(Aria, SetupA, [toNym], deviceA, []);
+        t.Check("coming and going: a pair that is back takes its waiting last word away", waited && aria.GoodbyesWaiting == 0);
+        box.Reachable = true;
+        for (var rounds = 0; rounds < 3; rounds++)
+        {
+            clock.Pass(PairSync.RetryAfter + TimeSpan.FromSeconds(1));
+            aria.StepAsync(CancellationToken.None).Wait();
+        }
+
+        clock.Pass(PairSync.FetchEvery + TimeSpan.FromSeconds(1));
+        nym.StepAsync(CancellationToken.None).Wait();
+        t.Check("coming and going: and their box holds the setup, not the last word", nym.ReceivedOf(Aria) == SetupA);
     }
 
     private static bool Readable(byte[] blob, string text)
@@ -1058,6 +1080,65 @@ internal static class PairingTests
             said && notAtOnce && turnedAway.StatusOf(Mira).Published && turnedAway.StatusOf(Mira).Problem.Length == 0);
     }
 
+    /// <summary> Boxes that are only wanted while two players are near each other: read as setup boxes are, gone after ten minutes, with room of their own and never in the file. </summary>
+    private static void BriefBoxes(T t)
+    {
+        var now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+        var store = new MailboxStore(() => now, null, new BoxLimits(128, TimeSpan.FromDays(30), 2), null, new BoxLimits(128, TimeSpan.FromMinutes(10), 3));
+        const string mine = "token-of-the-first-writer";
+        const string theirs = "token-of-somebody-else!!";
+        string Id(int n) => n.ToString("x32");
+        PutOutcome Put(int n, bool brief, string who = mine, byte says = 1) => store.Put(BoxKind.Box, Id(n), [says], who, out _, null, brief);
+
+        t.Check("server, brief: read as a setup box, and only its first writer may write it",
+            Put(1, true) == PutOutcome.Stored && store.TryGet(BoxKind.Box, Id(1), out _, out _) && Put(1, true, theirs) == PutOutcome.NotYours && Put(1, false, theirs) == PutOutcome.NotYours);
+        t.Check("server, brief: counted apart", store.Briefs == 1 && store.Count(BoxKind.Box) == 0);
+        t.Check("server, brief: they have room of their own, and take none from real pairs",
+            Put(2, true) == PutOutcome.Stored && Put(3, true) == PutOutcome.Stored && Put(4, true) == PutOutcome.Full && Put(5, false) == PutOutcome.Stored && Put(6, false) == PutOutcome.Stored
+            && Put(7, false) == PutOutcome.Full && store.Briefs == 3 && store.Count(BoxKind.Box) == 2);
+
+        var file = Path.Combine(Path.GetTempPath(), $"entwine-brief-{Guid.NewGuid():N}.bin");
+        try
+        {
+            store.Save(file);
+            Put(2, true, says: 2);
+            t.Check("server, brief: writing one again is no reason to write the file", !store.Save(file));
+            var after = new MailboxStore(() => now);
+            t.Check("server, brief: none of them is in the file", after.Load(file) == 2 && !after.TryGet(BoxKind.Box, Id(1), out _, out _) && after.TryGet(BoxKind.Box, Id(5), out _, out _));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+
+        now = now.AddMinutes(9);
+        Put(1, true);
+        now = now.AddMinutes(2);
+        t.Check("server, brief: gone ten minutes after the last write, while real pairs' boxes stay",
+            store.TryGet(BoxKind.Box, Id(1), out _, out _) && !store.TryGet(BoxKind.Box, Id(2), out _, out _) && store.TryGet(BoxKind.Box, Id(5), out _, out _));
+        t.Check("server, brief: full of ones that ran out is not full", Put(8, true) == PutOutcome.Stored && Put(9, true) == PutOutcome.Stored && store.Briefs == 3);
+        now = now.AddMinutes(11);
+        store.Sweep();
+        t.Check("server, brief: tidied up, none are left and the count is right", store.Briefs == 0 && store.Count(BoxKind.Box) == 2);
+
+        // One caller makes brief ones and writes them again as if they were not: that would get them setup boxes for a month, past every limit.
+        var made = 0;
+        for (var n = 20; n < 40; n++)
+        {
+            if (Put(n, true) != PutOutcome.Stored)
+                continue;
+            made++;
+            Put(n, false);
+        }
+
+        t.Check($"server, brief: written again without the word, a brief box stays one ({made} made, {store.Briefs} brief, {store.Count(BoxKind.Box)} others)", made == 3 && store.Briefs == 3 && store.Count(BoxKind.Box) == 2);
+        now = now.AddMinutes(11);
+        store.Sweep();
+        t.Check("server, brief: and is gone after its ten minutes", store.Briefs == 0 && store.Count(BoxKind.Box) == 2 && !store.TryGet(BoxKind.Box, Id(20), out _, out _));
+        t.Check("server, brief: a real pair's box written with the word stays as it is", Put(5, true) == PutOutcome.Stored && store.Briefs == 0 && store.Count(BoxKind.Box) == 2);
+        t.Check("server, brief: only setup boxes have them", store.Put(BoxKind.Meet, Id(1), [1], mine, out _, null, brief: true) == PutOutcome.Stored && store.Briefs == 0);
+    }
+
     private static void ServerRules(T t)
     {
         var now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
@@ -1092,6 +1173,7 @@ internal static class PairingTests
         now = now.AddDays(2);
         t.Check("server: and gone after a month", !store.TryGet(BoxKind.Box, id, out _, out _));
         t.Check("server: tidying up removes what ran out", store.Sweep() >= 3 && store.Count(BoxKind.Box) == 0);
+        BriefBoxes(t);
         t.Check("server: which makes room again", store.Put(BoxKind.Box, "33333333333333333333333333333333", [1], mine, out _) == PutOutcome.Stored);
 
         var file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"entwine-boxes-{Guid.NewGuid():N}.bin");

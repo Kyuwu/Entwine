@@ -134,12 +134,12 @@ internal sealed class SkinMap
     public void Build(IReadOnlyList<SpotState> spots, Func<SpotState, bool> allowed) => Build(spots, allowed, hold: false, adult: false);
 
     /// <summary> The same for what a hand does in the game, every frame of an act, so without anything made anew for the asking. </summary>
-    public void Build(List<SpotState> spots, bool hold, bool adult) => Build(spots, null, hold, adult);
+    public void Build(List<SpotState> spots, bool hold, bool adult, bool stranger = false) => Build(spots, null, hold, adult, stranger: stranger);
 
     /// <summary> The same for a body's own hands on it: every place found on it but those on an arm (<see cref="SpotState.OnArm"/>), whatever others are allowed. </summary>
     public void BuildOwn(List<SpotState> spots, bool adult) => Build(spots, null, hold: false, adult, own: true);
 
-    private void Build(IReadOnlyList<SpotState> spots, Func<SpotState, bool>? allowed, bool hold, bool adult, bool own = false)
+    private void Build(IReadOnlyList<SpotState> spots, Func<SpotState, bool>? allowed, bool hold, bool adult, bool own = false, bool stranger = false)
     {
         Nodes.Clear();
         used = 0;
@@ -148,6 +148,8 @@ internal sealed class SkinMap
         for (var i = 0; i < spots.Count; i++)
         {
             var spot = spots[i];
+            if (stranger && !ClosenessRules.ForStrangers(spot.Setup.Template))
+                continue;
             if (!spot.Found || !(allowed != null ? allowed(spot) : (own ? !spot.OnArm : hold ? spot.Setup.Grab : spot.Setup.Pet) && (adult || !spot.Adult)))
                 continue;
 

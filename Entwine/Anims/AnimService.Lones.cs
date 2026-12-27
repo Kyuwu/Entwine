@@ -52,7 +52,7 @@ internal sealed partial class AnimService
         {
             lonePack = null;
             (loneSent, var not) = packed.IsCompletedSuccessfully ? packed.Result : (null, packed.Exception != null ? Kind(packed.Exception) : "it was called off");
-            LoneNote = loneSent != null ? "Your pairs near you see it." : not == AnimTogether.TooLong ? "Too long to show your pairs." : "Your pairs cannot see this one.";
+            LoneNote = loneSent != null ? pairs.AnySeesOf(loneSent.Adult) ? "Your pairs near you see it." : OnlyYou : not == AnimTogether.TooLong ? "Too long to show your pairs." : "Your pairs cannot see this one.";
             FileLog.Write(loneSent != null ? $"animations: {Called(now!)} goes to the pairs near you ({loneSent.Bytes.Length} bytes in {loneSent.Boxes})" : $"animations: {Called(now!)} is not shown to pairs: {not}");
         }
 
@@ -111,6 +111,9 @@ internal sealed partial class AnimService
         public string Name = string.Empty;
         public long OverAt;
     }
+
+    /// <summary> What this pair plays may be for adults, as far as the user and the two of them go. </summary>
+    private bool Grown(Lone lone) => Config.AdultContent && !lone.Heard.Everyday;
 
     private readonly Dictionary<string, Lone> lones = new(StringComparer.Ordinal);
     private EffectShare? effectShare;
@@ -174,10 +177,10 @@ internal sealed partial class AnimService
 
             // Not with Entwine off, nor without a body that takes part, nor on one that walks or that something else moves; and what is for adults only with adult content on, at any moment.
             var may = on && Config.Works && lone.OverAt == 0 && them is { Present: true } && (!them.Walks || lone.Heard.MayWalk) && AnimLayer.TakesPart(them.Runtime) && !lone.Refused && !IsHeld(them) && !InDuoWith(lone.Heard.Pal.Identity)
-                      && !((lone.Adult || lone.ShowsAdult) && !Config.AdultContent);
+                      && !((lone.Adult || lone.ShowsAdult) && !Grown(lone));
             if (!may)
             {
-                if (them == null || !AnimLayer.TakesPart(them.Runtime) || (lone.Adult || lone.ShowsAdult) && !Config.AdultContent || InDuoWith(lone.Heard.Pal.Identity))
+                if (them == null || !AnimLayer.TakesPart(them.Runtime) || (lone.Adult || lone.ShowsAdult) && !Grown(lone) || InDuoWith(lone.Heard.Pal.Identity))
                 {
                     layer.Drop();
                     lone.ShowsAdult = lone.ShowsMods = false;
@@ -205,8 +208,8 @@ internal sealed partial class AnimService
             }
         }
 
-        lone.Effects.Tick(layer, deformer.Gate, lone.Out ??= effectShare?.Take(), Config.AdultContent, dt, Config.AnimEffects);
-        lone.Sounds.Tick(layer, deformer.Gate, SoundOut, !Config.AnimSounds || lone.ShowsMods && !Config.AdultContent, dt, lone.Effects);
+        lone.Effects.Tick(layer, deformer.Gate, lone.Out ??= effectShare?.Take(), Grown(lone), dt, Config.AnimEffects);
+        lone.Sounds.Tick(layer, deformer.Gate, SoundOut, !Config.AnimSounds || lone.ShowsMods && !Grown(lone), dt, lone.Effects);
         return lone.OverAt == 0 || now - lone.OverAt < LoneLeaves;
     }
 
@@ -227,7 +230,7 @@ internal sealed partial class AnimService
 
         if (lone is { Fitted: null, Work: null } && lone.Busy is not { IsCompleted: false })
         {
-            var (parcel, body, from, mods) = (lone.Heard.Parcel, lone.Body.Value, Cues(), Config.AdultContent);
+            var (parcel, body, from, mods) = (lone.Heard.Parcel, lone.Body.Value, Cues(), Grown(lone));
             KnowBodies(parcel.Movement.Model);
             lone.Busy = lone.Work = Task.Run(() => LoneOpen(parcel, body, from, mods));
         }
@@ -237,9 +240,9 @@ internal sealed partial class AnimService
             lone.Work = null;
             var (motion, adult, holds) = done.IsCompletedSuccessfully ? done.Result : (null, true, false);
             (lone.Fitted, lone.Adult, lone.Refused) = (motion, adult, motion == null || !holds);
-            if (lone.Refused || adult && !Config.AdultContent)
+            if (lone.Refused || adult && !Grown(lone))
             {
-                FileLog.Write($"animations: what {them.Name}, a pair, plays alone is not shown: {(lone.Refused ? "it cannot be laid on their body" : "it is for adults, and adult content is off")}");
+                FileLog.Write($"animations: what {them.Name}, a pair, plays alone is not shown: {(lone.Refused ? "it cannot be laid on their body" : "it is for adults, and that is off here or with them")}");
                 return;
             }
 

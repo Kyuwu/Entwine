@@ -194,6 +194,18 @@ internal sealed record SharedCompanions(IReadOnlyList<SharedCompanion> Companion
 /// <summary> The user's companions as a line of text for their pairs' companion boxes, and back. </summary>
 internal static class CompanionShare
 {
+    /// <summary> What a companion box says, for somebody the user does not know: the same without hands on places for adults, with the same stamp. </summary>
+    public static string ForStrangers(string code)
+    {
+        if (code.Length == 0 || !TryDecode(code, out var said, out _))
+            return string.Empty;
+
+        var list = new List<SharedCompanion>(said.Companions.Count);
+        foreach (var companion in said.Companions)
+            list.Add(companion with { Pins = PlacedPins.Everyday(companion.Pins) });
+        return Encode(list, said.Stamp * 60_000L);
+    }
+
     public const string Prefix = "ENTC1:";
 
     /// <summary> As many companions as one box says: as many as can be out at once. </summary>

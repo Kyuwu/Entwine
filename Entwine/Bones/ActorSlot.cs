@@ -33,6 +33,18 @@ internal sealed unsafe class ActorSlot
         Bone.Invalidate();
     }
 
+    /// <summary> The same for somebody known only by their place in the game's object table and their id. </summary>
+    public void Set(int objectIndex, ulong gameObjectId)
+    {
+        IsSet = true;
+        ObjectIndex = objectIndex;
+        GameObjectId = gameObjectId;
+        Name = string.Empty;
+        gposeCopyIndex = -1;
+        ResolvedIndex = -1;
+        Bone.Invalidate();
+    }
+
     public BoneSample Read(bool inGPose)
     {
         var actor = Resolve(inGPose, out var status);

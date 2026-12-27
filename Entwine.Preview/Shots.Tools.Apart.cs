@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Entwine.Anims;
@@ -48,15 +49,39 @@ internal static partial class Shots
             Playing(words, Juno, LineUpOffset.Zero, both: false);
             ToolsCheck($"an animation plays, nothing set: it is not called lined up (\"{words.Status()}\"), folded it reads \"{LineUpNudges.Summary(default, inAnimation: true)}\", and the tips say what is so (\"{words.LineUp.LineUpTip()}\", \"{words.LineUp.ResetTip()}\", \"{words.LineUp.ButtonTip()}\")",
                 words.Status() == "adjusting with Juno" && words.LineUp is { Exact: false, AtReal: true } && words.LineUp.LineUpTip() == AnimLayer.Words && words.LineUp.ResetTip() == "You are both as the animation has you."
-                && words.LineUp.ButtonTip() == "On, only on your screen. Click to hide the arrows: what you set stays." && LineUpNudges.Summary(default, inAnimation: true) == "as the animation has you");
+                && words.LineUp.ButtonTip() == "On, only on your screen. Click to hide the arrows: what you set stays." && LineUpNudges.Summary(default, inAnimation: true) == "as the animation has you" && LineUpNudges.Summary(default, me: true, inAnimation: true, bothMoved: true) == "both moved together");
             words.LineUp.Offset = new LineUpOffset(0.8f, 0.6f, 0.5f, 0f);
             ToolsCheck("an animation plays: at the edge the arrows that go on are dim, and those back are not", words.LineUp.AtEdge(LineUpAxis.Forward, 1) && words.LineUp.AtEdge(LineUpAxis.Right, 1) && words.LineUp.AtEdge(LineUpAxis.Up, 1) && !words.LineUp.AtEdge(LineUpAxis.Forward, -1) && !words.LineUp.AtEdge(LineUpAxis.Turn, 1));
             (words.LineUp.Offset, words.LineUp.Opposite, words.LineUp.Stuck) = (new LineUpOffset(1.5f, 0f, 0f, 70f), true, Anims.AnimApart.HalfRound | Anims.AnimApart.Bit(LineUpAxis.Turn, 1));
             ToolsCheck($"an animation plays, opposite each other: what has no room is dim and says so (\"{words.LineUp.HalfTurnTip()}\"), and the rest is not, however far off she is",
                 words.LineUp is { MayHalfTurn: false } && words.LineUp.HalfTurnTip() == LineUpView.AsFar && words.LineUp.AtEdge(LineUpAxis.Turn, 1) && !words.LineUp.AtEdge(LineUpAxis.Turn, -1) && !words.LineUp.AtEdge(LineUpAxis.Forward, 1) && !words.LineUp.AtEdge(LineUpAxis.Right, 1));
 
+            // With a companion who moves is to choose there too: beside Line up and Reset, also with a long name.
+            foreach (var scale in new[] { 1f, 1.5f })
+            {
+                foreach (var who in new[] { Juno, LongPartner })
+                {
+                    var size = new Vector2(470, 760) * scale;
+                    var movers = new List<bool>();
+                    var (_, main, tools) = InStepScene(t =>
+                    {
+                        Playing(t, who, Nudged, both: false);
+                        (t.LineUp.Chooses, t.LineUp.Mover) = (true, movers.Add);
+                    });
+                    PartsEditor.ToolsFor = _ => tools;
+                    using var rig = new ToolsRig(main, size + new Vector2(40), new Vector2(20), size, scale, Palette.Entwine);
+                    var (_, row) = CardSeen(rig);
+                    rig.Click(new Vector2(row.MoverEnds - 8f * scale, row.ResetAt.Y));
+                    ToolsCheck($"card at {scale * 100f:0} %, an animation with a companion plays: who moves is to choose, and fits beside Line up ({row.MoverEnds:F0} before {row.ExactBegins:F0}); a click on Me picks that ({string.Join(", ", movers)})",
+                        row.MoverEnds < row.ExactBegins && movers is [true]);
+                }
+            }
+
             foreach (var (name, scale) in new[] { ("100", 1f), ("150", 1.5f) })
             {
+                var both = new IntimateWindow(ToolsMoment(t => { Playing(t, "Lina Faye", Nudged, both: false); (t.LineUp.Chooses, t.LineUp.MoveMe, t.LineUp.Mover) = (true, true, static _ => { }); Array.Fill(t.LineUp.Room, (-1f, 1f)); }, partner: "Lina Faye", paired: false, sockets: new PickSockets()), () => true) { WindowName = $"Entwine intimate###tools-animation-both-{name}" };
+                Compose($"intimate-menu-tools-animation-both-{name}", new Vector2(470, 640) * scale, scale, null, new Placed(both, new Vector2(24, 24) * scale, Look: Palette.Intimate));
+
                 var (_, main, tools) = InStepScene(t => Playing(t, Juno, Nudged));
                 PartsEditor.ToolsFor = _ => tools;
                 Shoot($"overview-tools-animation-{name}", main, new Vector2(470, 760) * scale, scale);

@@ -264,8 +264,26 @@ public class Configuration : IPluginConfiguration
     /// <summary> While pairing is on, the people a sync plugin (Lightless, Snowcloak, PlayerSync) syncs the user with are asked about while they are near, if they have this on as well. </summary>
     public bool AutoPair { get; set; } = false;
 
-    /// <summary> Characters whose auto-pair the user removed, or whose auto-pair request the user declined or let run out. </summary>
+    /// <summary> How far pairing goes: the bar on the Pairs page. Read out of the two switches it took the place of, so a file from before and the switch on Overview mean what they did. </summary>
+    internal Pairing.PairStage Stage => !PairingEnabled ? Pairing.PairStage.Off : !AutoPair ? Pairing.PairStage.ByHand : Everyone ? Pairing.PairStage.Everyone : Pairing.PairStage.AutoAsk;
+
+    /// <summary> True for a pair auto-pairing made while that is off: it is kept, and nothing goes to it or comes from it until auto-pairing is on again. </summary>
+    internal bool Rests(Pairing.PairLink link) => link.Auto && !AutoPair;
+
+    /// <summary> Characters whose auto-pair the user removed, or whose auto-pair request the user declined or let run out: not asked about again until the user lets them back. </summary>
     public List<string>? AutoPairSkip { get; set; }
+
+    /// <summary> With <see cref="AutoPair"/> on: everybody near who has this on too is a light pair, without a question (<see cref="Pairing.Strangers"/>). </summary>
+    public bool Everyone { get; set; } = false;
+
+    /// <summary> Those light pairs see and do what is for adults as well, where both have this on. </summary>
+    public bool EveryoneAdult { get; set; } = false;
+
+    /// <summary> Characters the user keeps away from that. </summary>
+    public List<string>? EveryoneSkip { get; set; }
+
+    /// <summary> What it means to pair with everyone was said once, and the user turned it on. </summary>
+    public bool EveryoneKnown { get; set; } = false;
 
     /// <summary> Where the mailbox is. </summary>
     public string MailboxUrl { get; set; } = Pairing.HttpMailbox.DefaultAddress;
@@ -362,6 +380,52 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> Fallback for testing: write the bones just before the hooked game function instead of just after it. </summary>
     public bool WriteEarly { get; set; } = false;
+
+    /// <summary> How each kind of notification comes (see <see cref="NoteOf"/>). </summary>
+    public NoteChoice? NoteRequests { get; set; }
+    public NoteChoice? NoteSuccess { get; set; }
+    public NoteChoice? NoteWarnings { get; set; }
+    public NoteChoice? NoteInfo { get; set; }
+
+    /// <summary> Notifications come at the left of the screen instead of the right. </summary>
+    public bool NotesLeft { get; set; } = false;
+
+    /// <summary> How far below the top of the screen notifications begin. </summary>
+    public float NotesDown { get; set; } = 50f;
+
+    /// <summary> How long notifications without a question stay, times their usual time. </summary>
+    public float NotesTime { get; set; } = 1f;
+
+    /// <summary> A click on a notification without a question closes it. </summary>
+    public bool NotesClickCloses { get; set; } = false;
+
+    internal const float NotesDownMost = 800f, NotesTimeLeast = 0.5f, NotesTimeMost = 4f;
+
+    /// <summary> How notifications of a kind come. </summary>
+    internal NoteChoice NoteOf(Windows.ToastKind kind) => kind switch
+    {
+        Windows.ToastKind.Request => NoteRequests ??= new(),
+        Windows.ToastKind.Success => NoteSuccess ??= new(),
+        Windows.ToastKind.Warning => NoteWarnings ??= new(),
+        _ => NoteInfo ??= new(),
+    };
+
+    /// <summary> Puts right what a file may have wrong about notifications. </summary>
+    private void PrepareNotes()
+    {
+        foreach (var kind in Enum.GetValues<Windows.ToastKind>())
+        {
+            var note = NoteOf(kind);
+            note.Sound = Math.Clamp(note.Sound, 0, NoteChoice.Sounds);
+
+            // A question has to show, or nobody can answer it.
+            if (!Enum.IsDefined(note.Where) || (kind == Windows.ToastKind.Request && note.Where is NoteWhere.Chat or NoteWhere.Off))
+                note.Where = NoteWhere.PopUp;
+        }
+
+        NotesDown = float.IsFinite(NotesDown) ? Math.Clamp(NotesDown, 0f, NotesDownMost) : 50f;
+        NotesTime = float.IsFinite(NotesTime) ? Math.Clamp(NotesTime, NotesTimeLeast, NotesTimeMost) : 1f;
+    }
 
     /// <summary> Brings a loaded file up to date and fills in the lists. </summary>
     public void Prepare()
@@ -487,6 +551,8 @@ public class Configuration : IPluginConfiguration
         if (!Enum.IsDefined(TouchFeel))
             TouchFeel = Deform.TouchFeel.Natural;
 
+        PrepareNotes();
+
         static float Share(float volume) => float.IsFinite(volume) ? Math.Clamp(volume, 0f, 1.5f) : 1f;
         foreach (var kind in Enum.GetValues<Sound.SoundKind>())
         {
@@ -526,6 +592,8 @@ public class Configuration : IPluginConfiguration
         Links ??= [];
         AutoPairSkip ??= [];
         AutoPairSkip.RemoveAll(string.IsNullOrWhiteSpace);
+        EveryoneSkip ??= [];
+        EveryoneSkip.RemoveAll(string.IsNullOrWhiteSpace);
         Links.RemoveAll(link => link == null || string.IsNullOrWhiteSpace(link.Identity) || link.SecretBytes() == null);
         foreach (var link in Links)
         {
@@ -709,6 +777,27 @@ public class Configuration : IPluginConfiguration
             throw;
         }
     }
+}
+
+/// <summary> Where a kind of notification shows. </summary>
+public enum NoteWhere
+{
+    PopUp,
+    Both,
+    Chat,
+    Off,
+}
+
+/// <summary> How one kind of notification comes. </summary>
+public sealed class NoteChoice
+{
+    /// <summary> The game has this many chat sounds, &lt;se.1&gt; to &lt;se.16&gt;. </summary>
+    internal const int Sounds = 16;
+
+    public NoteWhere Where { get; set; } = NoteWhere.PopUp;
+
+    /// <summary> The game's chat sound it comes with; 0 for none. </summary>
+    public int Sound { get; set; } = 0;
 }
 
 /// <summary> Where one kind of intimate mode's sounds come from. </summary>

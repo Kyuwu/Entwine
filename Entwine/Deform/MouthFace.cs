@@ -150,8 +150,13 @@ internal sealed partial class PlugState
 
 internal sealed partial class LinkEngine
 {
-    /// <summary> Adult content and intimate mode's own switch are on, as the host says before every step: only then does a mouth go round a plug by itself. </summary>
+    /// <summary> Adult content and intimate mode's own switch are on, as the host says before every step: only then does a mouth go round a plug by itself. That switch is for the user's own
+    /// rounds: see <see cref="MouthMay"/> for those of others. </summary>
     public bool MouthFaces { get; set; } = true;
+
+    /// <summary> This body's mouth may go round a plug here: by the switch, or because somebody else's body is in a round of theirs that this screen shows (Deformer.WatchRounds), which
+    /// needs adult content alone. Never the user's own body by that. </summary>
+    private bool MouthMay(Member owner) => MouthFaces || (AllowAdult && !owner.IsLocal && owner.Climax.Shown > 0f);
 
     /// <summary> How long the mouth face takes to come and to go again, in seconds: as quick as a mouth opens, a little slower to close. </summary>
     private const float MouthRise = 0.15f, MouthFall = 0.35f;
@@ -324,9 +329,9 @@ internal sealed partial class LinkEngine
     internal static bool IsMouthBone(string bone)
         => bone == "j_f_ago" || bone.Contains("lip", StringComparison.Ordinal) || bone.Contains("bero", StringComparison.Ordinal);
 
-    /// <summary> The mouth face is on for this mouth: adult content and intimate mode's own switch, the body's own "Mouth face", and "Opens up" (a mouth that does not open up stays shut). </summary>
+    /// <summary> The mouth face is on for this mouth: it may (<see cref="MouthMay"/>), the body's own "Mouth face", and "Opens up" (a mouth that does not open up stays shut). </summary>
     private bool GoesRound(SocketState socket)
-        => socket.Setup.Template == PartTemplates.Mouth && MouthFaces && socket.Owner.Setup is { Faces: true, MouthFace: true } && !socket.Owner.NoAdult && OpensBySelf(socket) && !socket.Enter.Light;
+        => socket.Setup.Template == PartTemplates.Mouth && MouthMay(socket.Owner) && socket.Owner.Setup is { Faces: true, MouthFace: true } && !socket.Owner.NoAdult && OpensBySelf(socket) && !socket.Enter.Light;
 
     /// <summary> How far a mouth opens by itself with a plug in it (Settle), from how far it would (<paramref name="opened"/>). </summary>
     private float MouthOpening(SocketState socket, float opened) => MouthOpening(socket, opened, MathF.Max(socket.Enter.Depth, socket.Enter.MouthPast));

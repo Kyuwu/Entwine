@@ -282,10 +282,11 @@ internal static class Climax
     }
 }
 
-/// <summary> What the two share of the flow: which change it is, the pace, and the climax if one is on, as milliseconds until its build-up begins (below 0: since it began). RisingIn: the sender's longer build-up is stepping the pace up, and presses Climax in this many milliseconds; 0 for none. </summary>
+/// <summary> What the two share of the flow: which change it is, the pace, and the climax if one is on, as milliseconds until its build-up begins (below 0: since it began). RisingIn: the sender's longer build-up is stepping the pace up, and presses Climax in this many milliseconds; 0 for none.
+/// SaysRock: the sender says whether their own hips rock by themselves where it is they who give (since 1.9.2); Rocks: that they do. </summary>
 internal readonly record struct IntimateShared(ushort Rev, byte Step, bool HasClimax, int ClimaxIn, bool Mine = false, SocketPick Socket = SocketPick.None, ushort SocketRev = 0,
     byte SyncNumber = 0, int SyncAgo = 0, bool KnowsSync = false, bool KnowsLineUp = false, bool KnowsMorePaces = false, int RisingIn = 0,
-    bool KnowsFinish = false, bool PullOut = false, FinishAim Aim = FinishAim.Auto);
+    bool KnowsFinish = false, bool PullOut = false, FinishAim Aim = FinishAim.Auto, bool SaysRock = false, bool Rocks = false);
 
 /// <summary> The flow at one moment, for whoever shows it. </summary>
 internal readonly record struct FlowNow(IntimatePhase Phase, int Step, float Speed, ClimaxNow Climax, bool MaySlower, bool MayFaster, bool MayClimax, bool MayAgain);
@@ -504,6 +505,32 @@ internal sealed class IntimateFlow
         }
 
         return !sameClimax;
+    }
+
+    /// <summary> For whoever only watches a round: it is as its player's screen says, whatever was said before. The same climax said again a little off is the same. </summary>
+    public void Follow(in IntimateShared theirs, long heardAt)
+    {
+        if (theirs.Rev == Rev && theirs.HasClimax == HasClimax && IntimatePace.Clamp(theirs.Step) == Step)
+        {
+            // The same climax at another moment, as when both pressed: gone over to softly.
+            if (HasClimax && heardAt + theirs.ClimaxIn * 1000L is var theirAt && Math.Abs(theirAt - ClimaxAt) > 100_000)
+                (lag, ClimaxAt) = (lag + ClimaxAt - theirAt, theirAt);
+            return;
+        }
+
+        var hadClimax = WasHad(heardAt);
+        (Rev, Step, ClimaxIsMine, lag) = (theirs.Rev, IntimatePace.Clamp(theirs.Step), false, 0);
+        if (theirs.HasClimax)
+        {
+            ClimaxAt = heardAt + theirs.ClimaxIn * 1000L;
+            ClimaxNumber++;
+        }
+        else
+        {
+            ClimaxAt = Never;
+            if (hadClimax)
+                againAt = heardAt;
+        }
     }
 
     /// <summary> One frame on: where the flow is, and the speed the animations of the two are to play at, eased so it never steps. </summary>
@@ -859,14 +886,18 @@ internal static class IntimateWire
 
     private const byte KnowsSyncBit = 4, KnowsLineUpBit = 8, KnowsMorePacesBit = 16, KnowsFinishBit = 64;
 
+    /// <summary> Byte 29 (1.9.2): the sender's own hips, where it is they who give, stay still or rock by themselves. 0 and anything else say nothing of it. </summary>
+    private const byte RockStill = 1, RockGoes = 2;
+
     /// <summary> The longest a rising build-up may be said to last, in tenths of a second. </summary>
     private const int RisingMost = 700;
 
     /// <summary> Where in its loop the sender's own animation is (0 to 255 for once round) and how long the loop is in hundredths of a second; 0 for no loop. </summary>
     public readonly record struct Loop(byte Phase, ushort Hundredths);
 
-    // Reserved, written as zero and not read: bytes 8, 9, 15 and 29, and bits 32 and 128 of byte 5. Earlier dev builds read a cum look from
-    // them when bit 32 was set, so they stay free. Byte 28 is the finish (1.8): bit 1 for a pull-out, the aim above it; read only with bit 64 of byte 5.
+    // Reserved, written as zero and not read: bytes 8, 9 and 15, and bits 32 and 128 of byte 5. Earlier dev builds read a cum look from those bytes and
+    // from byte 29 when bit 32 was set, so bit 32 stays clear for good. Byte 28 is the finish (1.8): bit 1 for a pull-out, the aim above it; read only with bit 64 of byte 5.
+    // Byte 29 is the hips (1.9.2): 1 still, 2 rocking, by the sender's own switch. Every Entwine before wrote 0 there and read nothing from it.
     public static void Write(Span<byte> record, Says says, in IntimateShared flow, Loop loop)
     {
         record[..Bytes].Clear();
@@ -886,6 +917,8 @@ internal static class IntimateWire
         BinaryPrimitives.WriteUInt16LittleEndian(record[26..], (ushort)Math.Clamp((flow.RisingIn + 99) / 100, 0, RisingMost));
         if (flow.KnowsFinish)
             record[28] = (byte)((flow.PullOut ? 1 : 0) | ((byte)flow.Aim << 1));
+        if (flow.SaysRock)
+            record[29] = flow.Rocks ? RockGoes : RockStill;
     }
 
     /// <summary> Reads one record. </summary>
@@ -916,7 +949,7 @@ internal static class IntimateWire
         flow = new IntimateShared(BinaryPrimitives.ReadUInt16LittleEndian(record[12..]), step, record[11] != 0, record[11] != 0 ? climaxIn : 0, record[11] == 2, socket, socketRev,
             record[14], BinaryPrimitives.ReadUInt16LittleEndian(record[6..]), (record[5] & KnowsSyncBit) != 0, (record[5] & KnowsLineUpBit) != 0,
             (record[5] & KnowsMorePacesBit) != 0, Math.Min((int)BinaryPrimitives.ReadUInt16LittleEndian(record[26..]), RisingMost) * 100,
-            knowsFinish, knowsFinish && (record[28] & 1) != 0, aim);
+            knowsFinish, knowsFinish && (record[28] & 1) != 0, aim, record[29] is RockStill or RockGoes, record[29] == RockGoes);
         loop = new Loop(record[20], BinaryPrimitives.ReadUInt16LittleEndian(record[21..]));
         return true;
     }

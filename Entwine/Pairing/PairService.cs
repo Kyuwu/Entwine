@@ -48,6 +48,22 @@ internal enum MailboxState
     Unreachable,
 }
 
+/// <summary> How far pairing goes; each stage does what the one before does, and more. </summary>
+internal enum PairStage
+{
+    /// <summary> Entwine connects to nothing. </summary>
+    Off,
+
+    /// <summary> Pairs are made by asking. </summary>
+    ByHand,
+
+    /// <summary> The people a sync plugin syncs the user with are asked about too. </summary>
+    AutoAsk,
+
+    /// <summary> Everybody near who is on this stage as well is a light pair, without a question. </summary>
+    Everyone,
+}
+
 /// <summary> Entwine's own pairing, tied to the game: it tells the mailbox work who the user is. </summary>
 internal sealed partial class PairService : IDisposable
 {
@@ -62,6 +78,9 @@ internal sealed partial class PairService : IDisposable
 
     /// <summary> Players further away than this, in yalms, are not looked up for requests or marks. </summary>
     private const float NearEnough = 50f;
+
+    /// <summary> How many light pairs, the nearest, are told and heard of what hands do at the moment. </summary>
+    public const int MostLiveLights = 8;
 
     /// <summary> At most this many auto-pairs, so there is always room for pairs made by asking. </summary>
     public const int MaxAutoLinks = 24;
@@ -95,7 +114,7 @@ internal sealed partial class PairService : IDisposable
     /// <summary> The user's companions' exact looks as Glamourer has them, by look box (see Companions.CompanionShare.LookSlots), each as it goes into a box; empty for none. </summary>
     internal Func<IReadOnlyList<string>>? LooksOut = null;
 
-    private sealed record Applied(ulong GameObjectId, string Code, bool Ok);
+    private sealed record Applied(ulong GameObjectId, string Code, bool Ok, Pairs.Trust Trust);
 
     private IMailbox? mailbox;
     private string mailboxAddress = string.Empty;
@@ -108,6 +127,10 @@ internal sealed partial class PairService : IDisposable
     private string lookProblemSaid = string.Empty;
     private PairRequests? requests;
     private AutoPairs? autos;
+    private Strangers? strangers;
+
+    /// <summary> The light pairs as of the last look around, by identity. </summary>
+    private readonly Dictionary<string, PairLink> lights = new(StringComparer.Ordinal);
     private SyncPlugins? syncPlugins;
     private CancellationTokenSource? stop;
     private Task? loop;
@@ -157,14 +180,14 @@ internal sealed partial class PairService : IDisposable
         PairLog.To = FileLog.Write;
 
         deformer.Acted = act => outbox.Enqueue(new Outgoing(act, 0, false, string.Empty, default, default, Ended: false));
-        deformer.Held = (serial, right, place, on, pull) => outbox.Enqueue(new Outgoing(null, serial, right, place, on, pull, Ended: false));
+        deformer.Held = (serial, right, place, on, pull, adult) => outbox.Enqueue(new Outgoing(null, serial, right, place, on, pull, Ended: false, Adult: adult));
         deformer.Released = (serial, right) => outbox.Enqueue(new Outgoing(null, serial, right, string.Empty, default, default, Ended: true));
         deformer.HeldThing = (serial, right, foot, point, normal, along)
             => outbox.Enqueue(new Outgoing(null, serial, right, string.Empty, default, default, Ended: false, Thing: new ThingSaid(ThingWire.LimbOf(right, foot), 0, point, normal, along)));
     }
 
     /// <summary> Something the engine said about the user's own hands: an act that began, or a hold that goes on or is over. </summary>
-    private readonly record struct Outgoing(Deformer.LocalAct? Began, int Serial, bool Right, string Place, System.Numerics.Vector2 On, System.Numerics.Vector3 Pull, bool Ended, ThingSaid? Thing = null);
+    private readonly record struct Outgoing(Deformer.LocalAct? Began, int Serial, bool Right, string Place, System.Numerics.Vector2 On, System.Numerics.Vector3 Pull, bool Ended, ThingSaid? Thing = null, bool Adult = false);
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<Outgoing> outbox = new();
     private PairLive? live;
@@ -186,6 +209,8 @@ internal sealed partial class PairService : IDisposable
     private readonly List<(string From, LoneSaid? Said)> lonesIn = new();
     private readonly List<(AnimPal Pal, PairLink Link)> lonePals = new();
     private readonly HashSet<string> duoPals = new(StringComparer.Ordinal);
+    private readonly HashSet<string> everydayPals = new(StringComparer.Ordinal);
+    private readonly List<AnimPal> lightPals = new();
 
     /// <summary> What the user plays alone, for their pairs, and what those play. </summary>
     public ILonePairs Lones => lones;
@@ -243,9 +268,22 @@ internal sealed partial class PairService : IDisposable
     {
         animPals.Clear();
         animsWhyNot.Clear();
+        everydayPals.Clear();
+        lightPals.Clear();
         foreach (var (identity, seen) in here)
         {
-            animPals.Add(new AnimPal(identity, seen.Name, seen.ObjectIndex, seen.GameObjectId));
+            var pal = new AnimPal(identity, seen.Name, seen.ObjectIndex, seen.GameObjectId);
+
+            // Playing one together takes a real pair. What is played alone goes to light ones too, and what is for adults of that where both want it.
+            if (lights.ContainsKey(identity))
+            {
+                lightPals.Add(pal);
+                if (!BothGrown(identity))
+                    everydayPals.Add(identity);
+                continue;
+            }
+
+            animPals.Add(pal);
 
             // A pair who does nothing writes no live box, and one who only pets says it there: either will do.
             var (setup, box) = (sync?.KnowsOf(identity), work.KnowsOf(identity));
@@ -265,21 +303,22 @@ internal sealed partial class PairService : IDisposable
 
         lonePals.Clear();
         duoPals.Clear();
-        foreach (var pal in animPals)
+        foreach (var pal in animPals.Concat(lightPals))
         {
             var knows = (sync?.KnowsOf(pal.Identity) ?? 0) | (work.KnowsOf(pal.Identity) ?? 0);
-            if (!work.Carried || !knows.HasFlag(ToolsWire.Knows.Lones) || LinkWith(pal.Identity) is not { } link)
+            if (!work.Carried || !knows.HasFlag(ToolsWire.Knows.Lones) || LinkOf(pal.Identity) is not { } link)
                 continue;
 
             lonePals.Add((pal, link));
-            if (knows.HasFlag(ToolsWire.Knows.Duos))
+            if (knows.HasFlag(ToolsWire.Knows.Duos) && !everydayPals.Contains(pal.Identity))
                 duoPals.Add(pal.Identity);
         }
 
         // Whoever has it keeps it unless somebody is clearly nearer: two who walk about as far off would else take it from each other all the time.
-        float Far(string identity) => here[identity].Distance - (lones.Has(identity) ? 5f : 0f);
+        // And a real pair goes before a light one however far off.
+        float Far(string identity) => here[identity].Distance - (lones.Has(identity) ? 5f : 0f) + (lights.ContainsKey(identity) ? 1000f : 0f);
         lonePals.Sort((a, b) => Far(a.Pal.Identity).CompareTo(Far(b.Pal.Identity)));
-        lones.See(Identity, device, lonePals, duoPals);
+        lones.See(Identity, device, lonePals, duoPals, everydayPals);
     }
 
     /// <summary> True while the mailbox in use carries what hands are doing to pairs. </summary>
@@ -299,8 +338,10 @@ internal sealed partial class PairService : IDisposable
 
         ActsTick(work);
         IntimateTick(work);
+        RoundTick(work);
         SyncTick(work);
         LineUpTick(work);
+        SpotTick(work);
         CumTick(work);
         AnimTick(work);
     }
@@ -338,7 +379,7 @@ internal sealed partial class PairService : IDisposable
                 else if (said.Thing is { } thing)
                     work.HoldOnThing(said.Serial, thing);
                 else
-                    work.HoldOn(said.Serial, said.Right, said.On, said.Pull, said.Place);
+                    work.HoldOn(said.Serial, said.Right, said.On, said.Pull, said.Place, said.Adult);
                 continue;
             }
 
@@ -474,6 +515,61 @@ internal sealed partial class PairService : IDisposable
     private long intimateFollowsAt;
 
     /// <summary> Every frame: what intimate mode is at on this screen goes into the partner's box, and what the partner's screen says is handed to the flow. </summary>
+    private readonly List<string> roundPals = new();
+    private bool roundAlone;
+    private readonly List<RoundIn> roundsIn = new();
+
+    /// <summary> A round with a pair is seen by the other pairs near: each of the two tells them of their own body in it, and what pairs tell of theirs is shown on them here. </summary>
+    private void RoundTick(PairLive work)
+    {
+        var service = deformer.Intimate;
+        var shares = service is { Sharing: true } && work.Carried;
+        roundPals.Clear();
+        if (shares && service!.TryShare(out var said, true))
+        {
+            // Alone, with a companion or with somebody who is no pair it is nobody's to hear as theirs: only those who watch get it.
+            var partner = said.PartnerIndex >= 0 && Named(said.PartnerIndex, said.PartnerId) is { Length: > 0 } named && SharedWith(named) ? named : string.Empty;
+            if (partner.Length == 0)
+            {
+                if (work.SayIntimate(PairLive.Nobody, said.Says, said.Flow, said.Dirty) && said.Dirty)
+                    service.Told();
+                roundAlone = true;
+            }
+            else
+            {
+                roundAlone = false;
+            }
+
+            foreach (var (identity, seen) in here)
+            {
+                // Not somebody from before, and not a pair who has adult content off.
+                if (identity != partner && SharedWith(identity) && ((sync?.KnowsOf(identity) ?? 0) | (work.KnowsOf(identity) ?? 0)).HasFlag(ToolsWire.Knows.Rounds)
+                    && deformer.PairShows(seen.ObjectIndex, seen.GameObjectId).Adult == true)
+                    roundPals.Add(identity);
+            }
+
+            work.SayRound(roundPals, said.Has, said.Pick);
+        }
+        else
+        {
+            if (roundAlone)
+                work.NoIntimate();
+            roundAlone = false;
+            work.SayRound(null, RoundWire.Has.None);
+        }
+
+        roundsIn.Clear();
+        work.TakeRounds(roundsIn);
+        foreach (var heard in roundsIn)
+        {
+            if (service is not { Watching: true } || !work.Carried || !SharedWith(heard.From) || !here.TryGetValue(heard.From, out var from))
+                continue;
+
+            var with = heard.With.Length > 0 && here.TryGetValue(heard.With, out var other) ? (other.ObjectIndex, other.GameObjectId) : (-1, 0UL);
+            deformer.HearRound(from.ObjectIndex, from.GameObjectId, with.Item1, with.Item2, heard.Says, heard.Flow, heard.Has, heard.Age);
+        }
+    }
+
     private void IntimateTick(PairLive work)
     {
         var service = deformer.Intimate;
@@ -612,7 +708,7 @@ internal sealed partial class PairService : IDisposable
         work.TakePresses(pressesIn);
         foreach (var press in pressesIn)
         {
-            if (!here.TryGetValue(press.From, out var from))
+            if (!SharedWith(press.From) || !here.TryGetValue(press.From, out var from))
                 continue;
 
             if (press.Number != 0 && !(press.First && press.Age > ToolsWire.PressFresh))
@@ -725,17 +821,61 @@ internal sealed partial class PairService : IDisposable
         }
     }
 
-    /// <summary> True for a pair of the character played. </summary>
-    private bool SharedWith(string identity)
+    private readonly List<string> spotPals = new();
+    private readonly List<SpotIn> spotsIn = new();
+
+    /// <summary> Every frame: where Adjust draws the user's own body with somebody goes to the other pairs near, and where pairs say theirs is drawn with somebody else is handed to the tools, which
+    /// draw each of them there by their own word. </summary>
+    private void SpotTick(PairLive work)
     {
-        foreach (var link in config.Links ?? [])
+        var tools = deformer.Tools;
+        if (tools == null || !work.Carried)
+            return;
+
+        // Only with a companion of the user's, whom pairs see too, or with a pair whose Entwine knows Adjust: with anybody else it is on the user's screen alone, as the menu says.
+        spotPals.Clear();
+        var partner = !tools.TryShareSpot(out var withIndex, out var withId, out var companion, out var said) ? string.Empty : companion ? PairLive.Nobody : Named(withIndex, withId);
+        if (partner.Length > 0 && (companion || SharedWith(partner) && ((sync?.KnowsOf(partner) ?? 0) | (work.KnowsOf(partner) ?? 0)).HasFlag(ToolsWire.Knows.LineUp)))
         {
-            if (link.Identity == identity && link.IsFor(Identity))
-                return true;
+            foreach (var (identity, seen) in here)
+            {
+                // Not the one it is with, not somebody from before, and not a pair who has adult content off: as for a round.
+                if (identity != partner && SharedWith(identity) && ((sync?.KnowsOf(identity) ?? 0) | (work.KnowsOf(identity) ?? 0)).HasFlag(ToolsWire.Knows.Rounds)
+                    && deformer.PairShows(seen.ObjectIndex, seen.GameObjectId).Adult == true)
+                    spotPals.Add(identity);
+            }
+
+            work.SaySpot(spotPals, partner, said);
+        }
+        else
+        {
+            work.SaySpot(null, string.Empty, default);
         }
 
-        return false;
+        spotsIn.Clear();
+        work.TakeSpots(spotsIn);
+        foreach (var heard in spotsIn)
+        {
+            if (!SharedWith(heard.From) || !here.TryGetValue(heard.From, out var from))
+                continue;
+
+            // Whoever they are with need not be a pair of the user's: anybody in sight will do, as for a hand on a third one.
+            var (index, id) = (-1, 0UL);
+            foreach (var player in lastPlayers)
+            {
+                if (heard.With.Length == 0 || player.Identity != heard.With)
+                    continue;
+
+                (index, id) = (player.ObjectIndex, player.GameObjectId);
+                break;
+            }
+
+            tools.HearSpot(from.ObjectIndex, from.GameObjectId, index, id, heard.Said, heard.Age);
+        }
     }
+
+    /// <summary> True for a pair of the character played, unless it rests, and for a light one as far as both want everything: whoever may take part in more than what is for everyone. </summary>
+    private bool SharedWith(string identity) => lights.ContainsKey(identity) ? BothGrown(identity) : IsPaired(identity);
 
     /// <summary> The player at this place in the game's memory, named as pairs are; empty when none is in sight there. </summary>
     private string Named(int objectIndex, ulong gameObjectId)
@@ -759,10 +899,7 @@ internal sealed partial class PairService : IDisposable
         Seen target = default;
         if (toMe)
         {
-            var shared = false;
-            foreach (var link in config.Links ?? [])
-                shared |= link.Identity == act.From && link.IsFor(Identity);
-            if (!shared && !act.Ended)
+            if (!LinkedWith(act.From) && !act.Ended)
                 return NotShown(act, "you share nothing with them");
         }
         else
@@ -824,17 +961,20 @@ internal sealed partial class PairService : IDisposable
         var inReach = new List<PairLink>();
         if (Identity.Length > 0)
         {
-            foreach (var link in links)
-            {
-                if (here.ContainsKey(link.Identity) && link.IsFor(Identity))
-                    inReach.Add(link);
-            }
+            // Every live box is one more to write each second: of the light pairs only the nearest have one. Whoever the user is in a round with comes before them however many stand nearer, and then
+            // whoever Sync or Line up has something to tell or to hear: without a box the round would stop on their screen, and on those of everybody who watches it.
+            var partner = deformer.Intimate is { } round && round.TryShare(out var told) ? Named(told.PartnerIndex, told.PartnerId) : string.Empty;
+            var near = links.FindAll(link => here.ContainsKey(link.Identity) && link.IsFor(Identity));
+            inReach.AddRange(near.Where(link => !link.Light));
+            inReach.AddRange(near.Where(link => link.Light)
+                .OrderBy(link => link.Identity == partner ? 0 : toolsPairs.Contains(link.Identity) ? 1 : 2)
+                .Take(MostLiveLights));
         }
 
         var inSight = new List<string>(lastPlayers.Count);
         foreach (var seen in lastPlayers)
             inSight.Add(seen.Identity);
-        live.Update(Identity, device, inReach, inReach, inSight);
+        live.Update(Identity, device, inReach, inReach, inSight, everyday: new HashSet<string>(lights.Keys.Where(who => !BothGrown(who)), StringComparer.Ordinal));
         TellToolsWhatPairsKnow(live);
         AnimsUpdate(live, links);
     }
@@ -1010,6 +1150,9 @@ internal sealed partial class PairService : IDisposable
                 return link.Name;
         }
 
+        if (lights.TryGetValue(identity, out var light))
+            return light.Name;
+
         var at = identity.LastIndexOf('@');
         return at > 0 ? identity[..at] : identity;
     }
@@ -1028,7 +1171,7 @@ internal sealed partial class PairService : IDisposable
         lastTick = now;
 
         if (!config.AutoPair)
-            DropAutoPairs();
+            StopAutoPairing();
 
         if (!config.PairingEnabled || !HttpMailbox.TryParseAddress(config.MailboxUrl, out var address))
         {
@@ -1047,9 +1190,14 @@ internal sealed partial class PairService : IDisposable
         if (Identity.Length > 0)
             lastIdentity = Identity;
 
+        // Those that rest are left out here, so to everything below they are no pairs.
         var links = config.Links ?? [];
+        if (links.Exists(config.Rests))
+            links = links.FindAll(link => !config.Rests(link));
         var asking = config.AcceptPairRequests || config.Findable;
         var players = me != null && (links.Count > 0 || asking || config.AutoPair) ? Players() : null;
+        var paired = links;
+        links = WithLights(links, players, me);
         here.Clear();
         if (players != null && links.Count > 0)
         {
@@ -1071,11 +1219,16 @@ internal sealed partial class PairService : IDisposable
         }
 
         NoteArrivals();
-        sync!.Update(Identity, deformer.LocalCodeForLinks(), links, device, here.Keys, here.Keys);
+        NoteSilentLights(now);
+        var full = deformer.LocalCodeForLinks();
+        var cut = lights.Count > 0 ? deformer.LocalCodeForStrangers() : string.Empty;
+        sync!.Update(Identity, full, links, device, here.Keys, here.Keys, who => (BothGrown(who) ? full : cut, GrownHere));
 
         var companions = Identity.Length > 0 ? CompanionsOut?.Invoke() ?? string.Empty : string.Empty;
-        companionSync!.Update(Identity, companions, links, device, here.Keys, here.Keys);
-        UpdateLooks(links, now);
+        var everyday = lights.Count > 0 ? Companions.CompanionShare.ForStrangers(companions) : string.Empty;
+        companionSync!.Update(Identity, companions, links, device, here.Keys, here.Keys, who => BothGrown(who) ? (companions, true) : (everyday, false));
+        // Exact looks lie there for a month, so they are for real pairs: light ones see a companion as the game has it.
+        UpdateLooks(paired, now);
         GatherOwners();
         LiveUpdate(links, players);
         Reconcile();
@@ -1261,7 +1414,7 @@ internal sealed partial class PairService : IDisposable
                 Sync.Poll();
             }
 
-            (next ??= []).Add(new Companions.OwnerInSight(who, seen.Name, seen.ObjectIndex, seen.GameObjectId, seen.Distance, Sync.Handles(seen.Address), said, sync?.ReceivedOf(who)));
+            (next ??= []).Add(new Companions.OwnerInSight(who, seen.Name, seen.ObjectIndex, seen.GameObjectId, seen.Distance, Sync.Handles(seen.Address), said, sync?.ReceivedOf(who), TrustOf(who)));
         }
 
         next ??= [];
@@ -1288,12 +1441,13 @@ internal sealed partial class PairService : IDisposable
                 continue;
 
             stale.Remove(seen.ObjectIndex);
-            if (applied.TryGetValue(seen.ObjectIndex, out var was) && was.GameObjectId == seen.GameObjectId && was.Code == code
+            var trust = TrustOf(who);
+            if (applied.TryGetValue(seen.ObjectIndex, out var was) && was.GameObjectId == seen.GameObjectId && was.Code == code && was.Trust == trust
                 && (!was.Ok || deformer.HoldsLink(seen.ObjectIndex, code)))
                 continue;
 
-            var ok = deformer.ReceiveFromLink(seen.ObjectIndex, code, out var problem);
-            applied[seen.ObjectIndex] = new Applied(seen.GameObjectId, code, ok);
+            var ok = deformer.ReceiveFromLink(seen.ObjectIndex, code, out var problem, trust);
+            applied[seen.ObjectIndex] = new Applied(seen.GameObjectId, code, ok, trust);
             FileLog.Write(ok
                 ? $"pairing: {seen.Name}'s setup is in use (object #{seen.ObjectIndex})"
                 : $"pairing: what {seen.Name} sent could not be read: {problem}");
@@ -1322,6 +1476,7 @@ internal sealed partial class PairService : IDisposable
         intimateTold = intimateFollows = string.Empty;
         requests = new PairRequests(mailbox);
         autos = new AutoPairs(mailbox);
+        strangers = new Strangers(mailbox) { OwnKeys = OwnKeys };
         onlineToken = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         onlineDue = 0;
         onlineCount = -1;
@@ -1331,8 +1486,8 @@ internal sealed partial class PairService : IDisposable
         lastSentAt = 0;
         lastKnock = Environment.TickCount64;
         knock = true;
-        var (work, hands, asks, auto, box, token, theirs, looks, moves) = (sync, live, requests, autos, mailbox, stop.Token, companionSync, lookSync, animBoxes);
-        loop = Task.Run(() => LoopAsync(work, hands, asks, auto, box, theirs, looks, moves, token));
+        var (work, hands, asks, auto, box, token, theirs, looks, moves, open) = (sync, live, requests, autos, mailbox, stop.Token, companionSync, lookSync, animBoxes, strangers);
+        loop = Task.Run(() => Task.WhenAll(LoopAsync(work, hands, asks, auto, box, theirs, looks, moves, token), RoundsAsync("pairing with everyone near", open.StepAsync, token)));
         FileLog.Write($"pairing: switched on, mailbox {address.Host}, {Windows.Words.Count((config.Links ?? []).Count, "pair")}");
     }
 
@@ -1341,7 +1496,7 @@ internal sealed partial class PairService : IDisposable
     {
         EndSession();
         var (oldSync, oldRequests, oldAutos, oldMailbox, oldStop, oldLoop) = (sync, requests, autos, mailbox, stop, loop);
-        var (oldToken, counted, oldCompanions, oldMoves) = (onlineToken, onlineCount >= 0, companionSync, animBoxes);
+        var (oldToken, counted, oldCompanions, oldMoves, oldStrangers) = (onlineToken, onlineCount >= 0, companionSync, animBoxes, strangers);
         sync = null;
         companionSync = null;
         lookSync = null;
@@ -1363,6 +1518,8 @@ internal sealed partial class PairService : IDisposable
         LogAnims();
         requests = null;
         autos = null;
+        strangers = null;
+        lights.Clear();
         remoteHolds.Clear();
         remoteThings.Clear();
         lastPlayers = [];
@@ -1419,6 +1576,8 @@ internal sealed partial class PairService : IDisposable
                 if (oldRequests != null)
                     await oldRequests.FinishAsync(brief.Token).ConfigureAwait(false);
 
+                if (oldStrangers != null)
+                    await oldStrangers.FinishAsync(brief.Token).ConfigureAwait(false);
                 if (oldAutos != null)
                     await oldAutos.FinishAsync(brief.Token).ConfigureAwait(false);
                 if (counted && oldMailbox is IOnlineCount counter)
@@ -1596,9 +1755,6 @@ internal sealed partial class PairService : IDisposable
         return false;
     }
 
-    /// <summary> True when the user already has a pair with this player, for the character logged in. </summary>
-    public bool IsPaired(string identity) => SharedWith(identity);
-
     /// <summary> True when a pair with this player has come apart: the other side left it (its last word was an empty setup), or the pair's box is held elsewhere or no longer opens. </summary>
     private bool PairBroken(string identity)
     {
@@ -1727,7 +1883,7 @@ internal sealed partial class PairService : IDisposable
         return true;
     }
 
-    /// <summary> Keeps a player away from auto-pairing until the switch goes off and on: a no, or an auto-pair removed by hand. </summary>
+    /// <summary> Keeps a player away from auto-pairing until the user lets them back (<see cref="LetBack"/>): a no, or an auto-pair removed by hand. </summary>
     private void KeepAway(string identity)
     {
         if (!config.AutoPair || (config.AutoPairSkip ?? []).Contains(identity))
@@ -1837,7 +1993,7 @@ internal sealed partial class PairService : IDisposable
 
         config.Links = next;
 
-        if (link.Auto && config.AutoPair && !(config.AutoPairSkip ?? []).Contains(link.Identity))
+        if (link.Auto && !(config.AutoPairSkip ?? []).Contains(link.Identity))
             config.AutoPairSkip = new List<string>(config.AutoPairSkip ?? []) { link.Identity };
 
         config.SaveNow();
@@ -1845,7 +2001,25 @@ internal sealed partial class PairService : IDisposable
         FileLog.Write(link.Auto ? $"pairing: auto-pair with {link.Name} removed" : $"pairing: {link.Name} removed");
     }
 
-    /// <summary> Switches auto-pairing on or off. </summary>
+    /// <summary> Sets how far pairing goes. Off leaves auto-pairing as it was, so pairing switched on again elsewhere is what it was before. </summary>
+    public void SetStage(PairStage stage)
+    {
+        if (config.Stage == stage)
+            return;
+
+        config.PairingEnabled = stage != PairStage.Off;
+        if (stage != PairStage.Off)
+        {
+            config.Everyone = stage == PairStage.Everyone;
+            SetAutoPair(stage >= PairStage.AutoAsk);
+            FileLog.Write($"pairing: the stage is {stage}");
+        }
+
+        config.SaveNow();
+        lastTick = 0;
+    }
+
+    /// <summary> Switches auto-pairing on or off. Off, the pairs it made rest (<see cref="Configuration.Rests"/>); on again, they go on. </summary>
     public void SetAutoPair(bool on)
     {
         if (config.AutoPair == on)
@@ -1853,30 +2027,34 @@ internal sealed partial class PairService : IDisposable
 
         config.AutoPair = on;
         if (!on)
-            DropAutoPairs();
+            StopAutoPairing();
         config.SaveNow();
         lastTick = 0;
-        FileLog.Write(on ? "pairing: auto-pair switched on" : "pairing: auto-pair switched off");
+        var made = (config.Links ?? []).Count(link => link.Auto);
+        FileLog.Write((on ? "pairing: auto-pair switched on" : "pairing: auto-pair switched off")
+                      + (made == 0 ? string.Empty : on ? $", its {Windows.Words.Count(made, "pair")} go on" : $", its {Windows.Words.Count(made, "pair")} rest"));
     }
 
-    /// <summary> Removes every auto-pair and forgets the ones removed by hand; does nothing when there are none. </summary>
-    private void DropAutoPairs()
+    /// <summary> Ends what auto-pairing was in the middle of. </summary>
+    private void StopAutoPairing()
     {
         if (Session is { Auto: true })
             EndSession();
 
         autoFailedAt.Clear();
-        var links = config.Links ?? [];
-        var autoCount = links.Count(link => link.Auto);
-        if (autoCount == 0 && (config.AutoPairSkip ?? []).Count == 0)
+    }
+
+    /// <summary> Whoever was kept away from auto-pairing may be asked about again. </summary>
+    public void LetBack()
+    {
+        var kept = (config.AutoPairSkip ?? []).Count;
+        if (kept == 0)
             return;
 
-        config.Links = links.Where(link => !link.Auto).ToList();
         config.AutoPairSkip = [];
         config.SaveNow();
         lastTick = 0;
-        if (autoCount > 0)
-            FileLog.Write($"pairing: auto-pair is off, so its {Windows.Words.Count(autoCount, "pair")} went");
+        FileLog.Write($"pairing: {Windows.Words.Count(kept, "player")} kept away from auto-pairing let back");
     }
 
     /// <summary> Auto-pairing, every look around: which players nearby a sync plugin syncs the user with. </summary>

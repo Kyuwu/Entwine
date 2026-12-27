@@ -52,13 +52,15 @@ internal sealed class Toast
     internal float Y;
     internal float TargetY;
     internal bool Placed;
+
+    /// <summary> Its sound was played, or it has none to play. </summary>
+    internal bool Rung;
 }
 
 /// <summary> Entwine's toasts. </summary>
 internal sealed class ToastWindow : Window
 {
     private const float Width = 350f;
-    private const float OffsetY = 50f;
     private const float EdgePadding = 6f;
     private const float Spacing = 8f;
     private const float MinHeight = 60f;
@@ -82,6 +84,15 @@ internal sealed class ToastWindow : Window
     private readonly List<Toast> toasts = new();
     private float colourBefore = 1f;
 
+    /// <summary> What the user chose for notifications: where each kind shows, its sound, the side, the height and the time. </summary>
+    public Configuration Settings { get; init; } = Configuration.Defaults;
+
+    /// <summary> Plays one of the game's chat sounds; null offline. </summary>
+    public Action<int>? Ring { get; init; }
+
+    /// <summary> Writes a line in the game's chat; null offline. </summary>
+    public Action<string>? Print { get; init; }
+
     public ToastWindow()
         : base("Entwine Notifications##EntwineToasts")
     {
@@ -102,9 +113,13 @@ internal sealed class ToastWindow : Window
     /// <summary> For the preview's checks only: while not null, every toast drawn adds where it is (with no label), and every button on it where it is and what it says. </summary>
     internal static List<(string Toast, string Label, Vector2 Min, Vector2 Max)>? Seen { get; set; }
 
-    /// <summary> Shows a toast, or updates the one already shown under the same id. </summary>
+    /// <summary> Shows a toast, or updates the one already shown under the same id. The user's settings say whether it is a pop-up, a line in chat or neither. </summary>
     public Toast Show(Toast toast)
     {
+        var asks = toast.Actions.Count > 0;
+        if (!asks)
+            toast.Duration *= Settings.NotesTime;
+
         var existing = toasts.Find(t => t.Id == toast.Id);
         if (existing != null)
         {
@@ -116,10 +131,22 @@ internal sealed class ToastWindow : Window
             existing.Actions = toast.Actions;
             existing.RanOut = toast.RanOut;
             existing.CreatedAt = DateTime.UtcNow;
+            existing.Rung &= !existing.Leaving;
             existing.Leaving = false;
             existing.Answered = false;
             IsOpen = true;
             return existing;
+        }
+
+        // What asks something always shows: chat has no buttons.
+        var note = Settings.NoteOf(toast.Kind);
+        if (note.Where is NoteWhere.Both or NoteWhere.Chat)
+            Print?.Invoke($"[Entwine] {toast.Title}: {toast.Message}");
+        if (!asks && note.Where is NoteWhere.Chat or NoteWhere.Off)
+        {
+            if (note.Where == NoteWhere.Chat && note.Sound > 0)
+                Ring?.Invoke(note.Sound);
+            return toast;
         }
 
         toasts.Add(toast);
@@ -145,7 +172,9 @@ internal sealed class ToastWindow : Window
     public override void PreDraw()
     {
         var viewport = ImGui.GetMainViewport();
-        Position = new Vector2(viewport.WorkPos.X + viewport.WorkSize.X - Width * S - EdgePadding * S, viewport.WorkPos.Y + OffsetY * S);
+        var x = Settings.NotesLeft ? EdgePadding * S : viewport.WorkSize.X - Width * S - EdgePadding * S;
+        var y = Math.Clamp(Settings.NotesDown * S, 0f, MathF.Max(0f, viewport.WorkSize.Y - MaxHeight * S));
+        Position = viewport.WorkPos + new Vector2(x, y);
 
         colourBefore = Theme.Wake();
         Theme.Push();
@@ -182,6 +211,8 @@ internal sealed class ToastWindow : Window
     {
         while (toasts.FindAll(t => !t.Leaving).Count > MaxShown)
             toasts.Find(t => !t.Leaving)!.Leaving = true;
+
+        RingNew();
 
         var y = 0f;
         foreach (var toast in toasts)
@@ -220,6 +251,27 @@ internal sealed class ToastWindow : Window
         }
     }
 
+    /// <summary> The sound of what is new on screen: as it is first drawn, so nothing sounds while Entwine is hidden. Several at once are one sound, a question's before any other. </summary>
+    private void RingNew()
+    {
+        var (sound, question) = (0, false);
+        foreach (var toast in toasts)
+        {
+            if (toast.Rung)
+                continue;
+
+            toast.Rung = true;
+            var its = Settings.NoteOf(toast.Kind).Sound;
+            if (toast.Leaving || its == 0 || (sound > 0 && (question || toast.Kind != ToastKind.Request)))
+                continue;
+
+            (sound, question) = (its, toast.Kind == ToastKind.Request);
+        }
+
+        if (sound > 0)
+            Ring?.Invoke(sound);
+    }
+
     private void DrawToast(Toast toast)
     {
         var shown = toast.Shown;
@@ -228,7 +280,7 @@ internal sealed class ToastWindow : Window
 
         var eased = 1f - (1f - shown) * (1f - shown) * (1f - shown);
         var cursor = ImGui.GetCursorPos();
-        ImGui.SetCursorPos(cursor + new Vector2((1f - eased) * SlideDistance * S, 0f));
+        ImGui.SetCursorPos(cursor + new Vector2((1f - eased) * SlideDistance * S * (Settings.NotesLeft ? -1f : 1f), 0f));
         var size = new Vector2(Width * S, Height(toast));
 
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
@@ -285,6 +337,8 @@ internal sealed class ToastWindow : Window
 
         if (toast.Actions.Count > 0)
             DrawActions(toast, size.Y, width);
+        else if (Settings.NotesClickCloses && ImGui.IsWindowHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            toast.Leaving = toast.Answered = true;
     }
 
     private static void DrawActions(Toast toast, float height, float width)

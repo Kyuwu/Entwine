@@ -729,6 +729,15 @@ internal sealed partial class Member
     /// <summary> What this character is to the user. </summary>
     public Kin Kin;
 
+    /// <summary> A pair made without a question (<see cref="Pairing.Strangers"/>): none where the user links with pairs only. </summary>
+    public bool Light;
+
+    /// <summary> And one whose hands go only where anybody's may (<see cref="ClosenessRules.ForStrangers"/>). </summary>
+    public bool Stranger;
+
+    /// <summary> In the user's party, a light pair or not. </summary>
+    public bool InParty;
+
     /// <summary> Set by the host every frame: the character plays an emote that is over by itself (a pet, a wave, a cheer), not one that loops (a dance, sitting). </summary>
     public bool Emoting;
 
@@ -1175,8 +1184,8 @@ internal sealed partial class LinkEngine
         var other = a.IsLocal ? b : a;
         return LinkWith switch
         {
-            LinkWith.PairsOnly => other.Kin == Kin.Pair,
-            LinkWith.PairsAndParty => other.Kin is Kin.Pair or Kin.Party,
+            LinkWith.PairsOnly => other.Kin == Kin.Pair && !other.Light,
+            LinkWith.PairsAndParty => other.Kin == Kin.Party || other.Kin == Kin.Pair && (!other.Light || other.InParty),
             _ => true,
         };
     }
@@ -5076,7 +5085,7 @@ internal sealed partial class LinkEngine
             {
                 if (!string.Equals(spot.Setup.Name, setup.PinSpot, StringComparison.Ordinal))
                     continue;
-                if (!spot.Setup.Enabled || !spot.Found)
+                if (!spot.Setup.Enabled || !spot.Found || (hand.Owner.Stranger && !ClosenessRules.ForStrangers(spot.Setup.Template)))
                     continue;
 
                 if (spot.Adult && (!setup.PinAdult || !AdultBetween(hand.Owner, other)))
@@ -5119,15 +5128,16 @@ internal sealed partial class LinkEngine
         _ => "out of reach",
     };
 
-    private readonly Dictionary<(Member Target, bool Adult), SkinMap> restSkins = new();
+    private readonly Dictionary<(Member Target, bool Adult, bool Stranger), SkinMap> restSkins = new();
 
-    private static readonly Func<SpotState, bool> RestsAnywhere = static spot => spot.Setup.Enabled, RestsEveryday = static spot => spot.Setup.Enabled && !spot.Adult;
+    private static readonly Func<SpotState, bool> RestsAnywhere = static spot => spot.Setup.Enabled, RestsEveryday = static spot => spot.Setup.Enabled && !spot.Adult,
+        RestsStranger = static spot => spot.Setup.Enabled && !spot.Adult && ClosenessRules.ForStrangers(spot.Setup.Template);
 
     /// <summary> The skin of a body as far as this character's hand may be put on it to rest: its places that are switched on, worked out once for each look at
     /// the bodies (touchStamp), not once a step: the pins ask before the bodies lean for a hug or a kiss, the hands after it. </summary>
     private SkinMap RestSkin(Member actor, Member target)
     {
-        var key = (target, AdultBetween(actor, target));
+        var key = (target, AdultBetween(actor, target), actor.Stranger);
         if (!restSkins.TryGetValue(key, out var map))
         {
             if (restSkins.Count > 64)
@@ -5145,7 +5155,7 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> Works out the skin of a body as far as this character's hand may be put on it to rest, from the places as they were last read. </summary>
-    public void BuildRest(Member actor, Member target, SkinMap into) => into.Build(target.Spots, AdultBetween(actor, target) ? RestsAnywhere : RestsEveryday);
+    public void BuildRest(Member actor, Member target, SkinMap into) => into.Build(target.Spots, actor.Stranger ? RestsStranger : AdultBetween(actor, target) ? RestsAnywhere : RestsEveryday);
 
     /// <summary> Where a hand put on a place lies: the point on the skin where it was let go, with the way the skin faces there; or the place's own middle for a hand put on its middle, as before. </summary>
     private void PinPoint(HandState hand, SpotState spot, out Vector3 at, out Vector3 facing)
@@ -6244,6 +6254,8 @@ internal sealed partial class LinkEngine
                     var soonHeld = SoonHeldBy(member, other);
                     foreach (var spot in other.Spots)
                     {
+                        if (member.Stranger && !ClosenessRules.ForStrangers(spot.Setup.Template))
+                            continue;
                         if (!spot.Setup.Enabled || !spot.Found || spot.Wanted != null || pinClaims.Contains(spot) || (spot.Adult && (!AllowAdult || !member.Setup.Adult || !member.TakesPart || !other.TakesPart)))
                             continue;
 

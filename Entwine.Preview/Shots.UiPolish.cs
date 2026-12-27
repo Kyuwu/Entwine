@@ -292,15 +292,7 @@ internal static partial class Shots
 
     private static Toast AutoRequest(ToastWindow toasts, string name)
     {
-        var toast = toasts.Show(new Toast
-        {
-            Id = $"auto_pair_request_{name}",
-            Title = "Auto-pair",
-            Message = PairPrompts.AutoText(name, "Lightless"),
-            Kind = ToastKind.Request,
-            Duration = TimeSpan.FromMinutes(3),
-            Actions = [Act("Accept", FontAwesomeIcon.Check, true, () => { }), Act("Decline", FontAwesomeIcon.Times, false, () => { })],
-        });
+        var toast = toasts.Show(PairPrompts.ToAutoPair($"auto_pair_request_{name}", name, "Lightless", asks: true, () => { }, () => { }));
         return Settled(toast, 0.1f);
     }
 

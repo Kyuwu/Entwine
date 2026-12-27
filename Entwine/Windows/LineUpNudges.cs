@@ -31,7 +31,7 @@ internal sealed class LineUpNudges
 
     /// <summary> The row being dragged or typed in, -1 for none; where the drag has the value; the number being typed. </summary>
     private int dragging = -1, typing = -1;
-    private bool typingBegun, dragMoved;
+    private bool typingBegun, dragMoved, movesMe;
     private float dragValue, dragMouseX, typed;
 
     /// <summary> For the offline preview's checks: where the middle of each row's value was drawn last. </summary>
@@ -49,6 +49,10 @@ internal sealed class LineUpNudges
         var step = LineUpView.StepFor(ImGui.GetIO().KeyCtrl, ImGui.GetIO().KeyShift);
         var origin = ImGui.GetCursorScreenPos();
         var anyHeld = false;
+
+        // The arrows move the other one all of a sudden, as the partner's screen can have it: what was held or dragged was about the one before, and ends there.
+        if (movesMe != line.MoveMe)
+            (movesMe, held, dragging, typing) = (line.MoveMe, -1, -1, -1);
 
         for (var i = 0; i < LineUpView.Rows.Length; i++)
         {
@@ -105,7 +109,7 @@ internal sealed class LineUpNudges
         (ExactAt, ResetAt, ExactBegins) = (exactMin + exactSize * 0.5f, resetMin + resetSize * 0.5f, exactMin.X);
 
         var room = exactMin.X - 6f * S - last.X;
-        if (line.Companion || line.InAnimation || !line.On)
+        if (!line.On || line is { InAnimation: true, Chooses: false })
         {
             var reach = Ui.Fit(line.Reach(), room);
             MoverEnds = last.X + ImGui.CalcTextSize(reach).X;
@@ -194,23 +198,24 @@ internal sealed class LineUpNudges
         {
             var me = i == 1;
             var on = line.MoveMe == me;
+            var may = can && !(me && line.MeTaken.Length > 0);
             var min = new Vector2(x, middle - button * 0.5f);
             var size = new Vector2(sizes[i], button);
             ImGui.SetCursorScreenPos(min);
             ImGui.PushID(200 + i);
-            ImGui.BeginDisabled(!can);
+            ImGui.BeginDisabled(!may);
             var clicked = ImGui.InvisibleButton("mover", size);
             ImGui.EndDisabled();
             ImGui.PopID();
-            var hovered = can && ImGui.IsItemHovered();
-            var strength = can ? 1f : 0.45f;
+            var hovered = may && ImGui.IsItemHovered();
+            var strength = may ? 1f : 0.45f;
             list.AddRectFilled(min, min + size, Theme.U32(on ? Theme.PinkDeep : hovered ? Theme.RaisedHover : Theme.Raised, strength), 6f * S);
             // The side picked stays readable when it can't be changed: only its fill is dimmed.
             var text = ImGui.CalcTextSize(words[i]);
             list.AddText(new Vector2(MathF.Round(min.X + (size.X - text.X) * 0.5f), MathF.Round(min.Y + (size.Y - text.Y) * 0.5f)), Theme.U32(on ? Theme.OnAccent : hovered ? Theme.Text : Theme.Muted, on ? 1f : strength), words[i]);
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 Ui.Tooltip(!line.May ? line.ButtonTip() : line.MoverTip(me));
-            if (clicked && can && !on)
+            if (clicked && may && !on)
                 line.Mover!(me);
             x += size.X + 4f * S;
         }
@@ -320,7 +325,7 @@ internal sealed class LineUpNudges
     }
 
     /// <summary> Where the one who moves is, in a few words, for a line while the rows are hidden: "3 cm ahead, 14 degrees left", or "on your spot, facing your way". </summary>
-    public static string Summary(LineUpOffset offset, bool me = false, bool inAnimation = false)
+    public static string Summary(LineUpOffset offset, bool me = false, bool inAnimation = false, bool bothMoved = false)
     {
         var parts = new System.Collections.Generic.List<string>(4);
         foreach (var axis in LineUpView.Rows)
@@ -330,7 +335,7 @@ internal sealed class LineUpNudges
                 parts.Add(LineUpView.Words(axis, value));
         }
 
-        return parts.Count == 0 ? inAnimation ? "as the animation has you" : me ? "on their spot, facing their way" : "on your spot, facing your way" : string.Join(", ", parts);
+        return parts.Count == 0 ? inAnimation ? bothMoved ? "both moved together" : "as the animation has you" : me ? "on their spot, facing their way" : "on your spot, facing your way" : string.Join(", ", parts);
     }
 
     /// <summary> A small square button with an icon. </summary>

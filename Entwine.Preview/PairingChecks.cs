@@ -59,7 +59,7 @@ internal static partial class PairingChecks
     }
 
     /// <summary> The names of the parts <see cref="Run"/> is made of, in the order they run. </summary>
-    public static readonly string[] Parts = ["pairs", "auto", "spoof", "online", "acts", "stroke", "paircompanions", "wine", "settings", "around"];
+    public static readonly string[] Parts = ["pairs", "auto", "everyone", "spoof", "online", "acts", "stroke", "paircompanions", "wine", "settings", "around"];
 
     /// <summary> Printed before each part when only some are run, for the process that started this one (see Program). </summary>
     public const string PartBegins = "part ";
@@ -98,6 +98,8 @@ internal static partial class PairingChecks
                 Scenario();
             if (Wanted("auto"))
                 AutoScenario();
+            if (Wanted("everyone"))
+                EveryoneScenario();
             if (Wanted("spoof"))
                 SpoofScenario();
             if (Wanted("online"))

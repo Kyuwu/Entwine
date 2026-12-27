@@ -55,10 +55,10 @@ internal static partial class PairingChecks
             others += act.OnSelf ? 0 : 1;
             acted?.Invoke(act);
         };
-        game.Deformer.Held = (serial, right, place, on, pull) =>
+        game.Deformer.Held = (serial, right, place, on, pull, adult) =>
         {
             told++;
-            held?.Invoke(serial, right, place, on, pull);
+            held?.Invoke(serial, right, place, on, pull, adult);
         };
 
         var (caption, keys) = (string.Empty, true);

@@ -76,6 +76,10 @@ public static class RelayApp
     public const int NewLiveBoxes = 256;
     private const double LiveBoxesRefillMs = 10 * 60 * 1000.0;
 
+    /// <summary> New brief boxes a caller may make in ten minutes: a few for each stranger met in a crowd. </summary>
+    public const int NewBriefBoxes = 600;
+    private const double BriefBoxesRefillMs = 10 * 60 * 1000.0;
+
     /// <summary> The mailbox's own lines in the log: how it started, and when it is full. </summary>
     private const string LogCategory = "Entwine.Relay";
 
@@ -101,6 +105,7 @@ public static class RelayApp
         public double SetupBoxes = NewSetupBoxes;
         public double MeetingBoxes = NewMeetingBoxes;
         public double LiveBoxes = NewLiveBoxes;
+        public double BriefBoxes = NewBriefBoxes;
         public long LastTick = Environment.TickCount64;
 
         /// <summary> Requests going right now, and how many of them are held reads. </summary>
@@ -116,15 +121,17 @@ public static class RelayApp
             Tokens = Math.Min(Burst, Tokens + elapsed * (PerSecond / 1000));
             LiveTokens = Math.Min(LiveBurst, LiveTokens + elapsed * (LivePerSecond / 1000));
             LiveBoxes = Math.Min(NewLiveBoxes, LiveBoxes + elapsed * (NewLiveBoxes / LiveBoxesRefillMs));
+            BriefBoxes = Math.Min(NewBriefBoxes, BriefBoxes + elapsed * (NewBriefBoxes / BriefBoxesRefillMs));
             SetupBoxes = Math.Min(NewSetupBoxes, SetupBoxes + elapsed * (NewSetupBoxes / SetupBoxesRefillMs));
             MeetingBoxes = Math.Min(NewMeetingBoxes, MeetingBoxes + elapsed * (NewMeetingBoxes / MeetingBoxesRefillMs));
         }
 
         /// <summary> Full again in every way, with nothing going: no different from a new one. </summary>
-        public bool AsGoodAsNew => InFlight == 0 && Tokens >= Burst && LiveTokens >= LiveBurst && SetupBoxes >= NewSetupBoxes && MeetingBoxes >= NewMeetingBoxes && LiveBoxes >= NewLiveBoxes;
+        public bool AsGoodAsNew => InFlight == 0 && Tokens >= Burst && LiveTokens >= LiveBurst && SetupBoxes >= NewSetupBoxes && MeetingBoxes >= NewMeetingBoxes && LiveBoxes >= NewLiveBoxes
+                                    && BriefBoxes >= NewBriefBoxes;
 
         /// <summary> Takes one new box of the kind out of the allowance; false when none is left. </summary>
-        public bool TryMake(BoxKind kind)
+        public bool TryMake(BoxKind kind, bool brief = false)
         {
             lock (this)
             {
@@ -140,6 +147,12 @@ public static class RelayApp
                     if (LiveBoxes < 1)
                         return false;
                     LiveBoxes -= 1;
+                }
+                else if (brief)
+                {
+                    if (BriefBoxes < 1)
+                        return false;
+                    BriefBoxes -= 1;
                 }
                 else
                 {
@@ -258,7 +271,7 @@ public static class RelayApp
             }
         });
 
-        app.MapGet("/", () => Results.Json(new { name = "entwine-mailbox", version = 1, wait = MaxWaitSeconds, online = 1, live = 1 }));
+        app.MapGet("/", () => Results.Json(new { name = "entwine-mailbox", version = 1, wait = MaxWaitSeconds, online = 1, live = 1, brief = 1 }));
 
         app.MapPost("/v1/online", async (HttpRequest request) =>
         {
@@ -295,12 +308,12 @@ public static class RelayApp
         });
 
         var saidFullAt = -FullSaidEveryMs;
-        void SayFull(BoxKind which)
+        void SayFull(BoxKind which, bool brief)
         {
             var now = Environment.TickCount64;
             var last = Interlocked.Read(ref saidFullAt);
             if (now - last >= FullSaidEveryMs && Interlocked.CompareExchange(ref saidFullAt, now, last) == last)
-                log.LogWarning("The mailbox is full: it holds as many {Kind} boxes as it may, and turns new ones away", which switch { BoxKind.Meet => "meeting", BoxKind.Live => "live", _ => "setup" });
+                log.LogWarning("The mailbox is full: it holds as many {Kind} boxes as it may, and turns new ones away", which switch { BoxKind.Meet => "meeting", BoxKind.Live => "live", _ => brief ? "brief" : "setup" });
         }
 
         app.MapPut("/v1/{kind}/{id}", async (string kind, string id, HttpRequest request, MailboxStore boxes) =>
@@ -322,9 +335,10 @@ public static class RelayApp
                 return refusal;
 
             var bucket = BucketOf(request.HttpContext);
-            var outcome = boxes.Put(which, id, buffer.AsSpan(0, read), token, out var tag, () => bucket.TryMake(which));
+            var brief = which == BoxKind.Box && request.Query["brief"] == "1";
+            var outcome = boxes.Put(which, id, buffer.AsSpan(0, read), token, out var tag, () => bucket.TryMake(which, brief), brief);
             if (outcome == PutOutcome.Full)
-                SayFull(which);
+                SayFull(which, brief);
             if (outcome == PutOutcome.Stored)
                 insights.In(which, read);
 

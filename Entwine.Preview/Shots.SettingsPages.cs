@@ -26,7 +26,7 @@ internal static partial class Shots
         Console.WriteLine($"FAIL  settings: {name}");
     }
 
-    private static readonly string[] PairPills = ["Ready", "Nearby", "Not nearby", "Paused", "problem", "other character", "logged out", "sent", "received"];
+    private static readonly string[] PairPills = ["Ready", "Nearby", "Not nearby", "Paused", "Resting", "problem", "other character", "logged out", "sent", "received"];
 
     /// <summary> On a game with pairing on and three pairs, one of them close: the folds, the pills, the remove question, the mailbox and the page while off. </summary>
     private static void PairsPageChecks(FakeGame game, SettingsWindow settings)
@@ -36,8 +36,8 @@ internal static partial class Shots
         void Set(string field, object? value) => typeof(SettingsWindow).GetField(field, flags)!.SetValue(settings, value);
 
         var rows = RowsOf(settings, new Vector2(800, 1600)).Select(row => row.Label).ToList();
-        SettingsCheck($"Pairs: the switch, then Pair with someone and Your pairs; the other ways to pair are folded away ({string.Join(", ", rows)})",
-            rows.Contains("Pair with people in Entwine") && !rows.Contains("Accept pair requests") && !rows.Contains("Let nearby Entwine users find me"));
+        SettingsCheck($"Pairs: the stages on By hand, then Pair with someone and Your pairs; the other ways to pair are folded away ({SettingsWindow.StageSeen}; {string.Join(", ", rows)})",
+            SettingsWindow.StageSeen == PairStage.ByHand && !rows.Contains("Accept pair requests") && !rows.Contains("Let nearby Entwine users find me"));
 
         var pills = SettingsWindow.PairPillsSeen.ToList();
         SettingsCheck($"Pairs: every pair has one of the plain pills, and the one close by is Ready ({string.Join(", ", pills)})",
@@ -49,14 +49,14 @@ internal static partial class Shots
         SettingsCheck("Pairs: with pair requests on, no line says they are off", !SettingsWindow.RequestsOffShown);
         game.Config.AcceptPairRequests = false;
         Shoot("settings-pairs-requests-off", settings, size);
-        SettingsCheck("Pairs: with pair requests off (the fold shut), a line under the switch says friends can't ask you", SettingsWindow.RequestsOffShown);
+        SettingsCheck("Pairs: with pair requests off (the fold shut), a line under the stages says friends can't ask you", SettingsWindow.RequestsOffShown);
         game.Config.AcceptPairRequests = true;
         RowsOf(settings, new Vector2(800, 1600));
 
         Set("showMoreWays", true);
         rows = RowsOf(settings, new Vector2(800, 1600)).Select(row => row.Label).ToList();
-        SettingsCheck("Pairs: More ways to pair holds Accept pair requests, being found and auto-pair",
-            rows.Contains("Accept pair requests") && rows.Contains("Let nearby Entwine users find me") && rows.Any(row => row.StartsWith("Auto-pair", StringComparison.Ordinal)));
+        SettingsCheck("Pairs: More ways to pair holds Accept pair requests and being found, and auto-pair is a stage now",
+            rows.Contains("Accept pair requests") && rows.Contains("Let nearby Entwine users find me") && !rows.Any(row => row.StartsWith("Auto-pair", StringComparison.Ordinal)));
         Shoot("settings-pairs-more-ways", settings, new Vector2(800, 900));
         Set("showMoreWays", false);
 
@@ -82,7 +82,16 @@ internal static partial class Shots
         SettingsCheck($"Pairs, off: every pair shows Paused ({string.Join(", ", pills)})", pills.Count > 0 && pills.All(pill => pill == "Paused"));
         SettingsCheck($"Pairs, off: the mailbox is off ({game.Pairing.State})", game.Pairing.State == MailboxState.Off);
         Shoot("settings-pairs-off", settings, size);
-        game.Config.PairingEnabled = true;
+
+        // A click in the bar picks a stage.
+        Vector2 StageAt(int stage) => new Vector2(20, 20) + (Ui.StagesSeen[stage] - new Vector2(20, 20)) / Zoom;
+        hoverNext = StageAt(2);
+        Shoot("settings-pairs-stage-hover", settings, size);
+        SettingsCheck($"Pairs: the mouse over a stage picks nothing ({game.Config.Stage})", game.Config.Stage == PairStage.Off);
+        Shoot("settings-pairs-stage-auto", settings, size, 1f, StageAt(2));
+        SettingsCheck($"Pairs: a click on the third stage picks Auto-ask ({game.Config.Stage}), four stages in all", game.Config.Stage == PairStage.AutoAsk && Ui.StagesSeen.Count == 4);
+        Shoot("settings-pairs-stage-by-hand", settings, size, 1f, StageAt(1));
+        SettingsCheck($"Pairs: and one on the second By hand ({game.Config.Stage})", game.Config is { Stage: PairStage.ByHand, PairingEnabled: true, AutoPair: false });
         game.PairingTick(700);
     }
 

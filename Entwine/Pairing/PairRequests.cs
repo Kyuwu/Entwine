@@ -6,7 +6,8 @@ using System.Threading.Tasks;
 namespace Entwine.Pairing;
 
 /// <summary> A player near the user, as pair requests and being found need to know them. </summary>
-internal readonly record struct NearbyPlayer(string Identity, string Name, string WorldName);
+/// <param name="Id"> The number the game's server knows them by, the same on every screen they are on; only pairing with everyone needs it. </param>
+internal readonly record struct NearbyPlayer(string Identity, string Name, string WorldName, ulong Id = 0);
 
 /// <summary> Somebody nearby who asked to pair: their promise waits at the place the two of you meet. </summary>
 internal sealed record PairRequest(string Identity, string Name, string WorldName, long Since, bool Auto = false, string Via = "");

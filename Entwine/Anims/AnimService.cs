@@ -1038,7 +1038,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         if (who.Length < 2 && now.Along.Length > 0)
             (now.CannotAlong, now.Along) = (now.Along, string.Empty);
         var goesOn = now.Plays;
-        var spots = new AnimSpots(made.Mine, false, now.With.Length > 0 ? ApartIn(now.Tile) : default);
+        var spots = now.With.Length > 0 ? new AnimSpots(made.Mine, false, ApartIn(now.Tile), Either: true, Own: OwnIn(now.Tile)) : new AnimSpots(made.Mine, false, default);
         if (!goesOn)
             KeepApart(Time(), atOnce: true);
         lock (deformer.Gate)

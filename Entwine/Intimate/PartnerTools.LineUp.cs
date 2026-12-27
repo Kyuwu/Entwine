@@ -18,6 +18,9 @@ internal sealed partial class PartnerTools
 
         public bool Shown;
 
+        /// <summary> When it last showed (<see cref="Clock"/>): one of the two who is drawn anew is away for some frames, and that ends nothing. </summary>
+        public long ShownAt = long.MinValue / 2;
+
         public bool Companion;
 
         public ushort SeenRev;
@@ -57,16 +60,20 @@ internal sealed partial class PartnerTools
             return why.Length > 0 ? new ToolSaid(false, why) : new ToolSaid(true, $"Lined up with {first}.");
         }
 
-        if (orLetGo && (line.State.Exact || line.State.Lined))
+        if (line.State.SentHome)
+            return new ToolSaid(false, OnTheWay);
+
+        var exactly = IsExact(partner.Name, line);
+        if (orLetGo && (exactly || line.State.Lined))
             return LetGoOf(line, partner);
-        if (line.State.Exact)
+        if (exactly)
             return new ToolSaid(false, $"Lined up with {first} already.");
 
         var dim = WhyDim(partner.Name);
         if (dim.Length > 0)
             return new ToolSaid(false, dim);
 
-        line.State.LineUp();
+        line.State.LineUp(UserFor(partner.Name, line));
         Told(partner.Name, IntimateDid.LinedUp, IntimateWho.Me);
         FileLog.Write($"line-up: exactly on one spot with {partner.Name} (pressed here)");
         return new ToolSaid(true, $"Lined up with {first}.");
@@ -86,8 +93,12 @@ internal sealed partial class PartnerTools
         if (!partner.Companion || !line.State.Showing)
             line.Home = partner.Real;
         line.Companion = partner.Companion;
-        line.State.Begin(exact ? LineUpOffset.Zero : RealOf(line, partner));
-        Told(partner.Name, DidOf(line.State), IntimateWho.Me);
+
+        // Somebody else's line-up has the user, or one with a person is on: with this companion the user is not the one who moves then, whoever was the last time.
+        if (line.Companion && line.State.MoveSelf && MeTaken(partner.Name, out _))
+            line.State.TakeOver(line.Home, LineUpOffset.Zero, LineUpOffset.Zero);
+        line.State.Begin(exact ? UserFor(partner.Name, line) : RealOf(line, partner));
+        Told(partner.Name, exact ? IntimateDid.LinedUp : DidOf(line.State), IntimateWho.Me);
         FileLog.Write($"line-up: on with {partner.Name} ({(exact ? "exactly on one spot" : "from where both are")}, pressed here; {LineUpMath.Describe(line.State.View)})");
         return string.Empty;
     }
@@ -116,10 +127,126 @@ internal sealed partial class PartnerTools
             return false;
 
         var state = line.State;
-        if (LineUpMath.AtEdge(axis, direction, state.Rows, state.RealRows(RealOf(line, partner))) || !state.Nudge(axis, direction, step))
+        var rows = RowsOf(partner.Name, line);
+        if (LineUpMath.AtEdge(axis, direction, rows, RealRowsOf(partner.Name, line, RealOf(line, partner))) || !PlaceRows(partner.Name, line, rows.Nudged(axis, direction, step)))
             return false;
 
         FileLog.Write($"line-up: nudge {axis} {(direction > 0 ? "+" : "-")}{(step == LineUpStep.Small ? string.Empty : $" ({step})")} for {partner.Name}: {LineUpMath.Describe(state.View)}");
+        return true;
+    }
+
+    // ---- whose line-up has the user's own body ----
+
+    /// <summary> For a line-up with a companion: another one has the user's own body now, or goes first with it. A line-up with a person always goes first, as the other screen has a say in that; of those with
+    /// companions the one the user was moved in last has them. Which it is, by name. </summary>
+    private bool MeTaken(string name, out string by)
+    {
+        by = string.Empty;
+        foreach (var (who, line) in lineUps)
+        {
+            if (who == name || !line.State.On || line.Companion && !line.State.HasMe)
+                continue;
+
+            by = who;
+            if (!line.Companion)
+                return true;
+        }
+
+        return by.Length > 0;
+    }
+
+    /// <summary> The line-up with a person that is on, by name; empty for none. </summary>
+    private string PersonOn()
+    {
+        foreach (var (who, line) in lineUps)
+        {
+            if (!line.Companion && (line.State.On || line.State.Showing))
+                return who;
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary> Where another line-up has the user, against where they really are, for one with a companion that does not have them itself: it goes by where the user is drawn, and the companion stays where it is
+    /// when the user is moved in the other one. Nothing where nobody else has them. </summary>
+    private LineUpOffset UserFor(string name, LineUpOf line)
+    {
+        if (!line.Companion || line.State.HasMe)
+            return LineUpOffset.Zero;
+
+        var me = LineUpOffset.Zero;
+        foreach (var (who, other) in lineUps)
+        {
+            if (who == name || !other.State.On)
+                continue;
+
+            var there = other.Companion ? other.State.Spots(other.Home).Me : other.State.Me;
+            if (LineUpState.AtHome(there))
+                continue;
+
+            me = there;
+            if (!other.Companion)
+                break;
+        }
+
+        return me;
+    }
+
+    /// <summary> What the arrows show: the one who moves against the other, as both are drawn. </summary>
+    private LineUpOffset RowsOf(string name, LineUpOf line)
+    {
+        var me = UserFor(name, line);
+        if (me == LineUpOffset.Zero)
+            return line.State.Rows;
+
+        var rows = me.Inverse().Then(line.State.View);
+        return rows.Near(LineUpOffset.Zero) ? LineUpOffset.Zero : rows;
+    }
+
+    private LineUpOffset RealRowsOf(string name, LineUpOf line, in LineUpOffset real)
+    {
+        var me = UserFor(name, line);
+        return me == LineUpOffset.Zero ? line.State.RealRows(real) : me.Inverse().Then(real);
+    }
+
+    private bool PlaceRows(string name, LineUpOf line, in LineUpOffset rows)
+    {
+        // Sent home the user goes nowhere else meanwhile.
+        if (line.State.SentHome)
+            return false;
+
+        var me = UserFor(name, line);
+        if (me == LineUpOffset.Zero || !rows.IsFinite)
+            return line.State.Place(rows);
+
+        // On whole steps as the arrows show them, from the user as they are drawn: rounded once more as the game has the user, who may face another way there, each step of a drag would leave a little to the side.
+        var next = rows.Clamped().Quantized();
+        return next != RowsOf(name, line).Quantized() && line.State.Place(me.Then(next), exact: true);
+    }
+
+    private bool IsExact(string name, LineUpOf line) => RowsOf(name, line) == LineUpOffset.Zero;
+
+    /// <summary> The arrows of this companion move the user from now on: whichever other companion's did that until now has only that companion from then on, and nobody goes anywhere by it. False where a line-up
+    /// with a person is on. </summary>
+    private bool TakesMe(string name, LineUpOf line)
+    {
+        if (PersonOn().Length > 0)
+            return false;
+
+        foreach (var (who, other) in lineUps)
+        {
+            if (who == name || !other.Companion || !other.State.On || !other.State.HasMe)
+                continue;
+
+            // Only from one that has them all the way to one that does: any other way the user would leap.
+            if (other.State.Weight < 1f || line.State.Weight < 1f)
+                return false;
+
+            var (me, shown) = (other.State.Spots(other.Home).Me, other.State.Spots(other.Home, shown: true).Me);
+            other.State.TakeOver(other.Home, LineUpOffset.Zero, LineUpOffset.Zero);
+            line.State.TakeOver(line.Home, me, shown);
+        }
+
         return true;
     }
 
@@ -135,13 +262,20 @@ internal sealed partial class PartnerTools
             return LinedUpExactly(partner, orLetGo: false);
         if (!partner.Here)
             return new ToolSaid(false, "Both of you need to be drawn.");
+        if (line.State.SentHome)
+            return new ToolSaid(false, OnTheWay);
 
+        // Where another line-up has the user is not this one's to take back.
+        var elsewhere = UserFor(partner.Name, line) != LineUpOffset.Zero;
         if (!line.State.Back(RealOf(line, partner)))
-            return new ToolSaid(false, $"You and {first} are where you really are already.");
+            return new ToolSaid(false, elsewhere ? $"{first} is there already." : $"You and {first} are where you really are already.");
 
         FileLog.Write($"line-up: back to where both really are, with {partner.Name} ({LineUpMath.Describe(line.State.View)})");
-        return new ToolSaid(true, $"You and {first} are where you really are again.");
+        return new ToolSaid(true, elsewhere ? $"{first} is back where they were." : $"You and {first} are where you really are again.");
     }
+
+    /// <summary> For the moment in which the user goes back to where they really are, as Adjust with a person went on. </summary>
+    private const string OnTheWay = "Wait until you are back.";
 
     /// <summary> The line-up part of the partner's view, with the gate held. </summary>
     private void FillLineUp(LineUpView view, in ToolPartner partner)
@@ -169,9 +303,11 @@ internal sealed partial class PartnerTools
         view.Both = reach == Reach.Both;
         view.Alone = reach == Reach.Here;
         view.Companion = partner.Companion;
-        view.MoveMe = state is { MoveSelf: true } && !partner.Companion;
-        view.Offset = state?.Rows ?? LineUpOffset.Zero;
-        view.Real = state?.RealRows(real) ?? real;
+        view.MoveMe = state is { MoveSelf: true };
+        view.Offset = line != null ? RowsOf(partner.Name, line) : LineUpOffset.Zero;
+        view.Real = line != null ? RealRowsOf(partner.Name, line, real) : real;
+        view.MeElsewhere = line != null && UserFor(partner.Name, line) != LineUpOffset.Zero;
+        view.MeTaken = partner.Companion && PersonOn() is { Length: > 0 } person ? ToolsView.FirstName(person) : string.Empty;
         view.BothMoved = state != null && state.Still != LineUpOffset.Zero;
         view.Ended = state is { On: false } ? state.Ended : string.Empty;
     }
@@ -214,6 +350,7 @@ internal sealed partial class PartnerTools
         try
         {
             FrameLineUp(scene, own, live, dt);
+            FrameSpots(scene, own, live, dt);
         }
         catch (Exception e)
         {
@@ -272,9 +409,40 @@ internal sealed partial class PartnerTools
         FrameProbe?.Invoke("lineup");
         var ownEditor = own?.Runtime.Editor;
         var ownAt = plugin.Deformer.GamePlaceOf(own);
+        var person = PersonOn().Length > 0;
+        var goesHome = false;
+        foreach (var line in lineUps.Values)
+        {
+            // Once on the way they get there, also when the line-up with the person is over again by then.
+            var state = line.State;
+            if (!line.Companion || !state.HasMe || !person && !state.SentHome)
+                continue;
+
+            // The user goes back first, and the companion stays: from then on the line-up with the person has a say in where they are. One that is off has them on their way back already.
+            if (state.On)
+                state.SendMeHome(line.Home);
+            goesHome |= state.HasMe;
+        }
+
+        // Those with a person first: whoever has the user's own body this frame has it.
+        FrameLineUps(scene, own, ownEditor, ownAt, companions: false, goesHome, dt, holdOut);
+        FrameLineUps(scene, own, ownEditor, ownAt, companions: true, goesHome, dt, holdOut);
+    }
+
+    private void FrameLineUps(IReadOnlyList<SceneMember> scene, SceneMember? own, PoseEditor? ownEditor, System.Numerics.Vector3 ownAt, bool companions, bool goesHome, float dt, bool holdOut)
+    {
         foreach (var (name, line) in lineUps)
         {
+            if (line.Companion != companions)
+                continue;
+
             var state = line.State;
+            if (!line.Companion && goesHome && !state.Showing)
+            {
+                line.Shown = false;
+                continue;
+            }
+
             if (!state.On && !state.Showing)
             {
                 line.Shown = false;
@@ -301,7 +469,7 @@ internal sealed partial class PartnerTools
             }
 
             var wasOn = state.On;
-            var ended = lineUpDriver.Place(state, ownEditor, ownAt, member?.Runtime.Editor, plugin.Deformer.GamePlaceOf(member), line.Companion, member == null, dt, out var ask, holdOut);
+            var ended = lineUpDriver.Place(state, ownEditor, ownAt, member?.Runtime.Editor, plugin.Deformer.GamePlaceOf(member), line.Companion, member == null, dt, out var ask, holdOut, line.Companion ? line.Home : null);
             if (ended && wasOn)
             {
                 var why = state.Ended.Length > 0 ? state.Ended : "it could not be drawn";
@@ -315,13 +483,15 @@ internal sealed partial class PartnerTools
             if (showing && !line.Shown)
             {
                 FileLog.Write(ask != null
-                    ? $"line-up: {name} (a companion) stands where you put it ({LineUpMath.Describe(state.View)})"
-                    : state.MoveSelf && !line.Companion
+                    ? $"line-up: {name} (a companion) stands where you put it ({LineUpMath.Describe(ask.Value.Offset)}){(lineUpDriver.DrewThisFrame ? $", and you are drawn {LineUpMath.Describe(state.Spots(line.Home).Me)} from where the game has you" : string.Empty)}"
+                    : state.MoveSelf
                     ? FormattableString.Invariant($"line-up: you are drawn against {name} ({LineUpMath.Describe(state.Rows)} from them); where the game has you is {LineUpMath.Across(ownAt, plugin.Deformer.GamePlaceOf(member)):F2} m from them")
                     : FormattableString.Invariant($"line-up: {name} is drawn against you ({LineUpMath.Describe(state.View)}); where the game has them is {LineUpMath.Across(ownAt, plugin.Deformer.GamePlaceOf(member)):F2} m from you"));
             }
 
             line.Shown = showing;
+            if (showing)
+                line.ShownAt = Clock();
             if (ask is { } spot)
                 plugin.Companions?.AskLineUp(name, spot);
         }
@@ -352,7 +522,7 @@ internal sealed partial class PartnerTools
     /// <summary> This one is drawn with the user, where the user put it: adjusted or lined up, or standing in them for an emote. With the gate held. </summary>
     public bool OnOneSpot(string name) => standingIn.Contains(name) || (lineUps.TryGetValue(name, out var line) && line.State.Showing);
 
-    /// <summary> True while any line-up still shows: on, easing out, or waiting to (see <see cref="FrameLineUp"/>). </summary>
+    /// <summary> True while any line-up still shows: on, easing out, or waiting to (see <see cref="FrameLineUp"/>); or somebody else is still drawn where their own word had them. </summary>
     public bool LineUpShowing
     {
         get
@@ -366,6 +536,12 @@ internal sealed partial class PartnerTools
                     return true;
             }
 
+            foreach (var spot in spots.Values)
+            {
+                if (spot.Showing)
+                    return true;
+            }
+
             return false;
         }
     }
@@ -374,6 +550,7 @@ internal sealed partial class PartnerTools
     private void StopLineUp(string why)
     {
         lineUpDriver.Drop();
+        spots.Clear();
         foreach (var (name, line) in lineUps)
         {
             line.Shown = false;

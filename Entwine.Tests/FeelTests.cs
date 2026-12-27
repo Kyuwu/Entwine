@@ -224,6 +224,16 @@ internal static class FeelTests
         t.Check("consent: an adult place is skin for nobody on a body that takes no part in it", withChest == 4 && holds.Count == 2);
         b.NoAdult = false;
 
+        // Somebody the user does not know (a light pair): places that are open to pairs are not to them, nor on the way of a hand that is held.
+        a.Stranger = true;
+        world.Engine.BuildSkin(a, b, hold: true, holds);
+        world.Engine.BuildRest(a, b, pats);
+        t.Check($"consent: a stranger's hand has the shoulders and nothing of the chest that is open to pairs ({holds.Count} and {pats.Count} pieces)",
+            holds.Count == 2 && pats.Nodes.All(piece => ClosenessRules.ForStrangers(piece.Spot.Setup.Template)));
+        a.Stranger = false;
+        world.Engine.BuildSkin(a, b, hold: true, holds);
+        t.Check("consent: and a pair's hand has it", holds.Count == 4);
+
         var hand = a.Hands[Right];
         var ask = Ask(b, "Left shoulder", ActKind.Hold);
         hand.Asked = ask;
@@ -267,6 +277,30 @@ internal static class FeelTests
         var said = world.Notes.Skip(notes).Where(n => n.Contains("does not take hold of", StringComparison.Ordinal)).ToList();
         t.Check($"consent: a hold that may not begin is told to the log with its reason, once ({(said.Count > 0 ? said[0] : "nothing")})",
             free.Act == null && said.Count == 1 && said[0] == "One \"Left hand\" does not take hold of Two \"Left upper arm\" (not allowed there)");
+
+        // The same place, asked for by a pair and by somebody the user does not know.
+        var chest = b.Spots.First(spot => spot.Setup.Template == PartTemplates.Chest);
+        string Answer(bool stranger)
+        {
+            a.Stranger = stranger;
+            var wish = Ask(b, chest.Setup.Name, ActKind.Hold);
+            free.Asked = wish;
+            free.Refused = null;
+            var got = string.Empty;
+            for (var frame = 0; frame < 60; frame++)
+            {
+                wish.Quiet = ask.Quiet = 0f;
+                world.Frame();
+                got = free.Refused ?? got;
+            }
+
+            free.Asked = null;
+            a.Stranger = false;
+            return got;
+        }
+
+        var (toPair, toStranger) = (Answer(false), Answer(true));
+        t.Check($"consent: a chest that is open to pairs is not to a stranger who asks for it by name (pair: \"{toPair}\"; stranger: \"{toStranger}\")", toPair != "not allowed there" && toStranger == "not allowed there");
 
         Allow(world, b, PartTemplates.UpperArms);
         for (var frame = 0; frame < 90; frame++)

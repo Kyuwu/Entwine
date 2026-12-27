@@ -223,9 +223,15 @@ internal sealed class GuideWindow : Window
 
             new(Chapter.More, FontAwesomeIcon.Crosshairs, "Sync and Adjust",
                 () => "While one of you plays a looping emote, their card on Overview has Sync and Adjust. Sync starts your emotes together. Adjust moves and turns one of you from where you are; its Line up puts one exactly on the other. "
-                      + "In an animation from the Animations tab it moves the other one a bit, and that is kept for the next time.",
+                      + "In an animation from the Animations tab it moves the other one a bit, and that is kept for the next time. With a companion you pick who moves: them or you.",
                 ["overview-emotes"], () => showMain(MainWindow.Tab.Overview), null,
-                "Your pair sees the same."),
+                "Your pair sees the same, and your other pairs near can see where Adjust has you."),
+
+            new(Chapter.More, FontAwesomeIcon.Globe, "How far pairing goes",
+                () => "The bar on the Pairs page of the settings says who you pair with. By hand: only whom you ask yourself. Auto-ask also asks people your sync plugin syncs you with. "
+                      + "Everyone pairs you with whoever near you picked it too, without a question, for as long as you are near each other.",
+                ["pairs-switch"], () => showSettings(SettingsWindow.Page.Pairs), () => One(new("Pairing is on", "Pairing is off", Config.PairingEnabled)),
+                "With Everyone, see what you show as public. You can keep somebody away, or pair with them for real."),
 
             new(Chapter.More, FontAwesomeIcon.Walking, "Companions",
                 () => "On Companions, press New for a character of your own. It follows you, holds your hand and sits where you sit. Click it in the list for its page; Edit body, under Body there, sets its body and touch.",
@@ -253,7 +259,7 @@ internal sealed class GuideWindow : Window
             new(Chapter.Adult, FontAwesomeIcon.PepperHot, "Adult content",
                 AdultText,
                 ["adult-switch"], () => showSettings(SettingsWindow.Page.General), () => One(new("Adult content is on", "Adult content is off", Config.AdultContent)),
-                "Nothing adult is sent to your pairs while it is off."),
+                "Nothing adult is sent to your pairs while it is off, and you see nothing of theirs. People from Everyone get none of it, unless you both switch that on."),
 
             new(Chapter.Adult, FontAwesomeIcon.PuzzlePiece, "What do you do?",
                 () => "On Body, pick what you are. Giver goes into others, Receiver takes them in, Both does both, Just touch is hands only. One is picked for your body: press Done if it fits. "
@@ -266,7 +272,7 @@ internal sealed class GuideWindow : Window
                       + "and Pull out does too, but comes out just before. The row under it says who is where: click a place to go there, or to send a floating friend. "
                       + "Stay keeps you in place, so a key does not walk you out of it; it is on from the start, and keeping at it sets you free. The cross ends the round; it asks once first.",
                 ["intimate-mode", "menu-climax", "menu-into", "menu-stay", "menu-end"], ShowMenu, MenuChecks,
-                "Your pair shares the pace and the climax. Want to see cum? Switch it on in its card on the Intimate tab. It needs Penumbra."),
+                "Your pair shares the pace and the climax, and your other pairs near see and hear it too, with adult content on. Also when you are on your own. Want to see cum? Switch it on in its card on the Intimate tab. It needs Penumbra."),
         ];
 
         firstMore = Array.FindIndex(steps, s => s.Part == Chapter.More);
@@ -870,7 +876,7 @@ internal sealed class GuideWindow : Window
         var count = 0;
         foreach (var link in Config.Links ?? [])
         {
-            if (pairing.Identity.Length == 0 || !link.IsFor(pairing.Identity))
+            if (pairing.Identity.Length == 0 || !link.IsFor(pairing.Identity) || Config.Rests(link))
                 continue;
 
             first ??= link.Name;

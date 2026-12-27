@@ -100,25 +100,16 @@ internal sealed class PairPrompts : IDisposable
         var identity = request.Identity;
 
         var via = request.Via.Length > 0 ? request.Via : "your sync plugin";
-        var toast = plugin.Toasts.Show(new Toast
+        var asks = request.Auto && AutoPairs.Asks(plugin.Pairing.Identity, identity);
+        var toast = request.Auto
+            ? ToAutoPair($"auto_pair_request_{identity}", request.Name, via, asks, () => Accept(identity), () => Decline(identity))
+            : ToPair($"pair_request_{identity}", "Pair request", $"{from} wants to pair with you in Entwine.", "Accept", "Decline", () => Accept(identity), () => Decline(identity));
+        toast.RanOut = () =>
         {
-            Id = request.Auto ? $"auto_pair_request_{identity}" : $"pair_request_{identity}",
-            Title = request.Auto ? "Auto-pair" : "Pair request",
-            Message = request.Auto ? AutoText(request.Name, via) : $"{from} wants to pair with you in Entwine.",
-            Kind = ToastKind.Request,
-            Duration = RequestShownFor,
-            Actions =
-            [
-                new ToastAction { Label = "Accept", Icon = FontAwesomeIcon.Check, Primary = true, OnClick = () => Accept(identity) },
-                new ToastAction { Label = "Decline", Icon = FontAwesomeIcon.Times, OnClick = () => Decline(identity) },
-            ],
-
-            RanOut = () =>
-            {
-                if (asking.Remove(identity))
-                    plugin.Pairing.Ignore(identity);
-            },
-        });
+            if (asking.Remove(identity))
+                plugin.Pairing.Ignore(identity);
+        };
+        plugin.Toasts.Show(toast);
 
         FileLog.Write(request.Auto ? $"pairing: asked whether to auto-pair with {request.Name} (synced through {via})" : $"pairing: {request.Name} asks to pair");
         return toast.Id;
@@ -144,8 +135,25 @@ internal sealed class PairPrompts : IDisposable
         RanOut = () => answer(null),
     };
 
-    /// <summary> What an auto-pair toast says, the same on the side that asks and the side that is asked. </summary>
-    internal static string AutoText(string name, string via) => $"{name} (synced through {via}) also uses Entwine. Pair with them?";
+    /// <summary> The toast of an auto-pair. The two sides do different things: the yes of the first sends the request, and only then the other one is asked. </summary>
+    /// <param name="asks"> The user is the one who sends the request (<see cref="AutoPairs.Asks"/>). </param>
+    internal static Toast ToAutoPair(string id, string name, string via, bool asks, Action yes, Action no) => asks
+        ? ToPair(id, "Auto-pair", $"{name} (synced through {via}) also uses Entwine. Send them a pair request?", "Send request", "No", yes, no)
+        : ToPair(id, "Pair request", $"{name} (synced through {via}) wants to pair with you in Entwine.", "Accept", "Decline", yes, no);
+
+    private static Toast ToPair(string id, string title, string message, string yesWord, string noWord, Action yes, Action no) => new()
+    {
+        Id = id,
+        Title = title,
+        Message = message,
+        Kind = ToastKind.Request,
+        Duration = RequestShownFor,
+        Actions =
+        [
+            new ToastAction { Label = yesWord, Icon = FontAwesomeIcon.Check, Primary = true, OnClick = yes },
+            new ToastAction { Label = noWord, Icon = FontAwesomeIcon.Times, OnClick = no },
+        ],
+    };
 
     private void Accept(string identity)
     {

@@ -116,9 +116,10 @@ internal static partial class PairingChecks
             "$type", "Version", "WindowOpen", "GuideShown", "LastSeenVersion", "Enabled", "OffInDuty", "BlendTime", "PartyMode", "HandsEnabled", "ActKey", "ActBothKey",
             "ServerBar", "ActRings", "ActsOnSelf", "TouchThings", "LegacyTouch", "TouchFeel", "KeepsGoing", "HandsStay", "StayKey", "TouchWith", "AdultContent", "ToysEnabled", "ToyAddress", "ToyMost", "ToysPauseInCombat", "ToySettings",
             "IntimateMode", "IntimateCompact", "IntimateNewMenu", "IntimateStay", "IntimatePullOut", "IntimateAim", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "CumEnabled", "CumColour", "CumAmount", "CumThickness", "CumSeeThrough", "CumStays", "CumFrom", "SquirtColour", "SquirtAmount", "SquirtFar", "SquirtSeeThrough", "SquirtStays", "IntimateSounds", "IntimateVolume", "SoundDistance", "SoundSides", "SoundMuteInBackground", "KeepOwnSize", "SlideSounds", "GagSounds", "ThrustVolume", "SlideVolume", "MouthVolume", "CumVolume", "MoanVolume", "SoundWetness", "SoundWeight", "PlapSounds", "MouthSounds", "CumSounds", "MoanSounds", "LinkWith", "ShowGuides", "GuidePath", "GuideOpening", "GuideRoom", "Setups",
-            "MainOrder", "MainShown", "DebugSetups", "DeveloperTools", "PreferOwn", "PairingEnabled", "AcceptPairRequests", "Findable", "AutoPair", "AutoPairSkip", "MailboxUrl", "Links",
+            "MainOrder", "MainShown", "DebugSetups", "DeveloperTools", "PreferOwn", "PairingEnabled", "AcceptPairRequests", "Findable", "AutoPair", "AutoPairSkip", "Everyone", "EveryoneAdult", "EveryoneSkip", "EveryoneKnown", "MailboxUrl", "Links",
             "DeviceSecret", "SceneNames", "Companions", "AnimWalks", "AnimSounds", "AnimEffects", "AnimLastThrust", "AnimHearts", "AnimLately", "AnimParts", "AnimApart", "AnimWith", "PairsCompanionsMost", "CompanionPaths", "CompanionsTargetable", "Orbiter", "MoreOrbiters", "WheelKey", "KeyBinds", "TestBone",
             "TestAmplitude", "TestPeriod", "BoneA", "BoneB", "AxisA", "AxisB", "ShowOverlay", "AxisLength", "SamplePoint", "LogStats", "WriteEarly",
+            "NoteRequests", "NoteSuccess", "NoteWarnings", "NoteInfo", "NotesLeft", "NotesDown", "NotesTime", "NotesClickCloses",
         ];
         Check($"settings file: it holds the same {expected.Length - 1} settings as before (with the Animations tab's nine, whether companions can be targeted, Off in duties and combat, Touch things, intimate mode's four and its compact menu, 1.1's four, the sounds' five, Touch myself, the guide lines' three, hands or feet, the main menu's two (Icons only is gone: narrow windows show icons by themselves), the sound settings' twelve, cum's five, where it comes from and squirt's five, Legacy touch (was Real skin), How it feels, Keeps going, Holds stay and its key, and Developer tools; none of the six sharing switches, as everything is shared, nor the wine red switch), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
             names.SequenceEqual(expected));
@@ -126,6 +127,14 @@ internal static partial class PairingChecks
         var back = (Configuration)OpProbe.DeserializeLikeDalamud(text)!;
         back.Prepare();
         Check("settings file: read and written again, it is the same text", OpProbe.SerializeLikeDalamud(back) == text && !back.HasUnsaved());
+
+        // The stages of pairing took the place of two switches: a file from before is on the one its switches say.
+        foreach (var (pairs, auto, stage) in new[] { (false, false, Pairing.PairStage.Off), (false, true, Pairing.PairStage.Off), (true, false, Pairing.PairStage.ByHand), (true, true, Pairing.PairStage.AutoAsk) })
+        {
+            var old = (Configuration)OpProbe.DeserializeLikeDalamud(OpProbe.SerializeLikeDalamud(new Configuration { Version = Configuration.CurrentVersion, PairingEnabled = pairs, AutoPair = auto }))!;
+            old.Prepare();
+            Check($"settings file: pairing {(pairs ? "on" : "off")} and auto-pair {(auto ? "on" : "off")} is the stage {stage} ({old.Stage})", old.Stage == stage && old.PairingEnabled == pairs && old.AutoPair == auto);
+        }
 
         // A dev build before the cum was remade also wrote how its liquid was drawn: those four are dropped, the cum's own five are kept.
         var devJson = Newtonsoft.Json.Linq.JObject.Parse(text);

@@ -175,7 +175,7 @@ public sealed class Plugin : IDalamudPlugin
 
         System.Threading.Tasks.Task.Run(Deformer.BuildEmotes);
         Pairing = new PairService(Configuration, Deformer, typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0");
-        Toasts = new ToastWindow();
+        Toasts = new ToastWindow { Settings = Configuration, Ring = PlayChatSound, Print = static text => Chat.Print(text) };
         Prompts = new PairPrompts(this);
         Toys = new Toys.ToyService(this);
         Sounds = new Sound.SoundService(this);
@@ -572,6 +572,19 @@ public sealed class Plugin : IDalamudPlugin
         if (!Hidden)
             windowSystem.Draw();
     }
+
+    /// <summary> Plays one of the game's chat sounds, 1 to 16 as in &lt;se.1&gt;, as loud as the game has its system sounds. </summary>
+    private static void PlayChatSound(int sound) => Framework.RunOnFrameworkThread(() =>
+    {
+        try
+        {
+            FFXIVClientStructs.FFXIV.Client.UI.UIGlobals.PlayChatSoundEffect((uint)sound);
+        }
+        catch (Exception e)
+        {
+            Log.Warning(e, "A notification's sound did not play.");
+        }
+    });
 
     /// <summary> True while the user types: in one of Entwine's own fields, or in the game's chat or any other text field of its. </summary>
     private static unsafe bool IsTyping()

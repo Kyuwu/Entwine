@@ -81,6 +81,9 @@ internal sealed partial class AnimLayer
     public SocketState? StrokesIn;
     public Vector3 StrokesAt;
 
+    /// <summary> How hard a stroke of the two landed in the last step, 0 for none: for the voice of a round of theirs (Deformer.RoundSounds). </summary>
+    public float StrokesHard;
+
     /// <summary> The two it plays on right now, as they are on this screen; null for either while it does not. </summary>
     public (Member? One, Member? Other) Two => play.Playing && play.People == 2 && next == null ? (Playing(names[0]), Playing(names[1])) : default;
 
@@ -142,7 +145,7 @@ internal sealed partial class AnimLayer
         if (goesOn && play.Playing)
         {
             play.Swap(cast);
-            spots = spots with { Apart = Apart.Kept };
+            spots = spots with { Apart = Apart.Kept, Own = Apart.Own };
             // Whoever gave may take now: a last thrust that is on knows nothing of these parts.
             thrust.Reset();
         }
@@ -250,9 +253,10 @@ internal sealed partial class AnimLayer
         if (play.Leads)
             thrust.Reset();
 
-        // With a pair both screens go by one clock, and the other one may know of no last thrust: there is none then. Switched off or over to a pair in the middle of one, it lets go softly.
+        // With a pair each screen makes its own, from the same climax and the same strokes: the clock the two share goes on meanwhile, and is gone back to afterwards
+        // (AnimService.PlayDuo). Switched off in the middle of one, it lets go softly.
         // Nor in slow motion, slower than any pace it reckons with: only a standstill is waited out.
-        var cue = LastThrusts && Shared == null && (runs <= 0f || Speed * runs >= PaceModel.Least) ? Coming : default;
+        var cue = LastThrusts && (runs <= 0f || Speed * runs >= PaceModel.Least) ? Coming : default;
         if (!play.Leads && (LastThrusts || thrust.On) && thrust.Step(play.Clock, SeeDepth(), cue, Speed * runs, runs > 0f ? span : 0f, play.Round) is { } moment)
         {
             if (thrust.WayInBegins)
@@ -422,7 +426,7 @@ internal sealed partial class AnimLayer
                 continue;
 
             var moves = play.People == 2 && Apart.Moves(user: i == 0);
-            play.Tell(i, member, play.Lay(i, editor, moves ? Apart.Shown : default, play.People == 2 ? Slides(i, moves) : default));
+            play.Tell(i, member, play.Lay(i, editor, play.People == 2 ? Apart.ShownOf(user: i == 0) : default, play.People == 2 ? Slides(i, moves) : default));
             if (!member.Animated)
                 continue;
 

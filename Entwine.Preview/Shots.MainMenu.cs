@@ -170,8 +170,9 @@ internal static partial class Shots
         Shoot("main-menu-custom", main, new Vector2(470, 660));
 
         main.Show(MainWindow.Tab.Pairs);
+        SettingsWindow.StageSeen = null;
         var pairs = RowsOf(main, new Vector2(470, 1200)).Select(r => r.Label).ToList();
-        Check($"the Pairs tab holds the Pairs page ({string.Join(", ", pairs.Take(4))})", pairs.Count > 0);
+        Check($"the Pairs tab holds the Pairs page ({SettingsWindow.StageSeen})", SettingsWindow.StageSeen != null);
         Shoot("main-menu-pairs", main, new Vector2(470, 900));
 
         main.Show(MainWindow.Tab.Companions);

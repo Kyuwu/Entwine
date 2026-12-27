@@ -102,6 +102,13 @@ internal static partial class Shots
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "pages")
             return PagesStay() > 0 ? 1 : 0;
 
+        // The Pairs page alone.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "pairs")
+        {
+            Pairs();
+            return settingsPagesFailed > 0 ? 1 : 0;
+        }
+
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "guide")
             return Guide() > 0 ? 1 : 0;
 
@@ -388,6 +395,19 @@ internal static partial class Shots
         Shoot("settings-pairs-auto", settings, new Vector2(800, 1000));
         typeof(SettingsWindow).GetField("showAutoPairs", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, true);
         Shoot("settings-pairs-auto-open", settings, new Vector2(800, 1140));
+
+        config.AutoPairSkip = [PairCrypto.Identity("Juno Westlake", FakeGame.HomeWorld), PairCrypto.Identity("Lena Fair", 42)];
+        game.Pairing.SetStage(PairStage.ByHand);
+        game.PairingTick(300);
+        Shoot("settings-pairs-auto-resting", settings, new Vector2(800, 1140));
+        SettingsCheck($"Pairs: on By hand the auto-pairs stay on the list and rest, with who is kept away under them ({SettingsWindow.KeptAwaySeen}; {string.Join(", ", SettingsWindow.PairPillsSeen)})",
+            SettingsWindow.StageSeen == PairStage.ByHand && SettingsWindow.PairPillsSeen.Count(pill => pill == "Resting") == 2 && SettingsWindow.KeptAwaySeen == 2);
+        config.AutoPairSkip = [];
+        EveryoneShots(game, settings);
+        game.Pairing.SetStage(PairStage.AutoAsk);
+        game.PairingTick(700);
+        System.Threading.Thread.Sleep((int)SyncFeedback.ShowFor + 200);
+        game.PairingTick();
         typeof(SettingsWindow).GetField("showAutoPairs", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, false);
 
         var (autoLook, autoIdle) = (AutoPairs.LookEvery, AutoPairs.LookIdleEvery);
@@ -600,11 +620,12 @@ internal static partial class Shots
         var menuStep = all - 1;
         var syncStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "Sync and Adjust", -1);
         var animStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "Animations", -1);
+        var farStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "How far pairing goes", -1);
         for (var i = 0; i < all; i++)
         {
             guide.Show(i);
             var index = i;
-            if (i == gate)
+            if (i == gate || i == farStep)
             {
                 Shot(guide, i, () => ShootTogether($"guide-{index + 1}", new Vector2(1300, 700), settingsLeft, (guide, new Vector2(840, 150), null)));
             }
@@ -669,7 +690,7 @@ internal static partial class Shots
         Check($"every outline the guide names is drawn by a real control somewhere ({(never.Length == 0 ? "all" : "never drawn: " + string.Join(", ", never))})", never.Length == 0);
 
         string[] core = ["Welcome to Entwine", "Switch it on", "Pair with a friend", "Hold hands and hug"];
-        string[] more = ["Pet and hold", "A hold that stays", "Hands and feet on things", "Sync and Adjust", "Companions", "Animations", "A floating friend", "Make it yours"];
+        string[] more = ["Pet and hold", "A hold that stays", "Hands and feet on things", "Sync and Adjust", "How far pairing goes", "Companions", "Animations", "A floating friend", "Make it yours"];
         string[] adult = ["Adult content", "What do you do?", "The intimate menu"];
         string Titles(int from, int to) => string.Join(", ", Enumerable.Range(from, Math.Max(0, to - from)).Select(i => guide.StepTitle(i)));
         Check($"the path everyone takes is four steps: welcome, switch on, pair from Overview, hold hands and hug ({Titles(0, guide.CoreEnd + 1)})",
@@ -1270,22 +1291,20 @@ internal static partial class Shots
         ShootTogether("toasts", new Vector2(420, 360), (toasts, new Vector2(30, 20), null));
 
         var autoToasts = new ToastWindow();
-        var auto = autoToasts.Show(new Toast
+        foreach (var asks in new[] { true, false })
         {
-            Id = "auto_pair_request_Juno Westlake@73",
-            Title = "Auto-pair",
-            Message = PairPrompts.AutoText("Juno Westlake", "Lightless"),
-            Kind = ToastKind.Request,
-            Duration = TimeSpan.FromMinutes(3),
-            Actions =
-            [
-                new ToastAction { Label = "Accept", Icon = Dalamud.Interface.FontAwesomeIcon.Check, Primary = true, OnClick = () => { } },
-                new ToastAction { Label = "Decline", Icon = Dalamud.Interface.FontAwesomeIcon.Times, OnClick = () => { } },
-            ],
-        });
-        auto.Shown = 1f;
-        auto.CreatedAt = DateTime.UtcNow - TimeSpan.FromSeconds(20);
-        ShootTogether("toasts-auto", new Vector2(420, 200), (autoToasts, new Vector2(30, 20), null));
+            var auto = autoToasts.Show(PairPrompts.ToAutoPair($"auto_pair_request_{asks}", "Juno Westlake", "Lightless", asks, () => { }, () => { }));
+            auto.Shown = 1f;
+            auto.CreatedAt = DateTime.UtcNow - TimeSpan.FromSeconds(20);
+        }
+
+        ShootTogether("toasts-auto", new Vector2(420, 330), (autoToasts, new Vector2(30, 20), null));
+
+        var settings = new SettingsWindow(Populated().Plugin);
+        SetPage(settings, SettingsWindow.Page.General, "Brio Two");
+        typeof(SettingsWindow).GetField("showNotes", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, true);
+        Shoot("settings-notifications", settings, new Vector2(800, 900));
+        Shoot("settings-notifications-narrow", settings, new Vector2(660, 900));
     }
 
     /// <summary> Several windows on one screen, each at its place, drawn in this order: the last one lies on top. </summary>

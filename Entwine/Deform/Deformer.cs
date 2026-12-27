@@ -290,13 +290,32 @@ internal sealed unsafe class Deformer
             return EncodeLocal();
     }
 
+    /// <summary> The user's setup for light pairs: only what is for everyone (<see cref="ShareCode.ForStrangers"/>). </summary>
+    public string LocalCodeForStrangers()
+    {
+        lock (Gate)
+        {
+            if (LocalName.Length == 0)
+                return string.Empty;
+
+            var setup = plugin.Configuration.SavedSetup(LocalName);
+            if (setup == null)
+            {
+                setup = CharacterSetup.CreateOpen(LocalName);
+                setup.Sanitize();
+            }
+
+            return ShareCode.EncodeForStrangers(setup);
+        }
+    }
+
     /// <summary> Takes the setup one of the user's own pairs sent for the character at this index. </summary>
-    public bool ReceiveFromLink(int objectIndex, string? code, out string problem)
+    public bool ReceiveFromLink(int objectIndex, string? code, out string problem, Trust trust = Trust.Pair)
     {
         lock (Gate)
         {
             var now = Environment.TickCount64;
-            var ok = Links.Set(objectIndex, code, now, out problem);
+            var ok = Links.Set(objectIndex, code, now, out problem, trust);
             if (Plugin.Framework.IsInFrameworkUpdateThread)
                 Links.Settle(WhoIsAt, now);
 
@@ -964,15 +983,24 @@ internal sealed unsafe class Deformer
                     if (!received.Settled || string.IsNullOrWhiteSpace(received.Name) || !wantedByPairs.Add(received.Name))
                         continue;
 
+                    // Real pairs first, however far off: there are only so many places.
                     var actor = Plugin.ObjectTable[received.ObjectIndex];
                     if (actor != null)
-                        nearby.Add((local != null ? System.Numerics.Vector3.DistanceSquared(actor.Position, local.Position) : 0f, actor, received.Name));
+                        nearby.Add((local != null ? System.Numerics.Vector3.DistanceSquared(actor.Position, local.Position) + (received.Trust == Trust.Pair ? 0f : 1e6f) : 0f, actor, received.Name));
                 }
             }
 
             nearby.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
-            foreach (var (_, actor, name) in nearby)
+            foreach (var (distance, actor, name) in nearby)
+            {
+                if (distance < 1e6f && scene.Count >= MaxMembers && Find(name) == null && !leftOut.Contains(name) && scene.FindLast(static member => member is { FromPairs: true, FromParty: false, FromCompanion: false, Received.Trust: not Trust.Pair }) is { } light)
+                {
+                    FileLog.Write($"scene: {light.Name}, a light pair, makes room for {name}");
+                    Remove(light);
+                }
+
                 Join(actor, name, Origin.Pairs);
+            }
         }
 
         if (leftOut.RemoveWhere(name => !wantedByParty.Contains(name) && !wantedByPairs.Contains(name)) > 0)
@@ -1297,6 +1325,7 @@ internal sealed unsafe class Deformer
             member.Runtime.Companion = member.FromCompanion && !member.Runtime.IsLocal;
             var posed = inGPose && member.Slot.ObjectIndex >= ActorSlot.GPoseFirst;
             member.Runtime.Kin = member.FromCompanion || posed || member.Received != null || member.Source == SetupSource.Pair ? Kin.Pair : member.InParty ? Kin.Party : Kin.Other;
+            (member.Runtime.Light, member.Runtime.Stranger, member.Runtime.InParty) = (member.Received is { Trust: not Trust.Pair }, member.Received is { Trust: Trust.Stranger }, member.InParty);
             member.Present = editor != null;
             member.Hidden = editor != null && NotDrawn(actor, member.Runtime.IsLocal);
             // Not by Emoting, which says when hands let go and gives up on an emote that lasts; nor by one of the Animations tab, which changes no sizes.
@@ -1694,13 +1723,25 @@ internal sealed unsafe class Deformer
 
         WatchMoves(dt);
         var switches = enabled && stepped && config.AdultContent && config.IntimateMode;
-        WatchedSounds(switches, dt);
+        // What pairs near do among themselves is seen and heard with adult content on: the switch of intimate mode is for the user's own rounds.
+        var watching = enabled && stepped && config.AdultContent;
+        WatchedSounds(watching, dt);
         if (!switches && !service.Busy)
         {
             Anims.Coming = default;
             Anims.Pace(false, 1f, dt);
             plugin.Tools?.Held.NoPace();
             DropPicks();
+            if (watching && rounds.Count > 0)
+            {
+                ClearRounds();
+                WatchRounds(service.State, service.Clock(), stepped, true, dt);
+            }
+            else
+            {
+                DropRounds();
+            }
+
             return;
         }
 
@@ -1747,6 +1788,8 @@ internal sealed unsafe class Deformer
             picksOut |= pick != SocketPick.None || keep != null;
         }
 
+        WatchRounds(state, service.Clock(), stepped, watching, dt);
+
         var (why, tells) = (string.Empty, string.Empty);
         if (was && !state.Active)
         {
@@ -1765,6 +1808,253 @@ internal sealed unsafe class Deformer
         var with = SceneOf(state.ShownPartner as Member);
         service.Stepped(was, PartnerTools.TargetOf(own), PartnerTools.TargetOf(with), with?.Name ?? string.Empty, seen.Loop, why, dt, Joined(own?.Runtime, state.Partner as Member), tells);
         StepSounds(state, own?.Runtime, link, service.Clock(), dt);
+    }
+
+    // ---- rounds of others ----
+
+    private readonly Dictionary<(int Index, ulong Id), WatchedRound> rounds = new();
+    private readonly List<(int, ulong)> roundsOver = new();
+
+    /// <summary> For the checks: how many rounds of others are shown now. </summary>
+    internal int RoundsWatched
+    {
+        get
+        {
+            lock (Gate)
+                return rounds.Count;
+        }
+    }
+
+    /// <summary> A pair in sight says this of a round of theirs with somebody else, in a record so many milliseconds old. Only their own body is ever shown by it. </summary>
+    internal void HearRound(int index, ulong id, int withIndex, ulong withId, IntimateWire.Says says, in IntimateShared flow, RoundWire.Has has, int ageMilliseconds)
+    {
+        if (plugin.Intimate is not { } service)
+            return;
+
+        lock (Gate)
+        {
+            var key = (index, id);
+            if (!rounds.TryGetValue(key, out var round))
+            {
+                // Only somebody of the scene: a round of one who is not would take a place and show nothing. Their word comes again every few seconds.
+                if ((says & IntimateWire.Says.On) == 0 || rounds.Count >= MaxMembers || PairAt(index, id) == null)
+                    return;
+                rounds[key] = round = new WatchedRound();
+                FileLog.Write($"intimate mode: {NameAt(index, id)}, a pair, is in a round of their own: their body shows it here");
+            }
+
+            var now = service.Clock();
+            round.Hear(says, flow, has, withIndex, withId, IntimateBridge.Before(now, ageMilliseconds), now);
+        }
+    }
+
+    private string NameAt(int index, ulong id) => PairAt(index, id)?.Name ?? "somebody";
+
+    /// <summary> A player of the scene by their place in the game's table; never a companion. </summary>
+    private SceneMember? PairAt(int index, ulong id) => index >= 0 && MemberAt(index, id) is { FromCompanion: false } member ? member : null;
+
+    /// <summary> Each frame, after the user's own round had its say on every body: whoever is in a round of their own with somebody else shows it, by their own word. Never the user,
+    /// nor whoever the user's own round is with, nor a body that takes no part. With the gate held. </summary>
+    private void WatchRounds(IntimateState own, long now, bool stepped, bool switches, float dt)
+    {
+        // By the scene, not by the rounds: a body whose round no longer finds it, as one that came back at another place in the game's table, keeps nothing of it.
+        foreach (var member in scene)
+            member.Runtime.WatchedShare = 0f;
+        if (rounds.Count == 0)
+            return;
+
+        roundsOver.Clear();
+        foreach (var (key, round) in rounds)
+        {
+            var who = PairAt(key.Index, key.Id);
+            var with = PairAt(round.WithIndex, round.WithId);
+            var may = stepped && who is { Runtime: { IsLocal: false, NoAdult: false, Setup.Adult: true } } && !ReferenceEquals(own.ShownPartner, who.Runtime) && !ReferenceEquals(own.Partner, who.Runtime);
+            var other = may && with is { Runtime: { NoAdult: false, Setup.Adult: true } } && !ReferenceEquals(with, who) ? with.Runtime : null;
+            var gives = (round.Has & RoundWire.Has.Gives) != 0;
+
+            // Nobody is named, so whoever it is with is no pair here: nothing is known of that body and nothing is ever set on it. The giver's own plug still stays out of whatever
+            // body it is in on this screen, as it does on their own: that poses the giver's body only. A round alone keeps nothing out.
+            Member? beside = null;
+            if (may && gives && round.WithIndex < 0 && (round.Has & RoundWire.Has.Alone) == 0)
+                beside = LinkedOf(round, who!.Runtime, own);
+            else
+                round.Linked = null;
+            var mouth = gives && (other ?? beside) is { } taker && LinkEngine.SocketsFor(who!.Runtime, taker).Mouth;
+            // Handed to the round as not allowed: it fades from the body as the user's own does, is not heard, and comes back softly once that one is gone.
+            var shows = !may || RoundMayShow(who!.Runtime, with?.Runtime ?? round.Linked, round);
+            if (!round.Step(now, dt, mouth, switches && shows, out var body, out var keepsOut))
+            {
+                roundsOver.Add(key);
+                continue;
+            }
+
+            // What is heard of it here, for as long as it is heard of in time and this screen shows it: by their own word alone. Also where there is nothing of its own to hear, the sounds are
+            // to be awake for it: their climax comes as cum does (CumService).
+            if (may && round.Goes)
+                plugin.Sounds?.Watched();
+            RoundSounds(round, may && round.Goes ? who!.Runtime : null, other, dt);
+
+            if (!may)
+                continue;
+
+            // The other one's own round names them back: only then does this screen touch what the two do together, so that nobody's body goes by somebody else's word.
+            WatchedRound? back = null;
+            var names = other != null && rounds.TryGetValue((round.WithIndex, round.WithId), out back) && back.WithIndex == key.Index && back.WithId == key.Id;
+
+            // The pace of their own hand, alone; and of their looping animation.
+            var member = who!.Runtime;
+            var (alone, pace) = ((round.Has & RoundWire.Has.Alone) != 0, 1f + (round.Speed - 1f) * round.Shown);
+            member.Climax = IntimateBridge.For(member, body);
+            (member.RoundPace, member.Tempo) = (pace, alone ? pace : 1f);
+            var (paceAt, share) = (round.Speed, 0f);
+            if (alone)
+            {
+                // From the speed they set for their own emotes, as on their own screen, and only while they say no hand of theirs has the pace.
+                paceAt *= plugin.Tools?.SpeedOf(who!) ?? 1f;
+                share = round.Shown * round.Loops;
+            }
+            else if (names && ShowsRound(with!, own))
+            {
+                // Only where the other one's takes it here too, by that one's own word: paced alone it would run away from the other half of what the two play. As much as the lesser of
+                // the two shows, so both take the pace and leave it together.
+                share = MathF.Min(round.Shown, back!.Shown);
+            }
+
+            (member.WatchedPace, member.WatchedShare) = (paceAt, share);
+            if (!gives || !round.Goes)
+                continue;
+
+            if (other == null)
+            {
+                // No socket is picked on a body nobody named: only the giver's own plug stays out of it, aimed as they picked.
+                if (keepsOut && beside != null)
+                    (member.KeepOut, member.KeepOutAim, picksOut) = (beside, round.Aim, true);
+                continue;
+            }
+
+            if (round.Pick != SocketPick.None)
+                (member.Pick, member.PickIn, picksOut) = (round.Pick, other, true);
+            if (keepsOut)
+                (member.KeepOut, member.KeepOutAim, picksOut) = (other, round.Aim, true);
+
+            // And where the two play an animation of the tab that this screen shows, it makes its last thrust here as well: said every frame, as on the user's own. It moves both of them.
+            if (!names || !back!.Goes)
+                continue;
+            foreach (var layer in Others)
+            {
+                var (one, two) = layer.Two;
+                if ((ReferenceEquals(one, member) && ReferenceEquals(two, other)) || (ReferenceEquals(one, other) && ReferenceEquals(two, member)))
+                    (layer.LastThrusts, layer.Coming) = ((round.Has & back!.Has & RoundWire.Has.Thrusts) != 0,Entwine.Anims.LastThrust.CueOf(round.Times, (round.Has & RoundWire.Has.Out) != 0));
+            }
+        }
+
+        foreach (var key in roundsOver)
+            rounds.Remove(key);
+    }
+
+    /// <summary> For a round whose other one nobody here can name: the body the giver's own plug is in, or lies along, on this screen, kept for as long as the plug is still with it
+    /// (kept out, it counts as in nothing for a moment). Never the user's body, nor the one the user's own round is with, nor one that takes no part or has left the scene.
+    /// With the gate held. </summary>
+    private Member? LinkedOf(WatchedRound round, Member giver, IntimateState own)
+    {
+        if (LinkEngine.IntimateLinkOf(giver) is { In: true, Gives: true, Partner: { } found })
+            round.Linked = found;
+        else if (round.Linked is { } was && !PlugWith(giver, was))
+            round.Linked = null;
+
+        return round.Linked is { IsLocal: false, NoAdult: false, Setup.Adult: true } linked && !ReferenceEquals(linked, giver)
+               && !ReferenceEquals(own.Partner, linked) && !ReferenceEquals(own.ShownPartner, linked) && SceneOf(linked) != null
+            ? linked
+            : null;
+    }
+
+    /// <summary> True while a plug of this body is still in a socket of the other at any depth, lies along it, or did until one of the two was drawn anew a moment ago. </summary>
+    private static bool PlugWith(Member giver, Member other)
+    {
+        foreach (var plug in giver.Plugs)
+        {
+            if (ReferenceEquals(plug.Target?.Owner, other) || ReferenceEquals(plug.OutOf?.Owner, other) || (plug.OutAwayFor > 0f && ReferenceEquals(plug.OutLast?.Owner, other)))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary> A round of somebody else's that shows on their body here: whose, by the scene's name; who it is with, where somebody here is named, else empty; that it is they who give;
+    /// that it is a round alone; and where it is on the clock by their own word. </summary>
+    internal readonly record struct RoundShown(string Who, string With, bool Gives, bool Alone, IntimateTimes Times);
+
+    /// <summary> For the cum, with the gate held: the rounds of others that are heard and show on their bodies here right now. Never the user's own round, nor a body it is with. </summary>
+    internal void RoundsShown(List<RoundShown> into)
+    {
+        if (rounds.Count == 0 || plugin.Intimate is not { } service)
+            return;
+
+        var own = service.State;
+        foreach (var (key, round) in rounds)
+        {
+            if (!round.Goes || PairAt(key.Index, key.Id) is not { } who || !ShowsRound(who, own))
+                continue;
+
+            into.Add(new RoundShown(who.Name, PairAt(round.WithIndex, round.WithId)?.Name ?? string.Empty, (round.Has & RoundWire.Has.Gives) != 0, (round.Has & RoundWire.Has.Alone) != 0, round.Times));
+        }
+    }
+
+    /// <summary> The couples among the pairs near who are in a round with each other and whose round this screen shows: both in the scene, and each of the two names the other in their
+    /// own word, so nobody's animation moves by what somebody else says. For Sync of their two looping animations (PartnerTools.FrameWatched). Never the user, nor whoever the user's
+    /// own round is with. Each couple once, the one earlier in the game's table first. With the gate held, after <see cref="WatchRounds"/>. </summary>
+    internal void WatchedCouples(List<WatchedCouple> into)
+    {
+        into.Clear();
+        if (rounds.Count < 2 || plugin.Intimate is not { } service)
+            return;
+
+        var own = service.State;
+        foreach (var (key, round) in rounds)
+        {
+            // Nobody named, or the later one of a couple: that couple comes from the earlier one.
+            if (!round.Goes || round.WithIndex <= key.Index
+                || !rounds.TryGetValue((round.WithIndex, round.WithId), out var back) || !back.Goes || back.WithIndex != key.Index || back.WithId != key.Id)
+                continue;
+
+            if (PairAt(key.Index, key.Id) is not { } one || PairAt(round.WithIndex, round.WithId) is not { } two || ReferenceEquals(one, two) || !ShowsRound(one, own) || !ShowsRound(two, own))
+                continue;
+
+            into.Add(new WatchedCouple(one, two, (round.Has & RoundWire.Has.InStep) != 0, (back.Has & RoundWire.Has.InStep) != 0, CalmIn(round.Times) && CalmIn(back.Times)));
+        }
+    }
+
+    /// <summary> A body that may show a round of its own here, as <see cref="WatchRounds"/> has it: not the user's, not whoever the user's own round is with, and one that takes part. </summary>
+    private static bool ShowsRound(SceneMember who, IntimateState own)
+        => who.Runtime is { IsLocal: false, NoAdult: false, Setup.Adult: true } && !ReferenceEquals(own.ShownPartner, who.Runtime) && !ReferenceEquals(own.Partner, who.Runtime);
+
+    /// <summary> A round of others shows here by the rule the user's own goes by (StepIntimate, NotAlone): none while one that takes no part in anything for adults is in the arms or hands of
+    /// either of the two on this screen, or is itself the other one; and none alone while such a one is right beside them. </summary>
+    private static bool RoundMayShow(Member who, Member? with, WatchedRound round)
+        => who.KeptOut != KeptOut.With && with is not ({ NoAdult: true } or { KeptOut: KeptOut.With })
+           && (who.KeptOut == KeptOut.No || (round.Has & RoundWire.Has.Alone) == 0);
+
+    /// <summary> Not the climax, from its press until it is over: as Sync counts it for the user's own round (PartnerTools.InClimax). </summary>
+    private static bool CalmIn(IntimateTimes times) => times.Phase == IntimatePhase.After || (times.Phase == IntimatePhase.Flow && !times.Leading);
+
+    /// <summary> With adult content or Entwine off here nothing of anybody's round is shown. With the gate held. </summary>
+    private void DropRounds()
+    {
+        if (rounds.Count == 0)
+            return;
+
+        ClearRounds();
+        rounds.Clear();
+    }
+
+    /// <summary> What the rounds of others put on their bodies is taken off: where the user's own round does not do so each frame. With the gate held. </summary>
+    private void ClearRounds()
+    {
+        foreach (var member in scene)
+        {
+            if (!member.Runtime.IsLocal && !member.FromCompanion)
+                (member.Runtime.Climax, member.Runtime.RoundPace, member.Runtime.Tempo, member.Runtime.WatchedShare) = (default, 1f, 1f, 0f);
+        }
     }
 
     /// <summary> How long a hand at the turn of a stroke, all but still, counts as stroking on, in seconds. </summary>
@@ -1910,7 +2200,7 @@ internal sealed unsafe class Deformer
     }
 
     /// <summary> What two others do who play an animation together and whom the user watches is heard as the user's own round is, from where they are: by the hits their strokes land, in the
-    /// opening they are in. No climax and no moans: those are of a round, and nobody here knows of theirs. </summary>
+    /// opening they are in. The climax and the moans are of a round: where a pair says theirs, <see cref="RoundSounds"/> adds them to this. </summary>
     private void WatchedSounds(bool on, float dt)
     {
         foreach (var other in Others)
@@ -1920,6 +2210,7 @@ internal sealed unsafe class Deformer
             {
                 other.Strokes.Rest(dt);
                 other.StrokesIn = null;
+                other.StrokesHard = 0f;
                 continue;
             }
 
@@ -1928,16 +2219,20 @@ internal sealed unsafe class Deformer
                 link = default;
 
             var (sounds, config) = (plugin.Sounds, plugin.Configuration);
+            sounds?.Watched();
             var heard = other.Strokes;
             (heard.WetChoice, heard.Weight, heard.Gags) = (config.SoundWetness, config.SoundWeight, config.GagSounds);
             (heard.PlapPack, heard.MouthPack) = (sounds?.UsesPack(Sound.SoundKind.Plap) == true, sounds?.UsesPack(Sound.SoundKind.Mouth) == true);
-            heard.CumPack = false;
+
+            // No pulse comes to it but from a round of the two (RoundSounds): then what was filled drips as it comes out.
+            heard.CumPack = sounds?.UsesPack(Sound.SoundKind.Cum) == true;
             var said = LinkEngine.StrokeHeard(link, ref other.StrokesIn);
             if (said.Socket != null)
                 other.StrokesAt = said.Socket.WorldPos;
             var mouth = said.Socket?.Setup.Template == PartTemplates.Mouth;
             layersNow.Clear();
             var hard = heard.Step(said.Inside, mouth, said.Depth, said.Share, false, dt, layersNow, said.Told);
+            other.StrokesHard = hard;
             if (hard > 0f)
             {
                 WatchedHits++;
@@ -1952,6 +2247,141 @@ internal sealed unsafe class Deformer
 
     /// <summary> For the offline checks: how many strokes of others were heard since the plugin started. </summary>
     internal int WatchedHits;
+
+    /// <summary> For the offline checks: how many pulses of a climax of others had their sound from their round since the plugin started, and how many moans were asked for with rounds of others. </summary>
+    internal int WatchedPulses, WatchedMoans;
+
+    /// <summary> What is heard here of one round of others, once a frame: the strokes of the one who gives, where no animation of the tab has them heard already; a gush for each pulse
+    /// of its climax; a moan now and then. Alone: their own hand along their own shaft, and the moans. All as the user's own round sounds, from this screen's own sounds, files and
+    /// switches, and only by the word of whoever's round it is: no body is moved by it. Nothing while <paramref name="who"/> is null: it is not shown here, or over. With the gate held. </summary>
+    private void RoundSounds(WatchedRound round, Member? who, Member? other, float dt)
+    {
+        var voice = round.Voice;
+        var (alone, gives) = ((round.Has & RoundWire.Has.Alone) != 0, (round.Has & RoundWire.Has.Gives) != 0);
+
+        // With nobody named, as with their companion or with somebody who is no pair here, theirs is the only word there is of it: it is heard from either side.
+        var unnamed = !alone && round.WithIndex < 0;
+
+        // With somebody named it is the one who gives who is heard, and the other is a body this screen has too: never the user's own, whose round has its own sounds. Not with a
+        // body near that takes no part.
+        if (who is not { KeptOut: KeptOut.No } || (alone ? other != null : !unnamed && (!gives || other is not { IsLocal: false, KeptOut: KeptOut.No })))
+        {
+            voice.Hush(dt);
+            return;
+        }
+
+        // The plug that is in between these two, as this screen's own engine has it; with nobody named, whatever is in or along who says it, but never the user's own body.
+        var link = other != null || unnamed ? LinkEngine.IntimateLinkOf(who) : default;
+        if (unnamed && link.Partner is { } found && (found.NoAdult || found.KeptOut != KeptOut.No))
+        {
+            voice.Hush(dt);
+            return;
+        }
+
+        if (link.In && (unnamed ? link.Partner is not { IsLocal: false } : !ReferenceEquals(link.Partner, other)))
+            link = default;
+
+        // Who it is with. With nobody named: the body the plug was with last on this screen, for the sounds only; nothing is ever set on it.
+        var mate = unnamed ? link.Partner ?? voice.With : other;
+
+        // Where both of two say it, the two are heard once: by the round that had the word first, for as long as it has it.
+        foreach (var theirs in rounds.Values)
+        {
+            if (ReferenceEquals(theirs.Voice.With, who) && (mate != null ? ReferenceEquals(theirs.Voice.Of, mate) : unnamed))
+            {
+                voice.Hush(dt);
+                return;
+            }
+        }
+
+        var (sounds, config) = (plugin.Sounds, plugin.Configuration);
+        sounds?.Watched();
+
+        // Where the two play an animation of the tab that this screen shows, their strokes are heard by that already (WatchedSounds): the climax and the voice go with it.
+        Entwine.Anims.AnimLayer? laid = null;
+        foreach (var lies in Others)
+        {
+            var (one, two) = lies.Two;
+            if (mate != null && ((ReferenceEquals(one, who) && ReferenceEquals(two, mate)) || (ReferenceEquals(one, mate) && ReferenceEquals(two, who))))
+                laid = lies;
+        }
+
+        var heard = laid?.Strokes ?? voice.Strokes;
+        (heard.WetChoice, heard.Weight, heard.Gags) = (config.SoundWetness, config.SoundWeight, config.GagSounds);
+        (heard.PlapPack, heard.MouthPack, heard.CumPack) = (sounds?.UsesPack(Sound.SoundKind.Plap) == true, sounds?.UsesPack(Sound.SoundKind.Mouth) == true, sounds?.UsesPack(Sound.SoundKind.Cum) == true);
+
+        var said = laid == null ? LinkEngine.StrokeHeard(link, ref voice.In) : default;
+        if (laid != null)
+        {
+            voice.Strokes.Rest(dt);
+            voice.In = null;
+        }
+
+        if ((said.Socket ?? link.Socket) is { } socket)
+            voice.At = socket.WorldPos;
+        else if ((alone || unnamed) && LinkEngine.SoloAt(who, gives) is { } from)
+            voice.At = from;
+        voice.At ??= who.Editor?.RootPosition;
+        if (voice.At is not { } at)
+        {
+            voice.Hush(dt);
+            return;
+        }
+
+        layersNow.Clear();
+        var times = round.Times;
+        var coming = times.Phase is IntimatePhase.Build or IntimatePhase.Climax or IntimatePhase.After || (times.Phase == IntimatePhase.Flow && times.Leading);
+        Span<PulseCue> due = stackalloc PulseCue[8];
+        var count = voice.Cues.Step(times, due);
+
+        // Alone as with somebody the pulses are heard from the round itself: the cum that shows them, where it is on here and there, plays none of its own for them (RoundHeard).
+        for (var k = 0; k < count; k++)
+        {
+            WatchedPulses++;
+            if (!heard.Pulse(Math.Max(due[k].Pulse - 1, 0), due[k].Strength, layersNow))
+                sounds?.Play(Sound.SoundKind.Cum, due[k].Strength, at);
+        }
+
+        var mouth = said.Socket?.Setup.Template == PartTemplates.Mouth;
+        var hard = laid?.StrokesHard ?? heard.Step(said.Inside, mouth, said.Depth, said.Share, count > 0, dt, layersNow, said.Told);
+        if (laid == null && hard > 0f)
+        {
+            WatchedHits++;
+            if (!(mouth ? heard.MouthPack : heard.PlapPack))
+                sounds?.Play(mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap, hard, at);
+        }
+
+        // Lying outside it slides along the skin; alone their own hand that strokes slides along their own shaft.
+        var rubbed = heard.Rub(link is { In: true, Outside: true } ? link.Along : alone && LinkEngine.SoloBy(who, who) is { Does: SoloHand.Strokes, Penis: true } stroke ? stroke.Along : null, dt, layersNow);
+        foreach (var layer in layersNow)
+            sounds?.PlayLayer(layer, at);
+
+        // Files do not travel and no body says what voice it has: a moan is one of this screen's own files, as in the user's own round, and none where none are picked.
+        var moan = voice.Moans.Step(MathF.Max(hard, rubbed), count > 0, dt);
+        if (moan > 0f)
+        {
+            WatchedMoans++;
+            voice.Moans.Played(sounds?.Play(Sound.SoundKind.Moan, moan, at) ?? 0f, moan);
+        }
+
+        // Alone only through the pulses: a press of Cum afterwards keeps its own sound.
+        (voice.Of, voice.With, voice.Pulses) = (who, mate, alone ? times.Phase == IntimatePhase.Climax : coming);
+    }
+
+    /// <summary> The pulses of a climax this body is in have their sound here from the round itself right now, by a pair's word of it (see <see cref="RoundSounds"/>): whatever else
+    /// shows them, as the cum, plays no sound of its own for them. With the gate held. </summary>
+    /// <param name="told"> What shows them is the climax of a round with somebody, as they said it. Alone it is told as a press of Cum is, so there it counts either way. </param>
+    internal bool RoundHeard(Member body, bool told)
+    {
+        foreach (var round in rounds.Values)
+        {
+            var voice = round.Voice;
+            if (voice.Pulses && (told || (round.Has & RoundWire.Has.Alone) != 0) && (ReferenceEquals(voice.Of, body) || ReferenceEquals(voice.With, body)))
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary> Intimate mode's sounds for this step, while it is on: a plap each time a stroke of the plug that is in reaches its deepest point, a wet one in a mouth, and a gush for each pulse of the climax as it reaches the tip. </summary>
     private void StepSounds(IntimateState state, Member? own, in IntimateLink link, long now, float dt)
@@ -2036,6 +2466,22 @@ internal sealed unsafe class Deformer
 
         var actor = Lookup(GameObjectManager.Instance(), editor);
         return actor != null ? (System.Numerics.Vector3)actor->Position : none;
+    }
+
+    private readonly ActorSlot bystander = new();
+
+    /// <summary> Where the game has a player who is not in the scene, counted as the line-up counts everybody (PartnerTools.AnchorOf); in group pose their copy there. Null while they are not drawn.
+    /// Only read: nothing is ever set on that body. With the gate held. </summary>
+    internal LineUpAnchor? BystanderAt(int index, ulong id)
+    {
+        if (PlaceSource != null || index is < 0 or >= ActorSlot.GPoseFirst)
+            return null;
+
+        if (!bystander.IsSet || bystander.ObjectIndex != index || bystander.GameObjectId != id)
+            bystander.Set(index, id);
+        var actor = bystander.Resolve(Plugin.ClientState.IsGPosing, out _);
+        var skeleton = PoseEditor.FindSkeleton(actor);
+        return skeleton != null ? LineUpMath.AnchorOf(skeleton->Transform.Position, skeleton->Transform.Rotation, actor->Position.Y) : null;
     }
 
     /// <summary> True for a copy in group pose that stands somewhere else than its character outside it, or is turned another way, by as much as makes a limb on a thing let go. </summary>
@@ -2231,7 +2677,7 @@ internal sealed unsafe class Deformer
     public Action<LocalAct>? Acted;
 
     /// <inheritdoc/>
-    public Action<int, bool, string, System.Numerics.Vector2, System.Numerics.Vector3>? Held;
+    public Action<int, bool, string, System.Numerics.Vector2, System.Numerics.Vector3, bool>? Held;
 
     /// <inheritdoc/>
     public Action<int, bool>? Released;
@@ -2289,7 +2735,7 @@ internal sealed unsafe class Deformer
                     TellBegan(hand, act);
 
                 nowHolds.Add((hand.IsRight, act.Serial));
-                Held?.Invoke(act.Serial, hand.IsRight, act.Spot.Setup.Name, OnFor(hand, act), act.Pull);
+                Held?.Invoke(act.Serial, hand.IsRight, act.Spot.Setup.Name, OnFor(hand, act), act.Pull, act.Spot.Adult);
             }
         }
 
@@ -2303,9 +2749,8 @@ internal sealed unsafe class Deformer
         toldHolds.AddRange(nowHolds);
     }
 
-    /// <summary> Whether pairs are told of this act: not of the user's hands on themself in a round alone, of which pairs see only the cum. </summary>
-    private bool Told(HandState hand, ActRun act)
-        => LinkEngine.ForPairs(hand, act) && !(ReferenceEquals(act.Target, hand.Owner) && plugin.Intimate is { State.Solo: true });
+    /// <summary> Whether pairs are told of this act: also of the user's hands on themself in a round alone, which pairs near see as the user does. </summary>
+    private static bool Told(HandState hand, ActRun act) => LinkEngine.ForPairs(hand, act);
 
     /// <summary> Where on the place the hand is, as pairs are told. At a place of the user's own that is closed to others and that they once moved it is counted from where every Entwine has that place:
     /// that it was moved did not come with their setup. </summary>
@@ -2326,7 +2771,7 @@ internal sealed unsafe class Deformer
     internal readonly record struct LimbNow(bool Holds, bool OnThing, bool OnSelf, bool OnUser, int TargetIndex, ulong TargetId, bool Adult, bool Closed, bool Shows, string Kept);
 
     /// <summary> Why pairs are not told of a hand of the user's. </summary>
-    internal const string KeptAlone = "A round alone is kept to yourself.", KeptPosed = "Kept to yourself while your copy in GPose stands elsewhere.",
+    internal const string KeptAlone = "Only on your screen.", KeptPosed = "Kept to yourself while your copy in GPose stands elsewhere.",
         KeptAnimated = "Kept to yourself while an animation moves you.", KeptStranger = "It is on somebody you are not paired with.", KeptTheirs = "Whoever you touch keeps it to themself.";
 
     /// <summary> What the user's own hands and feet are at (<paramref name="index"/> below 0), or those of the pair at this place in the object table. Only looks, by the same rules as <see cref="TellActs"/>. </summary>

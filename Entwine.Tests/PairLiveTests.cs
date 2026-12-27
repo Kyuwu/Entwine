@@ -106,6 +106,7 @@ internal static partial class PairLiveTests
 
     public static void Run(T t)
     {
+        Everyday(t);
         Sealed(t);
         APetArrives(t);
         NoSlapsEitherWay(t);
