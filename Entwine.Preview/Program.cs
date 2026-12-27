@@ -266,7 +266,7 @@ internal static class Program
     [
         ["spoof"],
         ["shots"],
-        ["auto", "acts", "wine", "lineup", "together", "wiring", "solo"],
+        ["auto", "everyone", "acts", "wine", "lineup", "together", "wiring", "solo"],
         ["pairs", "online", "stroke", "paircompanions", "settings", "around", "mouse", "intimate", "idle", "speed", "sync"],
         ["friend", "mix", "animplay", "animtab", "animpair", "animtwice"],
     ];

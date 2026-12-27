@@ -13,7 +13,8 @@ internal readonly record struct MeetAddresses(string PromiseMine, string Promise
 
 /// <summary> What a setup box holds once it is opened. </summary>
 /// <param name="Knows"> What the writer's Entwine knows: in a setup box only, and nothing from one before 1.9. </param>
-internal readonly record struct BoxContent(long Time, string From, string Setup, bool Knock = false, ToolsWire.Knows Knows = ToolsWire.Knows.None);
+/// <param name="Grown"> The writer has adult content on with everyone: in the setup box of a light pair only. </param>
+internal readonly record struct BoxContent(long Time, string From, string Setup, bool Knock = false, ToolsWire.Knows Knows = ToolsWire.Knows.None, bool Grown = false);
 
 /// <summary> The arithmetic behind pairing. </summary>
 internal static class PairCrypto
@@ -85,6 +86,23 @@ internal static class PairCrypto
     public static string Here(string identity)
         => Address(SHA256.HashData(Join(Utf8("entwine/here/v1"), Utf8(identity))));
 
+    /// <summary> Where a character that pairs with everyone leaves its mark, with a key in it: a hash of its name and home world. </summary>
+    public static string Open(string identity)
+        => Address(SHA256.HashData(Join(Utf8("entwine/open/v1"), Utf8(identity))));
+
+    /// <summary> The secret of two who pair with everyone, out of the keys in their two marks: the same on both sides. Who is behind a mark it cannot tell. </summary>
+    public static byte[] OpenSecret(PairKey mine, byte[] theirPublic, string myIdentity, string theirIdentity)
+    {
+        var shared = mine.Agree(theirPublic);
+        var first = string.CompareOrdinal(myIdentity, theirIdentity) < 0;
+        var said = first
+            ? Join(Utf8(myIdentity), Utf8(theirIdentity), mine.PublicKey, theirPublic)
+            : Join(Utf8(theirIdentity), Utf8(myIdentity), theirPublic, mine.PublicKey);
+        var secret = HKDF.DeriveKey(HashAlgorithmName.SHA256, shared, SecretLength, SHA256.HashData(said), Utf8("entwine/open-pair/v1"));
+        CryptographicOperations.ZeroMemory(shared);
+        return secret;
+    }
+
     public static byte[] Promise(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> nonce)
         => SHA256.HashData(Join(Utf8("entwine/promise/v1"), publicKey.ToArray(), nonce.ToArray()));
 
@@ -133,7 +151,7 @@ internal static class PairCrypto
 
     public static byte[] Seal(byte[] secret, string sender, string address, BoxContent content)
     {
-        var plain = JsonSerializer.SerializeToUtf8Bytes(new SealedContent { V = 1, T = content.Time, From = content.From, Setup = content.Setup, K = content.Knock ? 1 : 0, N = (int)content.Knows });
+        var plain = JsonSerializer.SerializeToUtf8Bytes(new SealedContent { V = 1, T = content.Time, From = content.From, Setup = content.Setup, K = content.Knock ? 1 : 0, N = (int)content.Knows, A = content.Grown ? 1 : 0 });
         var blob = new byte[1 + GcmNonce + plain.Length + GcmTag];
         blob[0] = BoxVersion;
         var nonce = blob.AsSpan(1, GcmNonce);
@@ -160,7 +178,7 @@ internal static class PairCrypto
             if (read is not { V: 1 } || read.From == null || read.Setup == null)
                 return false;
 
-            content = new BoxContent(read.T, read.From, read.Setup, read.K == 1, (ToolsWire.Knows)read.N & ToolsWire.ThisBuild);
+            content = new BoxContent(read.T, read.From, read.Setup, read.K == 1, (ToolsWire.Knows)read.N & ToolsWire.ThisBuild, read.A == 1);
             return true;
         }
         catch (JsonException)
@@ -374,6 +392,9 @@ internal static class PairCrypto
 
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
         public int N { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        public int A { get; set; }
     }
 }
 

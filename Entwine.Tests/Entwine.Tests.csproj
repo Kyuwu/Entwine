@@ -66,6 +66,7 @@
     <Compile Include="..\Entwine\Sound\SoundDirector.cs" Link="Plugin\SoundDirector.cs" />
     <Compile Include="..\Entwine\Sound\SoundPlace.cs" Link="Plugin\SoundPlace.cs" />
     <Compile Include="..\Entwine\Sound\MoanBeat.cs" Link="Plugin\MoanBeat.cs" />
+    <Compile Include="..\Entwine\Sound\RoundVoice.cs" Link="Plugin\RoundVoice.cs" />
     <Compile Include="..\Entwine\DrawWatch.cs" Link="Plugin\DrawWatch.cs" />
     <Compile Include="..\Entwine\Sound\SoundFiles.cs" Link="Plugin\SoundFiles.cs" />
     <Compile Include="..\Entwine\Deform\Bulge.cs" Link="Plugin\Bulge.cs" />
@@ -81,6 +82,8 @@
     <Compile Include="..\Entwine\Deform\IntimateFlow.cs" Link="Plugin\IntimateFlow.cs" />
     <Compile Include="..\Entwine\Deform\IntimatePick.cs" Link="Plugin\IntimatePick.cs" />
     <Compile Include="..\Entwine\Deform\Climax.cs" Link="Plugin\Climax.cs" />
+    <Compile Include="..\Entwine\Deform\WatchedRound.cs" Link="Plugin\WatchedRound.cs" />
+    <Compile Include="..\Entwine\Deform\WatchedSpot.cs" Link="Plugin\WatchedSpot.cs" />
     <Compile Include="..\Entwine\Deform\PaceModel.cs" Link="Plugin\PaceModel.cs" />
     <Compile Include="..\Entwine\Deform\PulseCues.cs" Link="Plugin\PulseCues.cs" />
     <Compile Include="..\Entwine\Intimate\IntimateBridge.cs" Link="Plugin\IntimateBridge.cs" />
@@ -97,6 +100,7 @@
     <Compile Include="..\Entwine\Intimate\AnimHold.cs" Link="Plugin\AnimHold.cs" />
     <Compile Include="..\Entwine\Intimate\StayTries.cs" Link="Plugin\StayTries.cs" />
     <Compile Include="..\Entwine\Intimate\AnimSync.cs" Link="Plugin\AnimSync.cs" />
+    <Compile Include="..\Entwine\Intimate\WatchedSync.cs" Link="Plugin\WatchedSync.cs" />
     <Compile Include="..\Entwine\Deform\LoopSync.cs" Link="Plugin\LoopSync.cs" />
     <!-- Line up -->
     <Compile Include="..\Entwine\Deform\LineUpDriver.cs" Link="Plugin\LineUpDriver.cs" />
@@ -149,6 +153,8 @@
     <Compile Include="..\Entwine\Pairing\ThingWire.cs" Link="Plugin\ThingWire.cs" />
     <Compile Include="..\Entwine\Pairing\PairRequests.cs" Link="Plugin\PairRequests.cs" />
     <Compile Include="..\Entwine\Pairing\AutoPairs.cs" Link="Plugin\AutoPairs.cs" />
+    <Compile Include="..\Entwine\Pairing\Strangers.cs" Link="Plugin\Strangers.cs" />
+    <Compile Include="..\Entwine\Deform\Closeness.cs" Link="Plugin\Closeness.cs" />
     <Compile Include="..\Entwine\Pairing\SyncPlugins.cs" Link="Plugin\SyncPlugins.cs" />
     <Compile Include="..\Entwine\Pairing\LookSync.cs" Link="Plugin\LookSync.cs" />
     <Compile Include="..\Entwine\Pairing\Anim*.cs" Link="Plugin\%(Filename)%(Extension)" />

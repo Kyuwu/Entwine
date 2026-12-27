@@ -38,6 +38,9 @@ public sealed class MailboxStore
     /// <summary> A live box is small and gone seconds after it was last written: what it says is only true for a moment. </summary>
     public static readonly BoxLimits DefaultLive = new(512, TimeSpan.FromSeconds(20), 20_000);
 
+    /// <summary> Setup boxes that are only wanted for as long as two players are near each other: kept among the others, read in the same way, gone minutes after the last write and never saved to disk. </summary>
+    public static readonly BoxLimits DefaultBrief = new(4096, TimeSpan.FromMinutes(10), 40_000);
+
     private const int AddressLength = 32;
 
     private sealed class Entry
@@ -46,6 +49,9 @@ public sealed class MailboxStore
         public required byte[] Owner;
         public required DateTimeOffset Expires;
         public required string Tag;
+
+        /// <summary> Only wanted for a while (<see cref="DefaultBrief"/>). </summary>
+        public bool Brief;
     }
 
     private readonly Dictionary<string, Entry> meet = new(StringComparer.Ordinal);
@@ -56,6 +62,10 @@ public sealed class MailboxStore
     private readonly BoxLimits meetLimits;
     private readonly BoxLimits boxLimits;
     private readonly BoxLimits liveLimits;
+    private readonly BoxLimits briefLimits;
+
+    /// <summary> How many of the setup boxes are brief ones. </summary>
+    private int briefs;
 
     private readonly DateTimeOffset[] lookedForRoom = new DateTimeOffset[Enum.GetValues<BoxKind>().Length];
 
@@ -63,12 +73,13 @@ public sealed class MailboxStore
     private long savedChanges;
     private readonly object saveGate = new();
 
-    public MailboxStore(Func<DateTimeOffset>? clock = null, BoxLimits? meetLimits = null, BoxLimits? boxLimits = null, BoxLimits? liveLimits = null)
+    public MailboxStore(Func<DateTimeOffset>? clock = null, BoxLimits? meetLimits = null, BoxLimits? boxLimits = null, BoxLimits? liveLimits = null, BoxLimits? briefLimits = null)
     {
         this.clock = clock ?? (() => DateTimeOffset.UtcNow);
         this.meetLimits = meetLimits ?? DefaultMeet;
         this.boxLimits = boxLimits ?? DefaultBox;
         this.liveLimits = liveLimits ?? DefaultLive;
+        this.briefLimits = briefLimits ?? DefaultBrief;
     }
 
     private Dictionary<string, Entry> Boxes(BoxKind kind) => kind switch
@@ -85,10 +96,24 @@ public sealed class MailboxStore
         _ => boxLimits,
     };
 
+    /// <summary> What brief boxes may do. </summary>
+    public BoxLimits BriefLimits => briefLimits;
+
+    /// <summary> How many boxes of a kind there are; the brief ones among the setup boxes are left out (<see cref="Briefs"/>). </summary>
     public int Count(BoxKind kind)
     {
         lock (gate)
-            return Boxes(kind).Count;
+            return kind == BoxKind.Box ? box.Count - briefs : Boxes(kind).Count;
+    }
+
+    /// <summary> How many brief boxes there are. </summary>
+    public int Briefs
+    {
+        get
+        {
+            lock (gate)
+                return briefs;
+        }
     }
 
     /// <summary> How many bytes the boxes of a kind hold together. </summary>
@@ -125,10 +150,11 @@ public sealed class MailboxStore
     private static string TagOf(ReadOnlySpan<byte> data) => Convert.ToHexStringLower(SHA256.HashData(data)[..8]);
 
     /// <summary> Writes a box. </summary>
-    public PutOutcome Put(BoxKind kind, string id, ReadOnlySpan<byte> data, string token, out string tag, Func<bool>? mayMake = null)
+    public PutOutcome Put(BoxKind kind, string id, ReadOnlySpan<byte> data, string token, out string tag, Func<bool>? mayMake = null, bool brief = false)
     {
         tag = string.Empty;
-        var limits = Limits(kind);
+        brief &= kind == BoxKind.Box;
+        var limits = brief ? briefLimits : Limits(kind);
         if (!IsAddress(id) || !IsToken(token) || data.Length == 0)
             return PutOutcome.Invalid;
         if (data.Length > limits.MaxBytes)
@@ -146,7 +172,9 @@ public sealed class MailboxStore
             }
             else
             {
-                if (boxes.Count >= limits.MaxEntries)
+                // Brief boxes have room of their own, so that a crowd of strangers cannot take that of real pairs.
+                int Used() => brief ? briefs : kind == BoxKind.Box ? boxes.Count - briefs : boxes.Count;
+                if (Used() >= limits.MaxEntries)
                 {
                     var last = lookedForRoom[(int)kind];
                     if (now - last >= TimeSpan.FromSeconds(1) || now < last)
@@ -155,7 +183,7 @@ public sealed class MailboxStore
                         SweepLocked(boxes, now);
                     }
 
-                    if (boxes.Count >= limits.MaxEntries)
+                    if (Used() >= limits.MaxEntries)
                         return PutOutcome.Full;
                 }
 
@@ -164,8 +192,12 @@ public sealed class MailboxStore
             }
 
             tag = TagOf(data);
-            boxes[id] = new Entry { Data = data.ToArray(), Owner = owner, Expires = now + limits.Lifetime, Tag = tag };
-            if (kind == BoxKind.Box)
+            var wasBrief = boxes.TryGetValue(id, out var was) && was.Brief;
+            briefs += (brief ? 1 : 0) - (wasBrief ? 1 : 0);
+            boxes[id] = new Entry { Data = data.ToArray(), Owner = owner, Expires = now + limits.Lifetime, Tag = tag, Brief = brief };
+
+            // Only what goes into the file is a change to it.
+            if (kind == BoxKind.Box && !(brief && (was == null || wasBrief)))
                 changes++;
 
             if (watches.TryGetValue((kind, id), out var waiting))
@@ -197,7 +229,7 @@ public sealed class MailboxStore
 
             data = entry.Data;
             tag = entry.Tag;
-            var written = entry.Expires - Limits(kind).Lifetime;
+            var written = entry.Expires - (entry.Brief ? briefLimits : Limits(kind)).Lifetime;
             age = now > written ? now - written : TimeSpan.Zero;
             return true;
         }
@@ -211,7 +243,7 @@ public sealed class MailboxStore
             return SweepLocked(meet, now) + SweepLocked(box, now) + SweepLocked(live, now);
     }
 
-    private static int SweepLocked(Dictionary<string, Entry> boxes, DateTimeOffset now)
+    private int SweepLocked(Dictionary<string, Entry> boxes, DateTimeOffset now)
     {
         List<string>? gone = null;
         foreach (var (id, entry) in boxes)
@@ -224,7 +256,11 @@ public sealed class MailboxStore
             return 0;
 
         foreach (var id in gone)
-            boxes.Remove(id);
+        {
+            if (boxes.Remove(id, out var entry) && entry.Brief)
+                briefs--;
+        }
+
         return gone.Count;
     }
 
@@ -327,7 +363,7 @@ public sealed class MailboxStore
                 if (upTo == savedChanges)
                     return false;
 
-                boxes = box.ToArray();
+                boxes = box.Where(static pair => !pair.Value.Brief).ToArray();
             }
 
             var temporary = path + ".new";

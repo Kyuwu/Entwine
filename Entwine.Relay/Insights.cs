@@ -233,9 +233,11 @@ public sealed class Insights
         Head("entwine_boxes", "gauge", "Boxes held right now.");
         foreach (var kind in Kinds)
             Line("entwine_boxes", $"kind=\"{Name(kind)}\"", store.Count(kind));
+        Line("entwine_boxes", "kind=\"brief\"", store.Briefs);
         Head("entwine_boxes_room", "gauge", "The most boxes it may hold.");
         foreach (var kind in Kinds)
             Line("entwine_boxes_room", $"kind=\"{Name(kind)}\"", store.Limits(kind).MaxEntries);
+        Line("entwine_boxes_room", "kind=\"brief\"", store.BriefLimits.MaxEntries);
         Head("entwine_box_bytes", "gauge", "Bytes in the boxes held right now.");
         foreach (var kind in Kinds)
             Line("entwine_box_bytes", $"kind=\"{Name(kind)}\"", store.Bytes(kind));

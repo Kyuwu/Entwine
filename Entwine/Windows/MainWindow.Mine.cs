@@ -110,7 +110,7 @@ internal sealed partial class MainWindow
         if (Config.PairingEnabled && pairing.Identity.Length > 0)
         {
             foreach (var link in Config.Links ?? [])
-                pairs += link.IsFor(pairing.Identity) ? 1 : 0;
+                pairs += link.IsFor(pairing.Identity) && !Config.Rests(link) ? 1 : 0;
         }
 
         // A sync plugin that supports Entwine passes it on once it asked for it.

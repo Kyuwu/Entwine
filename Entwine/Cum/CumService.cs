@@ -337,6 +337,7 @@ internal sealed class CumService : IDisposable
             FileLog.Write($"cum: cleaned {ended} pieces (cum is off)");
         World.Clear();
         Array.Clear(trains);
+        Array.Clear(watchedSpurts);
         cues.Reset();
         // The two parts stay as last read: the Cum card's bar goes by them while cum is off too.
         (ownSquirts, coming, ownIn, ownFill) = (false, false, false, 0f);
@@ -389,6 +390,7 @@ internal sealed class CumService : IDisposable
         Bodies(scene, dt);
         Asked(scene, now);
         Climaxes(now);
+        WatchedSpurts(now);
         Trains(now);
         Sim.Step(dt, camera());
         Eyes();
@@ -484,7 +486,9 @@ internal sealed class CumService : IDisposable
             if (!who.NoAdult && InsideOf(World.MemberAt(b)) != null)
                 Sim.StopTipDrip(who.Key);
 
-            var stranger = who.Pair && who.Key != ownPartnerKey;
+            // A pair's cum stays for as long as their own look says, on every screen: those who watch see what the two see. Only a pair who sent no look, and so is shown
+            // with the user's own, is kept to five minutes, unless they are the partner.
+            var noLook = who.Pair && who.Key != ownPartnerKey;
             if (who.Local)
             {
                 Sim.SetLook(who.Key, ownLook, own: true);
@@ -493,17 +497,17 @@ internal sealed class CumService : IDisposable
             else if (who.Pair && setup.Cum is { } share && CumShare.ReadColour(share.Colour, out var colour))
             {
                 var look = new CumLook(colour, share.Amount, share.Thickness, share.Stays, share.SeeThrough);
-                Sim.SetLook(who.Key, look, stranger: stranger);
+                Sim.SetLook(who.Key, look);
                 var wet = ownSquirt;
                 if (share.Squirt is { } theirs && CumShare.ReadColour(theirs.Colour, out var clear))
-                    Sim.SetSquirt(who.Key, wet = CumLook.Squirt(clear, theirs.Amount, theirs.Stays, theirs.SeeThrough), theirs.Far, stranger);
+                    Sim.SetSquirt(who.Key, wet = CumLook.Squirt(clear, theirs.Amount, theirs.Stays, theirs.SeeThrough), theirs.Far);
                 if ((pairLook == null || who.Key == ownPartnerKey) && !who.NoAdult && (squirts[b] || GameCumWorld.HasPenis(World.MemberAt(b))))
                     pairLook = squirts[b] ? wet : look;
             }
             else
             {
-                Sim.SetLook(who.Key, ownLook, stranger: stranger);
-                Sim.SetSquirt(who.Key, ownSquirt, config.SquirtFar, stranger);
+                Sim.SetLook(who.Key, ownLook, stranger: noLook);
+                Sim.SetSquirt(who.Key, ownSquirt, config.SquirtFar, noLook);
             }
         }
 
@@ -612,7 +616,7 @@ internal sealed class CumService : IDisposable
             case CumWhat.ComesSquirting:
                 // In a round with them its pulses come from the round. Else the user watches, and sees it as a press of Cum.
                 if (plugin.Intimate is not { State.Active: true } || ownPartnerKey != key)
-                    StartTrain(key, now - age / 1000.0, said.News.Seed, said.News.What == CumWhat.ComesSquirting);
+                    StartTrain(key, now - age / 1000.0, said.News.Seed, said.News.What == CumWhat.ComesSquirting, round: true);
                 break;
             case CumWhat.PushVagina:
             case CumWhat.PushAnus:
@@ -789,6 +793,86 @@ internal sealed class CumService : IDisposable
         }
     }
 
+    // ---- rounds of others ---------------------------------------------------------------------------------------------------------------------------------
+
+    /// <summary> One body in a round of somebody else's that shows here: which weak spurt comes next on the way to its climax, and the seed they go by where its giver's was not heard. </summary>
+    private struct WatchedSpurt
+    {
+        public ulong Key;
+        public int Next;
+        public byte Seed;
+        public bool Seen;
+    }
+
+    private readonly List<Deformer.RoundShown> roundsShown = new();
+    private readonly WatchedSpurt[] watchedSpurts = new WatchedSpurt[CumSim.MostBodies];
+
+    /// <summary> On the way to the climax of a round the user only watches, whoever of the two squirts lets out the weak spurts here as on their own screens: each on their own body,
+    /// by the clock of the round as they say it themself (Deformer.RoundsShown). Nothing is sent for it, and nothing of it is on a body the user's own round is with. </summary>
+    private void WatchedSpurts(double now)
+    {
+        roundsShown.Clear();
+        plugin.Deformer.RoundsShown(roundsShown);
+        for (var k = 0; k < watchedSpurts.Length; k++)
+            watchedSpurts[k].Seen = false;
+
+        foreach (var round in roundsShown)
+        {
+            var key = KeyOf(round.Who);
+            var at = key != ownKey ? SpurtsOf(key) : -1;
+            if (at < 0)
+                continue;
+
+            ref var spurts = ref watchedSpurts[at];
+            spurts.Seen = true;
+            var times = round.Times;
+            if (times.StageLength <= 0f || !(times.Phase == IntimatePhase.Build || (times.Phase == IntimatePhase.Flow && times.Leading)))
+            {
+                spurts.Next = 0;
+                continue;
+            }
+
+            // Counted on while the body is not drawn too: one that comes back a moment later lets none out twice.
+            var b = World.IndexOf(key);
+            while (spurts.Next < SpurtAt.Length && times.StageTime >= SpurtAt[spurts.Next] * times.StageLength)
+            {
+                var n = spurts.Next++;
+                if (n == 0)
+                    spurts.Seed = (byte)random.Next();
+                if (b < 0 || !squirts[b] || times.StageTime - SpurtAt[n] * times.StageLength > LateMost || World.MemberAt(b).KeptOut != KeptOut.No)
+                    continue;
+
+                // The giver's seed where their screen said it, as the two go by it; else one of this screen's own. Alone it is their own, from either side, and no seed is told.
+                var giver = round.Alone ? 0UL : round.Gives ? key : round.With.Length > 0 ? KeyOf(round.With) : 0UL;
+                var seed = giver != 0 && heardSeedKey == giver && now - heardSeedAt < 30.0 ? heardSeed : spurts.Seed;
+                SquirtPulse(b, SpurtStrength + 0.08f * n, 0, CumWire.SeedOf(seed, 16 + n) ^ (round.Gives || round.Alone ? 0u : OtherSeed), GushSounds());
+            }
+        }
+
+        for (var k = 0; k < watchedSpurts.Length; k++)
+        {
+            if (!watchedSpurts[k].Seen)
+                watchedSpurts[k] = default;
+        }
+    }
+
+    /// <summary> The place of a watched body's spurts, by its key: the one it has, else a free one; below 0 with none free. </summary>
+    private int SpurtsOf(ulong key)
+    {
+        var free = -1;
+        for (var k = 0; k < watchedSpurts.Length; k++)
+        {
+            if (watchedSpurts[k].Key == key)
+                return k;
+            if (free < 0 && watchedSpurts[k].Key == 0)
+                free = k;
+        }
+
+        if (free >= 0)
+            watchedSpurts[free] = new WatchedSpurt { Key = key };
+        return free;
+    }
+
     // ---- presses of Cum -----------------------------------------------------------------------------------------------------------------------------------
 
     private struct Train
@@ -801,6 +885,9 @@ internal sealed class CumService : IDisposable
 
         /// <summary> Squirted from the pussy, not shot from the penis. </summary>
         public bool Squirt;
+
+        /// <summary> It is the climax of a round with somebody, as they said it (Comes): where that round is heard here, the pulses have their sound from it. </summary>
+        public bool Round;
     }
 
     private readonly Train[] trains = new Train[4];
@@ -816,7 +903,7 @@ internal sealed class CumService : IDisposable
         return at;
     }
 
-    private void StartTrain(ulong key, double start, byte seed, bool squirt = false)
+    private void StartTrain(ulong key, double start, byte seed, bool squirt = false, bool round = false)
     {
         var at = 0;
         for (var t = 0; t < trains.Length; t++)
@@ -831,7 +918,7 @@ internal sealed class CumService : IDisposable
                 at = t;
         }
 
-        trains[at] = new Train { On = true, Key = key, Start = start, Seed = seed, Squirt = squirt };
+        trains[at] = new Train { On = true, Key = key, Start = start, Seed = seed, Squirt = squirt, Round = round };
     }
 
     private void Trains(double now)
@@ -854,12 +941,15 @@ internal sealed class CumService : IDisposable
                 continue;
             }
 
+            // In a round of others that is heard here the pulses have the scene's sound from the round, as the user's own have (Deformer.RoundSounds): only a gush has its own
+            // from the pack beside it, as in Climaxes.
+            var byRound = train.Round && b >= 0 && plugin.Deformer?.RoundHeard(World.MemberAt(b)) == true;
             while (train.Next < Climax.Pulses && since >= PressTip[train.Next])
             {
                 if (b >= 0 && since - PressTip[train.Next] <= LateMost && train.Squirt)
-                    SquirtPulse(b, Climax.PulseStrengths[train.Next], train.Next + 1, CumWire.SeedOf(train.Seed, train.Next + 1), true);
+                    SquirtPulse(b, Climax.PulseStrengths[train.Next], train.Next + 1, CumWire.SeedOf(train.Seed, train.Next + 1), !byRound || GushSounds());
                 else if (b >= 0 && since - PressTip[train.Next] <= LateMost)
-                    Pulse(b, Climax.PulseStrengths[train.Next], train.Next + 1, CumWire.SeedOf(train.Seed, train.Next + 1), true);
+                    Pulse(b, Climax.PulseStrengths[train.Next], train.Next + 1, CumWire.SeedOf(train.Seed, train.Next + 1), !byRound);
                 train.Next++;
             }
 
@@ -977,9 +1067,13 @@ internal sealed class CumService : IDisposable
             sounds.PlayLayer(layers[i], at);
     }
 
-    /// <summary> A press's gush, as a climax's pulse sounds (Deformer.StepSounds plays those). </summary>
+    /// <summary> For the offline checks: how many pulses had their sound from here since the plugin started. </summary>
+    internal int PulseSounds;
+
+    /// <summary> A press's gush, as a climax's pulse sounds (Deformer.StepSounds plays those, and Deformer.RoundSounds those of a round of others that is heard here). </summary>
     private void PlaySound(int pulse, float strength, int where, Vector3 at)
     {
+        PulseSounds++;
         if (plugin.Sounds is not { } sounds)
             return;
 

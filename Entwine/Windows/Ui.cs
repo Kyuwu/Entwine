@@ -1195,6 +1195,160 @@ internal static class Ui
         return sum;
     }
 
+    /// <summary> How far <see cref="StageBar"/> is filled on its way to the picked stage, and the frame it was drawn in last. </summary>
+    private static (uint Id, float To, int Frame) stageGlide;
+
+    /// <summary> For the offline checks: the middle of each stage as last drawn. </summary>
+    internal static readonly List<Vector2> StagesSeen = [];
+
+    /// <summary> Stages that each add to the one before, in a bar as large as <see cref="RoleBar"/> that is filled up to the picked one, from blue on the left to pink in the last.
+    /// The first is off, so it stays quiet. The mouse over a later one shows how far it would fill, and over any other what it does (<paramref name="hints"/>). </summary>
+    public static int StageBar(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons, ReadOnlySpan<string> hints, int locked = -1, string lockedTip = "", int asks = -1)
+    {
+        var width = ImGui.GetContentRegionAvail().X;
+        var height = MathF.Round(ImGui.GetFrameHeight() + 15f * S);
+        var min = ImGui.GetCursorScreenPos();
+        var list = ImGui.GetWindowDrawList();
+        var (inset, gap) = (4f * S, 7f * S);
+        var (low, high) = (min.Y + inset, min.Y + height - inset);
+        var from = min.X + inset;
+        var each = (width - inset * 2f) / labels.Length;
+        var last = labels.Length - 1;
+        list.AddRectFilled(min, min + new Vector2(width, height), Theme.U32(Theme.Window), height * 0.5f);
+        list.AddRect(min, min + new Vector2(width, height), Theme.U32(Theme.Line), height * 0.5f, ImDrawFlags.None, S);
+
+        ImGui.PushID(id);
+        StagesSeen.Clear();
+        var (hoveredAt, roomy) = (-1, true);
+        for (var i = 0; i < labels.Length; i++)
+        {
+            ImGui.SetCursorScreenPos(new Vector2(from + each * i, min.Y));
+            if (ImGui.InvisibleButton(labels[i], new Vector2(each, height)) && i != locked)
+                selected = i;
+            Search.Named(labels[i], hints[i]);
+            if (ImGui.IsItemHovered())
+                hoveredAt = i;
+            StagesSeen.Add(new Vector2(from + each * (i + 0.5f), min.Y + height * 0.5f));
+            roomy &= ImGui.CalcTextSize(labels[i]).X + IconSize(icons[i]).X + gap + 12f * S <= each;
+        }
+
+        var glideId = ImGui.GetID("glide");
+        ImGui.PopID();
+
+        var frame = ImGui.GetFrameCount();
+        var to = from + each * (selected + 1);
+        if (stageGlide.Id == glideId && frame - stageGlide.Frame == 1 && MathF.Abs(stageGlide.To - to) > 0.5f)
+            to = stageGlide.To + (to - stageGlide.To) * (1f - MathF.Exp(-11f * Math.Clamp(ImGui.GetIO().DeltaTime, 0f, 0.1f)));
+        stageGlide = (glideId, to, frame);
+
+        // One that is asked about before it is picked shows so too, a little brighter.
+        var ahead = asks > selected ? asks : hoveredAt != locked ? hoveredAt : -1;
+        if (ahead > selected)
+            GradientFill(list, new Vector2(from, low), new Vector2(from + each * (ahead + 1), high), StartAt(1f), EndAt(ahead), ahead == asks ? 0.3f : 0.16f);
+
+        // The filled part, with its colours coming up as it leaves the first stage.
+        var stage = (to - from) / each - 1f;
+        var (fillMin, fillMax) = (new Vector2(from, low), new Vector2(MathF.Round(to), high));
+        var (start, end) = (StartAt(stage), EndAt(stage));
+        var breath = 0.5f + 0.5f * MathF.Sin((float)(ImGui.GetTime() * Math.PI * 0.6));
+        var rounding = (high - low) * 0.5f;
+        for (var k = 4; k >= 1; k--)
+        {
+            var spread = new Vector2(k * 1.3f * S);
+            var glow = (0.1f + 0.1f * breath) * (5 - k) / 4f * Math.Clamp(0.35f + stage, 0f, 1f);
+            GradientFrame(list, fillMin - spread, fillMax + spread, rounding + spread.X - S - 0.5f, 2f * S, start with { W = glow * 0.5f }, end with { W = glow });
+        }
+
+        GradientFill(list, fillMin, fillMax, Shade(start, 0.4f), Shade(end, 0.62f));
+        Sweep(list, fillMin, fillMax, Math.Clamp(stage, 0f, 1f));
+
+        // The picked stage lies on the filled part as a lighter piece.
+        var (pieceMin, pieceMax) = (new Vector2(MathF.Round(to - each), low) + new Vector2(3f * S), fillMax - new Vector2(3f * S));
+        var piece = (pieceMax.Y - pieceMin.Y) * 0.5f;
+        if (stage > 0.02f)
+        {
+            list.AddRectFilled(pieceMin, pieceMax, Theme.U32(end, 0.42f), piece);
+            list.AddRect(pieceMin, pieceMax, Theme.U32(Vector4.Lerp(end, Theme.Text, 0.45f), 0.5f), piece, ImDrawFlags.None, S);
+        }
+
+        // As round as the middle of its own line, less half a pixel: two corners that meet in one point leave a spike there.
+        GradientFrame(list, fillMin, fillMax, rounding - 0.9f * S - 0.5f, 1.8f * S, start, end);
+
+        for (var i = 0; i < labels.Length; i++)
+        {
+            var (on, hovered, passed) = (i == selected, i == hoveredAt && i != locked, i < selected);
+            var middle = min.Y + height * 0.5f;
+            if (i > 0 && i != selected && i != selected + 1)
+            {
+                var tick = MathF.Round(from + each * i);
+                list.AddLine(new Vector2(tick, middle - 6f * S), new Vector2(tick, middle + 6f * S), passed ? Theme.U32(Theme.Text, 0.25f) : Theme.U32(Theme.Line), S);
+            }
+
+            var text = ImGui.CalcTextSize(labels[i]);
+            var iconWidth = roomy ? IconSize(icons[i]).X + gap : 0f;
+            var x = from + each * i + (each - text.X - iconWidth) * 0.5f;
+            if (roomy)
+                IconAt(list, icons[i], new Vector2(x + (iconWidth - gap) * 0.5f, middle), on || passed ? Theme.U32(Theme.Text, on || hovered ? 1f : 0.75f) : Theme.U32(EndAt(i), i == locked ? 0.3f : hovered ? 1f : 0.7f));
+            list.AddText(new Vector2(MathF.Round(x + iconWidth), MathF.Round(middle - text.Y * 0.5f)),
+                on || hovered ? Theme.U32(Theme.Text) : passed ? Theme.U32(Theme.Text, 0.75f) : Theme.U32(i == locked ? Theme.Faint : Theme.Muted), labels[i]);
+        }
+
+        if (hoveredAt >= 0 && hoveredAt != selected && hoveredAt != asks && hints[hoveredAt].Length > 0)
+            Tooltip(hoveredAt == locked && lockedTip.Length > 0 ? lockedTip : hints[hoveredAt]);
+
+        ImGui.SetCursorScreenPos(min);
+        ImGui.Dummy(new Vector2(width, height));
+        return selected;
+
+        static Vector4 StartAt(float at) => Vector4.Lerp(Theme.Muted, Theme.Blue, Math.Clamp(at, 0f, 1f));
+        Vector4 EndAt(float at) => Vector4.Lerp(Theme.Muted, Between(at / MathF.Max(last, 1)), Math.Clamp(at, 0f, 1f));
+
+        // From blue to pink by way of the purple of Both, as straight between the two it turns gray.
+        static Vector4 Between(float share) => share < 0.5f ? Vector4.Lerp(Theme.Blue, RoleColour(3), Math.Clamp(share * 2f, 0f, 1f)) : Vector4.Lerp(RoleColour(3), Theme.Pink, Math.Clamp(share * 2f - 1f, 0f, 1f));
+        static Vector4 Shade(Vector4 colour, float share) => Vector4.Lerp(Theme.Window with { W = 1f }, colour, share);
+    }
+
+    /// <summary> A soft light behind a row of a list, strongest at its left. </summary>
+    public static void RowGlow(ImDrawListPtr list, Vector2 min, Vector2 max, Vector4 colour, float strength)
+    {
+        var (light, none) = (Theme.U32(colour, strength), Theme.U32(colour, 0f));
+        list.AddRectFilledMultiColor(min, max, light, none, none, light);
+        list.AddRectFilled(min, new Vector2(min.X + 2f * S, max.Y), Theme.U32(colour, Math.Clamp(strength * 4f, 0f, 1f)), S);
+    }
+
+    /// <summary> A light that passes over a filled bar now and then, from left to right. </summary>
+    private static void Sweep(ImDrawListPtr list, Vector2 min, Vector2 max, float strength)
+    {
+        const double every = 4.2, takes = 1.3;
+        var at = (float)(ImGui.GetTime() % every / takes);
+        if (at >= 1f || strength <= 0f)
+            return;
+
+        // It comes up and goes away again on its way, so it has no edge at the round ends.
+        strength *= MathF.Sin(at * MathF.PI);
+        var (half, round) = (26f * S, (max.Y - min.Y) * 0.25f);
+        var middle = min.X - half + (max.X - min.X + half * 2f) * at;
+        var (light, none) = (Theme.U32(Theme.Text, 0.2f * strength), Theme.U32(Theme.Text, 0f));
+        var (low, high) = (min.Y + 2f * S, max.Y - 2f * S);
+        list.PushClipRect(new Vector2(min.X + round, low), new Vector2(max.X - round, high), true);
+        list.AddRectFilledMultiColor(new Vector2(middle - half, low), new Vector2(middle, high), none, light, light, none);
+        list.AddRectFilledMultiColor(new Vector2(middle, low), new Vector2(middle + half, high), light, none, none, light);
+        list.PopClipRect();
+    }
+
+    /// <summary> A filled shape with round ends that runs from one colour on the left to another on the right. </summary>
+    private static unsafe void GradientFill(ImDrawListPtr list, Vector2 min, Vector2 max, Vector4 left, Vector4 right, float alpha = 1f)
+    {
+        var first = list.VtxBuffer.Size;
+        list.AddRectFilled(min, max, Theme.U32(Vector4.One, alpha), (max.Y - min.Y) * 0.5f);
+        for (var i = first; i < list.VtxBuffer.Size; i++)
+        {
+            ref var corner = ref list.VtxBuffer.Data[i];
+            var share = Math.Clamp((corner.Pos.X - min.X) / MathF.Max(max.X - min.X, 1f), 0f, 1f);
+            corner.Col = ImGui.ColorConvertFloat4ToU32(Vector4.Lerp(left, right, share) with { W = 0f }) & 0x00FFFFFF | corner.Col & 0xFF000000;
+        }
+    }
+
     /// <summary> How wide <see cref="ChoicePill"/> is with these parts. </summary>
     public static float ChoicePillWidth(ReadOnlySpan<string> labels)
     {

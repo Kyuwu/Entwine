@@ -30,10 +30,13 @@ internal static class ToolsWire
 
         /// <summary> Shows an animation two pairs play together, on the bodies of both, where it hears of it from both (DuoWire). </summary>
         Duos = 16,
+
+        /// <summary> Shows what a round of somebody else's does to their body: the pace, the climax, what is picked (RoundWire). </summary>
+        Rounds = 32,
     }
 
     /// <summary> What this plugin knows: all of it. </summary>
-    public const Knows ThisBuild = Knows.Sync | Knows.LineUp | Knows.Anims | Knows.Lones | Knows.Duos;
+    public const Knows ThisBuild = Knows.Sync | Knows.LineUp | Knows.Anims | Knows.Lones | Knows.Duos | Knows.Rounds;
 
     /// <summary> What a press says its sender knows: these two only, in the same bits as intimate mode's record has them. </summary>
     private const Knows WithPress = Knows.Sync | Knows.LineUp;

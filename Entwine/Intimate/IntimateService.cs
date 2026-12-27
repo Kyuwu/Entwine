@@ -484,8 +484,11 @@ internal sealed class IntimateService : IDisposable
             FileLog.Write($"intimate mode: off ({whyOff})");
         }
 
+        // Gone on alone, or begun alone: there is nobody to write for any more, only pairs who watch.
         if (now != null)
             (partner, partnerName) = (with, name);
+        else if (on)
+            partner = PaceTarget.None;
 
         // Kept in place: held for as long as the round goes on and the character does not walk off by something other than a key.
         ownStands = !own.Moving;
@@ -751,7 +754,8 @@ internal sealed class IntimateService : IDisposable
     }
 
     /// <summary> What pairing is to write for the partner right now. </summary>
-    public bool TryShare(out IntimateOut said)
+    /// <param name="anyone"> Also a round alone or with a companion, which has no partner to write for: for the pairs near who watch. Nobody is named then. </param>
+    public bool TryShare(out IntimateOut said, bool anyone = false)
     {
         said = default;
         if (!Sharing)
@@ -759,14 +763,21 @@ internal sealed class IntimateService : IDisposable
 
         lock (gate)
         {
-            if (partner.ObjectIndex < 0 || partner.Companion)
+            var nobody = partner.ObjectIndex < 0 || partner.Companion;
+            if (nobody && !(anyone && State.Active))
                 return false;
 
             var rising = Plan.Rising ? Math.Max(100, (int)(Plan.RisingLeft * 1000f)) : 0;
-            said = new IntimateOut(partner.ObjectIndex, partner.GameObjectId, State.Says, State.Share(Clock()) with { RisingIn = rising }, State.Dirty);
+            said = new IntimateOut(nobody ? -1 : partner.ObjectIndex, nobody ? 0UL : partner.GameObjectId, nobody ? IntimateWire.Says.On : State.Says, State.Share(Clock()) with { RisingIn = rising },
+                State.Dirty, (State.Gives ? RoundWire.Has.Gives : 0) | (State.Socket.Out ? RoundWire.Has.Out : 0) | (State.Rocks ? RoundWire.Has.Rocks : 0)
+                             | (plugin.Configuration.AnimLastThrust ? RoundWire.Has.Thrusts : 0) | (State.Solo ? RoundWire.Has.Alone : 0) | (State.Solo && loopShare > 0.5f ? RoundWire.Has.Loops : 0)
+                             | (!nobody && !State.Solo && plugin.Tools is { } tools && tools.KeepsInStep(partnerName, plugin.Configuration.IntimateNewMenu) ? RoundWire.Has.InStep : 0), State.Socket.Pick);
             return true;
         }
     }
+
+    /// <summary> Whether this screen shows what pairs near say of rounds of their own: Entwine and adult content on. The switch of intimate mode is for the user's own rounds. </summary>
+    public bool Watching => plugin.Configuration is { Works: true, AdultContent: true };
 
     /// <summary> Pairing wrote the last change for the partner. </summary>
     public void Told()

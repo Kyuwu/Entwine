@@ -20,6 +20,19 @@ internal enum SetupSource
     Debug,
 }
 
+/// <summary> How far a setup that arrived is gone by. </summary>
+internal enum Trust
+{
+    /// <summary> A pair's: all of it. </summary>
+    Pair,
+
+    /// <summary> A light pair's, with adult content on with everyone on both sides: all of it, but it is no pair where only pairs count. </summary>
+    Light,
+
+    /// <summary> Any other light pair's: only what is for everyone. </summary>
+    Stranger,
+}
+
 /// <summary> One setup that arrived for another player's character. </summary>
 internal sealed class ReceivedSetup
 {
@@ -31,6 +44,9 @@ internal sealed class ReceivedSetup
     public string Name = string.Empty;
     public CharacterSetup Setup = new();
     public string Code = string.Empty;
+
+    /// <summary> How far it is gone by. </summary>
+    public Trust Trust;
 
     /// <summary> When it arrived, in milliseconds of <see cref="Environment.TickCount64"/>. </summary>
     public long ReceivedAt;
@@ -63,7 +79,7 @@ internal sealed class PairSetups
     public IEnumerable<ReceivedSetup> All => byIndex.Values;
 
     /// <summary> Takes a setup for the character at an index. </summary>
-    public bool Set(int objectIndex, string? code, long now, out string problem)
+    public bool Set(int objectIndex, string? code, long now, out string problem, Trust trust = Trust.Pair)
     {
         problem = string.Empty;
         if (objectIndex < 0 || objectIndex > MaxObjectIndex)
@@ -85,12 +101,17 @@ internal sealed class PairSetups
             return false;
         }
 
+        // Theirs could be a changed Entwine that sends more than it should.
+        if (trust == Trust.Stranger)
+            setup = ShareCode.ForStrangers(setup);
+
         if (byIndex.TryGetValue(objectIndex, out var entry))
         {
-            if (!string.Equals(entry.Code, code, StringComparison.Ordinal))
+            if (!string.Equals(entry.Code, code, StringComparison.Ordinal) || entry.Trust != trust)
             {
                 entry.Setup = setup;
                 entry.Code = code;
+                entry.Trust = trust;
                 entry.ChangedAt = now;
             }
         }
@@ -102,7 +123,7 @@ internal sealed class PairSetups
                 return false;
             }
 
-            entry = new ReceivedSetup { ObjectIndex = objectIndex, Setup = setup, Code = code, ChangedAt = now };
+            entry = new ReceivedSetup { ObjectIndex = objectIndex, Setup = setup, Code = code, Trust = trust, ChangedAt = now };
             byIndex[objectIndex] = entry;
         }
 

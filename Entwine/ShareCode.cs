@@ -162,6 +162,19 @@ internal static class ShareCode
         };
     }
 
+    /// <summary> What of a setup is for somebody the user does not know: nothing for adults, no kiss, nobody from behind, and only the places the step Friendly allows. </summary>
+    internal static CharacterSetup ForStrangers(CharacterSetup setup)
+    {
+        var cut = Trimmed(setup, adult: false, intimate: false);
+        cut.Name = setup.Name;
+        cut.Kiss = cut.HugBehind = false;
+        cut.Spots = (cut.Spots ?? []).FindAll(static spot => Deform.ClosenessRules.ForStrangers(spot.Template));
+        return cut;
+    }
+
+    /// <summary> The code of a setup for somebody the user does not know (<see cref="ForStrangers"/>). </summary>
+    public static string EncodeForStrangers(CharacterSetup setup) => EncodeKept(ForStrangers(setup));
+
     private static CumShare Copy(CumShare cum)
     {
         var copy = new CumShare { Colour = cum.Colour, Amount = cum.Amount, Thickness = cum.Thickness, SeeThrough = cum.SeeThrough, Stays = cum.Stays, From = cum.From, Squirt = cum.Squirt?.Copy() };

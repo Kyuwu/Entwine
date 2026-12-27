@@ -370,6 +370,7 @@ internal sealed partial class PartnerTools : IDisposable
 
         intimate = live ? intimatePartner : string.Empty;
         FrameSyncSafely(scene, own, live, dt);
+        FrameWatchedSafely(own, live);
         FrameLineUpSafely(scene, own, live, dt);
         plugin.Deformer.PlaceAnimation(dt);
         FrameSpeedSafely(scene, own, live, dt);

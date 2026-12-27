@@ -147,9 +147,12 @@ internal static partial class PairingChecks
             && NobodyAsked());
 
         mira.Pairing.SetAutoPair(false);
-        Check("auto-pair: switched off, what was kept away is forgotten", mira.Config.AutoPairSkip!.Count == 0);
         mira.Pairing.SetAutoPair(true);
-        Check("auto-pair: off and on again, Aria is asked again, her pair that came apart not made anew by itself",
+        LiveAll(all, 900, Watch);
+        Check("auto-pair: off and on again, who was kept away still is, and nobody is asked", mira.Config.AutoPairSkip!.Contains(aria.Identity) && NobodyAsked());
+        mira.Pairing.LetBack();
+        Check("auto-pair: let back, nobody is kept away", mira.Config.AutoPairSkip!.Count == 0);
+        Check("auto-pair: let back, Aria is asked again, her pair that came apart not made anew by itself",
             UntilAll(all, AriaAsked, 8000, Watch) && MiraNotAsked() && aria.Pairing.Session == null && aria.Config.Links!.Single().Secret == toMira.Secret);
         Check("auto-pair: she accepts, and Mira is asked again", aria.Pairing.Accept(mira.Identity) && UntilAll(all, () => MiraAsked(), 8000, Watch));
 
@@ -159,9 +162,8 @@ internal static partial class PairingChecks
             mira.Config.AutoPairSkip!.Contains(aria.Identity) && NobodyAsked() && !requestShown && mira.Config.Links!.Count == 0 && aria.Pairing.Session == null
             && aria.Config.Links!.Single().Secret == toMira.Secret);
 
-        mira.Pairing.SetAutoPair(false);
-        mira.Pairing.SetAutoPair(true);
-        Check("auto-pair: off and on after letting it run out, both are asked again in turn",
+        mira.Pairing.LetBack();
+        Check("auto-pair: let back after letting it run out, both are asked again in turn",
             UntilAll(all, AriaAsked, 8000, Watch) && aria.Pairing.Accept(mira.Identity) && UntilAll(all, () => MiraAsked(), 8000, Watch));
         var declinedAttempt = aria.Pairing.Session;
         mira.Pairing.Decline(aria.Identity);
@@ -171,9 +173,8 @@ internal static partial class PairingChecks
             ended && mira.Config.AutoPairSkip!.Contains(aria.Identity) && NobodyAsked() && !requestShown && mira.Config.Links!.Count == 0 && aria.Pairing.Session == null
             && aria.Config.Links!.Single().Secret == toMira.Secret);
 
-        mira.Pairing.SetAutoPair(false);
-        mira.Pairing.SetAutoPair(true);
-        Check("auto-pair: off and on again, both accept, they auto-pair anew, the old pair replaced",
+        mira.Pairing.LetBack();
+        Check("auto-pair: let back after a no, both accept, they auto-pair anew, the old pair replaced",
             UntilAll(all, AriaAsked, 8000, Watch) && aria.Pairing.Accept(mira.Identity)
             && UntilAll(all, () => MiraAsked(), 8000, Watch) && mira.Pairing.Accept(aria.Identity)
             && UntilAll(all, () => AutoLink(mira, aria) is { } back && AutoLink(aria, mira) is { } there && back.Secret == there.Secret && there.Secret != toMira.Secret, 8000, Watch)
@@ -184,12 +185,37 @@ internal static partial class PairingChecks
 
         aria.Pairing.SetAutoPair(false);
         aria.PairingTick();
-        Check("auto-pair: switched off, its auto-pairs are removed at once", aria.Config.Links!.Count == 0 && aria.Deformer.Links.Count == 0);
+        Check("auto-pair: switched off, its auto-pairs rest at once: still on the list, but no pairs to anything",
+            aria.Config.Links!.Single().Secret == toMira.Secret && aria.Config.Rests(aria.Config.Links![0]) && aria.Deformer.Links.Count == 0
+            && !aria.Pairing.IsPaired(mira.Identity) && !aria.Pairing.IsHere(aria.Config.Links[0]));
         Check("auto-pair: switched off, the other side stops getting the setup", UntilAll(all, () => mira.Deformer.Links.Count == 0, 8000));
         LiveAll(all, 1500, Watch);
         Check("auto-pair: switched off, nobody is auto-paired or asked again",
-            aria.Config.Links!.Count == 0 && mira.Config.Links!.Single().Secret == toAria.Secret && aria.Pairing.Session == null && mira.Pairing.Session == null && !requestShown
+            aria.Config.Links!.Single().Secret == toMira.Secret && mira.Config.Links!.Single().Secret == toAria.Secret && aria.Pairing.Session == null && mira.Pairing.Session == null && !requestShown
             && NobodyAsked());
+
+        aria.Pairing.SetAutoPair(true);
+        Check("auto-pair: on again, the pair that rested goes on by itself on both sides, the same one, with nobody asked",
+            UntilAll(all, () => aria.Deformer.HoldsLink(MiraAt, miraCode) && mira.Deformer.HoldsLink(AriaAt, ariaCode), 8000, Watch)
+            && aria.Config.Links!.Single().Secret == toMira.Secret && mira.Config.Links!.Single().Secret == toAria.Secret && NobodyAsked() && !requestShown
+            && aria.Pairing.Session == null && mira.Pairing.Session == null);
+        for (var times = 0; times < 5; times++)
+        {
+            aria.Pairing.SetAutoPair(false);
+            aria.PairingTick();
+            aria.Pairing.SetAutoPair(true);
+            aria.PairingTick();
+        }
+
+        LiveAll(all, 1200, Watch);
+        Check("auto-pair: off and on five times in a row, the setups are there on both sides in the end",
+            aria.Deformer.HoldsLink(MiraAt, miraCode) && mira.Deformer.HoldsLink(AriaAt, ariaCode) && NobodyAsked() && aria.Config.Links!.Single().Secret == toMira.Secret);
+
+        aria.Pairing.SetAutoPair(false);
+        aria.Pairing.Remove(aria.Config.Links!.Single());
+        Check("auto-pair: a pair removed while it rests is kept away too", aria.Config.Links!.Count == 0 && aria.Config.AutoPairSkip!.Contains(mira.Identity));
+        aria.Pairing.LetBack();
+        Check("auto-pair: the other side hears that it was removed", UntilAll(all, () => mira.Deformer.Links.Count == 0, 8000, Watch));
 
         mira.SyncPlugins[Lightless] = () => throw new InvalidOperationException("Lightless broke");
         aria.Pairing.SetAutoPair(true);
@@ -208,17 +234,15 @@ internal static partial class PairingChecks
         LiveAll(all, 1200, Watch);
         Check("auto-pair: the side that asks lets it run out: that player is kept away, nothing starts and the other side is never asked",
             aria.Config.AutoPairSkip!.Contains(mira.Identity) && NobodyAsked() && aria.Pairing.Session == null && !MarkUp(aria, mira.Identity) && aria.Config.Links!.Count == 0);
-        aria.Pairing.SetAutoPair(false);
-        aria.Pairing.SetAutoPair(true);
-        Check("auto-pair: off and on, the side that asks is asked again", UntilAll(all, AriaAsked, 8000, Watch));
+        aria.Pairing.LetBack();
+        Check("auto-pair: let back, the side that asks is asked again", UntilAll(all, AriaAsked, 8000, Watch));
         aria.Pairing.Decline(mira.Identity);
         LiveAll(all, 1200, Watch);
         Check("auto-pair: the side that asks says no: that player is kept away, nothing starts and the other side is never asked",
             aria.Config.AutoPairSkip!.Contains(mira.Identity) && NobodyAsked() && aria.Pairing.Session == null && !MarkUp(aria, mira.Identity) && aria.Config.Links!.Count == 0);
 
-        aria.Pairing.SetAutoPair(false);
-        aria.Pairing.SetAutoPair(true);
-        Check("auto-pair: off and on, both accept, and Mira's request names the other sync plugin",
+        aria.Pairing.LetBack();
+        Check("auto-pair: let back, both accept, and Mira's request names the other sync plugin",
             UntilAll(all, AriaAsked, 8000, Watch) && aria.Pairing.Accept(mira.Identity) && UntilAll(all, () => MiraAsked("Snowcloak"), 8000, Watch));
         Check("auto-pair: accepted, they pair through it, replacing the old one",
             mira.Pairing.Accept(aria.Identity)
@@ -249,7 +273,21 @@ internal static partial class PairingChecks
             && !MarkUp(aria, kio.Identity) && !MarkUp(kio, aria.Identity));
 
         aria.Pairing.SetAutoPair(false);
-        Check("auto-pair: switched off, pairs made by asking stay", aria.Config.Links!.Count == 1 && aria.Config.Links[0].Identity == kio.Identity);
+        Check("auto-pair: switched off, pairs made by asking go on and only the auto-pair rests",
+            aria.Config.Links!.Count == 2 && aria.Pairing.IsPaired(kio.Identity) && !aria.Pairing.IsPaired(mira.Identity));
+
+        aria.Pairing.SetStage(PairStage.Off);
+        Check("stages: Off switches pairing off and leaves auto-pairing as it was", aria.Config is { Stage: PairStage.Off, PairingEnabled: false, AutoPair: false });
+        aria.Pairing.SetStage(PairStage.AutoAsk);
+        Check("stages: Auto-ask switches both on", aria.Config is { Stage: PairStage.AutoAsk, PairingEnabled: true, AutoPair: true });
+        aria.Pairing.SetStage(PairStage.Off);
+        Check("stages: from Auto-ask to Off, no pair rests: pairing switched on again elsewhere is Auto-ask as before",
+            aria.Config is { Stage: PairStage.Off, AutoPair: true } && !aria.Config.Links!.Exists(aria.Config.Rests));
+        aria.Config.PairingEnabled = true;
+        Check("stages: and it is", aria.Config.Stage == PairStage.AutoAsk);
+        aria.Pairing.SetStage(PairStage.ByHand);
+        Check("stages: By hand keeps pairing on and lets the auto-pair rest, and no pair is lost on the way",
+            aria.Config is { Stage: PairStage.ByHand, PairingEnabled: true, AutoPair: false } && aria.Config.Links!.Count == 2 && aria.Config.Links!.Count(aria.Config.Rests) == 1);
 
         foreach (var game in four)
             game.Pairing.Dispose();

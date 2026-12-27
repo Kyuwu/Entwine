@@ -99,6 +99,11 @@ internal sealed class LineUpDriver
         return true;
     }
 
+    /// <summary> Draws somebody the user only watches where their own Entwine says they are drawn with somebody else: at an offset from where the game has them, in their own frame, so far on the way
+    /// there. Never one who is drawn elsewhere already this frame, as the user's own line-up goes first. False when it did not. It is baked with the others (<see cref="Bake"/>). </summary>
+    public bool DrawWatched(PoseEditor body, in LineUpAnchor at, in LineUpOffset own, float weight)
+        => Works && body.Ready && !body.DrawnElsewhere && !drawn.Contains(body) && Draw(body, at, at, own, weight);
+
     /// <summary> After the engine's step, before the editors end: the partners' bones are moved to where they are drawn. </summary>
     public void Bake()
     {

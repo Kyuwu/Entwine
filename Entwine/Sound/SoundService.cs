@@ -68,14 +68,25 @@ internal sealed class SoundService : ISoundOut, IDisposable
 
     public SoundService(Plugin plugin) => this.plugin = plugin;
 
-    /// <summary> True while sounds may play at all: switched on, adult content on, intimate mode on. </summary>
+    /// <summary> True while sounds may play at all: switched on, adult content on, and intimate mode on or somebody else's round or animation heard here (<see cref="Watched"/>). </summary>
     public bool On
     {
         get
         {
             var config = plugin.Configuration;
-            return !broken && config.IntimateSounds && config.AdultContent && config.IntimateMode;
+            return !broken && config.IntimateSounds && config.AdultContent && (config.IntimateMode || watchedFor > 0f);
         }
+    }
+
+    private volatile float watchedFor;
+
+    /// <summary> What pairs near do among themselves is heard here this frame: said every frame while it is. That needs adult content and the sound switch, not the switch of
+    /// intimate mode, which is for the user's own rounds. The first time, the choices and the files are looked at right away. </summary>
+    public void Watched()
+    {
+        if (watchedFor <= 0f)
+            Refresh();
+        watchedFor = 2f;
     }
 
     /// <summary> Looks at the choices and the files again at the next tick: the user changed something. </summary>
@@ -199,6 +210,7 @@ internal sealed class SoundService : ISoundOut, IDisposable
     public void Tick(float dt)
     {
         neededFor = MathF.Max(0f, neededFor - dt);
+        watchedFor = MathF.Max(0f, watchedFor - dt);
         if (!broken && Awake)
             ReadEar();
 

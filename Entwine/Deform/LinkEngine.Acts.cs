@@ -112,7 +112,7 @@ internal sealed partial class LinkEngine
         }
         else
         {
-            if (!(kind == ActKind.Hold ? spot.Setup.Grab : spot.Setup.Pet))
+            if (!(kind == ActKind.Hold ? spot.Setup.Grab : spot.Setup.Pet) || (owner.Stranger && !ClosenessRules.ForStrangers(spot.Setup.Template)))
                 return "not allowed there";
             if (!MayLink(owner, target))
                 return "not somebody to link with";
@@ -1373,7 +1373,7 @@ internal sealed partial class LinkEngine
     public const int PetStrokes = 4, PetStrokesMost = 8;
     public const float PetStrokeFor = 0.3f, PatStrokeFor = 0.24f;
 
-    private readonly Dictionary<(Member Target, bool Hold, bool Adult, bool Own), SkinMap> skins = new();
+    private readonly Dictionary<(Member Target, bool Hold, bool Adult, bool Own, bool Stranger), SkinMap> skins = new();
 
     /// <summary> True when what is for adults is between these two at all: both take part, and it is switched on. </summary>
     private bool AdultBetween(Member actor, Member target) => AllowAdult && actor.Setup.Adult && actor.TakesPart && target.TakesPart;
@@ -1381,7 +1381,7 @@ internal sealed partial class LinkEngine
     /// <summary> The skin of a body as far as this character's hand may be on it, to take hold or to pet: worked out once a frame. </summary>
     private SkinMap SkinFor(Member actor, Member target, bool hold)
     {
-        var key = (target, hold, AdultBetween(actor, target), ReferenceEquals(actor, target));
+        var key = (target, hold, AdultBetween(actor, target), ReferenceEquals(actor, target), actor.Stranger);
         if (!skins.TryGetValue(key, out var map))
         {
             if (skins.Count > 64)
@@ -1404,7 +1404,7 @@ internal sealed partial class LinkEngine
         if (ReferenceEquals(actor, target))
             into.BuildOwn(target.Spots, AdultBetween(actor, target));
         else
-            into.Build(target.Spots, hold, AdultBetween(actor, target));
+            into.Build(target.Spots, hold, AdultBetween(actor, target), actor.Stranger);
     }
 
     /// <summary> What is left of a touch on the ears or the tail a moment later. </summary>

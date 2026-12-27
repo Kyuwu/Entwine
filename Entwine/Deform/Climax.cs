@@ -70,6 +70,9 @@ internal sealed partial class Member
     /// <summary> What this body is to show of a climax this frame: see <see cref="ClimaxBody"/>. </summary>
     public ClimaxBody Climax;
 
+    /// <summary> In a round of their own with somebody else, as their screen says it: how fast it goes, and how much of that shows here, 0 for none. For the speed of their looping animation. </summary>
+    public float WatchedPace = 1f, WatchedShare;
+
     /// <summary> A pulse of a press of Cum (Cum.CumService), with no climax: only its strength, how long it has gone on and its number count. The plug swells with it as in a climax. </summary>
     public ClimaxBody CumPress;
 
@@ -476,6 +479,12 @@ internal sealed class IntimateState
 
     private float rock, rockVelocity, rockTurns;
 
+    /// <summary> The user's own hips would rock by themselves if it is they who give: the switch is on, a partner is in and nothing loops. Said to the partner, whose screen shows it by this. </summary>
+    public bool OwnRocks { get; private set; }
+
+    /// <summary> What the partner's screen said last of the same for the partner's hips. An Entwine from before 1.9.2 says nothing: then theirs go by the user's own switch, as they always did. </summary>
+    private bool partnerSaysRock, partnerRocks;
+
     /// <summary> A change the partner has not been told yet; whoever tells them sets it back. </summary>
     public bool Dirty;
 
@@ -545,6 +554,7 @@ internal sealed class IntimateState
             Flow.Reset(keepSpeed: over, over && Flow.WasHad(now) ? now : IntimateFlow.Never);
             Socket.Reset();
             PartnerKnowsFinish = false;
+            partnerSaysRock = partnerRocks = false;
             refusedAt = partnerPickedAt = partnerFinishAt = long.MinValue;
             Dirty = true;
             (LastBy, LastDid) = (IntimateWho.Nobody, IntimateDid.Nothing);
@@ -601,7 +611,11 @@ internal sealed class IntimateState
 
         warm = DeformMath.Ease(warm, Watch.Solo && float.IsFinite(Ring) ? Math.Clamp(Ring, 0f, 1f) : 0f, ref warmVelocity, dt, WarmTime);
         breathTurns = warm > 0f ? (breathTurns + dt * (0.3f + 0.25f * warm)) % 1f : 0f;
-        rock = DeformMath.Ease(rock, with && RockWhenStill && !seen.Loop ? 1f : 0f, ref rockVelocity, dt, 0.8f);
+        // The hips that rock are the giver's, so it is the giver's switch that says whether they do: the user's own for their own, and for the partner's what the partner's screen says,
+        // never on top of an animation that loops on this screen. An Entwine from before 1.9.2 says nothing of it: its hips go by the user's switch, as they always did.
+        OwnRocks = with && RockWhenStill && !seen.Loop;
+        var rocks = !lastGives && partnerSaysRock ? with && partnerRocks && !seen.Loop : OwnRocks;
+        rock = DeformMath.Ease(rock, rocks ? 1f : 0f, ref rockVelocity, dt, 0.8f);
         rockTurns = rock > 0f ? rockTurns + dt * RockHertz * Now.Speed : 0f;
         if (!on && Shown <= 0f)
         {
@@ -859,6 +873,7 @@ internal sealed class IntimateState
             Dirty = true;
         Watch.Stop(why);
         Shown = shownVelocity = PartnerShown = partnerVelocity = rock = rockVelocity = rockTurns = warm = warmVelocity = 0f;
+        OwnRocks = partnerSaysRock = partnerRocks = false;
         last = Climax.None;
         shownAt = tailAt = breathAt = long.MinValue;
         lastLevel = lastFace = lastPress = 0f;
@@ -877,6 +892,8 @@ internal sealed class IntimateState
         SocketRev = Socket.Rev,
         PullOut = Socket.OutMine,
         Aim = Socket.Aim,
+        SaysRock = true,
+        Rocks = OwnRocks,
     };
 
     /// <summary> The partner's screen said this. </summary>
@@ -892,6 +909,7 @@ internal sealed class IntimateState
         }
 
         partnerOnAt = now;
+        (partnerSaysRock, partnerRocks) = (theirs.SaysRock, theirs.Rocks);
         PartnerTakesPicks = theirs.KnowsSync || theirs.KnowsLineUp;
 
         Flow.TopStep = theirs.KnowsMorePaces ? IntimatePace.Top : IntimatePace.OldTop;
@@ -926,6 +944,9 @@ internal sealed class IntimateState
             (LastBy, LastDid) = (IntimateWho.Partner, did);
         return true;
     }
+
+    /// <summary> With no animation that goes round the hips of whoever gives rock by themselves. </summary>
+    public bool Rocks => rock > 0.5f;
 
     /// <summary> True while the partner's screen says it is on too: "Same pace on both screens". </summary>
     public bool InStep(long now) => Active && partnerOnAt != long.MinValue && now - partnerOnAt <= (long)(InStepFor * 1_000_000.0);

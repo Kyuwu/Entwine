@@ -120,12 +120,43 @@ internal static partial class Shots
         yield return Evening.For(1.0);
         foreach (var one in e.Computers)
             one.Log.Clear();
+        var (thrustA, thrustM, slowA, slowM) = (false, false, 1.0, 1.0);
+        a.Seen = () => (thrustA, slowA) = (thrustA | a.Layer.Thrusts, a.Layer.Thrusts ? Math.Min(slowA, a.Layer.Speed) : slowA);
+        m.Seen = () => (thrustM, slowM) = (thrustM | m.Layer.Thrusts, m.Layer.Thrusts ? Math.Min(slowM, m.Layer.Speed) : slowM);
+        // What the round does to the two is on the third's screen as well: each pulse on both of them, by what each says of their own body, and nothing on the third.
+        var (pulsesA, pulsesM, pulsesOwn, onThird, watched, level) = (0, 0, 0, false, 0, 0f);
+        var (thrustJ, shareJ) = (false, 0f);
+        j.Seen = () =>
+        {
+            var (his, hers) = (j.Of(a).Member.Runtime.Climax, j.Of(m).Member.Runtime.Climax);
+            (pulsesA, pulsesM, level) = (Math.Max(pulsesA, his.PulseNumber), Math.Max(pulsesM, hers.PulseNumber), MathF.Max(level, MathF.Min(his.Level, hers.Level)));
+            pulsesOwn = Math.Max(pulsesOwn, a.Own.Member.Runtime.Climax.PulseNumber);
+            onThird |= j.Own.Member.Runtime.Climax.Shows;
+            watched = Math.Max(watched, j.Game.Deformer.RoundsWatched);
+            thrustJ |= j.Game.Deformer.Others.Any(static layer => layer.Thrusts);
+            shareJ = MathF.Max(shareJ, MathF.Min(j.Of(a).Member.Runtime.WatchedShare, j.Of(m).Member.Runtime.WatchedShare));
+        };
+        var (gushes, cumSounds) = (j.Game.Deformer.WatchedPulses, j.Game.Plugin.Cum.PulseSounds);
         a.With(() => a.Game.Plugin.Intimate.View.Climax?.Invoke());
         static int Fills(Computer on) => on.Log.Count(static line => line.Contains("filled to", StringComparison.Ordinal));
         yield return new Wait(() => Fills(j) >= Entwine.Deform.Climax.Pulses, 25.0);
         yield return Evening.For(2.5);
         e.Check($"a climax of the two is seen by the third, pulse for pulse, and nobody sees one twice ({Fills(a)}, {Fills(m)} and {Fills(j)}; heard {j.Log.Count(static line => line.Contains("cum: heard climax", StringComparison.Ordinal))})",
             round && Fills(a) > 0 && Fills(m) == Fills(a) && Fills(j) == Fills(a) && !j.Game.Plugin.Intimate.State.Active);
+        e.Check($"and the third hears each pulse of it once, from the round of the one who gives ({j.Game.Deformer.WatchedPulses - gushes} gushes for {Entwine.Deform.Climax.Pulses} pulses, {j.Game.Plugin.Cum.PulseSounds - cumSounds} more from the cum)",
+            j.Game.Deformer.WatchedPulses - gushes == Entwine.Deform.Climax.Pulses && j.Game.Plugin.Cum.PulseSounds == cumSounds);
+        j.Seen = null;
+        e.Check(FormattableString.Invariant($"what the round does to the two shows on the third's screen: {pulsesA} and {pulsesM} pulses of {pulsesOwn}, as high as {level:F2}, {watched} rounds watched, and nothing on the third ({onThird})"),
+            pulsesOwn == Entwine.Deform.Climax.Pulses && pulsesA == pulsesOwn && pulsesM == pulsesOwn && level > 0.5f && watched == 2 && !onThird);
+        e.Check(FormattableString.Invariant($"the third's screen makes the final thrust of the two as well ({thrustJ}), and has the round's pace for both of them ({shareJ:F2})"), thrustJ && shareJ > 0.9f);
+        // Each of the two makes the final thrust on their own screen, and afterwards they are at the same moment of it again.
+        yield return new Wait(() => !a.Layer.Thrusts && !m.Layer.Thrusts, 14.0);
+        var let = e.Came;
+        (a.Seen, m.Seen) = (null, null);
+        yield return Evening.For(4.0);
+        var apart = a.Layer.Round > 0.0 ? Math.IEEERemainder(e.Apart, a.Layer.Round) : e.Apart;
+        e.Check(FormattableString.Invariant($"with a pair each screen makes the final thrust ({thrustA}, {thrustM}), lets go of it, and four seconds on the two are together again ({apart * 1000.0:F0} ms apart)"),
+            thrustA && thrustM && let && a.Playing && m.Playing && Math.Abs(apart) < 0.12);
         j.With(() => j.Game.Config.AdultContent = false);
         yield return new Wait(() => !j.Of(a).Editor.Laid && !j.Of(m).Editor.Laid, 0.6);
         e.Check("and gone at once when that is switched off", e.Came && a.Playing && m.Playing);
@@ -134,8 +165,65 @@ internal static partial class Shots
         e.Check("nor is anything of it heard then", j.Game.Deformer.WatchedHits == still);
         foreach (var one in new[] { a, m })
             one.With(() => one.Game.Command("intimate off"));
+        yield return new Wait(() => j.Game.Deformer.RoundsWatched == 0, 6.0);
+        e.Check($"the round over, nothing of it stays on the third's screen ({j.Game.Deformer.RoundsWatched} rounds, {j.Of(a).Member.Runtime.Climax.Shows})", e.Came && !j.Of(a).Member.Runtime.Climax.Shows && !j.Of(m).Member.Runtime.Climax.Shows);
         a.Stop();
         yield return new Wait(() => j.Home && a.Home && m.Home, 12.0);
         e.Check("over, all three are as the game has them", e.Came);
+    }
+
+    /// <summary> Pull out is picked for the climax of the two: the third sees it stay outside and land there, as the two do. </summary>
+    private static IEnumerable<Wait> TheThirdPulledOut(Evening e)
+    {
+        var (a, m, j) = (e.Aria, e.Mira, e.Computers[2]);
+        yield return e.Meet();
+        a.Open = true;
+        var grown = a.Service.Tiles.FirstOrDefault(static tile => tile is { Adult: true, Solo: false });
+        if (grown == null)
+        {
+            e.Check("there is one for adults to try it with", false);
+            yield break;
+        }
+
+        foreach (var one in e.Computers)
+            one.With(() => (one.Game.Config.CumEnabled, one.Game.StepsCum) = (true, true));
+        a.With(() => a.Game.Config.ClimaxBuildUp = 1f);
+        // The third has intimate mode switched off: that switch is for rounds of their own, what pairs near do is seen all the same.
+        j.With(() => j.Game.Config.IntimateMode = false);
+        a.Click(grown, m);
+        yield return e.Asked(m);
+        m.Press("Accept");
+        yield return e.BothPlay();
+        yield return new Wait(() => a.Game.Plugin.Intimate.State.Active && m.Game.Plugin.Intimate.State.Active && j.Of(a).Editor.Laid && j.Of(m).Editor.Laid && j.Game.Deformer.RoundsWatched == 2, 14.0);
+        var round = e.Came;
+        yield return Evening.For(1.0);
+        var inBefore = LinkEngine.IntimateLinkOf(j.Of(a).Member.Runtime) is { In: true, Outside: false };
+        a.With(() => a.Game.Plugin.Intimate.View.PickFinish?.Invoke(true));
+        yield return Evening.For(0.8);
+        foreach (var one in e.Computers)
+            one.Log.Clear();
+        var (outThere, outHere, onHer) = (false, false, false);
+        j.Seen = () =>
+        {
+            outThere |= ReferenceEquals(j.Of(a).Member.Runtime.KeepOut, j.Of(m).Member.Runtime);
+            onHer |= j.Of(m).Member.Runtime.KeepOut != null;
+        };
+        a.Seen = () => outHere |= ReferenceEquals(a.Own.Member.Runtime.KeepOut, a.Of(m).Member.Runtime);
+        var (gushes, cumSounds) = (j.Game.Deformer.WatchedPulses, j.Game.Plugin.Cum.PulseSounds);
+        a.With(() => a.Game.Plugin.Intimate.View.Climax?.Invoke());
+        static int Count(Computer on, string what) => on.Log.Count(line => line.Contains(what, StringComparison.Ordinal));
+        yield return new Wait(() => Count(j, "cum: shot ") >= Entwine.Deform.Climax.Pulses || Count(j, "filled to") > 0, 25.0);
+        yield return Evening.For(2.0);
+        (j.Seen, a.Seen) = (null, null);
+        e.Check($"pulled out for the climax, he is kept out on his own screen ({outHere}) and on the third's, who has intimate mode off ({outThere}; in before: {inBefore}), by his word alone ({onHer})", round && inBefore && outHere && outThere && !onHer);
+        e.Check($"and it lands outside on all three screens: shots {Count(a, "cum: shot ")}, {Count(m, "cum: shot ")} and {Count(j, "cum: shot ")}, nothing filled ({Count(a, "filled to")}, {Count(m, "filled to")}, {Count(j, "filled to")})",
+            Count(a, "cum: shot ") > 0 && Count(j, "cum: shot ") == Count(a, "cum: shot ") && Count(m, "cum: shot ") == Count(a, "cum: shot ") && Count(a, "filled to") + Count(m, "filled to") + Count(j, "filled to") == 0);
+        e.Check($"and the third, who has intimate mode off, hears each pulse of it once, from the round of the one who gives ({j.Game.Deformer.WatchedPulses - gushes} gushes for {Entwine.Deform.Climax.Pulses} pulses, {j.Game.Plugin.Cum.PulseSounds - cumSounds} more from the cum)",
+            j.Game.Deformer.WatchedPulses - gushes == Entwine.Deform.Climax.Pulses && j.Game.Plugin.Cum.PulseSounds == cumSounds);
+        foreach (var one in new[] { a, m })
+            one.With(() => one.Game.Command("intimate off"));
+        a.Stop();
+        yield return new Wait(() => j.Home && a.Home && m.Home && j.Game.Deformer.RoundsWatched == 0, 12.0);
+        e.Check("over, all three are as the game has them, and nobody is kept out of anybody", e.Came && j.Of(a).Member.Runtime.KeepOut == null);
     }
 }

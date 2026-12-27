@@ -34,7 +34,7 @@ internal sealed partial class AnimService
         public int Plays = -1;
         public bool ShowsAdult, ShowsMods;
         public string Host = string.Empty, Guest = string.Empty;
-        public long HeardAt, OverAt;
+        public long HeardAt, OverAt, ThrustAt = long.MinValue / 2;
 
         public void Forget() => (Bodies, Made, Work, Plays) = (null, null, null, -1);
     }
@@ -134,8 +134,13 @@ internal sealed partial class AnimService
 
             if (one.Plays >= 0)
             {
+                // As for the two themselves: on the last thrust this screen makes its own, and comes back to their clock after it.
                 var beat = heard.Beat;
-                layer.Shared = beat.Where(now) < 0.0 ? MathF.Max(0f, 1f + beat.Catch(layer.Soon, now)) : MathF.Max(0f, beat.Speed + beat.Catch(layer.Soon, now, layer.Round));
+                if (layer.Thrusts)
+                    one.ThrustAt = now;
+                var back = !layer.Thrusts && now - one.ThrustAt < ThrustBack;
+                layer.Shared = beat.Where(now) < 0.0 ? MathF.Max(0f, 1f + beat.Catch(layer.Soon, now))
+                    : MathF.Max(0f, beat.Speed + (layer.Thrusts ? 0f : beat.Catch(layer.Soon, now, layer.Round, back ? BackFast : AnimBeat.CatchUp)));
 
                 // With adult content off only once it was looked at, so set apart (Watches).
                 if (layer.Apart.Kept != heard.Apart && (Config.AdultContent || one.Made is { } seen && heard.Apart.Near(seen.Apart)))

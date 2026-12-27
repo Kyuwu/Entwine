@@ -511,14 +511,15 @@ internal static partial class PairingChecks
             Check($"what pairs get: a long pet is there all along on her page ({longest} frames of it, {wrong} with anything else)", longest > 200 && wrong == 0);
             Step(1.5f);
 
-            // ---- a round alone: kept to herself, and said so ----
+            // ---- a round alone: a pair near sees it as she does ----
             aria.Command("intimate");
             two.Until(() => aria.Plugin.Intimate.State.Solo, 1500);
             HoldOn(hers, false, "Left side of the chest");
-            var alone = two.Until(() => Hers(PairThing.HandsOnSelf).To is { State: WayState.Not, Word: "not sent", Why: Deformer.KeptAlone } && Hers(PairThing.Intimate).To is { State: WayState.Not, Why: Deformer.KeptAlone }, 3000);
+            var alone = two.Until(() => Hers(PairThing.HandsOnSelf).To.State == WayState.Went && Hers(PairThing.Intimate).To is { State: WayState.Went, Word: "watches" }
+                                        && mira.Deformer.RoundsWatched == 1 && HoldsThere(_ => true), 4000);
             two.Live(1200);
-            Check($"what pairs get: in a round alone the page says the hand and the round are kept to herself ({Says(Hers(PairThing.HandsOnSelf))}), and nothing of either is on Mira's",
-                alone && !There(PairThing.HandsOnSelf).On && !There(PairThing.Intimate).On && !HoldsThere(_ => true));
+            Check($"what pairs get: a round alone is seen by a pair near: her page says the hand went ({Says(Hers(PairThing.HandsOnSelf))}) and that Mira watches ({Says(Hers(PairThing.Intimate))}), "
+                  + $"and the hand and the round are on Mira's screen ({mira.Deformer.RoundsWatched} round)", alone && mira.Deformer.RoundsWatched == 1 && HoldsThere(_ => true));
             shoot?.Invoke("alone", aria);
             LetGo(false);
             aria.Command("intimate off");
@@ -595,8 +596,9 @@ internal static partial class PairingChecks
             var came = two.Until(() => Arrived(PairThing.Cum, Logged("cum: heard", 0)), 15000);
             Check($"what pairs get: the climax is on both pages, and the cum once Mira's plugin heard of it ({comes}, {Says(Hers(PairThing.Cum))}; there {Says(There(PairThing.Cum))})", comes && came);
             var others = CardOf(aria, Brio);
-            Check($"what pairs get: the round and Adjust are between the two, and the card of a third one says so, and why the animation does not reach them ({Says(others[PairThing.Intimate])}; {Says(others[PairThing.SyncAdjust])}; {Says(others[PairThing.Animation])})",
-                new[] { PairThing.Intimate, PairThing.SyncAdjust }.All(thing => others[thing].To is { State: WayState.Not, Word: "not sent", Why: "Stays between you and the one you are with." })
+            Check($"what pairs get: Adjust is between the two and the card of a third one says so; the round they watch, or it says why not, and the same of the animation ({Says(others[PairThing.Intimate])}; {Says(others[PairThing.SyncAdjust])}; {Says(others[PairThing.Animation])})",
+                others[PairThing.SyncAdjust].To is { State: WayState.Not, Word: "not sent", Why: "Stays between you and the one you are with." }
+                && others[PairThing.Intimate].To is { State: WayState.Went, Word: "watches" } or { State: WayState.Not, Why: "Adult content is off on their side." or "Their setup is not here yet." or "Their Entwine is from before 1.9.2." }
                 && others[PairThing.Animation] is { Name: "With somebody else", To: { State: WayState.Waits } or { State: WayState.Not, Word: "not sent", Why: "It is not in their box yet." } });
             shoot?.Invoke("round", aria);
 

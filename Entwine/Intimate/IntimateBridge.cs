@@ -312,7 +312,7 @@ internal static class IntimateBridge
         return state.ShownPartner is Member partner && ReferenceEquals(member, partner) ? For(member, state.BodyOf(own: false)) : default;
     }
 
-    private static ClimaxBody For(Member member, ClimaxBody body)
+    internal static ClimaxBody For(Member member, ClimaxBody body)
     {
         if (!member.Setup.Climax)
             return new ClimaxBody { Gives = body.Gives, Rock = body.Rock, Rate = body.Rate, Shown = body.Shown };

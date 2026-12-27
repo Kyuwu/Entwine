@@ -52,6 +52,9 @@ internal static unsafe partial class PairingChecks
         return failed - failedBefore;
     }
 
+    /// <summary> Adjust switched on and Line up pressed, on somebody's card. </summary>
+    internal static void AdjustOn(ToolsView card) => LineUpScene.LineUpOn(card);
+
     /// <summary> One plugin, Aria's, with Mira standing 1.5 m off and turned a quarter: Mira's setup is none at all. </summary>
     private sealed class LineUpScene : IDisposable
     {

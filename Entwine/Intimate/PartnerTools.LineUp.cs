@@ -214,6 +214,7 @@ internal sealed partial class PartnerTools
         try
         {
             FrameLineUp(scene, own, live, dt);
+            FrameSpots(scene, own, live, dt);
         }
         catch (Exception e)
         {
@@ -352,7 +353,7 @@ internal sealed partial class PartnerTools
     /// <summary> This one is drawn with the user, where the user put it: adjusted or lined up, or standing in them for an emote. With the gate held. </summary>
     public bool OnOneSpot(string name) => standingIn.Contains(name) || (lineUps.TryGetValue(name, out var line) && line.State.Showing);
 
-    /// <summary> True while any line-up still shows: on, easing out, or waiting to (see <see cref="FrameLineUp"/>). </summary>
+    /// <summary> True while any line-up still shows: on, easing out, or waiting to (see <see cref="FrameLineUp"/>); or somebody else is still drawn where their own word had them. </summary>
     public bool LineUpShowing
     {
         get
@@ -366,6 +367,12 @@ internal sealed partial class PartnerTools
                     return true;
             }
 
+            foreach (var spot in spots.Values)
+            {
+                if (spot.Showing)
+                    return true;
+            }
+
             return false;
         }
     }
@@ -374,6 +381,7 @@ internal sealed partial class PartnerTools
     private void StopLineUp(string why)
     {
         lineUpDriver.Drop();
+        spots.Clear();
         foreach (var (name, line) in lineUps)
         {
             line.Shown = false;

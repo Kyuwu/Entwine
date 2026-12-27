@@ -264,8 +264,26 @@ public class Configuration : IPluginConfiguration
     /// <summary> While pairing is on, the people a sync plugin (Lightless, Snowcloak, PlayerSync) syncs the user with are asked about while they are near, if they have this on as well. </summary>
     public bool AutoPair { get; set; } = false;
 
-    /// <summary> Characters whose auto-pair the user removed, or whose auto-pair request the user declined or let run out. </summary>
+    /// <summary> How far pairing goes: the bar on the Pairs page. Read out of the two switches it took the place of, so a file from before and the switch on Overview mean what they did. </summary>
+    internal Pairing.PairStage Stage => !PairingEnabled ? Pairing.PairStage.Off : !AutoPair ? Pairing.PairStage.ByHand : Everyone ? Pairing.PairStage.Everyone : Pairing.PairStage.AutoAsk;
+
+    /// <summary> True for a pair auto-pairing made while that is off: it is kept, and nothing goes to it or comes from it until auto-pairing is on again. </summary>
+    internal bool Rests(Pairing.PairLink link) => link.Auto && !AutoPair;
+
+    /// <summary> Characters whose auto-pair the user removed, or whose auto-pair request the user declined or let run out: not asked about again until the user lets them back. </summary>
     public List<string>? AutoPairSkip { get; set; }
+
+    /// <summary> With <see cref="AutoPair"/> on: everybody near who has this on too is a light pair, without a question (<see cref="Pairing.Strangers"/>). </summary>
+    public bool Everyone { get; set; } = false;
+
+    /// <summary> Those light pairs see and do what is for adults as well, where both have this on. </summary>
+    public bool EveryoneAdult { get; set; } = false;
+
+    /// <summary> Characters the user keeps away from that. </summary>
+    public List<string>? EveryoneSkip { get; set; }
+
+    /// <summary> What it means to pair with everyone was said once, and the user turned it on. </summary>
+    public bool EveryoneKnown { get; set; } = false;
 
     /// <summary> Where the mailbox is. </summary>
     public string MailboxUrl { get; set; } = Pairing.HttpMailbox.DefaultAddress;
@@ -526,6 +544,8 @@ public class Configuration : IPluginConfiguration
         Links ??= [];
         AutoPairSkip ??= [];
         AutoPairSkip.RemoveAll(string.IsNullOrWhiteSpace);
+        EveryoneSkip ??= [];
+        EveryoneSkip.RemoveAll(string.IsNullOrWhiteSpace);
         Links.RemoveAll(link => link == null || string.IsNullOrWhiteSpace(link.Identity) || link.SecretBytes() == null);
         foreach (var link in Links)
         {

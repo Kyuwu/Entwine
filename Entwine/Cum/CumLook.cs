@@ -41,7 +41,7 @@ internal readonly struct CumLook
     /// <summary> The last place in <see cref="StaysFor"/>. </summary>
     public const int StaysMost = 5;
 
-    /// <summary> Cum from a pair who is not the intimate partner stays this long at most, whatever they set. </summary>
+    /// <summary> Cum from a pair who sent no look of their own, and is not the intimate partner, stays this long at most. A pair who sent one keeps their own time on every screen. </summary>
     public const float StrangerMost = 300f;
 
     public static CumLook Usual => new(UsualColour, UsualAmount, UsualThickness, UsualStays);

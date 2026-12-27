@@ -89,7 +89,7 @@ internal sealed partial class PairService
         names.Clear();
         foreach (var link in config.Links ?? [])
         {
-            if (link.IsFor(Identity) && !here.ContainsKey(link.Identity))
+            if (link.IsFor(Identity) && !config.Rests(link) && !here.ContainsKey(link.Identity))
                 names.Add(link.Name);
         }
 
@@ -117,7 +117,7 @@ internal sealed partial class PairService
             MailboxState.BadAddress => "The mailbox's address is wrong: nothing goes to anybody.",
             MailboxState.Unreachable => "The mailbox does not answer: nothing gets through right now.",
             _ when Identity.Length == 0 => "Log in to a character first.",
-            _ when !(config.Links ?? []).Exists(link => link.IsFor(Identity)) => "You have no pairs: nothing goes to anybody.",
+            _ when !(config.Links ?? []).Exists(link => link.IsFor(Identity) && !config.Rests(link)) => "You have no pairs: nothing goes to anybody.",
             _ when !config.Works && config.Enabled => $"Entwine waits while you're {config.Paused}. Your pairs keep your setup and see nothing else.",
             _ when !config.Works => "Entwine is switched off. Your pairs keep your setup and see nothing else.",
             MailboxState.Reachable when live is { Carried: false } => "This mailbox only carries setups and companions.",
@@ -410,13 +410,12 @@ internal sealed partial class PairService
     private void IntimateLine(PairCard card, in Seen seen, in LiveLook look, bool? adultThere, long now)
     {
         var line = card[PairThing.Intimate];
-        var alone = deformer.Intimate is { State.Solo: true };
         var on = (look.On & BoxParts.Intimate) != 0;
-        if (alone)
-            line.To = Stays(NotSentWord, Deformer.KeptAlone);
-        else if (!on)
+        if (!on)
             line.To = deformer.Intimate is { State.Active: true } round && !(round.TryShare(out var with) && with.PartnerIndex == seen.ObjectIndex && with.PartnerId == seen.GameObjectId)
-                ? Stays(NotSentWord, OnlyTheTwo) : PairWay.Quiet;
+                ? ((sync?.KnowsOf(card.Identity) ?? 0) | (live?.KnowsOf(card.Identity) ?? 0)).HasFlag(ToolsWire.Knows.Rounds) ? adultThere switch { true => new PairWay(WayState.Went, "watches", "They see what it does to your body."), false => Stays(NotSentWord, AdultOffThere), _ => Stays(NotSentWord, "Their setup is not here yet.") }
+                    : Stays(NotShownWord, "Their Entwine is from before 1.9.2.")
+                : PairWay.Quiet;
         else if (adultThere == false)
             line.To = Stays(NotShownWord, AdultOffThere);
         else if ((line.To = LastingTo(line, look, BoxParts.Intimate, now, 4_000)).State == WayState.Went)

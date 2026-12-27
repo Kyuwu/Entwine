@@ -102,6 +102,13 @@ internal static partial class Shots
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "pages")
             return PagesStay() > 0 ? 1 : 0;
 
+        // The Pairs page alone.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "pairs")
+        {
+            Pairs();
+            return settingsPagesFailed > 0 ? 1 : 0;
+        }
+
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "guide")
             return Guide() > 0 ? 1 : 0;
 
@@ -388,6 +395,19 @@ internal static partial class Shots
         Shoot("settings-pairs-auto", settings, new Vector2(800, 1000));
         typeof(SettingsWindow).GetField("showAutoPairs", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, true);
         Shoot("settings-pairs-auto-open", settings, new Vector2(800, 1140));
+
+        config.AutoPairSkip = [PairCrypto.Identity("Juno Westlake", FakeGame.HomeWorld), PairCrypto.Identity("Lena Fair", 42)];
+        game.Pairing.SetStage(PairStage.ByHand);
+        game.PairingTick(300);
+        Shoot("settings-pairs-auto-resting", settings, new Vector2(800, 1140));
+        SettingsCheck($"Pairs: on By hand the auto-pairs stay on the list and rest, with who is kept away under them ({SettingsWindow.KeptAwaySeen}; {string.Join(", ", SettingsWindow.PairPillsSeen)})",
+            SettingsWindow.StageSeen == PairStage.ByHand && SettingsWindow.PairPillsSeen.Count(pill => pill == "Resting") == 2 && SettingsWindow.KeptAwaySeen == 2);
+        config.AutoPairSkip = [];
+        EveryoneShots(game, settings);
+        game.Pairing.SetStage(PairStage.AutoAsk);
+        game.PairingTick(700);
+        System.Threading.Thread.Sleep((int)SyncFeedback.ShowFor + 200);
+        game.PairingTick();
         typeof(SettingsWindow).GetField("showAutoPairs", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, false);
 
         var (autoLook, autoIdle) = (AutoPairs.LookEvery, AutoPairs.LookIdleEvery);

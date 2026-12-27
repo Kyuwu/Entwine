@@ -20,6 +20,9 @@ internal enum MailKind
 
     /// <summary> A box that says what one side's hands are doing right now, for one pair. </summary>
     Live,
+
+    /// <summary> The same as <see cref="Box"/>, and read as one, but only wanted for a while: gone ten minutes after the last write. For writing only, to a mailbox that has them (<see cref="IBriefMail"/>). </summary>
+    Brief,
 }
 
 internal enum PutResult
@@ -53,6 +56,13 @@ internal interface ILiveMail
     bool CarriesLive { get; }
 }
 
+/// <summary> A mailbox that may keep brief boxes, which pairing with everyone near needs: kept for a month, theirs would fill it. </summary>
+internal interface IBriefMail
+{
+    /// <summary> True when this mailbox said it has brief boxes. </summary>
+    bool KeepsBrief { get; }
+}
+
 /// <summary> A place that keeps small locked boxes under addresses. </summary>
 internal interface IMailbox
 {
@@ -73,7 +83,7 @@ internal interface IOnlineCount
 }
 
 /// <summary> The mailbox over the internet. </summary>
-internal sealed class HttpMailbox : IMailbox, IOnlineCount, ILiveMail, IDisposable
+internal sealed class HttpMailbox : IMailbox, IOnlineCount, ILiveMail, IBriefMail, IDisposable
 {
     public const string DefaultAddress = "https://relay.entwine.kyuwu.com";
     private const string TokenHeader = "X-Write-Token";
@@ -89,6 +99,10 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, ILiveMail, IDisposab
     private volatile int holdsFor;
     private volatile bool countsOnline;
     private volatile bool carriesLive;
+    private volatile bool keepsBrief;
+
+    /// <summary> True when the greeting said this mailbox has brief boxes. </summary>
+    public bool KeepsBrief => keepsBrief;
 
     /// <summary> True when the greeting said this mailbox carries live boxes. </summary>
     public bool CarriesLive => carriesLive;
@@ -136,13 +150,13 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, ILiveMail, IDisposab
     private static string Path(MailKind kind) => kind switch
     {
         MailKind.Meet => "meet",
-        MailKind.Box => "box",
+        MailKind.Box or MailKind.Brief => "box",
         MailKind.Live => "live",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
     /// <summary> Where a box of a sort is written to, under the mailbox's address. </summary>
-    internal static string PathOf(MailKind kind, string address) => $"v1/{Path(kind)}/{address}";
+    internal static string PathOf(MailKind kind, string address) => $"v1/{Path(kind)}/{address}{(kind == MailKind.Brief ? "?brief=1" : string.Empty)}";
 
     /// <summary> True when an Entwine mailbox answers at the address. A greeting that fails leaves what the last good one said. </summary>
     public async Task<bool> HelloAsync(CancellationToken cancel)
@@ -159,6 +173,7 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, ILiveMail, IDisposab
                 holdsFor = Math.Clamp(hello!.Wait, 0, 60);
                 countsOnline = hello.Online == 1;
                 carriesLive = hello.Live == 1;
+                keepsBrief = hello.Brief == 1;
             }
 
             return isOne;
@@ -230,6 +245,9 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, ILiveMail, IDisposab
 
         [JsonPropertyName("live")]
         public int Live { get; set; }
+
+        [JsonPropertyName("brief")]
+        public int Brief { get; set; }
     }
 
     /// <summary> The way the caller stops a call, with a time limit added to it. </summary>

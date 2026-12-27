@@ -19,6 +19,7 @@ internal static partial class LoopSyncTests
         Safety(t);
         OnceMore(t);
         StandIn(t);
+        Watched(t);
         PairLiveTests.SyncChecks(t);
     }
 

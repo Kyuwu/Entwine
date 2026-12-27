@@ -89,4 +89,5 @@ internal interface IStayPut
 }
 
 /// <summary> What pairing writes into the partner's live box (one IntimateWire record), and who that partner is as the game names them. </summary>
-internal readonly record struct IntimateOut(int PartnerIndex, ulong PartnerId, IntimateWire.Says Says, IntimateShared Flow, bool Dirty);
+internal readonly record struct IntimateOut(int PartnerIndex, ulong PartnerId, IntimateWire.Says Says, IntimateShared Flow, bool Dirty, RoundWire.Has Has = RoundWire.Has.None,
+    SocketPick Pick = SocketPick.None);

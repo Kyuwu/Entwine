@@ -8,8 +8,15 @@ using Entwine.Pairing;
 namespace Entwine.Tests;
 
 /// <summary> A mailbox that lives in memory, with the same rule as the real one: whoever writes a box first is the only one who may write it again. </summary>
-internal sealed class MemoryMailbox : IMailbox, IOnlineCount, ILiveMail
+internal sealed class MemoryMailbox : IMailbox, IOnlineCount, ILiveMail, IBriefMail
 {
+    /// <summary> True: it has brief boxes, as a newer mailbox does. </summary>
+    public bool KeepsBrief { get; set; }
+
+    /// <summary> The brief boxes written so far, by address, and how many writes there were. </summary>
+    public readonly HashSet<string> BriefSeen = new(StringComparer.Ordinal);
+    public int BriefPuts;
+
     /// <summary> True: it carries live boxes, as a newer mailbox does. </summary>
     public bool Live { get; set; }
 
@@ -70,7 +77,7 @@ internal sealed class MemoryMailbox : IMailbox, IOnlineCount, ILiveMail
     /// <summary> Lets a test answer a write in the mailbox's place: gets the kind and the address, and what it returns is the answer, with nothing stored. </summary>
     public Func<MailKind, string, PutResult?>? PutAnswer;
 
-    private static string Key(MailKind kind, string address) => $"{kind}/{address}";
+    private static string Key(MailKind kind, string address) => $"{(kind == MailKind.Brief ? MailKind.Box : kind)}/{address}";
 
     public Task<PutResult> PutAsync(MailKind kind, string address, byte[] data, string token, CancellationToken cancel)
     {
@@ -89,6 +96,12 @@ internal sealed class MemoryMailbox : IMailbox, IOnlineCount, ILiveMail
                 return Task.FromResult(PutResult.NotYours);
 
             boxes[key] = ((byte[])data.Clone(), token, existing.Version + 1);
+            if (kind == MailKind.Brief)
+            {
+                BriefPuts++;
+                BriefSeen.Add(address);
+            }
+
             if (kind == MailKind.Live)
             {
                 LivePuts++;

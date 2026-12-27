@@ -1023,8 +1023,8 @@ internal static partial class AnimsPlayTests
         t.Check($"last thrust, layer: the animation's clock is its own toward a climax: deep as it begins ({atClimax * 100f:F1} cm) and held; the body whose plug it is is told once that it landed, as the climax begins",
             took && held && atClimax > 0.09f && stays is { Landed: 1, LandedSince: 0f, OtherLanded: false });
 
-        // Switched off, played with a pair, or only a tongue in: none.
-        var none = 0;
+        // Switched off, or only a tongue in: none. Played with a pair it is made as ever, on this screen's own.
+        var (none, withPair) = (0, false);
         foreach (var (off, shared, tongue) in new[] { (true, false, false), (false, true, false), (false, false, true) })
         {
             using var no = new ThrustTwo(way, tongue);
@@ -1036,10 +1036,13 @@ internal static partial class AnimsPlayTests
                 any |= no.Frame(new StrokeCue(true, till));
             for (var since = 0f; since < 1f; since += Dt)
                 any |= no.Frame(new StrokeCue(On: true, Since: since));
-            none += any || no.Landed > 0 ? 0 : 1;
+            if (shared)
+                withPair = any && no.Landed == 1 && DeepAt(no.Two.Layer.Clock) > 0.09f;
+            else
+                none += any || no.Landed > 0 ? 0 : 1;
         }
 
-        t.Check($"last thrust, layer: none where it is switched off, where a pair's clock is the one to go by, and where only a tongue is in ({none} of 3)", none == 3);
+        t.Check($"last thrust, layer: none where it is switched off and where only a tongue is in ({none} of 2), and with a pair it is made as ever, landed once and held deep ({withPair})", none == 2 && withPair);
 
         // Nothing is said of a climax any more: it lets go by itself.
         using var ages = new ThrustTwo(way);
@@ -1086,7 +1089,8 @@ internal static partial class AnimsPlayTests
             byPose is { Pose: > 0.097f, Plug: < 0.095f, Landed: 1, Since: 0f } && byPlug is { Plug: > 0.097f, Pose: < 0.095f, Landed: 1, Since: 0f }
             && flickers is { Pose: > 0.097f, Landed: 1, Since: >= 0f and < 0.05f } && becomes is { Plug: > 0.097f, Landed: 1, Since: 0f });
 
-        // Switched off, or over to a pair's clock, in the middle of it: the animation goes on, softly, and nobody is told of a landing.
+        // Switched off in the middle of it: the animation goes on, softly, and nobody is told of a landing. Over to a pair's clock then, it goes on to its end.
+        var onWithPair = false;
         var (lets, letsSay) = (0, new List<string>());
         foreach (var toPair in new[] { false, true })
         {
@@ -1110,11 +1114,14 @@ internal static partial class AnimsPlayTests
                     freeAfter = s;
             }
 
-            lets += wasOnThen && freeAfter is > 0.3f and < 1.2f && biggest <= 1.05 * Dt && back == 0.0 && ends.Landed == 0 ? 1 : 0;
+            if (toPair)
+                onWithPair = wasOnThen && freeAfter < 0f && ends.Landed == 1 && biggest <= 1.3 * Dt;
+            else
+                lets += wasOnThen && freeAfter is > 0.3f and < 1.2f && biggest <= 1.05 * Dt && back == 0.0 && ends.Landed == 0 ? 1 : 0;
             letsSay.Add($"{freeAfter:F2} s, the clock {biggest / Dt:F2} of time at the most");
         }
 
-        t.Check($"last thrust, layer: switched off in the middle of it, or over to a pair's clock, the animation goes on by itself, forward and no faster than it goes ({string.Join("; ", letsSay)}), and nobody is told of a landing", lets == 2);
+        t.Check($"last thrust, layer: switched off in the middle of it the animation goes on by itself, forward and no faster than it goes, and nobody is told of a landing; over to a pair's clock it lands all the same ({string.Join("; ", letsSay)}; {onWithPair})", lets == 1 && onWithPair);
 
         // Pulled out: the one who is moved is drawn away along the way in, by the same on a small body and a tall one. Beside one that is the same but knows no way in.
         using var outs = new ThrustTwo(way);

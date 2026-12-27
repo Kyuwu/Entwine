@@ -31,6 +31,9 @@ public class PairLink
     /// <summary> Made by auto-pairing with somebody a sync plugin syncs the user with, not by asking. </summary>
     public bool Auto { get; set; }
 
+    /// <summary> Made without a question with somebody near who pairs with everyone too (<see cref="Strangers"/>). Never saved, and good for less than a real pair. </summary>
+    internal bool Light { get; init; }
+
     /// <summary> The secret as bytes, or null when the saved text is not one. </summary>
     public byte[]? SecretBytes()
     {
@@ -123,6 +126,9 @@ internal sealed class PairSync
         public long ReceivedAt;
         public long FetchedAt = LongAgo;
         public bool WasNearby;
+
+        /// <summary> A light pair's: written to a brief box; and that adult content is on with everyone, as said there and as they said last. </summary>
+        public bool Light, PublishedGrown, Grown;
         public string Problem = string.Empty;
     }
 
@@ -143,7 +149,15 @@ internal sealed class PairSync
     public ToolsWire.Knows Knows { get; init; }
 
     private const int MaxGoodbyes = 64;
-    private readonly List<(byte[] Secret, string Sender)> goodbyes = new();
+
+    /// <summary> How often a light pair's box is written again: it is a brief one, gone after ten minutes. </summary>
+    public static TimeSpan LightEvery { get; set; } = TimeSpan.FromMinutes(4);
+
+    /// <summary> How long the setup has to be the same before light pairs get a new one: they may be many. </summary>
+    public static TimeSpan LightSettleFor { get; set; } = TimeSpan.FromSeconds(8);
+
+    private Dictionary<string, (string Code, bool Grown)> lightSays = new(StringComparer.Ordinal);
+    private readonly List<(byte[] Secret, string Sender, bool Light)> goodbyes = new();
     private long goodbyeTriedAt = LongAgo;
 
     private string character = string.Empty;
@@ -181,7 +195,8 @@ internal sealed class PairSync
     }
 
     /// <summary> Tells it how things are right now. </summary>
-    public void Update(string identity, string code, IReadOnlyList<PairLink> pairs, byte[] device, IEnumerable<string> nearbyIdentities, IEnumerable<string>? inSight = null)
+    public void Update(string identity, string code, IReadOnlyList<PairLink> pairs, byte[] device, IEnumerable<string> nearbyIdentities, IEnumerable<string>? inSight = null,
+        Func<string, (string Code, bool Grown)>? toLight = null)
     {
         lock (gate)
         {
@@ -193,6 +208,13 @@ internal sealed class PairSync
             myCode = code;
             deviceSecret = device;
             links = new List<PairLink>(pairs);
+            lightSays = new(StringComparer.Ordinal);
+            foreach (var link in links)
+            {
+                if (link.Light && toLight != null)
+                    lightSays[link.Identity] = toLight(link.Identity);
+            }
+
             nearby = new HashSet<string>(nearbyIdentities, StringComparer.Ordinal);
             sight = inSight == null ? nearby : new HashSet<string>(inSight, StringComparer.Ordinal);
 
@@ -226,11 +248,15 @@ internal sealed class PairSync
 
                 (gone ??= []).Add(known);
                 if (state.Secret != null && !string.IsNullOrEmpty(state.Published) && state.PublishedAs.Length > 0 && goodbyes.Count < MaxGoodbyes)
-                    goodbyes.Add((state.Secret, state.PublishedAs));
+                    goodbyes.Add((state.Secret, state.PublishedAs, state.Light));
             }
 
             foreach (var known in gone ?? [])
                 states.Remove(known);
+
+            // A pair that rested and is back: a last word still waiting for it would come after the setup and empty its box again.
+            if (goodbyes.Count > 0)
+                goodbyes.RemoveAll(goodbye => links.Exists(link => link.IsFor(goodbye.Sender) && link.SecretBytes() is { } secret && secret.AsSpan().SequenceEqual(goodbye.Secret)));
         }
     }
 
@@ -256,6 +282,13 @@ internal sealed class PairSync
     {
         lock (gate)
             return states.TryGetValue(identity, out var state) && state.Received != null ? state.Knows : null;
+    }
+
+    /// <summary> True when a light pair's newest box says that they have adult content on with everyone. </summary>
+    public bool GrownOf(string identity)
+    {
+        lock (gate)
+            return states.TryGetValue(identity, out var state) && state is { Grown: true, Received.Length: > 0 };
     }
 
     public PairStatus StatusOf(string identity)
@@ -354,7 +387,10 @@ internal sealed class PairSync
 
         var now = ticks();
 
-        (byte[] Secret, string Sender)[] leaving = [];
+        (byte[] Secret, string Sender, bool Light)[] leaving = [];
+        Dictionary<string, (string Code, bool Grown)> says;
+        lock (gate)
+            says = lightSays;
         lock (gate)
         {
             if (goodbyes.Count > 0 && now - goodbyeTriedAt >= (long)RetryAfter.TotalMilliseconds)
@@ -368,7 +404,7 @@ internal sealed class PairSync
         {
             var address = addressOf(goodbye.Secret, goodbye.Sender);
             var blob = PairCrypto.Seal(goodbye.Secret, goodbye.Sender, address, new BoxContent(wallClock(), goodbye.Sender, string.Empty));
-            var result = await mailbox.PutAsync(MailKind.Box, address, blob, PairCrypto.WriteToken(device, address), cancel).ConfigureAwait(false);
+            var result = await mailbox.PutAsync(goodbye.Light ? MailKind.Brief : MailKind.Box, address, blob, PairCrypto.WriteToken(device, address), cancel).ConfigureAwait(false);
             lock (gate)
             {
                 Reachable = result != PutResult.Unreachable;
@@ -400,7 +436,8 @@ internal sealed class PairSync
             if (state == null)
                 continue;
 
-            var wanted = code;
+            // What light pairs get is said for each of them; without that it is what everybody gets, as for companions.
+            var (wanted, grown) = link.Light && says.TryGetValue(link.Identity, out var toThem) ? toThem : (code, false);
             var inSight = seen.Contains(link.Identity);
             if (SightOnly && !inSight)
                 continue;
@@ -414,7 +451,9 @@ internal sealed class PairSync
                     continue;
                 }
 
-                changed = state.Published != wanted;
+                // Taking the grown-up part back does not wait.
+                var takesBack = state is { Published: not null, PublishedGrown: true } && !grown;
+                changed = state.Published != wanted || state.PublishedGrown != grown;
                 if (!changed)
                 {
                     state.Pending = false;
@@ -426,10 +465,10 @@ internal sealed class PairSync
                 }
 
                 var quiet = now - changedAt;
-                var settled = inSight
+                var settled = takesBack || link.Light && (state.Published == null || now - state.PendingSince >= (long)LightSettleFor.TotalMilliseconds) || !link.Light && (inSight
                     ? quiet >= (long)SettleFor.TotalMilliseconds || now - state.PendingSince >= (long)SettleAtMost.TotalMilliseconds
-                    : quiet >= (long)AwaySettleFor.TotalMilliseconds;
-                var stale = now - state.PublishedAt > (long)RepublishEvery.TotalMilliseconds;
+                    : quiet >= (long)AwaySettleFor.TotalMilliseconds);
+                var stale = now - state.PublishedAt > (long)(link.Light ? LightEvery : RepublishEvery).TotalMilliseconds;
                 var spaced = inSight || now - awayPutAt >= (long)AwayGap.TotalMilliseconds;
 
                 if (state.KnockWanted && !inSight)
@@ -450,8 +489,8 @@ internal sealed class PairSync
                 continue;
 
             var address = addressOf(secret, identity);
-            var blob = PairCrypto.Seal(secret, identity, address, new BoxContent(wallClock(), identity, wanted, knock, Knows));
-            var result = await mailbox.PutAsync(MailKind.Box, address, blob, PairCrypto.WriteToken(device, address), cancel).ConfigureAwait(false);
+            var blob = PairCrypto.Seal(secret, identity, address, new BoxContent(wallClock(), identity, wanted, knock, Knows, grown));
+            var result = await mailbox.PutAsync(link.Light ? MailKind.Brief : MailKind.Box, address, blob, PairCrypto.WriteToken(device, address), cancel).ConfigureAwait(false);
             lock (gate)
             {
                 Reachable = result != PutResult.Unreachable;
@@ -464,7 +503,7 @@ internal sealed class PairSync
                             PairLog.To?.Invoke($"pairing: knocked for {link.Name}: their screen reads your live box for a while");
                         }
 
-                        state.Published = wanted;
+                        (state.Published, state.PublishedGrown, state.Light) = (wanted, grown, link.Light);
                         state.PublishedAt = now;
                         state.TriedAt = LongAgo;
                         state.Pending = false;
@@ -639,6 +678,9 @@ internal sealed class PairSync
                 state.ReceivedTime = content.Time;
                 state.Received = content.Setup;
                 state.Knows = content.Knows;
+                if (state.Grown != content.Grown)
+                    news = true;
+                state.Grown = content.Grown;
                 state.ReceivedAt = now;
                 if (state.Problem.StartsWith("What is in", StringComparison.Ordinal))
                     state.Problem = string.Empty;

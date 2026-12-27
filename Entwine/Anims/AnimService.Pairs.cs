@@ -738,14 +738,26 @@ internal sealed partial class AnimService
         lock (deformer.Gate)
         {
             // Held still in group pose it is where it is, on this screen alone; the other one goes on.
+            // On its last thrust toward a climax, which each screen makes by itself, the clock of the two goes on as it went, at the round's pace: where this screen stays meanwhile is
+            // nothing the other one is to follow. And for a moment after it, in which this screen comes back to that clock, faster than else.
+            var thrusts = layer.Thrusts;
+            if (thrusts)
+                thrustAt = now;
+            var back = !thrusts && now - thrustAt < ThrustBack;
             if (!(Plugin.ClientState.IsGPosing && deformer.Find(deformer.LocalName) is { GameTime: <= 0f }))
-                pairs.Goes(layer.Soon, layer.Wish);
+                pairs.Goes(thrusts || back ? where : layer.Soon, layer.Wish);
             var beat = pairs.Beat;
             // On the way in both go as it was made; the pace is for the movement.
-            layer.Shared = where < 0.0 ? MathF.Max(0f, 1f + beat.Catch(layer.Soon, now)) : MathF.Max(0f, beat.Speed + beat.Catch(layer.Soon, now, layer.Round));
+            layer.Shared = where < 0.0 ? MathF.Max(0f, 1f + beat.Catch(layer.Soon, now))
+                : MathF.Max(0f, beat.Speed + (thrusts ? 0f : beat.Catch(layer.Soon, now, layer.Round, back ? BackFast : AnimBeat.CatchUp)));
             ShareApart(pairs, next);
         }
     }
+
+    /// <summary> When this screen was last on a last thrust; for how long after it comes back to the clock of the two, in milliseconds, and how much faster or slower it may go for that. </summary>
+    private long thrustAt = long.MinValue / 2;
+    internal const long ThrustBack = 3000;
+    internal const float BackFast = 1f;
 
     /// <summary> What keeps the two from beginning, in words for the tab: the user still walks, hops or casts, or the pair walks. Empty for nothing. Followed from the yes on, so that whoever stood all along
     /// is not waited for. With the gate held. </summary>

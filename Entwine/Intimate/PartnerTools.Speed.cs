@@ -41,6 +41,11 @@ internal sealed partial class PartnerTools
 
                 // Under an animation of Entwine's own the game's goes on as it is: that one takes the user's speed itself.
                 var speed = held || member.Runtime.Animated ? 1f : SpeedOf(member);
+
+                // In a round of their own with somebody else their loop goes at that round's pace, as on their own screen.
+                var round = !held && !member.Runtime.Animated && !ReferenceEquals(member, own) ? member.Runtime.WatchedShare : 0f;
+                if (round > 0f)
+                    speed = PaceModel.Clamp(speed + (member.Runtime.WatchedPace - speed) * round);
                 var set = HandSpeed.Set(speed);
                 if (set && member.Slot.IsSet && speedAsks.Count < PaceModel.MostTracks - 2)
                     speedAsks.Add(new PaceAsk(TargetOf(member), speed));
@@ -50,7 +55,7 @@ internal sealed partial class PartnerTools
                 if (set)
                 {
                     speedsSaid.Add(member.Name);
-                    FileLog.Write($"animation speed: {member.Name} plays at {speed * 100f:F0} %{(ReferenceEquals(member, own) ? string.Empty : member.FromCompanion ? " (a companion)" : " (as their setup says)")}");
+                    FileLog.Write($"animation speed: {member.Name} plays at {speed * 100f:F0} %{(ReferenceEquals(member, own) ? string.Empty : member.FromCompanion ? " (a companion)" : round > 0f ? " (their round's pace)" : " (as their setup says)")}");
                 }
                 else
                 {

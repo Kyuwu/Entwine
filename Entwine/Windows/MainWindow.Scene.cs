@@ -151,7 +151,7 @@ internal sealed partial class MainWindow
         var pairing = plugin.Pairing;
         foreach (var link in Config.Links ?? [])
         {
-            if (pairing.Identity.Length == 0 || link.IsFor(pairing.Identity))
+            if (!Config.Rests(link) && (pairing.Identity.Length == 0 || link.IsFor(pairing.Identity)))
                 return true;
         }
 

@@ -133,7 +133,7 @@ internal static partial class Shots
 
         rig.Frames(6);
         check($"{word}: the title is \"{menu.NameShown}\", under it \"{menu.PaceShown}\", and the line says \"{menu.StatusShown}\"",
-            menu.NameShown == "Solo" && menu.PaceShown == "Pairs see only the cum" && menu.StatusShown == "The pace moves your right hand.");
+            menu.NameShown == "Solo" && menu.PaceShown == "Pairs near see it too" && menu.StatusShown == "The pace moves your right hand.");
         check($"{word}: no role line, no Into, no Finish, no Sync, no Line up and no Cum button; Climax is the one button for it",
             menu.RoleShown.Length == 0 && menu.SocketAt.All(at => at == Vector2.Zero) && menu.FinishAt.All(at => at == Vector2.Zero) && menu.SyncAt == Vector2.Zero && menu.LineUpAt == Vector2.Zero
             && menu.CumAt == Vector2.Zero && menu.PushOutAt == Vector2.Zero && menu.ToolsWhyShown.Length == 0);

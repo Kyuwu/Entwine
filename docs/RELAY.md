@@ -4,7 +4,9 @@ Entwine's own pairing lets two players share their setups, their companions, wha
 mode and an animation played together, without any other plugin. The two plugins never talk directly: each leaves what it shares, locked, in a small
 mailbox online and picks up the other's from there.
 
-Pairing is off until a player turns it on (Settings, Pairs). While it is off, Entwine sends nothing online.
+Pairing is off until a player turns it on (Settings, Pairs). While it is off, Entwine sends nothing online. It goes in
+stages, each doing what the one before does and more: Off, By hand (you ask, below), Auto-ask (auto-pair, below) and Everyone
+(below).
 
 ## Pairing
 
@@ -24,12 +26,29 @@ first, could pose as the other side. Pair through a mailbox you trust.
 **Being found** (off by default) leaves a mark under your name and home world (hashed), renewed every minute, and
 looks for the marks of nearby players. Anyone who knows your name can check for it.
 
-**Auto-pair** (off by default) pairs you with people Lightless, Snowcloak or PlayerSync syncs you with, if they have
+**Auto-pair** (the stage Auto-ask in Settings, Pairs; off by default) pairs you with people Lightless, Snowcloak or PlayerSync syncs you with, if they have
 it on too. Entwine asks each sync plugin over IPC which characters it syncs (`<Plugin>.GetHandledAddresses`),
 leaves a mark at your two names' meeting place, and when both marks are up shows an "Auto-pair" notification.
 Nothing pairs without a click on Accept on both sides; then it is the normal handshake above. Declining keeps that
-player away until auto-pair goes off and on. Turning it off removes all auto-pairs. A mark proves nothing, so the
+player away until you let them back (Settings, Pairs, Auto-paired). Turning it off lets the auto-pairs rest: each gets an
+empty setup as a last word and nothing after it, and the pair goes on when it is on again. A mark proves nothing, so the
 same warning as above applies: accept only people you expect.
+
+**Everyone** (off by default; needs a mailbox with brief boxes) pairs you with every player within 50 yalms who is on it
+too, the nearest 16, without a question on either side. Each plugin keeps a mark in a meeting box under a hash of its
+character's name and home world (`entwine/open/v1`), renewed every minute: a version and a public key (P-256), made anew each
+time Entwine starts. Two who see each other's mark work out the same secret from the two keys and both names (ECDH, then HKDF),
+with no more messages. There is no promise first, as nobody compares anything: whoever knows a player's name could leave a mark
+in their place. Such a pair is a light one. It is kept in memory only, ends two minutes after the two lost sight of each other
+or at once when a mark is taken back, and takes none of the places of real pairs. In a duty or fight Entwine waits for, the
+mark is taken back.
+
+What light pairs get is written to brief boxes (see the limits), again every 4 minutes; changes to the setup go out once they
+are 8 seconds old. Only the nearest 8 have live boxes. Their setup has nothing for adults, no kiss, no hug from behind, and
+only the places head, shoulders, arms and back; the one who reads it cuts it down to that as well. They are never asked to play
+an animation, get no exact looks of companions, and of what you play from Dances and Solo only what is not for adults.
+With **Adult content with Everyone** on, the setup box says so. Once both boxes say it, each gets what a real pair does,
+except that animations are not asked for. While one of the two does not, nothing for adults is put into their boxes at all.
 
 ## After pairing
 
@@ -63,13 +82,18 @@ once, keep a hold showing for 3 s or a hand or foot on a thing for 10 s; it can'
 anything plays.
 
 **Intimate mode**, with adult content and intimate mode on: while it is on with a pair, your live box for that partner holds one more record of 30 bytes. Nobody
-else's box gets it. It says whether the mode is on or over, the pace, a change number, and the climax: when it
+else's box gets that one (what the other pairs near get of a round is below). It says whether the mode is on or over, the pace, a change number, and the climax: when it
 starts (or how long ago it did) and which of you pressed it. Also which opening is picked, and since 1.8 whether it stays outside, whether the climax ends
-inside or pulled out, and where it is aimed (the last pick is said again as a round begins). Written at once when something changes and every
+inside or pulled out, and where it is aimed (the last pick is said again as a round begins). Since 1.9.2 it also says in one byte whether your own hips
+rock by themselves when it is you who gives; plugins from before neither write nor read it. Written at once when something changes and every
 second while the mode is on, also with no hands busy. The partner's plugin takes it only while its own screen
 has the two of you in intimate mode, only within 3 s by the mailbox's clock, and never from a box older than the
 last one it read. A record never starts intimate mode: each screen starts it from what it sees itself. So a mailbox
 can at worst hold changes back or put the two screens a few seconds apart; it can't make a change up.
+
+**A round, for those who watch** (since 1.9.2): while intimate mode is on, with a pair, a companion, somebody who is no pair or alone, the live box of every pair in sight who is not in it, whose plugin knows of it, and whose setup says adult content is on, holds one record of 30 bytes (kind 24). It says the same as the partner's record does (on or over, the pace, the climax and when it starts, what is picked, pull-out and aim), and with it that it is you who gives, that a pull-out is picked by either of you, that your hips rock by themselves, that your animations make a final thrust, that it is a round alone and whether it is your looping animation the pace moves then, and who the round is with, named as a hand on a third character is: four bytes made of that pair's secret and the other one's name, and nothing (four zeroes) where it is with nobody they could know. In a round alone your hands on yourself go to pairs as they do outside one. Written when something changes and every 3 s. Their plugin shows it on your character only: how your body takes the climax, how fast your looping animation or your own hand goes, and where your own part goes or stays out. Whoever reads it needs adult content on, not intimate mode. What the other one's body does it shows by what that one says. It never begins or changes a round on anybody's screen, counts for 10 s, and plugins from before skip it.
+
+**Where Adjust or Line up draws you, for those who watch** (since 1.9.2): while Adjust or Line up draws your own character somewhere else than the game has it, the live box of every pair in sight who is not the one it is with, whose plugin knows of rounds for watchers and whose setup says adult content is on, holds one record of 30 bytes (kind 25): whether it is on, whether you are the one who moves, the offset (forward, right, up in millimetres and the turn in hundredths of a degree), and who it is with, named as a hand on a third character is. As the one who moves it is where you are drawn against where the other one is drawn; as the one who stays, against where the game has you. Their plugin draws only your character by it, never the other one, who is drawn by their own word or where the game has them. Whoever moves the other one on their own screen says nothing for them. Written with the round's record where there is one, else every 3 s while it is on, a change at most once a second, and the word that it is off for 6 s; it counts for 10 s, and plugins from before skip it.
 
 **Cum**, with adult content and cum on: for 3 s after you press Cum, push out, clean yourself or begin a climax as the one who gives (since 1.8 the climax of a round on your own goes out as a press of Cum; since 1.9.1.1 each of two in a round also says when the first pulse sets off, so that those who only watch see it), the live box for each pair in sight holds one more record of 30 bytes (kind 19): a number for the event, how long ago it was, a seed for the shapes, what it was and how often you cleaned up. A shot is played only within 3 s; plugins from before skip the record.
 
@@ -100,7 +124,7 @@ Plugins from before skip the record and are never asked.
   account or content id.
 - Your IP address and when you read or write, like any web server, and the Entwine version (in the User-Agent).
 - While two players pair: their meeting place address. Someone who suspects which two are pairing could check it.
-- With pair requests, being found or auto-pair on: lookups for nearby players. These are hashes of names, so
+- With pair requests, being found, auto-pair or Everyone on: lookups for nearby players. These are hashes of names, so
   someone with a list of names could work out who was near whom.
 - While pairing is on: a random token about once a minute, to count who is online. Kept in memory for two and a
   half minutes, never on disk, not tied to a box or name. It is kept with your IP address only so one address
@@ -178,7 +202,7 @@ memory and processor.
 
 | Request | Answer |
 | --- | --- |
-| `GET /` | `{"name":"entwine-mailbox","version":1,"wait":25,"online":1,"live":1}`: how long a read may be held, and whether it counts who is online and carries live boxes. A mailbox that doesn't say so is never asked for those. |
+| `GET /` | `{"name":"entwine-mailbox","version":1,"wait":25,"online":1,"live":1,"brief":1}`: how long a read may be held, and whether it counts who is online, carries live boxes and has brief ones. A mailbox that doesn't say so is never asked for those. |
 | `PUT /v1/meet/{address}`, `PUT /v1/box/{address}`, `PUT /v1/live/{address}`; body: the bytes; header `X-Write-Token` | `{"etag":"..."}`. `403` if someone else wrote the box first, `413` too large, `507` full, `400` malformed. |
 | `POST /v1/meet/read`, `/v1/box/read`, `/v1/live/read`; body `{"ids":[...],"have":{"address":"etag"},"wait":20}` | `{"found":{"address":{"etag":"...","data":"base64"}},"same":["address"]}`, live boxes with `"age"` in ms. At most 64 addresses. With `wait` (up to 25 s) the answer is held until one of the boxes changes; 8 held questions per caller. |
 | `POST /v1/online`; body `{"token":"..."}` or with `"gone":true` | `{"online":37}`: tokens seen in the last two and a half minutes. `gone` removes yours. |
@@ -187,10 +211,11 @@ Addresses and online tokens are 32 lowercase hex digits. A write token is 16 to 
 for a box owns it until the box runs out.
 
 Limits: meeting boxes hold 256 bytes for 3 minutes, setup boxes 4096 bytes for 30 days after the last write, live
-boxes 512 bytes for 20 seconds. Requests carry at most 16 KB. Per caller (IPv4 address or IPv6 /64): 120 requests at
+boxes 512 bytes for 20 seconds. A setup box written with `?brief=1` is a brief one: read like any other, kept for 10 minutes
+after the last write, never saved to disk, and with room of its own. Requests carry at most 16 KB. Per caller (IPv4 address or IPv6 /64): 120 requests at
 once then 3 a second, 32 in flight, 256 new setup boxes a day and 64 new meeting boxes per 3 minutes; live boxes have
-their own allowance (60 at once, 15 a second, 256 new per 10 minutes). Over a limit the answer is `429`. Room for
-20 000 meeting, 50 000 setup and 20 000 live boxes.
+their own allowance (60 at once, 15 a second, 256 new per 10 minutes), and 600 new brief boxes per 10 minutes. Over a limit the answer is `429`. Room for
+20 000 meeting, 50 000 setup, 20 000 live and 40 000 brief boxes.
 
 ## Tests
 
