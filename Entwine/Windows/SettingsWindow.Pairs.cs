@@ -346,7 +346,7 @@ internal sealed partial class SettingsWindow
                 case var _ when session.Auto:
                     Ui.Heading(FontAwesomeIcon.HourglassHalf, $"Auto-pairing with {name}{Dots()}");
                     Ui.Wrapped(AutoPairs.Asks(session.Mine, session.Theirs) && session.Stage is PairingStage.Starting or PairingStage.WaitingForThem
-                        ? $"You accepted. Waiting for {name}, up to three minutes."
+                        ? $"Request sent. Waiting for {name}, up to three minutes."
                         : "You both accepted. One moment.");
                     if (Ui.Button("Cancel", FontAwesomeIcon.Times))
                         pairing.CancelPairing();

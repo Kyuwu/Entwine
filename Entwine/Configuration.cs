@@ -381,6 +381,52 @@ public class Configuration : IPluginConfiguration
     /// <summary> Fallback for testing: write the bones just before the hooked game function instead of just after it. </summary>
     public bool WriteEarly { get; set; } = false;
 
+    /// <summary> How each kind of notification comes (see <see cref="NoteOf"/>). </summary>
+    public NoteChoice? NoteRequests { get; set; }
+    public NoteChoice? NoteSuccess { get; set; }
+    public NoteChoice? NoteWarnings { get; set; }
+    public NoteChoice? NoteInfo { get; set; }
+
+    /// <summary> Notifications come at the left of the screen instead of the right. </summary>
+    public bool NotesLeft { get; set; } = false;
+
+    /// <summary> How far below the top of the screen notifications begin. </summary>
+    public float NotesDown { get; set; } = 50f;
+
+    /// <summary> How long notifications without a question stay, times their usual time. </summary>
+    public float NotesTime { get; set; } = 1f;
+
+    /// <summary> A click on a notification without a question closes it. </summary>
+    public bool NotesClickCloses { get; set; } = false;
+
+    internal const float NotesDownMost = 800f, NotesTimeLeast = 0.5f, NotesTimeMost = 4f;
+
+    /// <summary> How notifications of a kind come. </summary>
+    internal NoteChoice NoteOf(Windows.ToastKind kind) => kind switch
+    {
+        Windows.ToastKind.Request => NoteRequests ??= new(),
+        Windows.ToastKind.Success => NoteSuccess ??= new(),
+        Windows.ToastKind.Warning => NoteWarnings ??= new(),
+        _ => NoteInfo ??= new(),
+    };
+
+    /// <summary> Puts right what a file may have wrong about notifications. </summary>
+    private void PrepareNotes()
+    {
+        foreach (var kind in Enum.GetValues<Windows.ToastKind>())
+        {
+            var note = NoteOf(kind);
+            note.Sound = Math.Clamp(note.Sound, 0, NoteChoice.Sounds);
+
+            // A question has to show, or nobody can answer it.
+            if (!Enum.IsDefined(note.Where) || (kind == Windows.ToastKind.Request && note.Where is NoteWhere.Chat or NoteWhere.Off))
+                note.Where = NoteWhere.PopUp;
+        }
+
+        NotesDown = float.IsFinite(NotesDown) ? Math.Clamp(NotesDown, 0f, NotesDownMost) : 50f;
+        NotesTime = float.IsFinite(NotesTime) ? Math.Clamp(NotesTime, NotesTimeLeast, NotesTimeMost) : 1f;
+    }
+
     /// <summary> Brings a loaded file up to date and fills in the lists. </summary>
     public void Prepare()
     {
@@ -504,6 +550,8 @@ public class Configuration : IPluginConfiguration
         SoundWeight = Math.Clamp(SoundWeight, 0, 2);
         if (!Enum.IsDefined(TouchFeel))
             TouchFeel = Deform.TouchFeel.Natural;
+
+        PrepareNotes();
 
         static float Share(float volume) => float.IsFinite(volume) ? Math.Clamp(volume, 0f, 1.5f) : 1f;
         foreach (var kind in Enum.GetValues<Sound.SoundKind>())
@@ -729,6 +777,27 @@ public class Configuration : IPluginConfiguration
             throw;
         }
     }
+}
+
+/// <summary> Where a kind of notification shows. </summary>
+public enum NoteWhere
+{
+    PopUp,
+    Both,
+    Chat,
+    Off,
+}
+
+/// <summary> How one kind of notification comes. </summary>
+public sealed class NoteChoice
+{
+    /// <summary> The game has this many chat sounds, &lt;se.1&gt; to &lt;se.16&gt;. </summary>
+    internal const int Sounds = 16;
+
+    public NoteWhere Where { get; set; } = NoteWhere.PopUp;
+
+    /// <summary> The game's chat sound it comes with; 0 for none. </summary>
+    public int Sound { get; set; } = 0;
 }
 
 /// <summary> Where one kind of intimate mode's sounds come from. </summary>

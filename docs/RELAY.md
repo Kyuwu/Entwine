@@ -28,8 +28,9 @@ looks for the marks of nearby players. Anyone who knows your name can check for 
 
 **Auto-pair** (the stage Auto-ask in Settings, Pairs; off by default) pairs you with people Lightless, Snowcloak or PlayerSync syncs you with, if they have
 it on too. Entwine asks each sync plugin over IPC which characters it syncs (`<Plugin>.GetHandledAddresses`),
-leaves a mark at your two names' meeting place, and when both marks are up shows an "Auto-pair" notification.
-Nothing pairs without a click on Accept on both sides; then it is the normal handshake above. Declining keeps that
+leaves a mark at your two names' meeting place, and when both marks are up asks one of you whether to send a pair
+request; the other one gets that request. Nothing pairs without a yes on both sides (Send request, then Accept); then it
+is the normal handshake above. Declining keeps that
 player away until you let them back (Settings, Pairs, Auto-paired). Turning it off lets the auto-pairs rest: each gets an
 empty setup as a last word and nothing after it, and the pair goes on when it is on again. A mark proves nothing, so the
 same warning as above applies: accept only people you expect.

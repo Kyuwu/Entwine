@@ -493,6 +493,7 @@ internal sealed partial class SettingsWindow : Window
             ImGui.SetScrollHereY(0.05f);
         }
 
+        DrawNotesFold();
         DrawTabsFold();
     }
 

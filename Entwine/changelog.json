@@ -35,7 +35,16 @@
             "New: Everyone. It pairs you with everyone near you who picked it too, without a question, for as long as you are near each other. Off from the start, and it asks you once before it goes on.",
             "With Everyone they see your setup, companions and dances. Nothing for adults, unless you both switch on Adult content with Everyone.",
             "You see who is near you through it, can pair with them for real, or keep them away.",
-            "Back to By hand, the pairs Auto-ask found are no longer deleted. They rest, and are there again when you pick it again."
+            "Back to By hand, the pairs Auto-ask found are no longer deleted. They rest, and are there again when you pick it again.",
+            "Auto-ask says what you do now: one of you is asked to send a request, and the other one gets it."
+          ]
+        },
+        {
+          "title": "Notifications",
+          "items": [
+            "New: you choose how Entwine's notifications come, on the General page of the settings. For requests, new pairs, problems and everything else on its own: a pop-up, a line in chat, both or nothing.",
+            "Each can come with one of the game's chat sounds. They are silent until you pick one.",
+            "You can also put them at the left, lower them, let them stay longer, and close them with a click."
           ]
         },
         {

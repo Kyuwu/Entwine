@@ -22,7 +22,75 @@ internal static partial class Shots
         foreach (var scale in new[] { 1f, 1.5f })
             ToastButtonChecks(scale, check);
         ToastTimeChecks(check);
+        NoteChecks(check);
         PromptChecks(check);
+    }
+
+    /// <summary> What the user set for notifications: where each kind shows, its sound, the side, the time and a click. </summary>
+    private static void NoteChecks(Action<string, bool> check)
+    {
+        var (rung, printed) = (new List<int>(), new List<string>());
+        var config = new Configuration();
+        config.Prepare();
+        var toasts = new ToastWindow { Settings = config, Ring = rung.Add, Print = printed.Add };
+        var view = new ToastScreen(toasts, 1f);
+        Toast Ask(string id) => toasts.Show(new Toast { Id = id, Title = "Pair request", Message = "Asks.", Kind = ToastKind.Request, Duration = TimeSpan.FromMinutes(3), Actions = [new ToastAction { Label = "Accept", OnClick = () => { } }] });
+        void Say(ToastKind kind) => toasts.Say("Title", "Words.", kind, TimeSpan.FromSeconds(4));
+
+        Say(ToastKind.Info);
+        view.Frames(12);
+        check("notifications: as they come they pop up, with no sound and nothing in chat", toasts.All.Count == 1 && rung.Count == 0 && printed.Count == 0 && toasts.All[0].Duration == TimeSpan.FromSeconds(4));
+
+        config.NoteOf(ToastKind.Request).Sound = 5;
+        config.NoteOf(ToastKind.Info).Sound = 2;
+        Say(ToastKind.Info);
+        Ask("one");
+        check("notifications: no sound before it is on screen, as while Entwine is hidden", rung.Count == 0);
+        view.Frames(5);
+        check("notifications: two at once are one sound, the question's", rung.SequenceEqual([5]));
+        Ask("one");
+        view.Frames(5);
+        check("notifications: a question put up again does not sound again", rung.Count == 1);
+
+        rung.Clear();
+        var before = toasts.All.Count;
+        config.NoteOf(ToastKind.Info).Where = NoteWhere.Chat;
+        Say(ToastKind.Info);
+        check("notifications: Chat is a line in chat with its sound, and no pop-up", toasts.All.Count == before && printed.SequenceEqual(["[Entwine] Title: Words."]) && rung.SequenceEqual([2]));
+        config.NoteOf(ToastKind.Info).Where = NoteWhere.Off;
+        Say(ToastKind.Info);
+        check("notifications: Off is nothing at all", toasts.All.Count == before && printed.Count == 1 && rung.Count == 1);
+        config.NoteOf(ToastKind.Request).Where = NoteWhere.Off;
+        Ask("two");
+        check("notifications: a question pops up whatever is set", toasts.All.Count == before + 1);
+
+        config.NoteOf(ToastKind.Request).Where = NoteWhere.Chat;
+        config.NoteOf(ToastKind.Warning).Where = NoteWhere.Chat;
+        (config.NoteOf(ToastKind.Success).Sound, config.NotesDown, config.NotesTime) = (99, float.NaN, 100f);
+        config.Prepare();
+        check("notifications: settings that cannot be are put right, the others stay",
+            config.NoteOf(ToastKind.Request).Where == NoteWhere.PopUp && config.NoteOf(ToastKind.Warning).Where == NoteWhere.Chat
+            && config.NoteOf(ToastKind.Success).Sound == NoteChoice.Sounds && config.NotesDown == 50f && config.NotesTime == Configuration.NotesTimeMost);
+
+        config.NotesTime = 2f;
+        var (longer, asked) = (toasts.Show(new Toast { Title = "T", Kind = ToastKind.Success, Duration = TimeSpan.FromSeconds(4) }), Ask("three"));
+        check("notifications: how long they stay is for those without a question", longer.Duration == TimeSpan.FromSeconds(8) && asked.Duration == TimeSpan.FromMinutes(3));
+
+        // The side, and a click on one: with a question it closes nothing, and neither does it while that is off.
+        view.Frames(12);
+        var right = toasts.Position ?? default;
+        config.NotesLeft = true;
+        view.Frames(1);
+        var left = toasts.Position ?? default;
+        check($"notifications: at the left they are at the left, as high as at the right ({left} and {right})", left.X < 10f && right.X > left.X + 20f && left.Y == right.Y);
+        view.Click(longer.Id, string.Empty);
+        view.Frames(2);
+        var stays = !longer.Leaving;
+        config.NotesClickCloses = true;
+        view.Click(asked.Id, string.Empty);
+        view.Click(longer.Id, string.Empty);
+        view.Frames(2);
+        check($"notifications: a click closes one that asks nothing, only with that switched on, and never a question ({stays}, {longer.Leaving}, {asked.Leaving})", stays && longer.Leaving && !asked.Leaving);
     }
 
     /// <summary> A screen with toasts on it and a mouse, to click their buttons. </summary>
@@ -260,6 +328,22 @@ internal static partial class Shots
             Live(() => !mira.Pairing.Requests.Any(request => request.Identity == nym), 2000);
             check("pair requests: Decline on the other says no to that player only",
                 nymToast.Leaving && !mira.Pairing.Requests.Any(request => request.Identity == nym) && mira.Pairing.Session?.Theirs == aria);
+
+            // The one whose name comes first sends the request: Mira does to Nym, and is asked by Aria.
+            Toast Auto(string identity, string name)
+            {
+                var id = (string)typeof(PairPrompts).GetMethod("Show", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .Invoke(prompts, [new PairRequest(identity, name, FakeGame.HomeWorldName, 0, Auto: true, Via: "Lightless")])!;
+                return toasts.All.First(toast => toast.Id == id);
+            }
+
+            var (sends, asked) = (Auto(nym, "Nym Tavi"), Auto(aria, "Aria Vale"));
+            check("auto-pair: the one who sends the request is asked whether to, with Send request and No",
+                sends is { Title: "Auto-pair", Message: "Nym Tavi (synced through Lightless) also uses Entwine. Send them a pair request?", RanOut: not null }
+                && sends.Actions.Select(action => action.Label).SequenceEqual(["Send request", "No"]));
+            check("auto-pair: the one who gets it is told who wants to pair, with Accept and Decline",
+                asked is { Title: "Pair request", Message: "Aria Vale (synced through Lightless) wants to pair with you in Entwine.", RanOut: not null }
+                && asked.Actions.Select(action => action.Label).SequenceEqual(["Accept", "Decline"]));
         }
         finally
         {

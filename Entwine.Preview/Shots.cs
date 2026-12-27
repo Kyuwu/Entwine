@@ -1291,22 +1291,20 @@ internal static partial class Shots
         ShootTogether("toasts", new Vector2(420, 360), (toasts, new Vector2(30, 20), null));
 
         var autoToasts = new ToastWindow();
-        var auto = autoToasts.Show(new Toast
+        foreach (var asks in new[] { true, false })
         {
-            Id = "auto_pair_request_Juno Westlake@73",
-            Title = "Auto-pair",
-            Message = PairPrompts.AutoText("Juno Westlake", "Lightless"),
-            Kind = ToastKind.Request,
-            Duration = TimeSpan.FromMinutes(3),
-            Actions =
-            [
-                new ToastAction { Label = "Accept", Icon = Dalamud.Interface.FontAwesomeIcon.Check, Primary = true, OnClick = () => { } },
-                new ToastAction { Label = "Decline", Icon = Dalamud.Interface.FontAwesomeIcon.Times, OnClick = () => { } },
-            ],
-        });
-        auto.Shown = 1f;
-        auto.CreatedAt = DateTime.UtcNow - TimeSpan.FromSeconds(20);
-        ShootTogether("toasts-auto", new Vector2(420, 200), (autoToasts, new Vector2(30, 20), null));
+            var auto = autoToasts.Show(PairPrompts.ToAutoPair($"auto_pair_request_{asks}", "Juno Westlake", "Lightless", asks, () => { }, () => { }));
+            auto.Shown = 1f;
+            auto.CreatedAt = DateTime.UtcNow - TimeSpan.FromSeconds(20);
+        }
+
+        ShootTogether("toasts-auto", new Vector2(420, 330), (autoToasts, new Vector2(30, 20), null));
+
+        var settings = new SettingsWindow(Populated().Plugin);
+        SetPage(settings, SettingsWindow.Page.General, "Brio Two");
+        typeof(SettingsWindow).GetField("showNotes", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, true);
+        Shoot("settings-notifications", settings, new Vector2(800, 900));
+        Shoot("settings-notifications-narrow", settings, new Vector2(660, 900));
     }
 
     /// <summary> Several windows on one screen, each at its place, drawn in this order: the last one lies on top. </summary>
