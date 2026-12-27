@@ -1120,8 +1120,22 @@ internal static class PairingTests
         now = now.AddMinutes(11);
         store.Sweep();
         t.Check("server, brief: tidied up, none are left and the count is right", store.Briefs == 0 && store.Count(BoxKind.Box) == 2);
-        t.Check("server, brief: a box may turn into the other sort", Put(5, true) == PutOutcome.Stored && store.Briefs == 1 && store.Count(BoxKind.Box) == 1
-            && Put(5, false) == PutOutcome.Stored && store.Briefs == 0 && store.Count(BoxKind.Box) == 2);
+
+        // One caller makes brief ones and writes them again as if they were not: that would get them setup boxes for a month, past every limit.
+        var made = 0;
+        for (var n = 20; n < 40; n++)
+        {
+            if (Put(n, true) != PutOutcome.Stored)
+                continue;
+            made++;
+            Put(n, false);
+        }
+
+        t.Check($"server, brief: written again without the word, a brief box stays one ({made} made, {store.Briefs} brief, {store.Count(BoxKind.Box)} others)", made == 3 && store.Briefs == 3 && store.Count(BoxKind.Box) == 2);
+        now = now.AddMinutes(11);
+        store.Sweep();
+        t.Check("server, brief: and is gone after its ten minutes", store.Briefs == 0 && store.Count(BoxKind.Box) == 2 && !store.TryGet(BoxKind.Box, Id(20), out _, out _));
+        t.Check("server, brief: a real pair's box written with the word stays as it is", Put(5, true) == PutOutcome.Stored && store.Briefs == 0 && store.Count(BoxKind.Box) == 2);
         t.Check("server, brief: only setup boxes have them", store.Put(BoxKind.Meet, Id(1), [1], mine, out _, null, brief: true) == PutOutcome.Stored && store.Briefs == 0);
     }
 

@@ -37,16 +37,18 @@ same warning as above applies: accept only people you expect.
 **Everyone** (off by default; needs a mailbox with brief boxes) pairs you with every player within 50 yalms who is on it
 too, the nearest 16, without a question on either side. Each plugin keeps a mark in a meeting box under a hash of its
 character's name and home world (`entwine/open/v1`), renewed every minute: a version and a public key (P-256), made anew each
-time Entwine starts. Two who see each other's mark work out the same secret from the two keys and both names (ECDH, then HKDF),
-with no more messages. There is no promise first, as nobody compares anything: whoever knows a player's name could leave a mark
-in their place. Such a pair is a light one. It is kept in memory only, ends two minutes after the two lost sight of each other
+time Entwine starts. Two who see each other's mark work out the same secret from the two keys, both names and the numbers the game's
+server knows the two characters by (ECDH, then HKDF), with no more messages. The numbers are the same on every screen the two are
+on and are never sent, so a mark left from afar under somebody's name comes to no secret its writer has: they can't tell by the
+boxes beside whom you stand. There is no promise first, as nobody compares anything: whoever is in the same place, or was since the
+two logged in, could leave a mark in a player's place. Another key for the same player counts 30 seconds after the last at the soonest. Such a pair is a light one. It is kept in memory only, ends two minutes after the two lost sight of each other
 or at once when a mark is taken back, and takes none of the places of real pairs. In a duty or fight Entwine waits for, the
 mark is taken back.
 
 What light pairs get is written to brief boxes (see the limits), again every 4 minutes; changes to the setup go out once they
 are 8 seconds old. Only the nearest 8 have live boxes. Their setup has nothing for adults, no kiss, no hug from behind, and
 only the places head, shoulders, arms and back; the one who reads it cuts it down to that as well. They are never asked to play
-an animation, get no exact looks of companions, and of what you play from Dances and Solo only what is not for adults.
+an animation, get no exact looks of companions and hear of no companion's hand on a place for adults, and of what you play from Dances and Solo only what is not for adults.
 With **Adult content with Everyone** on, the setup box says so. Once both boxes say it, each gets what a real pair does,
 except that animations are not asked for. While one of the two does not, nothing for adults is put into their boxes at all.
 
@@ -212,7 +214,7 @@ for a box owns it until the box runs out.
 
 Limits: meeting boxes hold 256 bytes for 3 minutes, setup boxes 4096 bytes for 30 days after the last write, live
 boxes 512 bytes for 20 seconds. A setup box written with `?brief=1` is a brief one: read like any other, kept for 10 minutes
-after the last write, never saved to disk, and with room of its own. Requests carry at most 16 KB. Per caller (IPv4 address or IPv6 /64): 120 requests at
+after the last write, never saved to disk, and with room of its own. A box stays the sort it was made as, however it is written later. Requests carry at most 16 KB. Per caller (IPv4 address or IPv6 /64): 120 requests at
 once then 3 a second, 32 in flight, 256 new setup boxes a day and 64 new meeting boxes per 3 minutes; live boxes have
 their own allowance (60 at once, 15 a second, 256 new per 10 minutes), and 600 new brief boxes per 10 minutes. Over a limit the answer is `429`. Room for
 20 000 meeting, 50 000 setup, 20 000 live and 40 000 brief boxes.

@@ -22,6 +22,7 @@ internal static class StrangerTests
         Crowds(t);
         Marks(t);
         Setups(t);
+        Hostile(t);
         Boxes(t);
     }
 
@@ -31,19 +32,24 @@ internal static class StrangerTests
         public readonly byte[] Device = RandomNumberGenerator.GetBytes(32);
         public Strangers Work = new(box, clock);
 
+        /// <summary> The number the game knows this one by; another one for somebody who only guesses. </summary>
+        public ulong Id = IdOf(identity);
+
         public void Look(params string[] near) => Look(true, near);
 
         public void Look(bool on, params string[] near)
         {
-            Work.Update(identity, Device, [.. near.Select(Near)], on);
+            Work.Update(identity, Device, [.. near.Select(Near)], on, Id);
             Work.StepAsync(CancellationToken.None).Wait();
-            Work.Update(identity, Device, [.. near.Select(Near)], on);
+            Work.Update(identity, Device, [.. near.Select(Near)], on, Id);
         }
 
         public PairLink? With(string who) => Work.Links.Find(link => link.Identity == who);
     }
 
-    private static NearbyPlayer Near(string who) => new(who, who.Split('@')[0], "Phoenix");
+    private static ulong IdOf(string who) => 0x10000000 + (ulong)who.Sum(static letter => letter * 31) + (ulong)who.Length;
+
+    private static NearbyPlayer Near(string who) => new(who, who.Split('@')[0], "Phoenix", IdOf(who));
 
     private static void Finding(T t)
     {
@@ -85,9 +91,14 @@ internal static class StrangerTests
 
         // Entwine began anew: another key, another secret, on both sides.
         mira.Work = new Strangers(box, () => now);
-        mira.Look(Aria);
         Pass(4);
+        mira.Look(Aria);
         aria.Look(Mira);
+        var soon = aria.With(Mira)?.Secret;
+        Pass(31);
+        mira.Look(Aria);
+        aria.Look(Mira);
+        t.Check("everyone: another key so soon after the last does not count yet", soon == there!.Secret);
         t.Check("everyone: with Entwine begun anew there is a new secret, the same on both sides",
             mira.With(Aria) is { } anew && anew.Secret != there!.Secret && aria.With(Mira)?.Secret == anew.Secret);
 
@@ -207,6 +218,75 @@ internal static class StrangerTests
         => (setup.Plugs ?? []).Count == 0 && (setup.Sockets ?? []).Count == 0 && setup is { Adult: false, Kiss: false, HugBehind: false, Role: PlayRole.Unset, Excited: false, Cum: null }
            && (setup.Spots ?? []).All(spot => ClosenessRules.ForStrangers(spot.Template));
 
+    /// <summary> What a changed Entwine may try: marks under other names from afar, keys that change all the time, places and hands that are not what they call themselves. </summary>
+    private static void Hostile(T t)
+    {
+        var now = 1_000_000L;
+        var box = new MemoryMailbox();
+        var aria = new Side(box, Aria, () => now);
+
+        // Somebody far off leaves a mark of their own under Mira's name, who stands beside Aria and has no such mark. They know both names, and not the numbers the game has for the two.
+        var far = new Side(box, Mira, () => now) { Id = 0x10ABCDEF };
+        far.Look(Aria);
+        aria.Look(Mira);
+        now += 4000;
+        far.Look(Aria);
+        aria.Look(Mira);
+        t.Check("everyone, hostile: a mark left from afar under somebody's name comes to a secret its writer does not have, so they can't tell beside whom the user stands",
+            aria.With(Mira) is { } wrong && far.With(Aria) is { } theirs && wrong.Secret != theirs.Secret);
+        var real = new Side(new MemoryMailbox(), Mira, () => now);
+        t.Check("everyone, hostile: and without the number of either there is no pair at all", NoNumber());
+
+        bool NoNumber()
+        {
+            var (one, two) = (new Side(box, Nym, () => now) { Id = 0 }, new Side(box, Aria, () => now));
+            one.Look(Aria);
+            now += 4000;
+            one.Look(Aria);
+            return one.Work.Links.Count == 0 && two.Work.Links.Count == 0 && real.Work.Links.Count == 0;
+        }
+
+        // Gone and back at once, as before and after a fight, with the same key: that is no other key.
+        var kio = new Side(box, "Kio Aster@73", () => now);
+        kio.Look(Aria);
+        now += 4000;
+        aria.Look("Kio Aster@73");
+        var had = aria.With("Kio Aster@73")?.Secret;
+        aria.Work.Forget("Kio Aster@73");
+        now += 4000;
+        aria.Look("Kio Aster@73");
+        t.Check("everyone, hostile: somebody back at once with the key they had is there at once", had != null && aria.With("Kio Aster@73")?.Secret == had);
+
+        // Another key with every look: each would be a new pair with new boxes.
+        var place = PairCrypto.Open(Nym);
+        var secrets = new HashSet<string>();
+        for (var i = 0; i < 30; i++)
+        {
+            box.Plant(MailKind.Meet, place, i % 5 == 4 ? [0] : [1, .. PairKey.MakeOwn().PublicKey]);
+            now += 3000;
+            aria.Look(Nym);
+            if (aria.With(Nym) is { } link)
+                secrets.Add(link.Secret);
+        }
+
+        t.Check($"everyone, hostile: thirty keys in a minute and a half make a handful of pairs, not thirty ({secrets.Count})", secrets.Count is > 0 and <= 4);
+
+        var setup = Everything();
+        var back = setup.Spots!.First(spot => spot.Template == PartTemplates.Back);
+        (back.Bone, back.Shift, back.Out, back.Depth, back.Offset) = ("j_kosi", new System.Numerics.Vector3(0f, -0.2f, 0.1f), System.Numerics.Vector3.UnitZ, 0.1f, new System.Numerics.Vector3(0f, -0.1f, 0f));
+        var hand = setup.Hands!.First(one => one.Template == PartTemplates.RightHand);
+        (hand.Upper, hand.Lower, hand.End, hand.Grip) = ("j_kosi", "iv_ochinko_a", "iv_ochinko_b", "iv_ochinko_c");
+        setup.Hands!.Add(new HandSetup { Name = "Third", Template = "", Upper = "j_kosi", Lower = "iv_ochinko_a", End = "iv_ochinko_b", Grip = "iv_ochinko_c" });
+        var cut = ShareCode.ForStrangers(setup);
+        var ready = HandSetup.Right();
+        t.Check("everyone, hostile: a place that calls itself the back lies where the back is, whatever it says",
+            cut.Spots!.Where(spot => spot.Template == PartTemplates.Back).All(spot => PartTemplates.NewSpots(PartTemplates.Back).Any(made => made.Name == spot.Name && made.Bone == spot.Bone && made.Shift == spot.Shift && made.Out == spot.Out && made.Offset == spot.Offset)));
+        t.Check($"everyone, hostile: a hand is a hand, and there are two of them ({string.Join(", ", cut.Hands!.Select(one => $"{one.Name}: {one.End}"))})",
+            cut.Hands!.Count <= 2 && cut.Hands.All(one => one.Template is PartTemplates.RightHand or PartTemplates.LeftHand) && cut.Hands.Single(one => one.Template == PartTemplates.RightHand) is { } right
+            && right.Upper == ready.Upper && right.End == ready.End && right.Grip == ready.Grip);
+        t.Check("everyone, hostile: and what is honest comes through as it is", ShareCode.ForStrangers(Everything()) is { } honest && honest.Hands!.Count == 2 && honest.Spots!.Count > 5);
+    }
+
     private static void Setups(T t)
     {
         var all = Everything();
@@ -282,6 +362,21 @@ internal static class StrangerTests
             now += 5 * 60_000;
             Look(friend, stranger);
             t.Check("everyone, boxes: a brief box is written again well within its ten minutes", box.BriefPuts == puts + 1 && PairSync.LightEvery < TimeSpan.FromMinutes(8));
+            t.Check("everyone, boxes: what light pairs get is no news for the user, and never counts as not sent", aria.Activity.Sending == 0 && aria.StandingOf(Nym).Went && aria.StandingOf(Mira).Went);
+            small = "small 3";
+            now += 1000;
+            Look(friend, stranger);
+            t.Check("everyone, boxes: nor while a change waits for them", aria.Activity.Sending == 0 && Said(stranger)?.Setup == "small 2");
+            now += 9000;
+            Look(friend, stranger);
+            puts = box.BriefPuts - 1;
+
+            // One of whom nothing is said: as when they go at the very moment their box is due.
+            var bare = new PairSync(box, () => now, () => now);
+            var lost = Link("Kio Aster@73", true);
+            bare.Update(Aria, "all of it", [lost], device, [lost.Identity]);
+            bare.StepAsync(CancellationToken.None).Wait();
+            t.Check("everyone, boxes: a light pair of whom nothing is said is given nothing, never what pairs get", Said(lost) == null);
             Look(friend);
             t.Check("everyone, boxes: somebody who is no light pair any more finds theirs empty, still in a brief one", Said(stranger)?.Setup == "" && box.BriefPuts == puts + 2 && box.BriefSeen.Count == 1);
         }

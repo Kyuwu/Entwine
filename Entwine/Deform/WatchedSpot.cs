@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Numerics;
+using Entwine.Intimate;
 
 namespace Entwine.Deform;
 
@@ -81,6 +82,9 @@ internal sealed class WatchedSpot
     public int WithIndex { get; private set; } = -1;
     public ulong WithId { get; private set; }
 
+    /// <summary> Whether the one they are drawn against walks, where that one is not in the scene, which else knows it (SceneMember.Walks). </summary>
+    public MoveWatch WithMoves { get; } = new();
+
     /// <summary> Where they are drawn against where the game has them right now, in their own frame, on its way to what was said. </summary>
     public LineUpOffset Shown { get; private set; }
 
@@ -103,7 +107,7 @@ internal sealed class WatchedSpot
             (Moves, Said, WithIndex, WithId) = (said.Moves, said.Offset.Clamped(), withIndex, withId);
     }
 
-    /// <summary> They, or the one they are drawn against, walk right now. A line-up ends with a step on their own screens, so what was said until now says nothing of where they are drawn
+    /// <summary> They, or the one they are drawn against, walk right now, or the user's own line-up has them. A line-up ends with a step on their own screens, so what was said until now says nothing of where they are drawn
     /// once they stand again: only a word said after this does. </summary>
     public void Walked(long now) => walkedAt = now;
 

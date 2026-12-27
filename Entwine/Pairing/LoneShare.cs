@@ -22,6 +22,9 @@ internal interface ILonePairs
     /// <summary> There is a pair in sight who would see it. </summary>
     bool AnySees { get; }
 
+    /// <summary> The same for one that is for adults or not: a stranger who is only near gets none for adults (stage Everyone). </summary>
+    bool AnySeesOf(bool adult) => AnySees;
+
     /// <summary> Every frame: what the user plays alone that their pairs may see, how far it is and how fast it goes; null for nothing. </summary>
     void Plays(LoneParcel? parcel, double clock, float speed);
 
@@ -120,6 +123,12 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
     private long since;
     private AnimBeat beat;
 
+    public bool AnySeesOf(bool adult)
+    {
+        lock (gate)
+            return peers.Values.Any(peer => peer.Sees && !(adult && peer.Everyday));
+    }
+
     public bool AnySees
     {
         get
@@ -164,7 +173,7 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
     public bool StillOn(uint couple)
     {
         lock (gate)
-            return peers.Values.Count(peer => peer is { Sees: true, Said.Duo: { } two } && two.Couple == couple) > 1;
+            return peers.Values.Count(peer => peer is { Sees: true, Everyday: false, Said.Duo: { } two } && two.Couple == couple) > 1;
     }
 
     /// <summary> Everybody who was a pair in sight and still has something to be told or taken away. </summary>

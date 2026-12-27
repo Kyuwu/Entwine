@@ -18,6 +18,9 @@ internal sealed partial class PartnerTools
 
         public bool Shown;
 
+        /// <summary> When it last showed (<see cref="Clock"/>): one of the two who is drawn anew is away for some frames, and that ends nothing. </summary>
+        public long ShownAt = long.MinValue / 2;
+
         public bool Companion;
 
         public ushort SeenRev;
@@ -323,6 +326,8 @@ internal sealed partial class PartnerTools
             }
 
             line.Shown = showing;
+            if (showing)
+                line.ShownAt = Clock();
             if (ask is { } spot)
                 plugin.Companions?.AskLineUp(name, spot);
         }

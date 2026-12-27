@@ -109,7 +109,7 @@ internal sealed partial class PairService : IDisposable
     internal Func<Uri, IMailbox>? MailboxFactory = null;
 
     /// <summary> The user's companions that are out, as their pairs are told (see Companions.CompanionShare); empty for none. </summary>
-    internal Func<string>? CompanionsOut = null;
+    internal Func<bool, string>? CompanionsOut = null;
 
     /// <summary> The user's companions' exact looks as Glamourer has them, by look box (see Companions.CompanionShare.LookSlots), each as it goes into a box; empty for none. </summary>
     internal Func<IReadOnlyList<string>>? LooksOut = null;
@@ -832,8 +832,10 @@ internal sealed partial class PairService : IDisposable
         if (tools == null || !work.Carried)
             return;
 
+        // Only with a pair whose Entwine knows Adjust: with anybody else it is on the user's screen alone, as the menu says.
         spotPals.Clear();
-        if (tools.TryShareSpot(out var withIndex, out var withId, out var said) && Named(withIndex, withId) is { Length: > 0 } partner)
+        if (tools.TryShareSpot(out var withIndex, out var withId, out var said) && Named(withIndex, withId) is { Length: > 0 } partner && SharedWith(partner)
+            && ((sync?.KnowsOf(partner) ?? 0) | (work.KnowsOf(partner) ?? 0)).HasFlag(ToolsWire.Knows.LineUp))
         {
             foreach (var (identity, seen) in here)
             {
@@ -959,13 +961,14 @@ internal sealed partial class PairService : IDisposable
         var inReach = new List<PairLink>();
         if (Identity.Length > 0)
         {
-            // Every live box is one more to write each second: of the light pairs only the nearest have one.
-            var light = 0;
-            foreach (var link in links)
-            {
-                if (here.ContainsKey(link.Identity) && link.IsFor(Identity) && (!link.Light || light++ < MostLiveLights))
-                    inReach.Add(link);
-            }
+            // Every live box is one more to write each second: of the light pairs only the nearest have one. Whoever the user is in a round with comes before them however many stand nearer, and then
+            // whoever Sync or Line up has something to tell or to hear: without a box the round would stop on their screen, and on those of everybody who watches it.
+            var partner = deformer.Intimate is { } round && round.TryShare(out var told) ? Named(told.PartnerIndex, told.PartnerId) : string.Empty;
+            var near = links.FindAll(link => here.ContainsKey(link.Identity) && link.IsFor(Identity));
+            inReach.AddRange(near.Where(link => !link.Light));
+            inReach.AddRange(near.Where(link => link.Light)
+                .OrderBy(link => link.Identity == partner ? 0 : toolsPairs.Contains(link.Identity) ? 1 : 2)
+                .Take(MostLiveLights));
         }
 
         var inSight = new List<string>(lastPlayers.Count);
@@ -1194,7 +1197,7 @@ internal sealed partial class PairService : IDisposable
         var asking = config.AcceptPairRequests || config.Findable;
         var players = me != null && (links.Count > 0 || asking || config.AutoPair) ? Players() : null;
         var paired = links;
-        links = WithLights(links, players);
+        links = WithLights(links, players, me);
         here.Clear();
         if (players != null && links.Count > 0)
         {
@@ -1220,8 +1223,9 @@ internal sealed partial class PairService : IDisposable
         var cut = lights.Count > 0 ? deformer.LocalCodeForStrangers() : string.Empty;
         sync!.Update(Identity, full, links, device, here.Keys, here.Keys, who => (BothGrown(who) ? full : cut, GrownHere));
 
-        var companions = Identity.Length > 0 ? CompanionsOut?.Invoke() ?? string.Empty : string.Empty;
-        companionSync!.Update(Identity, companions, links, device, here.Keys, here.Keys);
+        var companions = Identity.Length > 0 ? CompanionsOut?.Invoke(true) ?? string.Empty : string.Empty;
+        var plain = lights.Count > 0 && Identity.Length > 0 ? CompanionsOut?.Invoke(false) ?? string.Empty : string.Empty;
+        companionSync!.Update(Identity, companions, links, device, here.Keys, here.Keys, who => (BothGrown(who) ? companions : plain, false));
         // Exact looks lie there for a month, so they are for real pairs: light ones see a companion as the game has it.
         UpdateLooks(paired, now);
         GatherOwners();
@@ -1409,7 +1413,7 @@ internal sealed partial class PairService : IDisposable
                 Sync.Poll();
             }
 
-            (next ??= []).Add(new Companions.OwnerInSight(who, seen.Name, seen.ObjectIndex, seen.GameObjectId, seen.Distance, Sync.Handles(seen.Address), said, sync?.ReceivedOf(who)));
+            (next ??= []).Add(new Companions.OwnerInSight(who, seen.Name, seen.ObjectIndex, seen.GameObjectId, seen.Distance, Sync.Handles(seen.Address), said, sync?.ReceivedOf(who), TrustOf(who)));
         }
 
         next ??= [];
@@ -1436,7 +1440,7 @@ internal sealed partial class PairService : IDisposable
                 continue;
 
             stale.Remove(seen.ObjectIndex);
-            var trust = !lights.ContainsKey(who) ? Pairs.Trust.Pair : BothGrown(who) ? Pairs.Trust.Light : Pairs.Trust.Stranger;
+            var trust = TrustOf(who);
             if (applied.TryGetValue(seen.ObjectIndex, out var was) && was.GameObjectId == seen.GameObjectId && was.Code == code && was.Trust == trust
                 && (!was.Ok || deformer.HoldsLink(seen.ObjectIndex, code)))
                 continue;

@@ -25,10 +25,25 @@ internal static partial class PairingChecks
             var nym = new FakeGame { Mailbox = box };
             nym.LogIn("Nym Tavi");
             var all = new[] { aria, mira, nym };
-            aria.Player("Mira Sol", MiraAt);
-            aria.Player("Nym Tavi", NymAt);
-            mira.Player("Aria Vale", AriaAt);
-            nym.Player("Aria Vale", AriaAtNym);
+            // The game's server knows each of them by one number, on every screen.
+            ulong Number(string name) => 0x10000000 + (ulong)name.Length * 7 + name[0];
+            void Sees(FakeGame game, string name, int at)
+            {
+                game.Player(name, at);
+                game.Players[^1] = game.Players[^1] with { GameObjectId = Number(name) };
+            }
+
+            foreach (var game in all)
+            {
+                var usual = game.Pairing.Me;
+                var name = game.LocalName;
+                game.Pairing.Me = () => usual() is { } me ? me with { GameObjectId = Number(name) } : null;
+            }
+
+            Sees(aria, "Mira Sol", MiraAt);
+            Sees(aria, "Nym Tavi", NymAt);
+            Sees(mira, "Aria Vale", AriaAt);
+            Sees(nym, "Aria Vale", AriaAtNym);
             foreach (var game in all)
             {
                 game.Config.AdultContent = true;
@@ -37,13 +52,16 @@ internal static partial class PairingChecks
                 setup.Kiss = true;
             }
 
+            aria.Pairing.CompanionsOut = adult => adult ? "with all" : "for everybody";
+            string Companions() => aria.Pairing.LightsHere is [var one] && PairCrypto.CompanionAddress(one.Link.SecretBytes()!, aria.Identity) is { } where && box.Peek(MailKind.Box, where) is { } data
+                && PairCrypto.TryOpen(one.Link.SecretBytes()!, aria.Identity, where, data, out var said) ? said.Setup : string.Empty;
             var asked = false;
             void Watch() => asked |= all.Any(game => game.Pairing.Requests.Count > 0 || game.Pairing.Session != null || game.Pairing.JustPaired.Length > 0);
             ReceivedSetup? Of(FakeGame here, int at)
             {
                 // The game ties a setup to its character in its own time; here it is done for the asking.
-                here.Deformer.Links.Settle(index => here.Players.Exists(player => player.ObjectIndex == index) ? ((ulong)(1000 + index), here.Players.Find(player => player.ObjectIndex == index).Name) : null, Environment.TickCount64);
-                return here.Deformer.Links.Find(at, (ulong)(1000 + at), string.Empty);
+                here.Deformer.Links.Settle(index => here.Players.Exists(player => player.ObjectIndex == index) ? (here.Players.Find(player => player.ObjectIndex == index).GameObjectId, here.Players.Find(player => player.ObjectIndex == index).Name) : null, Environment.TickCount64);
+                return here.Deformer.Links.Find(at, here.Players.Find(player => player.ObjectIndex == at).GameObjectId, string.Empty);
             }
 
             CharacterSetup? Got(FakeGame here, int at) => Of(here, at)?.Setup;
@@ -64,7 +82,7 @@ internal static partial class PairingChecks
             LiveAll(all, 700, Watch);
             Check("everyone: somebody on By hand is left alone", nym.Deformer.Links.Count == 0 && Got(aria, NymAt) == null && !asked);
             Check("everyone: they get only what is for everyone, though adult content, a kiss and every place are on here", Small(Got(mira, AriaAt)) && (Got(mira, AriaAt)!.Spots ?? []).Count > 0 && TrustOf(mira, AriaAt) == Trust.Stranger);
-            Check("everyone: and their Entwine takes the user's adult content for off", mira.Deformer.PairShows(AriaAt, 1000 + AriaAt).Adult != true);
+            Check("everyone: and their Entwine takes the user's adult content for off", mira.Deformer.PairShows(AriaAt, Number("Aria Vale")).Adult != true);
 
             // What lies in Mira's live box from Aria, looked at as a changed Entwine would: how many records there are.
             int Told()
@@ -79,6 +97,8 @@ internal static partial class PairingChecks
             void Comes() => ((PairLive)typeof(PairService).GetField("live", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(aria.Pairing)!)
                 .SayCum(new Cum.CumNews((byte)++events, 0, 42, Cum.CumWhat.Shot, 0));
 
+            Check($"everyone: of the user's companions they hear what is for everybody (\"{Companions()}\")", UntilAll(all, () => Companions() == "for everybody", 3000, Watch));
+
             // One switch alone changes nothing.
             aria.Config.EveryoneAdult = true;
             LiveAll(all, 700, Watch);
@@ -88,7 +108,8 @@ internal static partial class PairingChecks
             Check("everyone, for adults: one of the two alone changes nothing on either side", Small(Got(mira, AriaAt)) && Small(Got(aria, MiraAt)) && aria.Pairing.LightsHere is [{ Grown: false }]);
             mira.Config.EveryoneAdult = true;
             Check("everyone, for adults: with both on, both get all of it", UntilAll(all, () => Got(mira, AriaAt) is { Adult: true, Kiss: true } && Got(aria, MiraAt) is { Adult: true } && TrustOf(aria, MiraAt) == Trust.Light, 8000, Watch));
-            Check("everyone, for adults: their adult content counts then", mira.Deformer.PairShows(AriaAt, 1000 + AriaAt).Adult != false && mira.Pairing.LightsHere is [{ Grown: true }]);
+            Check("everyone, for adults: their adult content counts then", mira.Deformer.PairShows(AriaAt, Number("Aria Vale")).Adult != false && mira.Pairing.LightsHere is [{ Grown: true }]);
+            Check("everyone, for adults: and all there is of the companions", UntilAll(all, () => Companions() == "with all", 3000, Watch));
             Comes();
             Check("everyone, for adults: and a climax is told then", UntilAll(all, () => Told() > 0, 3000, Watch));
             mira.Config.AdultContent = false;

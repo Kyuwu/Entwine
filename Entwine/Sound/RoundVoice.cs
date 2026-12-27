@@ -21,7 +21,8 @@ internal sealed class RoundVoice
     /// <summary> Where its sounds came from last; null before anything was heard. </summary>
     public Vector3? At;
 
-    /// <summary> Whose round is heard right now, and who it is with; null for either while nothing of it is heard, and for the other one in a round alone. </summary>
+    /// <summary> Whose round is heard right now, and who it is with: with nobody named, the body the plug was with last on this screen. Null for either while nothing of it is heard,
+    /// and for the other one in a round alone. </summary>
     public Member? Of, With;
 
     /// <summary> The pulses of its climax have their sound from here right now: whatever else shows them, as the cum, plays none of its own for them. </summary>

@@ -90,17 +90,25 @@ internal static class PairCrypto
     public static string Open(string identity)
         => Address(SHA256.HashData(Join(Utf8("entwine/open/v1"), Utf8(identity))));
 
-    /// <summary> The secret of two who pair with everyone, out of the keys in their two marks: the same on both sides. Who is behind a mark it cannot tell. </summary>
-    public static byte[] OpenSecret(PairKey mine, byte[] theirPublic, string myIdentity, string theirIdentity)
+    /// <summary> The secret of two who pair with everyone, out of the keys in their two marks and the numbers the game knows the two by: the same on both sides. Who is behind a mark it cannot tell.
+    /// But the numbers are there only for who is, or was, in the same place: a mark left from afar under somebody's name comes to no secret its writer knows, so it does not tell them beside whom one stands. </summary>
+    public static byte[] OpenSecret(PairKey mine, byte[] theirPublic, string myIdentity, string theirIdentity, ulong myId, ulong theirId)
     {
         var shared = mine.Agree(theirPublic);
         var first = string.CompareOrdinal(myIdentity, theirIdentity) < 0;
         var said = first
-            ? Join(Utf8(myIdentity), Utf8(theirIdentity), mine.PublicKey, theirPublic)
-            : Join(Utf8(theirIdentity), Utf8(myIdentity), theirPublic, mine.PublicKey);
+            ? Join(Utf8(myIdentity), Utf8(theirIdentity), mine.PublicKey, theirPublic, Number(myId), Number(theirId))
+            : Join(Utf8(theirIdentity), Utf8(myIdentity), theirPublic, mine.PublicKey, Number(theirId), Number(myId));
         var secret = HKDF.DeriveKey(HashAlgorithmName.SHA256, shared, SecretLength, SHA256.HashData(said), Utf8("entwine/open-pair/v1"));
         CryptographicOperations.ZeroMemory(shared);
         return secret;
+
+        static byte[] Number(ulong id)
+        {
+            var bytes = new byte[8];
+            BinaryPrimitives.WriteUInt64LittleEndian(bytes, id);
+            return bytes;
+        }
     }
 
     public static byte[] Promise(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> nonce)

@@ -342,7 +342,8 @@ internal sealed partial class PartnerTools : IDisposable
             if (!member.Runtime.Animated && !theirs)
                 continue;
 
-            var placed = theirs || plugin.Deformer.Anims.Together || plugin.Deformer.PlacedForOthers(member.Name);
+            // Of the user's own animation only those who are in it: a pair who dances alone meanwhile is put nowhere by that.
+            var placed = theirs || (plugin.Deformer.Anims.Together && plugin.Deformer.Anims.Playing(member.Name) != null) || plugin.Deformer.PlacedForOthers(member.Name);
             if (ReferenceEquals(member, own))
                 (ownHeld, ownPlaced) = (true, placed);
             else if (heldNames.Add(member.Name) && placed)

@@ -29,10 +29,13 @@ internal sealed partial class PartnerTools
         (withIndex, withId, said) = (-1, 0UL, default);
         lock (gate)
         {
+            var now = Clock();
             foreach (var (name, line) in lineUps)
             {
                 var state = line.State;
-                if (!state.On || !line.Shown || line.Companion || (!state.MoveSelf && state.Still == LineUpOffset.Zero))
+
+                // One of the two who is drawn anew is away for a moment: said on for as long as the line-up itself waits for them, or everybody who watches would see the user hop back and forth.
+                if (!state.On || now - line.ShownAt > (long)(LineUpState.GoneEnd * 1_000_000f) || line.Companion || (!state.MoveSelf && state.Still == LineUpOffset.Zero))
                     continue;
 
                 foreach (var (seat, index, id, companion) in seated)
@@ -71,7 +74,7 @@ internal sealed partial class PartnerTools
                     return;
 
                 spots[key] = spot = new WatchedSpot();
-                FileLog.Write($"line-up: {name}, a pair, says where their own body is drawn with somebody else: it is drawn there here too");
+                FileLog.Write($"line-up: {name}, a pair, says where their own body is drawn: it is drawn there here too");
             }
 
             var now = Clock();
@@ -125,11 +128,15 @@ internal sealed partial class PartnerTools
     {
         spot.Drew = false;
         var who = PlayerAt(scene, own, key.Index, key.Id);
+        var mine = who != null && lineUps.TryGetValue(who.Name, out var line) && (line.State.On || line.State.Showing);
+
+        // While they are drawn with the user, their Entwine tells the user nothing of the others, not even that it is over: what was said until now counts no more, only a word said after this does.
+        if (mine)
+            spot.Walked(now);
 
         // Whoever is not drawn, whom an animation places, or whom the user's own Adjust or round has, is left to that: at once, with nothing to ease.
         if (who == null || who.Runtime.Editor is not { Ready: true, DrawnElsewhere: false } editor || placedNames.Contains(who.Name)
-            || string.Equals(who.Name, intimate, StringComparison.Ordinal)
-            || (lineUps.TryGetValue(who.Name, out var mine) && (mine.State.On || mine.State.Showing)))
+            || string.Equals(who.Name, intimate, StringComparison.Ordinal) || mine)
         {
             spot.Lost();
             return spot.Step(now, dt, false, null);
@@ -138,7 +145,10 @@ internal sealed partial class PartnerTools
         var at = AnchorOf(who, editor);
         spot.Faces(at.Yaw);
         var walks = who.Walks;
-        var wanted = watching;
+
+        // In group pose a copy the user put somewhere else with a posing tool stays there: against the other one it would be pulled back wherever it is put. Whoever stays goes along with the tool anyway,
+        // as they are drawn against their own place.
+        var wanted = watching && !(spot.Moves && who.PosedAway);
         spots.TryGetValue((spot.WithIndex, spot.WithId), out var other);
 
         LineUpOffset? target = null;
@@ -163,6 +173,12 @@ internal sealed partial class PartnerTools
                     spotAt = LineUpMath.Moved(spotAt, other.Shown);
                 target = LineUpMath.Between(at, LineUpMath.Moved(spotAt, spot.Said));
             }
+        }
+        else if (PlayerAt(scene, own, spot.WithIndex, spot.WithId) == null && plugin.Deformer.BystanderAt(spot.WithIndex, spot.WithId) is { } place)
+        {
+            // In sight and not in the scene, as one who is no pair of the user's: this screen draws them where the game has them, and that is all it takes.
+            walks |= spot.WithMoves.Step(place.Spot, dt);
+            target = LineUpMath.Between(at, LineUpMath.Moved(place, spot.Said));
         }
         else
         {

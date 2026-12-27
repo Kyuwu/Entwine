@@ -62,7 +62,7 @@ internal sealed class WatchedSync
         InStep = true;
         Count++;
         if (Count == 1 || anew)
-            log($"animation sync: {followerName} and {leaderName}, both pairs, are in a round: {followerName}'s loop follows {leaderName}'s on this screen, {b.Time:F2} -> {time:F2} s ({a.Period:F2} s loops){(layers > 0 ? $"; {layers} more moved with it" : string.Empty)}");
+            log($"animation sync: two pairs near are in a round: the loop of one follows the other's on this screen, {b.Time:F2} -> {time:F2} s ({a.Period:F2} s loops){(layers > 0 ? $"; {layers} more moved with it" : string.Empty)}");
         return true;
     }
 }

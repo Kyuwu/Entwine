@@ -620,11 +620,12 @@ internal static partial class Shots
         var menuStep = all - 1;
         var syncStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "Sync and Adjust", -1);
         var animStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "Animations", -1);
+        var farStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "How far pairing goes", -1);
         for (var i = 0; i < all; i++)
         {
             guide.Show(i);
             var index = i;
-            if (i == gate)
+            if (i == gate || i == farStep)
             {
                 Shot(guide, i, () => ShootTogether($"guide-{index + 1}", new Vector2(1300, 700), settingsLeft, (guide, new Vector2(840, 150), null)));
             }
@@ -689,7 +690,7 @@ internal static partial class Shots
         Check($"every outline the guide names is drawn by a real control somewhere ({(never.Length == 0 ? "all" : "never drawn: " + string.Join(", ", never))})", never.Length == 0);
 
         string[] core = ["Welcome to Entwine", "Switch it on", "Pair with a friend", "Hold hands and hug"];
-        string[] more = ["Pet and hold", "A hold that stays", "Hands and feet on things", "Sync and Adjust", "Companions", "Animations", "A floating friend", "Make it yours"];
+        string[] more = ["Pet and hold", "A hold that stays", "Hands and feet on things", "Sync and Adjust", "How far pairing goes", "Companions", "Animations", "A floating friend", "Make it yours"];
         string[] adult = ["Adult content", "What do you do?", "The intimate menu"];
         string Titles(int from, int to) => string.Join(", ", Enumerable.Range(from, Math.Max(0, to - from)).Select(i => guide.StepTitle(i)));
         Check($"the path everyone takes is four steps: welcome, switch on, pair from Overview, hold hands and hug ({Titles(0, guide.CoreEnd + 1)})",

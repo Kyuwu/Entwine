@@ -169,6 +169,10 @@ public sealed class MailboxStore
             {
                 if (!CryptographicOperations.FixedTimeEquals(existing.Owner, owner))
                     return PutOutcome.NotYours;
+
+                // It keeps the sort it was made as: a brief one written again as if it were not would pass by every limit there is for the others.
+                if (kind == BoxKind.Box)
+                    (brief, limits) = (existing.Brief, existing.Brief ? briefLimits : boxLimits);
             }
             else
             {

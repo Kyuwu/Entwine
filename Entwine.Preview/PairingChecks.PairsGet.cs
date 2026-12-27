@@ -345,14 +345,14 @@ internal static partial class PairingChecks
 
             // ---- companions ----
             var lina = new SharedCompanion { Name = "Lina Faye", CopyOfOwner = true };
-            aria.Pairing.CompanionsOut = () => CompanionShare.Encode([lina], DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            aria.Pairing.CompanionsOut = _ => CompanionShare.Encode([lina], DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             var on = two.Until(() => Arrived(PairThing.Companions, mira.Pairing.Owners.Any(owner => owner.Name == Aria)), 4000);
             var words = Says(Hers(PairThing.Companions));
             aria.Pairing.LooksOut = () => [Convert.ToHexString(RandomNumberGenerator.GetBytes(6000))];
             var plainLook = two.Until(() => Hers(PairThing.Companions).To is { State: WayState.Not, Word: "in part", Why: "The exact look of one did not get there: they see a plain one." }, 4000);
             aria.Pairing.LooksOut = null;
             Check($"what pairs get: with a companion's exact look too big for its box the page says they see a plain one, and no longer without it ({plainLook})", plainLook && two.Until(() => Hers(PairThing.Companions).To.State == WayState.Went, 3000));
-            aria.Pairing.CompanionsOut = () => string.Empty;
+            aria.Pairing.CompanionsOut = _ => string.Empty;
             Say("companions", on, two.Until(() => Quiet(PairThing.Companions) && mira.Pairing.Owners.Count == 0, 4000), PairThing.Companions, words);
 
             // ---- hands ----
@@ -596,9 +596,9 @@ internal static partial class PairingChecks
             var came = two.Until(() => Arrived(PairThing.Cum, Logged("cum: heard", 0)), 15000);
             Check($"what pairs get: the climax is on both pages, and the cum once Mira's plugin heard of it ({comes}, {Says(Hers(PairThing.Cum))}; there {Says(There(PairThing.Cum))})", comes && came);
             var others = CardOf(aria, Brio);
-            Check($"what pairs get: Adjust is between the two and the card of a third one says so; the round they watch, or it says why not, and the same of the animation ({Says(others[PairThing.Intimate])}; {Says(others[PairThing.SyncAdjust])}; {Says(others[PairThing.Animation])})",
-                others[PairThing.SyncAdjust].To is { State: WayState.Not, Word: "not sent", Why: "Stays between you and the one you are with." }
-                && others[PairThing.Intimate].To is { State: WayState.Went, Word: "watches" } or { State: WayState.Not, Why: "Adult content is off on their side." or "Their setup is not here yet." or "Their Entwine is from before 1.9.2." }
+            Check($"what pairs get: the card of a third one says that they watch Adjust and the round, or why not, and the same of the animation ({Says(others[PairThing.Intimate])}; {Says(others[PairThing.SyncAdjust])}; {Says(others[PairThing.Animation])})",
+                others[PairThing.SyncAdjust].To is { State: WayState.Went, Word: "watches" } or { State: WayState.Not, Why: "Adult content is off on their side." or "Their setup is not here yet." or "Nothing was heard of their Entwine yet." or "Their Entwine is from before 1.9.2." }
+                && others[PairThing.Intimate].To is { State: WayState.Went, Word: "watches" } or { State: WayState.Not, Why: "Adult content is off on their side." or "Their setup is not here yet." or "Nothing was heard of their Entwine yet." or "Their Entwine is from before 1.9.2." }
                 && others[PairThing.Animation] is { Name: "With somebody else", To: { State: WayState.Waits } or { State: WayState.Not, Word: "not sent", Why: "It is not in their box yet." } });
             shoot?.Invoke("round", aria);
 

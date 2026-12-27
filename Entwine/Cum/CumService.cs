@@ -326,6 +326,7 @@ internal sealed class CumService : IDisposable
             return;
 
         wasOn = false;
+        climaxOn = byFriend = false;
         lock (asks)
         {
             (shootAsked, pushAsked, cleanAsked, heardCount) = (false, false, 0, 0);
@@ -943,7 +944,7 @@ internal sealed class CumService : IDisposable
 
             // In a round of others that is heard here the pulses have the scene's sound from the round, as the user's own have (Deformer.RoundSounds): only a gush has its own
             // from the pack beside it, as in Climaxes.
-            var byRound = train.Round && b >= 0 && plugin.Deformer?.RoundHeard(World.MemberAt(b)) == true;
+            var byRound = b >= 0 && plugin.Deformer?.RoundHeard(World.MemberAt(b), train.Round) == true;
             while (train.Next < Climax.Pulses && since >= PressTip[train.Next])
             {
                 if (b >= 0 && since - PressTip[train.Next] <= LateMost && train.Squirt)

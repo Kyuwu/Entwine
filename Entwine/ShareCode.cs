@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Entwine.Deform;
@@ -168,7 +169,32 @@ internal static class ShareCode
         var cut = Trimmed(setup, adult: false, intimate: false);
         cut.Name = setup.Name;
         cut.Kiss = cut.HugBehind = false;
-        cut.Spots = (cut.Spots ?? []).FindAll(static spot => Deform.ClosenessRules.ForStrangers(spot.Template));
+
+        // A place or a hand that calls itself one of these may name any bone and lie anywhere: theirs are the ready-made ones, of which only what is allowed there is taken over.
+        var spots = new List<SpotSetup>();
+        foreach (var spot in cut.Spots ?? [])
+        {
+            if (!Deform.ClosenessRules.ForStrangers(spot.Template) || Deform.PartTemplates.NewSpots(spot.Template).Find(ready => ready.Name == spot.Name) is not { } made || spots.Exists(had => had.Name == made.Name))
+                continue;
+
+            (made.Enabled, made.Grab, made.Pet) = (spot.Enabled, spot.Grab, spot.Pet);
+            spots.Add(made);
+        }
+
+        cut.Spots = spots;
+        var hands = new List<HandSetup>();
+        foreach (var hand in cut.Hands ?? [])
+        {
+            var ready = hand.Template == Deform.PartTemplates.RightHand ? HandSetup.Right() : hand.Template == Deform.PartTemplates.LeftHand ? HandSetup.Left() : null;
+            if (ready == null || hands.Exists(had => had.Template == hand.Template))
+                continue;
+
+            var made = hand.Copy();
+            (made.Name, made.Upper, made.Lower, made.End, made.Grip, made.Offset) = (ready.Name, ready.Upper, ready.Lower, ready.End, ready.Grip, Vector3.Zero);
+            hands.Add(made);
+        }
+
+        cut.Hands = hands;
         return cut;
     }
 

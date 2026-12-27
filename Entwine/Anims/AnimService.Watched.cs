@@ -140,7 +140,7 @@ internal sealed partial class AnimService
                     one.ThrustAt = now;
                 var back = !layer.Thrusts && now - one.ThrustAt < ThrustBack;
                 layer.Shared = beat.Where(now) < 0.0 ? MathF.Max(0f, 1f + beat.Catch(layer.Soon, now))
-                    : MathF.Max(0f, beat.Speed + (layer.Thrusts ? 0f : beat.Catch(layer.Soon, now, layer.Round, back ? BackFast : AnimBeat.CatchUp)));
+                    : MathF.Max(0f, layer.Thrusts ? beat.Speed : beat.Toward(layer.Soon, now, layer.Round, back));
 
                 // With adult content off only once it was looked at, so set apart (Watches).
                 if (layer.Apart.Kept != heard.Apart && (Config.AdultContent || one.Made is { } seen && heard.Apart.Near(seen.Apart)))

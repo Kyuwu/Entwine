@@ -52,7 +52,7 @@ internal sealed partial class AnimService
         {
             lonePack = null;
             (loneSent, var not) = packed.IsCompletedSuccessfully ? packed.Result : (null, packed.Exception != null ? Kind(packed.Exception) : "it was called off");
-            LoneNote = loneSent != null ? "Your pairs near you see it." : not == AnimTogether.TooLong ? "Too long to show your pairs." : "Your pairs cannot see this one.";
+            LoneNote = loneSent != null ? pairs.AnySeesOf(loneSent.Adult) ? "Your pairs near you see it." : OnlyYou : not == AnimTogether.TooLong ? "Too long to show your pairs." : "Your pairs cannot see this one.";
             FileLog.Write(loneSent != null ? $"animations: {Called(now!)} goes to the pairs near you ({loneSent.Bytes.Length} bytes in {loneSent.Boxes})" : $"animations: {Called(now!)} is not shown to pairs: {not}");
         }
 

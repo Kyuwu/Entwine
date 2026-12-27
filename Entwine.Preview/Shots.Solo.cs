@@ -142,7 +142,7 @@ internal static partial class Shots
 
         run.View.OnlyHere = true;
         rig.Frames(3);
-        check($"{word}: with cum or pairing off it says \"{menu.PaceShown}\"", menu.PaceShown == "Only on your screen");
+        check($"{word}: with pairing off, or with the floating friend moving it, it says \"{menu.PaceShown}\"", menu.PaceShown == "Only on your screen");
         run.View.OnlyHere = false;
 
         run.View.Cum.MayPushOut = true;

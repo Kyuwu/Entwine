@@ -46,12 +46,12 @@ internal static partial class Shots
             game.PairingTick();
             return game.Mailbox.Peek(MailKind.Meet, PairCrypto.Open(game.Identity)) is { Length: > 1 };
         });
-        foreach (var (name, _, world, _, grown) in people)
+        foreach (var (name, at, world, _, grown) in people)
         {
             var them = PairCrypto.Identity(name, world);
             var key = PairKey.Make()!;
             game.Mailbox.Plant(MailKind.Meet, PairCrypto.Open(them), [1, .. key.PublicKey]);
-            var secret = PairCrypto.OpenSecret(key, game.Mailbox.Peek(MailKind.Meet, PairCrypto.Open(game.Identity))![1..], them, game.Identity);
+            var secret = PairCrypto.OpenSecret(key, game.Mailbox.Peek(MailKind.Meet, PairCrypto.Open(game.Identity))![1..], them, game.Identity, (ulong)(1000 + at), game.Pairing.Me()!.Value.GameObjectId);
             var address = PairCrypto.BoxAddress(secret, them);
             if (name != "Ivy Marsh")
                 game.Mailbox.Plant(MailKind.Brief, address, PairCrypto.Seal(secret, them, address, new BoxContent(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), them, ShareCode.EncodeForPairs(setup), Grown: grown)));

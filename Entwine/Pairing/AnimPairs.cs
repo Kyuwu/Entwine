@@ -79,6 +79,11 @@ internal readonly record struct AnimBeat(long At, double Clock, float Speed)
             off = Math.IEEERemainder(off, round);
         return !double.IsFinite(off) || Math.Abs(off) < Near ? 0f : Math.Clamp((float)Math.Clamp(off, -1.0, 1.0) * (most > CatchUp ? 2f * PerSecond : PerSecond), -most, most);
     }
+
+    /// <summary> How fast a screen lets it run this frame, on its way to the clock of the two: never under half the pace, so that nobody ever stands still for it. </summary>
+    /// <param name="back"> It left that clock for a while, as for a last thrust, and comes back: as much as the pace itself faster, and never more than the game's own speed. </param>
+    public float Toward(double clock, long now, double round = 0.0, bool back = false)
+        => MathF.Max(0.5f * Speed, Speed + Catch(clock, now, round, back ? Math.Clamp(Speed, CatchUp, 1f) : CatchUp));
 }
 
 /// <summary>

@@ -612,7 +612,7 @@ internal sealed partial class SettingsWindow
             Bullet("Locked boxes it can't open. It is never told a name.");
             Bullet("Your IP address, as any website does, and when you read or write.");
             Bullet("With pair requests, being found or Auto-ask on: lookups for players near you. These come from names, so whoever runs the mailbox and has a list of names could tell who is near you.");
-            Bullet("On Everyone: a mark under your name with a key in it. Anyone who knows your name can look it up, and somebody could pose as a player near you.");
+            Bullet("On Everyone: a mark under your name with a key in it. Anyone who knows your name can look it up. Somebody near you could pose as another player there.");
             Bullet("While pairing is on: a random number about once a minute, to count who is online. Kept a few minutes, in memory.");
             Bullet("Nothing at all while pairing is off.");
 

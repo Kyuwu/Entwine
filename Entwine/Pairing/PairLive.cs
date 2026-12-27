@@ -456,6 +456,10 @@ internal sealed class PairLive
                     continue;
 
                 (state.Everyday, state.Dirty, state.Urgent) = (plain, true, true);
+
+                // Nobody says anything of the line-up with them from now on, so what was said last would stay in their box and be written again every second. With both agreed again it is news by itself.
+                if (plain)
+                    state.LineUpSays = state.LineUpNews = false;
                 Kick();
             }
 

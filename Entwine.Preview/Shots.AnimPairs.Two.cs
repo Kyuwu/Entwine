@@ -152,8 +152,12 @@ internal static partial class Shots
         // Each of the two makes the final thrust on their own screen, and afterwards they are at the same moment of it again.
         yield return new Wait(() => !a.Layer.Thrusts && !m.Layer.Thrusts, 14.0);
         var let = e.Came;
-        (a.Seen, m.Seen) = (null, null);
+        var (slowest, wished) = (float.PositiveInfinity, 0f);
+        a.Seen = () => (slowest, wished) = (a.Layer.Plays && !a.Layer.Thrusts ? MathF.Min(slowest, a.Layer.Speed) : slowest, a.Game.Pairing.Anims.Beat.Speed);
+        m.Seen = null;
         yield return Evening.For(4.0);
+        a.Seen = null;
+        e.Check(FormattableString.Invariant($"after it nobody stands still while the two come together: never under {slowest:F2} at a pace of {wished:F2}"), slowest >= 0.1f && wished > 0f);
         var apart = a.Layer.Round > 0.0 ? Math.IEEERemainder(e.Apart, a.Layer.Round) : e.Apart;
         e.Check(FormattableString.Invariant($"with a pair each screen makes the final thrust ({thrustA}, {thrustM}), lets go of it, and four seconds on the two are together again ({apart * 1000.0:F0} ms apart)"),
             thrustA && thrustM && let && a.Playing && m.Playing && Math.Abs(apart) < 0.12);

@@ -5,7 +5,8 @@ using System.Numerics;
 namespace Entwine.Companions;
 
 /// <summary> One of the user's pairs whose character is in sight right now, with what their plugin says about their companions. </summary>
-internal sealed record OwnerInSight(string Identity, string Name, int ObjectIndex, ulong GameObjectId, float Distance, bool Synced, string? Companions, string? Setup);
+internal sealed record OwnerInSight(string Identity, string Name, int ObjectIndex, ulong GameObjectId, float Distance, bool Synced, string? Companions, string? Setup,
+    Pairs.Trust Trust = Pairs.Trust.Pair);
 
 /// <summary> Whether a pair's companion shows on the user's screen. </summary>
 internal enum MirrorStatus
@@ -20,7 +21,7 @@ internal enum MirrorStatus
 }
 
 /// <summary> A pair's companion that is to be on the user's screen, and everything it takes to put it there. </summary>
-internal sealed record MirrorWish(string Key, string Owner, string OwnerName, string Original, string Shown, int OwnerIndex, ulong OwnerId, SharedCompanion State, bool Modded, string Scene);
+internal sealed record MirrorWish(string Key, string Owner, string OwnerName, string Original, string Shown, int OwnerIndex, ulong OwnerId, SharedCompanion State, bool Modded, string Scene, Pairs.Trust Trust = Pairs.Trust.Pair);
 
 /// <summary> How a pair's companion moves on the user's screen: by the same steering as on its owner's, with its owner's character here as the one it follows. </summary>
 internal static class MirrorMotion
@@ -120,7 +121,8 @@ internal sealed class MirrorPlan
         scene ??= MirrorSetup.From;
 
         var sorted = new List<OwnerInSight>(owners);
-        sorted.Sort(static (a, b) => a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : string.CompareOrdinal(a.Identity, b.Identity));
+        // Those of real pairs first, however far off: only so many show.
+        sorted.Sort(static (a, b) => (a.Trust == Pairs.Trust.Pair) != (b.Trust == Pairs.Trust.Pair) ? (a.Trust == Pairs.Trust.Pair ? -1 : 1) : a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : string.CompareOrdinal(a.Identity, b.Identity));
 
         var candidates = new List<(OwnerInSight Owner, SharedCompanion Companion, string Key)>();
         foreach (var owner in sorted)
@@ -184,7 +186,7 @@ internal sealed class MirrorPlan
 
             shown++;
             plan.Wishes.Add(new MirrorWish(key, owner.Identity, owner.Name, companion.Name, name, owner.ObjectIndex, owner.GameObjectId, companion, modded,
-                MirrorSetup.With(scene(owner.Setup), companion.Pins)));
+                MirrorSetup.With(scene(owner.Setup), companion.Pins), owner.Trust));
             plan.Rows.Add(new MirrorRow(key, owner.Identity, owner.Name, companion.Name, MirrorStatus.Shown, string.Empty, modded));
         }
 

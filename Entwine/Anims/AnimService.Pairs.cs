@@ -749,15 +749,14 @@ internal sealed partial class AnimService
             var beat = pairs.Beat;
             // On the way in both go as it was made; the pace is for the movement.
             layer.Shared = where < 0.0 ? MathF.Max(0f, 1f + beat.Catch(layer.Soon, now))
-                : MathF.Max(0f, beat.Speed + (thrusts ? 0f : beat.Catch(layer.Soon, now, layer.Round, back ? BackFast : AnimBeat.CatchUp)));
+                : MathF.Max(0f, thrusts ? beat.Speed : beat.Toward(layer.Soon, now, layer.Round, back));
             ShareApart(pairs, next);
         }
     }
 
-    /// <summary> When this screen was last on a last thrust; for how long after it comes back to the clock of the two, in milliseconds, and how much faster or slower it may go for that. </summary>
+    /// <summary> When this screen was last on a last thrust; for how long after it comes back to the clock of the two, in milliseconds. </summary>
     private long thrustAt = long.MinValue / 2;
     internal const long ThrustBack = 3000;
-    internal const float BackFast = 1f;
 
     /// <summary> What keeps the two from beginning, in words for the tab: the user still walks, hops or casts, or the pair walks. Empty for nothing. Followed from the yes on, so that whoever stood all along
     /// is not waited for. With the gate held. </summary>

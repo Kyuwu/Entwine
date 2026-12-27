@@ -79,6 +79,9 @@ internal sealed class WatchedRound
     private long heardAt = long.MinValue;
     private bool on;
 
+    /// <summary> When the climax they had last was over, for the breath after it: it goes on also once they go on, as on their own screens (IntimateState.WithTail). </summary>
+    private long breathAt = long.MinValue;
+
     /// <summary> Who it is with, as the game's table has them; below 0 where nobody here knows. </summary>
     public int WithIndex = -1;
     public ulong WithId;
@@ -139,6 +142,7 @@ internal sealed class WatchedRound
         {
             (body, keepsOut, shown, shownVelocity, rock, rockVelocity, Times) = (default, false, 0f, 0f, 0f, 0f, default);
             (lastLevel, lastFace, lastPress, Speed, loops, loopsVelocity) = (0f, 0f, 0f, 1f, 0f, 0f);
+            breathAt = long.MinValue;
             return heard;
         }
 
@@ -148,6 +152,12 @@ internal sealed class WatchedRound
         const RoundWire.Has ownLoop = RoundWire.Has.Alone | RoundWire.Has.Loops;
         loops = Math.Clamp(DeformMath.Ease(loops, goes && (Has & ownLoop) == ownLoop ? 1f : 0f, ref loopsVelocity, dt, IntimatePace.EaseFor), 0f, 1f);
         body = ClimaxBody.From(at.Climax, gives, shown);
+
+        // The breath of a climax they had goes on after they went on from it, until it is over by itself.
+        if (at.Climax.After >= 0f)
+            breathAt = now - (long)(at.Climax.After * 1_000_000.0);
+        else if (breathAt != long.MinValue)
+            body.Breath = Climax.Breath((float)((now - breathAt) / 1_000_000.0)) * shown;
 
         // What had built up goes down softly when it is held back or gone on from, as on their own screens.
         var most = DropMost * dt;

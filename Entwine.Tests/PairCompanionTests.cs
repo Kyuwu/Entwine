@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using Entwine.Companions;
 using Entwine.Deform;
+using Entwine.Pairs;
 using Entwine.Pairing;
 
 namespace Entwine.Tests;
@@ -22,6 +23,7 @@ internal static class PairCompanionTests
 
     public static void Run(T t)
     {
+        OfStrangers(t);
         Encoding(t);
         Sizes(t);
         OldAndUnknown(t);
@@ -244,6 +246,17 @@ internal static class PairCompanionTests
 
     private static OwnerInSight Owner(string identity, float distance, string companions, bool synced = false, string? setup = null, int index = 12)
         => new(identity, identity[..identity.IndexOf('@')], index, (ulong)(1000 + index), distance, synced, companions, setup);
+
+    /// <summary> Companions of light pairs: behind those of real ones however near, and gone by no further than their owner. </summary>
+    private static void OfStrangers(T t)
+    {
+        var box = CompanionShare.Encode([Lina()], Now);
+        var plan = Decide([Owner("Oro Finch@42", 3f, box, index: 21) with { Trust = Trust.Stranger }, Owner("Lena Fair@56", 4f, box, index: 22) with { Trust = Trust.Light }, Owner("Mira Sol@42", 30f, box, index: 23)], most: 1);
+        t.Check($"pairs' companions, strangers: with room for one, a real pair's shows and not those of two light pairs who stand nearer ({string.Join(", ", plan.Wishes.Select(wish => wish.Owner))})",
+            plan.Wishes.Count == 1 && plan.Wishes[0].Owner == "Mira Sol@42" && plan.Wishes[0].Trust == Trust.Pair);
+        plan = Decide([Owner("Oro Finch@42", 3f, box, index: 21) with { Trust = Trust.Stranger }, Owner("Lena Fair@56", 4f, box, index: 22) with { Trust = Trust.Light }], most: 4);
+        t.Check("pairs' companions, strangers: each goes by what its owner is", plan.Wishes.Count == 2 && plan.Wishes.Single(wish => wish.Owner == "Oro Finch@42").Trust == Trust.Stranger && plan.Wishes.Single(wish => wish.Owner == "Lena Fair@56").Trust == Trust.Light);
+    }
 
     private static MirrorPlan Decide(IReadOnlyList<OwnerInSight> owners, int most = 2, HashSet<string>? hidden = null, HashSet<string>? taken = null,
         IReadOnlyDictionary<string, string>? named = null, long now = Now)

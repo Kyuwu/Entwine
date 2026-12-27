@@ -23,6 +23,9 @@ internal sealed partial class PairService
     /// <summary> Both the user and this light pair have adult content on with everyone. </summary>
     private bool BothGrown(string identity) => GrownHere && sync?.GrownOf(identity) == true;
 
+    /// <summary> How far what comes from this one is gone by, their companions included. </summary>
+    private Pairs.Trust TrustOf(string identity) => !lights.ContainsKey(identity) ? Pairs.Trust.Pair : BothGrown(identity) ? Pairs.Trust.Light : Pairs.Trust.Stranger;
+
     /// <summary> True for anybody a setup comes from: a pair, or a light one. </summary>
     private bool LinkedWith(string identity) => lights.ContainsKey(identity) || IsPaired(identity);
 
@@ -50,7 +53,7 @@ internal sealed partial class PairService
     private readonly List<NearbyPlayer> maybeLights = new();
 
     /// <summary> The pairs with the light ones behind them, after telling the marks who is near. </summary>
-    private List<PairLink> WithLights(List<PairLink> links, List<Seen>? players)
+    private List<PairLink> WithLights(List<PairLink> links, List<Seen>? players, Seen? me)
     {
         maybeLights.Clear();
         var on = EveryoneOn && Identity.Length > 0;
@@ -64,11 +67,11 @@ internal sealed partial class PairService
             {
                 if (maybeLights.Count >= Strangers.MaxNearby)
                     break;
-                maybeLights.Add(new NearbyPlayer(seen.Identity, seen.Name, seen.WorldName));
+                maybeLights.Add(new NearbyPlayer(seen.Identity, seen.Name, seen.WorldName, seen.GameObjectId));
             }
         }
 
-        strangers!.Update(Identity, device, maybeLights, on);
+        strangers!.Update(Identity, device, maybeLights, on, me?.GameObjectId ?? 0);
         lights.Clear();
         foreach (var link in strangers.Links)
         {

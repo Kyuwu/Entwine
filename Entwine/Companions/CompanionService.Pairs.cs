@@ -30,6 +30,9 @@ internal sealed class PairMirror
     /// <summary> The setup it takes part in the scene with; empty for none. </summary>
     public string Scene = string.Empty;
 
+    /// <summary> How far that is gone by: as far as its owner's own. </summary>
+    public Pairs.Trust Trust;
+
     /// <summary> The look it was given here, by the game's own numbers; null for the plain copy of its owner it started as. </summary>
     public GameLook? Worn;
 
@@ -119,7 +122,8 @@ internal sealed unsafe partial class CompanionService
     internal Func<IReadOnlyList<SharedCompanion>>? PretendShared = null;
 
     /// <summary> The user's own companions that are out, as their pairs near them are told; empty for none. </summary>
-    internal string SharedCode()
+    /// <param name="adult"> False for whoever gets nothing for adults: then no hand on such a place is told of, whatever the user has on. </param>
+    internal string SharedCode(bool adult = true)
     {
         var list = new List<SharedCompanion>();
         var tick = Environment.TickCount64;
@@ -146,6 +150,9 @@ internal sealed unsafe partial class CompanionService
                     list.Add(told);
             }
         }
+
+        if (!adult)
+            return CompanionShare.Encode(list.ConvertAll(told => PretendShared != null || told.Pins.Length == 0 ? told : told with { Pins = PlacedPins.Of(plugin.Configuration.SetupFor(told.Name), adult: false) }), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
         var summary = list.Count == 0 ? string.Empty : string.Join(", ", list.ConvertAll(Summary));
         if (summary != sharedSaid)
@@ -807,6 +814,7 @@ internal sealed unsafe partial class CompanionService
                 State = wish.State,
                 Modded = wish.Modded,
                 Scene = wish.Scene,
+                Trust = wish.Trust,
                 KnownOnce = wish.State.OnceSerial,
             };
 
@@ -908,9 +916,9 @@ internal sealed unsafe partial class CompanionService
         var owner = wish.OwnerName;
         (pair.OwnerIndex, pair.OwnerId) = (wish.OwnerIndex, wish.OwnerId);
 
-        if (pair.Scene != wish.Scene)
+        if (pair.Scene != wish.Scene || pair.Trust != wish.Trust)
         {
-            pair.Scene = wish.Scene;
+            (pair.Scene, pair.Trust) = (wish.Scene, wish.Trust);
             pair.SceneSaid = false;
             LeaveScene(companion);
             companion.SceneRetryAt = 0;
@@ -1162,7 +1170,7 @@ internal sealed unsafe partial class CompanionService
             return;
         }
 
-        if (!plugin.Deformer.ReceiveFromLink(companion.ObjectIndex, pair.Scene, out var problem))
+        if (!plugin.Deformer.ReceiveFromLink(companion.ObjectIndex, pair.Scene, out var problem, pair.Trust))
         {
             companion.SceneRetryAt = tick + 5000;
             Say(pair.Key, $"companions: {companion.Name} ({pair.OwnerName}'s) cannot take part in the scene: {problem}");

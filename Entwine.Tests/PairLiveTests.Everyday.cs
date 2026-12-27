@@ -61,5 +61,16 @@ internal static partial class PairLiveTests
         Meet(everyday: true);
         Write(PairLive.WatcherGap.TotalMilliseconds + 50);
         t.Check($"everyday: and with that taken back it is out of their box within {PairLive.WatcherGap.TotalSeconds:0.#} s", In(scene.AriaBrio).Count == 0 && Says(scene.AriaMira, "Left chest"));
+
+        scene.A.LetGo(2, true);
+        scene.A.LetGo(3, false);
+        Meet(everyday: false);
+        scene.A.SayLineUp(Brio, new LineUpShared(4, true, new LineUpOffset(0.1f, 0f, 0f, 0f), true), true);
+        Write();
+        bool LinesUp() => In(scene.AriaBrio).Any(record => record[4] == LineUpWire.Kind);
+        var before = LinesUp();
+        Meet(everyday: true);
+        Write();
+        t.Check("everyday: a line-up that was on is out of their box too once that is taken back", before && !LinesUp());
     }
 }

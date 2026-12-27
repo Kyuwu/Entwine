@@ -22,6 +22,9 @@ internal sealed class Strangers
     /// <summary> How long a light pair is kept after the two lost sight of each other, or after their mark was not there any more: longer than it takes everybody to put theirs back after the mailbox began anew. </summary>
     public static TimeSpan KeptFor { get; set; } = TimeSpan.FromMinutes(2);
 
+    /// <summary> A new key for the same player counts only this long after the last one: each makes a new pair with new boxes, and marks that change all the time would use up what the mailbox allows the user. </summary>
+    public static TimeSpan KeyEvery { get; set; } = TimeSpan.FromSeconds(30);
+
     /// <summary> At most this many players are looked up, the nearest first. </summary>
     public const int MaxNearby = 24;
 
@@ -36,6 +39,9 @@ internal sealed class Strangers
     {
         public string Name = string.Empty, World = string.Empty;
         public byte[] Key = [];
+
+        /// <summary> The numbers the game knows the two by, as they went into the secret. </summary>
+        public ulong MyId, TheirId;
         public PairLink? Link;
         public long NearAt, MarkedAt;
     }
@@ -46,9 +52,13 @@ internal sealed class Strangers
 
     private bool on;
     private string me = string.Empty;
+    private ulong myId;
     private byte[] device = [];
     private NearbyPlayer[] nearby = [];
     private readonly Dictionary<string, Known> known = new(StringComparer.Ordinal);
+
+    /// <summary> The last key of somebody's that was taken, and when: kept apart, as taking a mark back and putting one up again would else begin it anew. The same key again is always welcome. </summary>
+    private readonly Dictionary<string, (long At, byte[] Key)> keyed = new(StringComparer.Ordinal);
 
     private PairKey? key;
     private string keyOf = string.Empty;
@@ -72,7 +82,8 @@ internal sealed class Strangers
 
     /// <summary> Tells it how things are right now. </summary>
     /// <param name="playersNearby"> Whoever may be paired with, the nearest first: without the user, their real pairs and those kept away. </param>
-    public void Update(string identity, byte[] deviceSecret, IReadOnlyList<NearbyPlayer> playersNearby, bool switchedOn)
+    /// <param name="id"> The number the game knows the user's own character by. </param>
+    public void Update(string identity, byte[] deviceSecret, IReadOnlyList<NearbyPlayer> playersNearby, bool switchedOn, ulong id)
     {
         lock (gate)
         {
@@ -80,7 +91,7 @@ internal sealed class Strangers
             if (!switchedOn || (identity.Length > 0 && me.Length > 0 && identity != me))
                 known.Clear();
 
-            (on, me, device) = (switchedOn, identity, deviceSecret ?? []);
+            (on, me, device, myId) = (switchedOn, identity, deviceSecret ?? [], id);
             var now = ticks();
             var count = On ? Math.Min(playersNearby.Count, MaxNearby) : 0;
             if (nearby.Length != count)
@@ -101,6 +112,16 @@ internal sealed class Strangers
 
             foreach (var who in gone ?? [])
                 known.Remove(who);
+
+            gone = null;
+            foreach (var (who, last) in keyed)
+            {
+                if (now - last.At > (long)KeptFor.TotalMilliseconds)
+                    (gone ??= []).Add(who);
+            }
+
+            foreach (var who in gone ?? [])
+                keyed.Remove(who);
         }
     }
 
@@ -229,6 +250,7 @@ internal sealed class Strangers
     private async Task LookAsync(CancellationToken cancel)
     {
         string identity;
+        ulong here;
         NearbyPlayer[] who;
         PairKey? mine;
         lock (gate)
@@ -238,12 +260,12 @@ internal sealed class Strangers
                 return;
 
             lookedAt = now;
-            identity = me;
+            (identity, here) = (me, myId);
             who = [.. nearby];
             mine = KeyFor(me);
         }
 
-        if (mine == null)
+        if (mine == null || here == 0)
             return;
 
         var addresses = Array.ConvertAll(who, static player => PairCrypto.Open(player.Identity));
@@ -262,14 +284,29 @@ internal sealed class Strangers
             cancel.ThrowIfCancellationRequested();
             var there = read.Found.TryGetValue(addresses[i], out var box);
             var theirs = there && box.Data is { Length: 1 + PairCrypto.PublicKeyLength } data && data[0] == MarkVersion ? data[1..] : null;
+            var theirId = who[i].Id;
             Known? had;
             lock (gate)
+            {
                 had = known.GetValueOrDefault(who[i].Identity);
+                if (theirs != null && had?.Key.AsSpan().SequenceEqual(theirs) != true && keyed.TryGetValue(who[i].Identity, out var last)
+                    && !last.Key.AsSpan().SequenceEqual(theirs) && ticks() - last.At < (long)KeyEvery.TotalMilliseconds)
+                {
+                    // Too soon for another key: the one there is goes on for now, and without one they wait.
+                    if (had == null)
+                        continue;
+                    theirs = had.Key;
+                }
+            }
 
-            // The same key as before is the same secret; working one out takes a while, so that is not done with the gate held.
+            if (theirId == 0)
+                continue;
+
+            // The same key between the same two is the same secret; working one out takes a while, so that is not done with the gate held.
             string? secret = null;
-            if (theirs != null && had?.Key.AsSpan().SequenceEqual(theirs) != true)
-                secret = SecretWith(mine, theirs, identity, who[i].Identity);
+            var same = theirs != null && had != null && had.Key.AsSpan().SequenceEqual(theirs) && had.MyId == here && had.TheirId == theirId;
+            if (theirs != null && !same)
+                secret = SecretWith(mine, theirs, identity, who[i].Identity, here, theirId);
 
             lock (gate)
             {
@@ -288,21 +325,23 @@ internal sealed class Strangers
                 if (!known.TryGetValue(who[i].Identity, out var one))
                     known[who[i].Identity] = one = new Known { NearAt = now };
                 one.MarkedAt = now;
-                if (one.Key.AsSpan().SequenceEqual(theirs))
+                if (same)
                     continue;
 
-                (one.Key, one.Name, one.World) = (theirs, who[i].Name, who[i].WorldName);
+                if (!keyed.TryGetValue(who[i].Identity, out var before) || !before.Key.AsSpan().SequenceEqual(theirs))
+                    keyed[who[i].Identity] = (now, theirs);
+                (one.Key, one.MyId, one.TheirId, one.Name, one.World) = (theirs, here, theirId, who[i].Name, who[i].WorldName);
                 one.Link = secret == null ? null : new PairLink { Identity = who[i].Identity, Name = who[i].Name, World = who[i].WorldName, Mine = identity, Secret = secret, Light = true };
             }
         }
     }
 
     /// <summary> What two marks come to; null for a key nobody can agree on. </summary>
-    private static string? SecretWith(PairKey mine, byte[] theirs, string me, string them)
+    private static string? SecretWith(PairKey mine, byte[] theirs, string me, string them, ulong myId, ulong theirId)
     {
         try
         {
-            return PairCrypto.CanAgree(theirs, mine.PublicKey) ? Convert.ToBase64String(PairCrypto.OpenSecret(mine, theirs, me, them)) : null;
+            return PairCrypto.CanAgree(theirs, mine.PublicKey) ? Convert.ToBase64String(PairCrypto.OpenSecret(mine, theirs, me, them, myId, theirId)) : null;
         }
         catch (Exception e) when (e is CryptographicException or ArgumentException or FormatException)
         {

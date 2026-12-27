@@ -309,7 +309,7 @@ internal sealed class PairSync
                 return BoxStanding.Nothing with { Any = myCode.Length > 0 };
 
             var ago = state.Received != null ? Math.Max(ticks() - state.ReceivedAt, wallClock() - state.ReceivedTime) : 0;
-            return new BoxStanding(myCode.Length > 0, state.Published == myCode, state.Published != null ? state.PublishedAt : BoxNotes.Never, state.Received, ago, state.Problem);
+            return new BoxStanding(myCode.Length > 0, state.Published == (lightSays.TryGetValue(identity, out var toThem) ? toThem.Code : myCode), state.Published != null ? state.PublishedAt : BoxNotes.Never, state.Received, ago, state.Problem);
         }
     }
 
@@ -334,7 +334,8 @@ internal sealed class PairSync
                 var sending = 0;
                 foreach (var link in links)
                 {
-                    if (character.Length == 0 || !link.IsFor(character) || !sight.Contains(link.Identity) || link.SecretBytes() == null)
+                    // Light ones come and go, and hear of a change later: that is no news for the user.
+                    if (link.Light || character.Length == 0 || !link.IsFor(character) || !sight.Contains(link.Identity) || link.SecretBytes() == null)
                         continue;
 
                     var wanted = myCode;
@@ -372,12 +373,16 @@ internal sealed class PairSync
         List<PairLink> pairs;
         HashSet<string> seen;
         long changedAt;
+        Dictionary<string, (string Code, bool Grown)> says;
         lock (gate)
         {
             identity = myIdentity;
             code = myCode;
             device = deviceSecret;
             pairs = links;
+
+            // Together with who they are: one gone in between would else get what everybody gets.
+            says = lightSays;
             seen = sight;
             changedAt = codeChangedAt;
         }
@@ -388,9 +393,6 @@ internal sealed class PairSync
         var now = ticks();
 
         (byte[] Secret, string Sender, bool Light)[] leaving = [];
-        Dictionary<string, (string Code, bool Grown)> says;
-        lock (gate)
-            says = lightSays;
         lock (gate)
         {
             if (goodbyes.Count > 0 && now - goodbyeTriedAt >= (long)RetryAfter.TotalMilliseconds)
@@ -436,8 +438,11 @@ internal sealed class PairSync
             if (state == null)
                 continue;
 
-            // What light pairs get is said for each of them; without that it is what everybody gets, as for companions.
-            var (wanted, grown) = link.Light && says.TryGetValue(link.Identity, out var toThem) ? toThem : (code, false);
+            // What light pairs get is said for each of them. One of whom nothing is said gets nothing: never what is meant for pairs.
+            var toThem = (Code: code, Grown: false);
+            if (link.Light && !says.TryGetValue(link.Identity, out toThem))
+                continue;
+            var (wanted, grown) = toThem;
             var inSight = seen.Contains(link.Identity);
             if (SightOnly && !inSight)
                 continue;
@@ -513,7 +518,7 @@ internal sealed class PairSync
                         // What is wrong with the pair's own box is not settled by writing this one, as long as that box lies there (see FetchAsync).
                         if (state.Tag == null || !state.Problem.StartsWith("What is in", StringComparison.Ordinal))
                             state.Problem = string.Empty;
-                        if (changed && inSight)
+                        if (changed && inSight && !link.Light)
                         {
                             sentAt = ticks();
                             sentTo = link.Identity;
@@ -671,8 +676,8 @@ internal sealed class PairSync
                 if (!string.Equals(state.Received, content.Setup, StringComparison.Ordinal))
                 {
                     news = true;
-                    gotAt = ticks();
-                    gotFrom = link.Identity;
+                    if (!link.Light)
+                        (gotAt, gotFrom) = (ticks(), link.Identity);
                 }
 
                 state.ReceivedTime = content.Time;
