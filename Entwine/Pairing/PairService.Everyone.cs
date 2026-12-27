@@ -52,6 +52,39 @@ internal sealed partial class PairService
 
     private readonly List<NearbyPlayer> maybeLights = new();
 
+    /// <summary> Light pairs in sight whose setup did not come, by identity: since when, and 0 once the log was told. </summary>
+    private readonly Dictionary<string, long> silentLights = new(StringComparer.Ordinal);
+
+    /// <summary> A mark says that somebody is on Everyone, and then nothing of theirs opens: the log is told once. The two may not come to the same secret, which nobody would see otherwise. </summary>
+    private void NoteSilentLights(long now)
+    {
+        foreach (var gone in new List<string>(silentLights.Keys))
+        {
+            if (!lights.ContainsKey(gone) || !here.ContainsKey(gone))
+                silentLights.Remove(gone);
+        }
+
+        foreach (var (who, link) in lights)
+        {
+            if (!here.ContainsKey(who))
+                continue;
+
+            if (sync?.ReceivedOf(who) != null)
+            {
+                silentLights.Remove(who);
+            }
+            else if (!silentLights.TryGetValue(who, out var since))
+            {
+                silentLights[who] = now;
+            }
+            else if (since != 0 && now - since > 30_000)
+            {
+                silentLights[who] = 0;
+                FileLog.Write($"pairing: {link.Name} is on Everyone, but nothing of theirs came in half a minute");
+            }
+        }
+    }
+
     /// <summary> The pairs with the light ones behind them, after telling the marks who is near. </summary>
     private List<PairLink> WithLights(List<PairLink> links, List<Seen>? players, Seen? me)
     {

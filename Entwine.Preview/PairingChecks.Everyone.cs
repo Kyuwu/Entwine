@@ -52,9 +52,10 @@ internal static partial class PairingChecks
                 setup.Kiss = true;
             }
 
-            aria.Pairing.CompanionsOut = adult => adult ? "with all" : "for everybody";
+            aria.Pairing.CompanionsOut = () => Entwine.Companions.CompanionShare.Encode([new Entwine.Companions.SharedCompanion { Name = "Lina Faye", Pins = "R0\tMira Sol\tLeft shoulder\nL1\tMira Sol\tButt" }], DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             string Companions() => aria.Pairing.LightsHere is [var one] && PairCrypto.CompanionAddress(one.Link.SecretBytes()!, aria.Identity) is { } where && box.Peek(MailKind.Box, where) is { } data
-                && PairCrypto.TryOpen(one.Link.SecretBytes()!, aria.Identity, where, data, out var said) ? said.Setup : string.Empty;
+                && PairCrypto.TryOpen(one.Link.SecretBytes()!, aria.Identity, where, data, out var said) && Entwine.Companions.CompanionShare.TryDecode(said.Setup, out var them, out _) && them.Companions is [var lina]
+                ? lina.Pins.Contains("Butt") ? "with all" : lina.Pins.Contains("Left shoulder") ? "for everybody" : "no hands" : string.Empty;
             var asked = false;
             void Watch() => asked |= all.Any(game => game.Pairing.Requests.Count > 0 || game.Pairing.Session != null || game.Pairing.JustPaired.Length > 0);
             ReceivedSetup? Of(FakeGame here, int at)
@@ -113,6 +114,7 @@ internal static partial class PairingChecks
             Comes();
             Check("everyone, for adults: and a climax is told then", UntilAll(all, () => Told() > 0, 3000, Watch));
             mira.Config.AdultContent = false;
+            Check("everyone, for adults: switched off, the companion's hand on such a place is out of their box within a second", UntilAll(all, () => Companions() == "for everybody", 1000, Watch));
             Check("everyone, for adults: adult content off on one side ends it on both", UntilAll(all, () => Small(Got(mira, AriaAt)) && Small(Got(aria, MiraAt)) && TrustOf(aria, MiraAt) == Trust.Stranger, 8000, Watch));
             mira.Config.AdultContent = true;
             var back = UntilAll(all, () => TrustOf(aria, MiraAt) == Trust.Light && TrustOf(mira, AriaAt) == Trust.Light, 8000, Watch);

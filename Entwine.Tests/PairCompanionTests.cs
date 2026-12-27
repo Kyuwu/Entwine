@@ -254,6 +254,12 @@ internal static class PairCompanionTests
         var plan = Decide([Owner("Oro Finch@42", 3f, box, index: 21) with { Trust = Trust.Stranger }, Owner("Lena Fair@56", 4f, box, index: 22) with { Trust = Trust.Light }, Owner("Mira Sol@42", 30f, box, index: 23)], most: 1);
         t.Check($"pairs' companions, strangers: with room for one, a real pair's shows and not those of two light pairs who stand nearer ({string.Join(", ", plan.Wishes.Select(wish => wish.Owner))})",
             plan.Wishes.Count == 1 && plan.Wishes[0].Owner == "Mira Sol@42" && plan.Wishes[0].Trust == Trust.Pair);
+        // What their box says of placed hands: those on places for adults are for whoever agreed on that.
+        var sent = Lina() with { Pins = "R0\tMira Sol\tLeft shoulder\nr0\t0.020\t-0.010\nL1\tAria Vale\tButt\nl0\t0.030\t0.000" };
+        var read = CompanionShare.TryDecode(CompanionShare.ForStrangers(CompanionShare.Encode([sent], Now)), out var cut, out _);
+        t.Check($"pairs' companions, strangers: they are told of no hand on a place for adults, nor where on it, and of all else the same ({(read ? cut.Companions[0].Pins.Replace('\t', ' ').Replace('\n', '/') : "unread")})",
+            read && cut.Companions.Single() is { } told && told.Pins == "R0\tMira Sol\tLeft shoulder\nr0\t0.020\t-0.010" && told with { Pins = string.Empty } is { Name: "Lina Faye", Emote: 52, Loop: 97 } && cut.Stamp == CompanionShare.Stamp(Now));
+        t.Check("pairs' companions, strangers: with nobody out, or text nobody can read, they are told nothing", CompanionShare.ForStrangers(string.Empty).Length == 0 && CompanionShare.ForStrangers("nonsense").Length == 0);
         plan = Decide([Owner("Oro Finch@42", 3f, box, index: 21) with { Trust = Trust.Stranger }, Owner("Lena Fair@56", 4f, box, index: 22) with { Trust = Trust.Light }], most: 4);
         t.Check("pairs' companions, strangers: each goes by what its owner is", plan.Wishes.Count == 2 && plan.Wishes.Single(wish => wish.Owner == "Oro Finch@42").Trust == Trust.Stranger && plan.Wishes.Single(wish => wish.Owner == "Lena Fair@56").Trust == Trust.Light);
     }

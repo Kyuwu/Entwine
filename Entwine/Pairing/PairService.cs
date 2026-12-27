@@ -109,7 +109,7 @@ internal sealed partial class PairService : IDisposable
     internal Func<Uri, IMailbox>? MailboxFactory = null;
 
     /// <summary> The user's companions that are out, as their pairs are told (see Companions.CompanionShare); empty for none. </summary>
-    internal Func<bool, string>? CompanionsOut = null;
+    internal Func<string>? CompanionsOut = null;
 
     /// <summary> The user's companions' exact looks as Glamourer has them, by look box (see Companions.CompanionShare.LookSlots), each as it goes into a box; empty for none. </summary>
     internal Func<IReadOnlyList<string>>? LooksOut = null;
@@ -1219,13 +1219,14 @@ internal sealed partial class PairService : IDisposable
         }
 
         NoteArrivals();
+        NoteSilentLights(now);
         var full = deformer.LocalCodeForLinks();
         var cut = lights.Count > 0 ? deformer.LocalCodeForStrangers() : string.Empty;
         sync!.Update(Identity, full, links, device, here.Keys, here.Keys, who => (BothGrown(who) ? full : cut, GrownHere));
 
-        var companions = Identity.Length > 0 ? CompanionsOut?.Invoke(true) ?? string.Empty : string.Empty;
-        var plain = lights.Count > 0 && Identity.Length > 0 ? CompanionsOut?.Invoke(false) ?? string.Empty : string.Empty;
-        companionSync!.Update(Identity, companions, links, device, here.Keys, here.Keys, who => (BothGrown(who) ? companions : plain, false));
+        var companions = Identity.Length > 0 ? CompanionsOut?.Invoke() ?? string.Empty : string.Empty;
+        var everyday = lights.Count > 0 ? Companions.CompanionShare.ForStrangers(companions) : string.Empty;
+        companionSync!.Update(Identity, companions, links, device, here.Keys, here.Keys, who => BothGrown(who) ? (companions, true) : (everyday, false));
         // Exact looks lie there for a month, so they are for real pairs: light ones see a companion as the game has it.
         UpdateLooks(paired, now);
         GatherOwners();

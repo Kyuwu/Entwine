@@ -345,14 +345,14 @@ internal static partial class PairingChecks
 
             // ---- companions ----
             var lina = new SharedCompanion { Name = "Lina Faye", CopyOfOwner = true };
-            aria.Pairing.CompanionsOut = _ => CompanionShare.Encode([lina], DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            aria.Pairing.CompanionsOut = () => CompanionShare.Encode([lina], DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             var on = two.Until(() => Arrived(PairThing.Companions, mira.Pairing.Owners.Any(owner => owner.Name == Aria)), 4000);
             var words = Says(Hers(PairThing.Companions));
             aria.Pairing.LooksOut = () => [Convert.ToHexString(RandomNumberGenerator.GetBytes(6000))];
             var plainLook = two.Until(() => Hers(PairThing.Companions).To is { State: WayState.Not, Word: "in part", Why: "The exact look of one did not get there: they see a plain one." }, 4000);
             aria.Pairing.LooksOut = null;
             Check($"what pairs get: with a companion's exact look too big for its box the page says they see a plain one, and no longer without it ({plainLook})", plainLook && two.Until(() => Hers(PairThing.Companions).To.State == WayState.Went, 3000));
-            aria.Pairing.CompanionsOut = _ => string.Empty;
+            aria.Pairing.CompanionsOut = () => string.Empty;
             Say("companions", on, two.Until(() => Quiet(PairThing.Companions) && mira.Pairing.Owners.Count == 0, 4000), PairThing.Companions, words);
 
             // ---- hands ----

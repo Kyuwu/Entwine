@@ -122,8 +122,7 @@ internal sealed unsafe partial class CompanionService
     internal Func<IReadOnlyList<SharedCompanion>>? PretendShared = null;
 
     /// <summary> The user's own companions that are out, as their pairs near them are told; empty for none. </summary>
-    /// <param name="adult"> False for whoever gets nothing for adults: then no hand on such a place is told of, whatever the user has on. </param>
-    internal string SharedCode(bool adult = true)
+    internal string SharedCode()
     {
         var list = new List<SharedCompanion>();
         var tick = Environment.TickCount64;
@@ -150,9 +149,6 @@ internal sealed unsafe partial class CompanionService
                     list.Add(told);
             }
         }
-
-        if (!adult)
-            return CompanionShare.Encode(list.ConvertAll(told => PretendShared != null || told.Pins.Length == 0 ? told : told with { Pins = PlacedPins.Of(plugin.Configuration.SetupFor(told.Name), adult: false) }), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
         var summary = list.Count == 0 ? string.Empty : string.Join(", ", list.ConvertAll(Summary));
         if (summary != sharedSaid)

@@ -22,8 +22,11 @@ internal sealed class Strangers
     /// <summary> How long a light pair is kept after the two lost sight of each other, or after their mark was not there any more: longer than it takes everybody to put theirs back after the mailbox began anew. </summary>
     public static TimeSpan KeptFor { get; set; } = TimeSpan.FromMinutes(2);
 
-    /// <summary> A new key for the same player counts only this long after the last one: each makes a new pair with new boxes, and marks that change all the time would use up what the mailbox allows the user. </summary>
-    public static TimeSpan KeyEvery { get; set; } = TimeSpan.FromSeconds(30);
+    /// <summary> How often in a row a light pair is made anew with the same player, and how long until once more: each time costs a last word and a box, and a mark that comes and goes or has a new key all
+    /// the time would use up what the mailbox allows the user. </summary>
+    private const double MostMakes = 3;
+
+    public static TimeSpan MakeAgainAfter { get; set; } = TimeSpan.FromMinutes(1);
 
     /// <summary> At most this many players are looked up, the nearest first. </summary>
     public const int MaxNearby = 24;
@@ -57,8 +60,8 @@ internal sealed class Strangers
     private NearbyPlayer[] nearby = [];
     private readonly Dictionary<string, Known> known = new(StringComparer.Ordinal);
 
-    /// <summary> The last key of somebody's that was taken, and when: kept apart, as taking a mark back and putting one up again would else begin it anew. The same key again is always welcome. </summary>
-    private readonly Dictionary<string, (long At, byte[] Key)> keyed = new(StringComparer.Ordinal);
+    /// <summary> How many of those are left for each player, and as of when. Apart from <see cref="known"/>, or a mark taken back in between would begin it anew. </summary>
+    private readonly Dictionary<string, (double Left, long At)> makes = new(StringComparer.Ordinal);
 
     private PairKey? key;
     private string keyOf = string.Empty;
@@ -89,7 +92,10 @@ internal sealed class Strangers
         {
             identity ??= string.Empty;
             if (!switchedOn || (identity.Length > 0 && me.Length > 0 && identity != me))
+            {
                 known.Clear();
+                makes.Clear();
+            }
 
             (on, me, device, myId) = (switchedOn, identity, deviceSecret ?? [], id);
             var now = ticks();
@@ -113,15 +119,11 @@ internal sealed class Strangers
             foreach (var who in gone ?? [])
                 known.Remove(who);
 
-            gone = null;
-            foreach (var (who, last) in keyed)
+            foreach (var (who, made) in makes)
             {
-                if (now - last.At > (long)KeptFor.TotalMilliseconds)
-                    (gone ??= []).Add(who);
+                if (now - made.At > MostMakes * MakeAgainAfter.TotalMilliseconds)
+                    makes.Remove(who);
             }
-
-            foreach (var who in gone ?? [])
-                keyed.Remove(who);
         }
     }
 
@@ -129,7 +131,18 @@ internal sealed class Strangers
     public void Forget(string identity)
     {
         lock (gate)
+        {
             known.Remove(identity);
+            makes.Remove(identity);
+        }
+    }
+
+    /// <summary> Takes one of the times a player has left; false for none. With the gate held. </summary>
+    private bool MayMake(string who, long now)
+    {
+        var left = makes.TryGetValue(who, out var had) ? Math.Min(MostMakes, had.Left + (now - had.At) / MakeAgainAfter.TotalMilliseconds) : MostMakes;
+        makes[who] = (left < 1 ? left : left - 1, now);
+        return left >= 1;
     }
 
     /// <summary> The light pairs there are: those near first, the nearest first, and then those who were near a moment ago. </summary>
@@ -285,28 +298,22 @@ internal sealed class Strangers
             var there = read.Found.TryGetValue(addresses[i], out var box);
             var theirs = there && box.Data is { Length: 1 + PairCrypto.PublicKeyLength } data && data[0] == MarkVersion ? data[1..] : null;
             var theirId = who[i].Id;
-            Known? had;
-            lock (gate)
-            {
-                had = known.GetValueOrDefault(who[i].Identity);
-                if (theirs != null && had?.Key.AsSpan().SequenceEqual(theirs) != true && keyed.TryGetValue(who[i].Identity, out var last)
-                    && !last.Key.AsSpan().SequenceEqual(theirs) && ticks() - last.At < (long)KeyEvery.TotalMilliseconds)
-                {
-                    // Too soon for another key: the one there is goes on for now, and without one they wait.
-                    if (had == null)
-                        continue;
-                    theirs = had.Key;
-                }
-            }
-
             if (theirId == 0)
                 continue;
 
+            var anew = false;
+            lock (gate)
+            {
+                if (theirs != null)
+                    anew = known.GetValueOrDefault(who[i].Identity) is not { } had || !had.Key.AsSpan().SequenceEqual(theirs) || had.MyId != here || had.TheirId != theirId;
+
+                // What there is with them stays as it is until they may have another one.
+                if (anew && !MayMake(who[i].Identity, ticks()))
+                    continue;
+            }
+
             // The same key between the same two is the same secret; working one out takes a while, so that is not done with the gate held.
-            string? secret = null;
-            var same = theirs != null && had != null && had.Key.AsSpan().SequenceEqual(theirs) && had.MyId == here && had.TheirId == theirId;
-            if (theirs != null && !same)
-                secret = SecretWith(mine, theirs, identity, who[i].Identity, here, theirId);
+            var secret = anew ? SecretWith(mine, theirs!, identity, who[i].Identity, here, theirId) : null;
 
             lock (gate)
             {
@@ -325,11 +332,9 @@ internal sealed class Strangers
                 if (!known.TryGetValue(who[i].Identity, out var one))
                     known[who[i].Identity] = one = new Known { NearAt = now };
                 one.MarkedAt = now;
-                if (same)
+                if (!anew)
                     continue;
 
-                if (!keyed.TryGetValue(who[i].Identity, out var before) || !before.Key.AsSpan().SequenceEqual(theirs))
-                    keyed[who[i].Identity] = (now, theirs);
                 (one.Key, one.MyId, one.TheirId, one.Name, one.World) = (theirs, here, theirId, who[i].Name, who[i].WorldName);
                 one.Link = secret == null ? null : new PairLink { Identity = who[i].Identity, Name = who[i].Name, World = who[i].WorldName, Mine = identity, Secret = secret, Light = true };
             }

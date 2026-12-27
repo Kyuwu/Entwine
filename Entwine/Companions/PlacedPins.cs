@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using Entwine.Deform;
 
@@ -38,6 +39,23 @@ internal static class PlacedPins
         }
 
         return text;
+    }
+
+    /// <summary> The same text without the hands on places for adults. </summary>
+    public static string Everyday(string pins)
+    {
+        var kept = new List<string>();
+        var keep = false;
+        foreach (var line in pins.Split(Next))
+        {
+            // A line begun with a small letter says where on its place the hand of the line before it lies, and goes with that one.
+            if (line.Length > 1 && char.IsUpper(line[0]))
+                keep = line[1] != '1';
+            if (keep)
+                kept.Add(line);
+        }
+
+        return string.Join(Next, kept);
     }
 
     /// <summary> The text as it goes in a companion box; none when it does not fit. </summary>

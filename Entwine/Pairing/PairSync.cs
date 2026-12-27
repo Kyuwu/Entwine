@@ -305,11 +305,17 @@ internal sealed class PairSync
     {
         lock (gate)
         {
+            // What is meant for this one: a light pair is told what was agreed on, everybody else all of it.
+            var wanted = lightSays.TryGetValue(identity, out var toThem) ? toThem.Code : myCode;
             if (!states.TryGetValue(identity, out var state))
-                return BoxStanding.Nothing with { Any = myCode.Length > 0 };
+                return BoxStanding.Nothing with { Any = wanted.Length > 0 };
+
+            // A light pair gets a change once it has settled: until then what they have is what they are meant to have.
+            var went = state.Published == wanted
+                       || (state is { Light: true, Published: not null, Pending: true } && ticks() - state.PendingSince <= (long)LightSettleFor.TotalMilliseconds);
 
             var ago = state.Received != null ? Math.Max(ticks() - state.ReceivedAt, wallClock() - state.ReceivedTime) : 0;
-            return new BoxStanding(myCode.Length > 0, state.Published == (lightSays.TryGetValue(identity, out var toThem) ? toThem.Code : myCode), state.Published != null ? state.PublishedAt : BoxNotes.Never, state.Received, ago, state.Problem);
+            return new BoxStanding(wanted.Length > 0, went, state.Published != null ? state.PublishedAt : BoxNotes.Never, state.Received, ago, state.Problem);
         }
     }
 

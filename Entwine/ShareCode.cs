@@ -177,7 +177,7 @@ internal static class ShareCode
             if (!Deform.ClosenessRules.ForStrangers(spot.Template) || Deform.PartTemplates.NewSpots(spot.Template).Find(ready => ready.Name == spot.Name) is not { } made || spots.Exists(had => had.Name == made.Name))
                 continue;
 
-            (made.Enabled, made.Grab, made.Pet) = (spot.Enabled, spot.Grab, spot.Pet);
+            (made.Enabled, made.Grab, made.Pet, made.Offset) = (spot.Enabled, spot.Grab, spot.Pet, Near(spot.Offset));
             spots.Add(made);
         }
 
@@ -190,12 +190,15 @@ internal static class ShareCode
                 continue;
 
             var made = hand.Copy();
-            (made.Name, made.Upper, made.Lower, made.End, made.Grip, made.Offset) = (ready.Name, ready.Upper, ready.Lower, ready.End, ready.Grip, Vector3.Zero);
+            (made.Name, made.Upper, made.Lower, made.End, made.Grip, made.Offset) = (ready.Name, ready.Upper, ready.Lower, ready.End, ready.Grip, Near(hand.Offset));
             hands.Add(made);
         }
 
         cut.Hands = hands;
         return cut;
+
+        // Moved a little by hand, to fit a body; not so far that it is another place.
+        static Vector3 Near(Vector3 offset) => Vector3.Clamp(offset, new Vector3(-0.05f), new Vector3(0.05f));
     }
 
     /// <summary> The code of a setup for somebody the user does not know (<see cref="ForStrangers"/>). </summary>

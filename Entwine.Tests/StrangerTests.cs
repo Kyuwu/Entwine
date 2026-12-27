@@ -94,11 +94,6 @@ internal static class StrangerTests
         Pass(4);
         mira.Look(Aria);
         aria.Look(Mira);
-        var soon = aria.With(Mira)?.Secret;
-        Pass(31);
-        mira.Look(Aria);
-        aria.Look(Mira);
-        t.Check("everyone: another key so soon after the last does not count yet", soon == there!.Secret);
         t.Check("everyone: with Entwine begun anew there is a new secret, the same on both sides",
             mira.With(Aria) is { } anew && anew.Secret != there!.Secret && aria.With(Mira)?.Secret == anew.Secret);
 
@@ -269,7 +264,21 @@ internal static class StrangerTests
                 secrets.Add(link.Secret);
         }
 
-        t.Check($"everyone, hostile: thirty keys in a minute and a half make a handful of pairs, not thirty ({secrets.Count})", secrets.Count is > 0 and <= 4);
+        t.Check($"everyone, hostile: thirty keys in a minute and a half make a handful of pairs, not thirty ({secrets.Count})", secrets.Count is > 0 and <= 5);
+
+        // The same key put up and taken back all the time costs as much.
+        var (same, comes, wasThere) = (PairKey.MakeOwn().PublicKey, 0, false);
+        for (var i = 0; i < 40; i++)
+        {
+            box.Plant(MailKind.Meet, PairCrypto.Open("Oro Finch@42"), i % 2 == 0 ? [1, .. same] : [0]);
+            now += 3000;
+            aria.Look("Oro Finch@42");
+            var isThere = aria.With("Oro Finch@42") != null;
+            comes += isThere && !wasThere ? 1 : 0;
+            wasThere = isThere;
+        }
+
+        t.Check($"everyone, hostile: a mark that comes and goes twenty times in two minutes makes a handful of pairs too ({comes})", comes is > 0 and <= 5);
 
         var setup = Everything();
         var back = setup.Spots!.First(spot => spot.Template == PartTemplates.Back);
@@ -280,7 +289,8 @@ internal static class StrangerTests
         var cut = ShareCode.ForStrangers(setup);
         var ready = HandSetup.Right();
         t.Check("everyone, hostile: a place that calls itself the back lies where the back is, whatever it says",
-            cut.Spots!.Where(spot => spot.Template == PartTemplates.Back).All(spot => PartTemplates.NewSpots(PartTemplates.Back).Any(made => made.Name == spot.Name && made.Bone == spot.Bone && made.Shift == spot.Shift && made.Out == spot.Out && made.Offset == spot.Offset)));
+            cut.Spots!.Where(spot => spot.Template == PartTemplates.Back).All(spot => PartTemplates.NewSpots(PartTemplates.Back).Any(made => made.Name == spot.Name && made.Bone == spot.Bone && made.Shift == spot.Shift && made.Out == spot.Out && System.Numerics.Vector3.Distance(made.Offset, spot.Offset) < 0.09f)));
+        t.Check("everyone, hostile: and the setup it was made from is left as it is", hand.End == "iv_ochinko_b" && back.Bone == "j_kosi");
         t.Check($"everyone, hostile: a hand is a hand, and there are two of them ({string.Join(", ", cut.Hands!.Select(one => $"{one.Name}: {one.End}"))})",
             cut.Hands!.Count <= 2 && cut.Hands.All(one => one.Template is PartTemplates.RightHand or PartTemplates.LeftHand) && cut.Hands.Single(one => one.Template == PartTemplates.RightHand) is { } right
             && right.Upper == ready.Upper && right.End == ready.End && right.Grip == ready.Grip);
@@ -366,7 +376,7 @@ internal static class StrangerTests
             small = "small 3";
             now += 1000;
             Look(friend, stranger);
-            t.Check("everyone, boxes: nor while a change waits for them", aria.Activity.Sending == 0 && Said(stranger)?.Setup == "small 2");
+            t.Check("everyone, boxes: nor while a change waits for them", aria.Activity.Sending == 0 && aria.StandingOf(Nym).Went && Said(stranger)?.Setup == "small 2");
             now += 9000;
             Look(friend, stranger);
             puts = box.BriefPuts - 1;

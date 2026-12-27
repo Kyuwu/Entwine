@@ -41,7 +41,8 @@ time Entwine starts. Two who see each other's mark work out the same secret from
 server knows the two characters by (ECDH, then HKDF), with no more messages. The numbers are the same on every screen the two are
 on and are never sent, so a mark left from afar under somebody's name comes to no secret its writer has: they can't tell by the
 boxes beside whom you stand. There is no promise first, as nobody compares anything: whoever is in the same place, or was since the
-two logged in, could leave a mark in a player's place. Another key for the same player counts 30 seconds after the last at the soonest. Such a pair is a light one. It is kept in memory only, ends two minutes after the two lost sight of each other
+two logged in, could leave a mark in a player's place. With the same player a pair is made anew three
+times in a row at the most, and then once a minute, whatever their mark does. Such a pair is a light one. It is kept in memory only, ends two minutes after the two lost sight of each other
 or at once when a mark is taken back, and takes none of the places of real pairs. In a duty or fight Entwine waits for, the
 mark is taken back.
 
