@@ -267,7 +267,7 @@ internal sealed partial class PartnerTools : IDisposable
             if (!lineUps.TryGetValue(partner.Name, out var line) || !line.State.On)
                 return false;
 
-            var moved = line.State.Place(offset);
+            var moved = PlaceRows(partner.Name, line, offset);
             if (done)
                 FileLog.Write($"line-up: placed by hand for {partner.Name}: {LineUpMath.Describe(line.State.View)}");
             return moved;
@@ -277,15 +277,17 @@ internal sealed partial class PartnerTools : IDisposable
     /// <summary> Who moves in the line-up with this partner: the user (true) or the partner. Both stay drawn where they are. </summary>
     public bool SetMover(in ToolPartner partner, bool self)
     {
-        if (!plugin.Configuration.Works || partner.IsNobody || (self && partner.Companion))
+        if (!plugin.Configuration.Works || partner.IsNobody)
             return false;
 
         lock (gate)
         {
-            if (ApartWith(partner.Name) != null)
-                return false;
+            if (ApartWith(partner.Name) is { } apart)
+                return ApartMover(partner, apart, self);
 
             var line = LineUpFor(partner.Name);
+            if ((partner.Companion || line.Companion) && (line.State.SentHome || self && line.State is { On: true, MoveSelf: false } && !TakesMe(partner.Name, line)))
+                return false;
             if (!line.State.SetMover(self))
                 return false;
 

@@ -23,7 +23,10 @@ internal sealed partial class IntimateWindow
     internal Vector2 ActAt, PullAt, DropAt, TakeOutAt, HereAt, FriendHereAt, BackAt;
     internal string NoteShown = string.Empty, ActShown = string.Empty;
 
-    private const int MostPlaces = 4, OutsidePlace = 3;
+    /// <summary> For the preview's checks: who each place said is there when it was drawn last; null for a place that did not show. </summary>
+    internal readonly string?[] WhoShown = new string?[MostPlaces];
+
+    private const int MostPlaces = 4, MouthPlace = 2, OutsidePlace = 3;
     private static readonly string[] PlaceNames = ["Vagina", "Anus", "Mouth", "Outside"];
 
     /// <summary> The place that was clicked and shows what can be done there; -1 for none. </summary>
@@ -32,7 +35,7 @@ internal sealed partial class IntimateWindow
 
     // What has shown once in a round keeps its place until the round is over: only then does nothing move.
     private readonly string[] keptNames = new string[IntimateView.Sockets];
-    private bool pullKept, dropKept, friendsKept, ownKept;
+    private bool pullKept, dropKept, friendsKept, ownKept, mouthKept;
     private int rowsKept;
     private double drawnAt = double.MinValue;
     private float grown, syncTurn;
@@ -104,7 +107,7 @@ internal sealed partial class IntimateWindow
 
         if (now - drawnAt > 1.0)
         {
-            (pullKept, dropKept, friendsKept, ownKept, rowsKept, placeOpen, grown) = (false, false, false, false, 0, -1, 0f);
+            (pullKept, dropKept, friendsKept, ownKept, mouthKept, rowsKept, placeOpen, grown) = (false, false, false, false, false, 0, -1, 0f);
             Array.Fill(keptNames, string.Empty);
         }
 
@@ -591,10 +594,19 @@ internal sealed partial class IntimateWindow
             ownKept = OwnPlaces;
         }
 
+        // The mouth is there once it is in it, also when that is the only place, and stays for the round as the others do. With the other one's places beside it no more, once it is the other one who takes.
+        if (view.InMouth)
+        {
+            if (ownKept != OwnPlaces)
+                Array.Fill(keptNames, string.Empty);
+            (mouthKept, ownKept) = (true, OwnPlaces);
+        }
+
         friendsKept |= view.ShowFriend;
-        var picks = Array.Exists(keptNames, name => name.Length > 0);
+        var picks = mouthKept || Array.Exists(keptNames, name => name.Length > 0);
         var pulls = view.Stage == IntimateStage.BuildUp && Pulls;
         var apart = picks && friendsKept && !ownKept;
+        Array.Clear(WhoShown);
         rowsKept = Math.Max(rowsKept, apart ? 2 : picks || friendsKept || pulls ? 1 : 0);
         if (rowsKept == 0)
             return;
@@ -625,7 +637,7 @@ internal sealed partial class IntimateWindow
         Took(min, width, high, 10f * S);
     }
 
-    /// <summary> Which of the partner's row a place is: the vagina, the anus and outside; the mouth is none of them. </summary>
+    /// <summary> Which of the partner's row a place is: the vagina, the anus and outside. The mouth is none of them: it shows who is there, and nobody is sent there by it. </summary>
     private static int SocketOf(int place) => place == OutsidePlace ? 2 : place < 2 ? place : -1;
 
     private void PlaceRow(Vector2 min, float width, int row, bool picks, bool friends)
@@ -635,7 +647,7 @@ internal sealed partial class IntimateWindow
         for (var i = 0; i < MostPlaces; i++)
         {
             var socket = SocketOf(i);
-            if (picks && socket >= 0 && keptNames[socket].Length > 0 || friends && i < 3 && (view.FriendReach[i] || view.FriendIn[i] || view.FriendTaken[i]))
+            if (picks && (socket >= 0 ? keptNames[socket].Length > 0 : mouthKept) || friends && i < 3 && (view.FriendReach[i] || view.FriendIn[i] || view.FriendTaken[i]))
                 places[count++] = i;
         }
 
@@ -652,18 +664,19 @@ internal sealed partial class IntimateWindow
             var socket = picks ? SocketOf(place) : -1;
             var friend = friends && place < 3 && view.FriendIn[place];
             var taken = friends && place < 3 && view.FriendTaken[place];
-            var mine = socket >= 0 && view.SocketIn == socket;
-            var coming = socket >= 0 && !mine && view.SocketPicked == socket;
+            // Pulled out beside the mouth it is outside, as beside any other, where the row has that.
+            var mine = socket >= 0 && view.SocketIn == socket || picks && place == MouthPlace && view.InMouth && !(view.SocketIn == 2 && keptNames[2].Length > 0);
+            var coming = socket >= 0 && !mine && !view.InMouth && view.SocketPicked == socket;
             var who = mine || taken || coming ? picks && !ownKept ? "You" : FirstName(view.Partner) : friend ? "Friend" : string.Empty;
             var mayPick = going && view.ShowSockets && socket >= 0 && !mine && view.MayPickSocket && view.SocketReach[socket];
-            var maySend = going && view.ShowFriend && friends && place < 3 && !friend && !taken && view.FriendReach[place];
+            var maySend = going && view.ShowFriend && friends && place < 3 && !friend && !taken && !(mine && place == MouthPlace) && view.FriendReach[place];
             var may = going && (friend || mayPick || maySend);
 
             var from = new Vector2(min.X + c * each + 2f * S, min.Y);
             var size = new Vector2(each - 4f * S, height);
             var middle = from.X + size.X * 0.5f;
             if (row == 0 || PlaceAt[place] == Vector2.Zero)
-                PlaceAt[place] = from + size * 0.5f;
+                (PlaceAt[place], WhoShown[place]) = (from + size * 0.5f, who);
             ImGui.SetCursorScreenPos(from);
             ImGui.PushID(row * MostPlaces + place);
             var press = Bar("place", size, may);

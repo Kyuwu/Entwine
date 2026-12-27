@@ -36,7 +36,7 @@ internal sealed partial class PairService
 
     private readonly record struct PetHeard(int Serial, bool Right, bool Foot, bool Played);
 
-    /// <summary> Whom Adjust is on with, as of when the page was made last; empty for nobody. </summary>
+    /// <summary> Whom Adjust is on with, as of when the page was made last; empty for nobody, and <see cref="PairLive.Nobody"/> where it has the user's own body somewhere else with a companion. </summary>
     private string adjustsWith = string.Empty;
 
     /// <summary> The page as it is now, on the game's main thread. Nothing is asked or written for it. </summary>
@@ -75,6 +75,9 @@ internal sealed partial class PairService
             if (deformer.Tools is { } tools && tools.TryShareLineUp(seen.ObjectIndex, seen.GameObjectId, out var line, out _) && line.On)
                 adjustsWith = who;
         }
+
+        if (adjustsWith.Length == 0 && deformer.Tools is { } own && own.TryShareSpot(out _, out _, out var companion, out _) && companion)
+            adjustsWith = PairLive.Nobody;
 
         // By name, so that nobody changes places as they walk.
         near.Sort(static (a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));

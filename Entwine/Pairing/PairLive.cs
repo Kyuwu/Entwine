@@ -322,7 +322,8 @@ internal sealed class PairLive
     /// <summary> After it ended, the word that it did stays in the boxes of those who watched for this long: two of their boxes at the least. </summary>
     private static readonly TimeSpan SpotLastKept = TimeSpan.FromSeconds(6);
 
-    /// <summary> In place of a pair for <see cref="SayIntimate"/>: a round alone, with a companion or with somebody who is no pair. Nobody gets it as theirs; those who watch get it. </summary>
+    /// <summary> In place of a pair for <see cref="SayIntimate"/>: a round alone, with a companion or with somebody who is no pair. Nobody gets it as theirs; those who watch get it. And for
+    /// <see cref="SaySpot"/>: Adjust with a companion. </summary>
     public const string Nobody = "\u0001";
 
     /// <summary> Those who watch hear of a round this often at the least, and it counts with them for this long. </summary>
@@ -1001,7 +1002,7 @@ internal sealed class PairLive
 
             if (spotRecord)
             {
-                SpotWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), spotSaid, PairCrypto.TargetTag(state.Secret, spotWith));
+                SpotWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), spotSaid, spotWith == Nobody ? 0u : PairCrypto.TargetTag(state.Secret, spotWith));
                 count++;
             }
 

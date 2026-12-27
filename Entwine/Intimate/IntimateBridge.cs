@@ -42,7 +42,7 @@ internal static class IntimateBridge
         {
             view.MaySlower = view.MayFaster = view.MayClimax = view.MayAgain = false;
             view.InStep = false;
-            view.ShowSockets = view.MayPickSocket = view.SocketsHereOnly = false;
+            view.ShowSockets = view.MayPickSocket = view.SocketsHereOnly = view.InMouth = false;
             view.ShowFinish = view.MayFinish = view.FinishHereOnly = false;
             view.SocketUsed = view.SocketNote = view.RoleLine = string.Empty;
             view.SocketNoteFresh = false;
@@ -98,6 +98,7 @@ internal static class IntimateBridge
     {
         var sockets = state.Sockets;
         view.ShowSockets = sockets.Shows;
+        view.InMouth = sockets.Mouth;
         view.SocketNames[0] = sockets.NameOf(SocketPick.Vagina);
         view.SocketNames[1] = sockets.NameOf(SocketPick.Anus);
         view.SocketNames[2] = sockets.Shows ? PickSockets.OutsideName : string.Empty;

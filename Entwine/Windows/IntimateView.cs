@@ -185,6 +185,9 @@ internal sealed class IntimateView
     /// <summary> The row of sockets shows. </summary>
     public bool ShowSockets { get; set; }
 
+    /// <summary> It is in a mouth, at one, or about to go into one: nothing of the row can be picked then, and what was picked holds nothing. </summary>
+    public bool InMouth { get; set; }
+
     /// <summary> How many there are in the row at the most: the vagina, the anus, and outside. </summary>
     public const int Sockets = 3;
 

@@ -14,7 +14,7 @@ internal sealed partial class AnimService
 
     /// <summary> Which one the bodies have now, when it is one of the user's own; how the two were set apart in it when that was last looked at, since when, and whether it is kept so. </summary>
     private AnimTile? apartIn;
-    private LineUpOffset apartSeen;
+    private LineUpOffset apartSeen, ownSeen;
     private long apartSince;
     private bool apartNews;
 
@@ -25,13 +25,17 @@ internal sealed partial class AnimService
     private LineUpOffset ApartIn(AnimTile tile)
         => Config.AnimApart is { Count: > 0 } kept && kept.FindLast(one => tile.Is(one.Id)) is { } last ? last.Offset() : LineUpOffset.Zero;
 
+    /// <summary> And where the user's own body was in it, the last time with a companion. </summary>
+    private LineUpOffset OwnIn(AnimTile tile)
+        => Config.AnimApart is { Count: > 0 } kept && kept.FindLast(one => tile.Is(one.Id)) is { } last ? last.Me() : LineUpOffset.Zero;
+
     /// <summary> The bodies have this one from now on, with the two set apart so. Null for one that is not the user's own, or that they play alone: nothing is kept of it. </summary>
     private void WatchApart(AnimTile? tile, in LineUpOffset apart)
     {
         (apartIn, apartNews, layer.Apart.Stays) = (tile, false, tile != null);
 
         // Seen from how it was kept: a pair who had it on a moment earlier may have moved somebody already.
-        (apartSeen, apartSaid) = (tile != null ? ApartIn(tile) : default, AnimApart.Within(apart));
+        (apartSeen, ownSeen, apartSaid) = (tile != null ? ApartIn(tile) : default, tile != null ? OwnIn(tile) : default, AnimApart.Within(apart));
     }
 
     /// <summary> Every frame: keeps what was set a moment ago. <paramref name="atOnce"/>: it is over, or another one takes its place. </summary>
@@ -40,12 +44,17 @@ internal sealed partial class AnimService
         if (apartIn is not { } tile)
             return;
 
-        LineUpOffset set;
+        LineUpOffset set, own;
         lock (deformer.Gate)
+        {
             set = layer.With.Length > 0 ? layer.Apart.Kept : apartSeen;
+            // With a pair nobody moves the user's own body in it: where that was with a companion stays written down.
+            own = layer.With.Length > 0 && layer.Apart.Chooses ? layer.Apart.Own : ownSeen;
+        }
+
         // On its way to a pair and back it is rounded, and that is no news.
-        if (!set.Near(apartSeen))
-            (apartSeen, apartSince, apartNews) = (set, now, true);
+        if (!set.Near(apartSeen) || !own.Near(ownSeen))
+            (apartSeen, ownSeen, apartSince, apartNews) = (set, own, now, true);
         if (atOnce)
             apartIn = null;
         if (!apartNews || !atOnce && now - apartSince < ApartRests)
@@ -54,14 +63,22 @@ internal sealed partial class AnimService
         apartNews = false;
         var kept = Config.AnimApart ??= [];
         var had = kept.RemoveAll(one => tile.Is(one.Id)) > 0;
-        if (set == LineUpOffset.Zero && !had)
+        var (none, stays) = (set == LineUpOffset.Zero, own == LineUpOffset.Zero);
+        if (none && stays && !had)
             return;
 
-        if (set != LineUpOffset.Zero)
-            kept.Add(new AnimSetApart { Id = tile.Id, Ahead = set.Forward, Right = set.Right, Up = set.Up, Turn = set.Turn });
+        if (!none || !stays)
+        {
+            kept.Add(new AnimSetApart
+            {
+                Id = tile.Id, Ahead = set.Forward, Right = set.Right, Up = set.Up, Turn = set.Turn,
+                MeAhead = own.Forward, MeRight = own.Right, MeUp = own.Up, MeTurn = own.Turn,
+            });
+        }
+
         AnimSetApart.Tidy(kept);
         Config.Save();
-        FileLog.Write($"animations: in {Called(tile)} the second is now {(set == LineUpOffset.Zero ? "as the animation has them" : LineUpMath.Describe(set) + " of where the animation has them")}, and that is kept");
+        FileLog.Write($"animations: in {Called(tile)} the second is now {(none ? "as the animation has them" : LineUpMath.Describe(set) + " of where the animation has them")}{(stays ? string.Empty : $", you are {LineUpMath.Describe(own)} of where it has you")}, and that is kept");
     }
 
     /// <summary> With a pair both screens have the two the same way, as with the pace: whoever set it last counts. With the gate held, while it plays. </summary>

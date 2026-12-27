@@ -23,10 +23,11 @@ internal sealed partial class PartnerTools
     }
 
     /// <summary> For pairing, on the game's main thread, every frame: where Adjust draws the user's own body with somebody, for the pairs near who are not in it, and who that somebody is by their place
-    /// in the game's object table. False while the user's own body is drawn where the game has it: whoever only stays has nothing to say, and nobody speaks for the other one. Never with a companion. </summary>
-    public bool TryShareSpot(out int withIndex, out ulong withId, out SpotSaid said)
+    /// in the game's object table. False while the user's own body is drawn where the game has it: whoever only stays has nothing to say, and nobody speaks for the other one. With a companion there is no
+    /// such somebody (<paramref name="companion"/>): pairs have that one against where the game has the user (SharedCompanion.LineUp), and so the user's own body is said against that as well. </summary>
+    public bool TryShareSpot(out int withIndex, out ulong withId, out bool companion, out SpotSaid said)
     {
-        (withIndex, withId, said) = (-1, 0UL, default);
+        (withIndex, withId, companion, said) = (-1, 0UL, false, default);
         lock (gate)
         {
             var now = Clock();
@@ -35,12 +36,22 @@ internal sealed partial class PartnerTools
                 var state = line.State;
 
                 // One of the two who is drawn anew is away for a moment: said on for as long as the line-up itself waits for them, or everybody who watches would see the user hop back and forth.
-                if (!state.On || now - line.ShownAt > (long)(LineUpState.GoneEnd * 1_000_000f) || line.Companion || (!state.MoveSelf && state.Still == LineUpOffset.Zero))
+                if (!state.On || now - line.ShownAt > (long)(LineUpState.GoneEnd * 1_000_000f) || (!state.MoveSelf && state.Still == LineUpOffset.Zero))
                     continue;
 
-                foreach (var (seat, index, id, companion) in seated)
+                if (line.Companion)
                 {
-                    if (seat != name || companion)
+                    var me = state.Spots(line.Home).Me;
+                    if (LineUpState.AtHome(me))
+                        continue;
+
+                    (companion, said) = (true, new SpotSaid(true, false, me.Clamped().Quantized()));
+                    return true;
+                }
+
+                foreach (var (seat, index, id, isCompanion) in seated)
+                {
+                    if (seat != name || isCompanion)
                         continue;
 
                     (withIndex, withId) = (index, id);

@@ -26,7 +26,9 @@ internal sealed class LineUpDriver
     public bool Ready { get; private set; }
 
     /// <summary> After the editors began, before the engine's step, once for each partner whose line-up there is. </summary>
-    public bool Place(LineUpState state, PoseEditor? own, Vector3 ownPlace, PoseEditor? partner, Vector3 partnerPlace, bool companion, bool gone, float dt, out CompanionLineUp? ask, bool holdOut = false)
+    /// <param name="home"> For a companion, which really stands where it is put: where it stood against the user before; null for where it is. </param>
+    public bool Place(LineUpState state, PoseEditor? own, Vector3 ownPlace, PoseEditor? partner, Vector3 partnerPlace, bool companion, bool gone, float dt, out CompanionLineUp? ask, bool holdOut = false,
+        LineUpOffset? home = null)
     {
         ask = null;
         DrewThisFrame = false;
@@ -39,8 +41,11 @@ internal sealed class LineUpDriver
             return false;
         }
 
-        var self = state.MoveSelf && !companion;
-        var bothMoved = !companion && (state.Still != LineUpOffset.Zero || state.StillShown != LineUpOffset.Zero);
+        if (companion)
+            return PlaceCompanion(state, own, ownPlace, partner, partnerPlace, gone, dt, holdOut, home, out ask);
+
+        var self = state.MoveSelf;
+        var bothMoved = (state.Still != LineUpOffset.Zero || state.StillShown != LineUpOffset.Zero);
         var ready = own is { Ready: true } && partner is { Ready: true } && !ReferenceEquals(own, partner) && !drawn.Contains(self ? own : partner)
                     && !(bothMoved && drawn.Contains(self ? partner : own)) && Finite(ownPlace) && Finite(partnerPlace);
         Ready = ready;
@@ -52,19 +57,13 @@ internal sealed class LineUpDriver
             state.See(LineUpMath.Between(user, them));
         }
 
-        var ended = state.Step(new LineUpSeen(ready, ownPlace, partnerPlace, !companion, gone), dt, holdOut && ready);
+        var ended = state.Step(new LineUpSeen(ready, ownPlace, partnerPlace, true, gone), dt, holdOut && ready);
         if (!state.Showing || !ready)
             return ended;
 
         try
         {
-            var shown = state.MoveSelf == self ? state.Shown : state.Shown.Inverse();
-            if (companion)
-            {
-                var (spot, facing) = LineUpMath.CompanionSpot(user, shown);
-                ask = new CompanionLineUp(spot, facing, state.Weight, state.View);
-                return ended;
-            }
+            var shown = state.Shown;
 
             // The one who does not move may stand somewhere else too, from when that one was moved; the other goes by where they are drawn.
             var (mover, moverAt, other, otherAt) = self ? (own!, user, partner!, them) : (partner!, them, own!, user);
@@ -77,6 +76,61 @@ internal sealed class LineUpDriver
 
             DrewThisFrame = true;
             DrawnAway = Vector3.Distance(mover.RootPosition, mover.GameRootPosition);
+        }
+        catch (Exception e)
+        {
+            Fail($"{e.GetType().Name}: {e.Message}", state);
+        }
+
+        return ended;
+    }
+
+    /// <summary> The same with a companion: it is asked to stand where it is put, and the user's own body is only drawn where they moved it. That goes by where the companion stood before, so it lasts while the
+    /// companion is drawn anew, or gone, until the line-up ends of that. </summary>
+    private bool PlaceCompanion(LineUpState state, PoseEditor? own, Vector3 ownPlace, PoseEditor? partner, Vector3 partnerPlace, bool gone, float dt, bool holdOut, LineUpOffset? home, out CompanionLineUp? ask)
+    {
+        ask = null;
+        var here = own is { Ready: true } && Finite(ownPlace);
+        var ready = here && partner is { Ready: true } && !ReferenceEquals(own, partner) && !drawn.Contains(partner) && Finite(partnerPlace);
+        Ready = ready;
+        LineUpAnchor user = default;
+        LineUpOffset? real = null;
+        if (here)
+        {
+            user = LineUpMath.AnchorOf(own!.GameRootPosition, own.GameRootRotation, ownPlace.Y);
+            real = home ?? (ready ? LineUpMath.Between(user, LineUpMath.AnchorOf(partner!.GameRootPosition, partner.GameRootRotation, partnerPlace.Y)) : null);
+        }
+
+        if (real is { } seen)
+            state.See(seen);
+
+        // Too far apart is said by where it stood: where it is put is the user's to say.
+        var stood = ready && home != null ? LineUpMath.CompanionSpot(user, real!.Value).Position : partnerPlace;
+        var ended = state.Step(new LineUpSeen(ready, ownPlace, stood, false, gone), dt, holdOut && ready);
+        if (!state.Showing || real is not { } from)
+            return ended;
+
+        try
+        {
+            var (me, them) = state.Spots(from, shown: true);
+            if (ready)
+            {
+                var (spot, facing) = LineUpMath.CompanionSpot(user, them);
+                ask = new CompanionLineUp(spot, facing, state.Weight, state.Spots(from).Them);
+            }
+
+            // Not when somebody else's line-up has the user this frame: then the companion alone is where it was put.
+            if (LineUpState.AtHome(me) || drawn.Contains(own!))
+                return ended;
+            if (!Draw(own!, user, user, me, state.Weight))
+            {
+                ask = null;
+                state.EndBy("too far to draw");
+                return true;
+            }
+
+            DrewThisFrame = true;
+            DrawnAway = Vector3.Distance(own!.RootPosition, own.GameRootPosition);
         }
         catch (Exception e)
         {

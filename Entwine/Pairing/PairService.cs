@@ -832,10 +832,10 @@ internal sealed partial class PairService : IDisposable
         if (tools == null || !work.Carried)
             return;
 
-        // Only with a pair whose Entwine knows Adjust: with anybody else it is on the user's screen alone, as the menu says.
+        // Only with a companion of the user's, whom pairs see too, or with a pair whose Entwine knows Adjust: with anybody else it is on the user's screen alone, as the menu says.
         spotPals.Clear();
-        if (tools.TryShareSpot(out var withIndex, out var withId, out var said) && Named(withIndex, withId) is { Length: > 0 } partner && SharedWith(partner)
-            && ((sync?.KnowsOf(partner) ?? 0) | (work.KnowsOf(partner) ?? 0)).HasFlag(ToolsWire.Knows.LineUp))
+        var partner = !tools.TryShareSpot(out var withIndex, out var withId, out var companion, out var said) ? string.Empty : companion ? PairLive.Nobody : Named(withIndex, withId);
+        if (partner.Length > 0 && (companion || SharedWith(partner) && ((sync?.KnowsOf(partner) ?? 0) | (work.KnowsOf(partner) ?? 0)).HasFlag(ToolsWire.Knows.LineUp)))
         {
             foreach (var (identity, seen) in here)
             {

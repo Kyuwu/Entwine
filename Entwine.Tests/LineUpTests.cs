@@ -38,6 +38,7 @@ internal static unsafe partial class LineUpTests
         Driver(t);
         SwitchedOff(t);
         CompanionStopped(t);
+        CompanionBoth(t);
         Menu(t);
         PairLiveTests.RunLineUp(t);
     }

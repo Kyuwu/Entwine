@@ -223,7 +223,7 @@ internal sealed class GuideWindow : Window
 
             new(Chapter.More, FontAwesomeIcon.Crosshairs, "Sync and Adjust",
                 () => "While one of you plays a looping emote, their card on Overview has Sync and Adjust. Sync starts your emotes together. Adjust moves and turns one of you from where you are; its Line up puts one exactly on the other. "
-                      + "In an animation from the Animations tab it moves the other one a bit, and that is kept for the next time.",
+                      + "In an animation from the Animations tab it moves the other one a bit, and that is kept for the next time. With a companion you pick who moves: them or you.",
                 ["overview-emotes"], () => showMain(MainWindow.Tab.Overview), null,
                 "Your pair sees the same, and your other pairs near can see where Adjust has you."),
 

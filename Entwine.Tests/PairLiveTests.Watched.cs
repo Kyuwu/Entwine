@@ -316,6 +316,17 @@ internal static partial class PairLiveTests
         t.Check($"switched off, they hear so ({off}), never again that it is on ({on}), and after a while nothing is written for it any more ({third.Boxes(true, from)} boxes in 20 s)",
             off && on == 0 && third.Boxes(true, from) == 0);
 
+        // With a companion: there is nobody it is with, so everybody near who may watch gets it, and nobody takes it for a line-up with themselves.
+        var alone = new SpotSaid(true, false, new LineUpOffset(0f, 0.04f, 0.06f, 12f));
+        third.BrioSpots.Clear();
+        third.MiraSpots.Clear();
+        third.Says = () => third.A.SaySpot([Brio, Mira], PairLive.Nobody, alone);
+        third.Run(2.0);
+        t.Check($"with a companion Adjust has her somewhere else: both near hear it, with nobody ({third.BrioSpots.Count} and {third.MiraSpots.Count} heard)",
+            third.BrioSpots.Count > 0 && third.MiraSpots.Count > 0 && third.BrioSpots[^1] is { From: Aria, With: "" } one && one.Said == alone && third.MiraSpots[^1] is { With: "" } other && other.Said == alone);
+        third.Says = () => third.A.SaySpot(null, string.Empty, default);
+        third.Run(9.0);
+
         // Somebody else is played: nothing of the first one's goes to anybody.
         third.Says = () => third.A.SaySpot(watch, Mira, said);
         third.Run(2.0);

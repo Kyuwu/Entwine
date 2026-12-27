@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Entwine.Deform;
 using Entwine.Tests;
@@ -27,6 +28,75 @@ internal static partial class Shots
         (view.Tools.SyncKeeps, view.Tools.SyncHolds) = (true, true);
         (view.Tools.MaySync, view.Tools.LineUp.May, view.Tools.LineUp.Partner, view.Cum.Shows, view.Cum.MayCum) = (true, true, "Mira Sol", true, true);
         return view;
+    }
+
+    /// <summary> It is in a mouth now, with the anus picked in the round before: as the bridge fills it. </summary>
+    private static void ToMouth(IntimateView view, bool others, bool gives = false)
+    {
+        (view.InMouth, view.ShowSockets, view.MayPickSocket, view.SocketIn, view.SocketPicked) = (true, false, false, -1, others ? 1 : -1);
+        (view.SocketNames[0], view.SocketNames[1], view.SocketNames[2]) = others ? ("Vagina", "Anus", string.Empty) : (string.Empty, string.Empty, string.Empty);
+        Array.Clear(view.SocketReach);
+        view.RoleLine = gives ? "Giver: you \u00b7 Receiver: Mira" : "Giver: Mira \u00b7 Receiver: you";
+    }
+
+    /// <summary> Who is in a mouth shows there, and nowhere else. </summary>
+    private static void MouthShows(Func<Action<IntimateRun>, bool, IntimateView> made, Action<string, bool> check)
+    {
+        static string Said(IntimateWindow menu) => string.Join(", ", Enumerable.Range(0, 4).Where(i => menu.WhoShown[i] != null).Select(i => $"{i} {(menu.WhoShown[i]!.Length > 0 ? menu.WhoShown[i] : "-")}"));
+
+        // From one of the others: that one was picked, and nobody is on the way there any more.
+        var view = made(_ => { }, false);
+        var picks = 0;
+        view.PickSocket = _ => picks++;
+        (view.RoleLine, view.SocketIn, view.SocketPicked) = ("Giver: Mira \u00b7 Receiver: you", 1, 1);
+        using (var rig = new DeskRig(new IntimateWindow(view, () => true) { WindowName = "Entwine intimate###moments-mouth" }, new Vector2(200, 200), new Vector2(1000, 800)))
+        {
+            rig.Frames(20);
+            var (before, size) = (Said(rig.Window), rig.Size);
+            ToMouth(view, true);
+            rig.Frames(20);
+            var there = Said(rig.Window);
+            check($"over to the mouth: it shows there and no longer at the anus ({before}; {there}), at the same size", before == "0 -, 1 Mira, 3 -" && there == "0 -, 1 -, 2 Mira, 3 -" && rig.Size == size);
+            rig.Click(rig.Window.PlaceAt[2]);
+            rig.Click(rig.Window.PlaceAt[0]);
+            check("in the mouth nothing of the row can be picked", picks == 0);
+
+            // Pulled out beside it: outside, and nowhere else.
+            view.SocketIn = 2;
+            rig.Frames(20);
+            check($"pulled out of the mouth it is outside only ({Said(rig.Window)})", Said(rig.Window) == "0 -, 1 -, 2 -, 3 Mira");
+            view.SocketIn = -1;
+
+            // And back: the mouth keeps its place, with nobody there.
+            (view.InMouth, view.ShowSockets, view.MayPickSocket, view.SocketIn, view.SocketPicked) = (false, true, true, 1, 1);
+            (view.SocketNames[2], view.SocketReach[0], view.SocketReach[1], view.SocketReach[2]) = ("Outside", true, true, true);
+            rig.Frames(20);
+            check($"and back out of it ({Said(rig.Window)})", Said(rig.Window) == "0 -, 1 Mira, 2 -, 3 -" && rig.Size == size);
+        }
+
+        // Only the mouth, from the first moment on and for either of the two.
+        foreach (var gives in new[] { false, true })
+        {
+            var only = made(_ => { }, false);
+            ToMouth(only, true, gives);
+            using var rig = new DeskRig(new IntimateWindow(only, () => true) { WindowName = $"Entwine intimate###moments-mouth-only-{gives}" }, new Vector2(200, 200), new Vector2(1000, 800));
+            rig.Frames(20);
+            check($"only the mouth, {(gives ? "hers" : "the user's own")}: its place is there, with who is in it ({Said(rig.Window)})", Said(rig.Window) == (gives ? "2 You" : "2 Mira"));
+        }
+
+        // With a floating friend out: the user's own mouth is one place, and no friend can be sent where somebody is.
+        var friend = made(_ => { }, true);
+        ToMouth(friend, true);
+        (friend.FriendIn[2], friend.FriendTaken[0], friend.FriendTaken[2]) = (false, false, true);
+        var sent = 0;
+        friend.PickFriend = _ => sent++;
+        using (var rig = new DeskRig(new IntimateWindow(friend, () => true) { WindowName = "Entwine intimate###moments-mouth-friend" }, new Vector2(200, 200), new Vector2(1000, 800)))
+        {
+            rig.Frames(20);
+            var said = Said(rig.Window);
+            rig.Click(rig.Window.PlaceAt[2]);
+            check($"with a friend out her place in the user's mouth is one place, and takes no friend ({said})", said == "0 -, 1 -, 2 Mira" && sent == 0);
+        }
     }
 
     /// <summary> Returns how many of the checks failed. </summary>
@@ -60,12 +130,21 @@ internal static partial class Shots
         var after = AtMoment(run => run.To(IntimatePhase.After).Wait(1.6f));
         var again = AtMoment(run => run.To(IntimatePhase.After).Wait(6f));
         again.Cum.MayPushOut = true;
+        IntimateView InMouth(bool others, bool gives = false, bool friend = false, IntimateStage stage = IntimateStage.Going)
+        {
+            var one = AtMoment(_ => { }, friend);
+            one.Stage = stage;
+            ToMouth(one, others, gives);
+            return one;
+        }
+
         var views = new List<(string Name, IntimateView View)>
         {
             ("going", AtMoment(_ => { })), ("adjust", adjust), ("giver", giver), ("solo", solo), ("plain", AtMoment(_ => { }, friend: false)),
             ("lead-pressed", Lead(0.02f)), ("lead", Lead(0.45f)), ("lead-pull-out", pull), ("lead-end", Lead(0.95f)),
             ("pulse-1", Pulse(Climax.PulseAt[0] + 0.25f)), ("pulse-2", Pulse(Climax.PulseAt[1] + 0.4f)), ("pulse-4", Pulse(Climax.PulseAt[3] + 0.3f)), ("pulse-6", Pulse(Climax.PulseAt[5] + 0.7f)),
             ("after", after), ("again", again),
+            ("mouth", InMouth(true)), ("mouth-only", InMouth(false)), ("mouth-giver", InMouth(true, gives: true)), ("mouth-friend", InMouth(true, friend: true)), ("mouth-climax", InMouth(true, stage: IntimateStage.Climax)),
         };
         foreach (var (size, name) in new[] { (1f, "100"), (1.5f, "150") })
         {
@@ -73,8 +152,10 @@ internal static partial class Shots
             var cell = new Vector2(330, 290);
             for (var i = 0; i < views.Count; i++)
                 placed[i] = new Placed(new IntimateWindow(views[i].View, () => true) { WindowName = $"Entwine intimate###moments-{name}-{i}" }, new Vector2(16 + i % 5 * cell.X, 16 + i / 5 * cell.Y) * size, Look: Palette.Intimate);
-            Compose($"moments-{name}", new Vector2(5 * cell.X + 16, 3 * cell.Y + 16) * size, size, null, placed);
+            Compose($"moments-{name}", new Vector2(5 * cell.X + 16, 4 * cell.Y + 16) * size, size, null, placed);
         }
+
+        MouthShows(AtMoment, Check);
 
         // Every thing in it pressed, on the real flow where that decides.
         var picks = new List<string>();
@@ -106,7 +187,7 @@ internal static partial class Shots
         void Same(string what, string got, string wanted) => Check($"{what}: \"{got}\" for \"{wanted}\"", got == wanted);
         var (pace, whole) = (view.Pace, rig.Size);
         Same("the bar two steps on", Pressed(menu.PaceAt[pace + 2]), "faster, faster");
-        Same("and at its slow end", Pressed(menu.PaceAt[0]), string.Join(", ", System.Linq.Enumerable.Repeat("slower", pace + 2)));
+        Same("and at its slow end", Pressed(menu.PaceAt[0]), string.Join(", ", Enumerable.Repeat("slower", pace + 2)));
         Same("Climax ends inside", Pressed(menu.ActAt), "climax");
         Same("Pull out picks that first", Pressed(menu.PullAt), "finish True, friend finish True, climax");
         (view.PullOut, view.FriendPullOut) = (true, true);

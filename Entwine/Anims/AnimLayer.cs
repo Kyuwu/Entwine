@@ -145,7 +145,7 @@ internal sealed partial class AnimLayer
         if (goesOn && play.Playing)
         {
             play.Swap(cast);
-            spots = spots with { Apart = Apart.Kept };
+            spots = spots with { Apart = Apart.Kept, Own = Apart.Own };
             // Whoever gave may take now: a last thrust that is on knows nothing of these parts.
             thrust.Reset();
         }
@@ -426,7 +426,7 @@ internal sealed partial class AnimLayer
                 continue;
 
             var moves = play.People == 2 && Apart.Moves(user: i == 0);
-            play.Tell(i, member, play.Lay(i, editor, moves ? Apart.Shown : default, play.People == 2 ? Slides(i, moves) : default));
+            play.Tell(i, member, play.Lay(i, editor, play.People == 2 ? Apart.ShownOf(user: i == 0) : default, play.People == 2 ? Slides(i, moves) : default));
             if (!member.Animated)
                 continue;
 

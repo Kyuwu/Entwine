@@ -959,7 +959,8 @@ internal sealed partial class MainWindow
         {
             var at = ImGui.GetCursorScreenPos();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, Ui.Fit(line.MoveMe ? phrases.Get(24, LineUpNudges.Summary(line.Offset, me: true), string.Empty, static (a, _) => $"you move; {a}") : LineUpNudges.Summary(line.Offset, inAnimation: line.InAnimation), width));
+            var summary = LineUpNudges.Summary(line.Offset, line.MoveMe, line.InAnimation, line.BothMoved);
+            ImGui.TextColored(Theme.Muted, Ui.Fit(line.MoveMe ? phrases.Get(24, summary, string.Empty, static (a, _) => $"you move; {a}") : summary, width));
             foldAt = new Vector2(at.X + width + 4f * scale, at.Y);
         }
 

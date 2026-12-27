@@ -50,6 +50,7 @@ internal static partial class Shots
     private static void AnimSetApart(string root)
     {
         ApartArrows(root);
+        ApartMe(root);
         ApartKept(root);
         ApartEnters(root);
         ApartPosed(root);
@@ -75,8 +76,8 @@ internal static partial class Shots
         var still = ApartOff(opened, without, scene.At, scene.Yaw, default);
         AnimCheck(FormattableString.Invariant($"apart: Adjust opens the arrows while it plays, on nothing (\"{note}\", \"{view.Reach()}\"), and nobody moves by it ({MathF.Max(still.User, still.Other) * 1000f:F2} mm)"),
             closed && view is { On: true, May: true, InAnimation: true, Exact: false, AtReal: true, MoveMe: false } && view.Offset == LineUpOffset.Zero && note == "Adjust is on." && view.Reach() == "Only your screen" && still is { User: < 1e-4f, Other: < 1e-4f, Moments: > 100 });
-        AnimCheck($"apart: Line up stays off and says why (\"{view.LineUpTip()}\"), also as a command (\"{tools.Command("lineup")}\", \"{tools.Command("lineup reset")}\"), and nobody is to choose who moves",
-            view.LineUpTip() == AnimLayer.Words && tools.Command("lineup") == AnimLayer.Words && tools.Command("lineup reset") == AnimLayer.Words && !tools.SetMover(tools.Who(LinaNamed), true) && View().Offset == LineUpOffset.Zero && !tools.LineUpShowing);
+        AnimCheck($"apart: Line up stays off and says why (\"{view.LineUpTip()}\"), also as a command (\"{tools.Command("lineup")}\", \"{tools.Command("lineup reset")}\"), and with a companion who moves is to choose",
+            view.LineUpTip() == AnimLayer.Words && tools.Command("lineup") == AnimLayer.Words && tools.Command("lineup reset") == AnimLayer.Words && view.Chooses && View().Offset == LineUpOffset.Zero && !tools.LineUpShowing);
 
         // Five clicks ahead, one with Shift up, one with Shift round.
         for (var k = 0; k < 5; k++)
@@ -108,6 +109,83 @@ internal static partial class Shots
         var back = ApartOff(ApartWatched(scene, scene.Lina, 1f), without, scene.At, scene.Yaw, default);
         AnimCheck(FormattableString.Invariant($"apart: Reset has her where the animation does (\"{said}\", {back.Other * 1000f:F2} mm out), also with the arrows folded, and says so when she is (\"{tools.Command("adjust reset")}\")"),
             back is { User: < 1e-3f, Other: < 1e-3f, Moments: > 30 } && View().AtReal && said == "You are both as the animation has you again." && tools.Command("adjust reset") == "The animation has you both that way already.");
+    }
+
+    /// <summary> With a companion the user moves themselves as well, by the buttons as they are: both 6 cm up, one after the other, and that is there the next time. </summary>
+    private static void ApartMe(string root)
+    {
+        using var scene = new AnimScene(root, kept: "apart") { Heels = 0.08f, TheirHeels = 0.03f };
+        using var plain = new AnimScene(root, kept: "apart") { Heels = 0.08f, TheirHeels = 0.03f };
+        var (tools, config) = (scene.Game.Plugin.Tools, scene.Game.Config);
+        LineUpView View() => tools.ViewOf(tools.Who(LinaNamed)).LineUp;
+        plain.Click(AnimHug);
+        plain.Run(1f);
+        var without = ApartWatched(plain, plain.Lina, 2.1f);
+
+        // How far each of the two is from where they are without it, in the world, turned about the spot of the animation.
+        (float User, float Other, int Moments) Off(Dictionary<int, Vector3[]> with, LineUpOffset user, LineUpOffset other)
+        {
+            var (one, two, moments) = (0f, 0f, 0);
+            var facing = Quaternion.CreateFromAxisAngle(Vector3.UnitY, scene.Yaw * MathF.PI / 180f);
+            Vector3 Goes(Vector3 was, LineUpOffset by) => scene.At + Vector3.Transform(by.Local + Vector3.Transform(Vector3.Transform(was - scene.At, Quaternion.Conjugate(facing)), by.Turning), facing);
+            foreach (var (moment, now) in with)
+            {
+                if (!without.TryGetValue(moment, out var was))
+                    continue;
+                moments++;
+                for (var i = 0; i < 2; i++)
+                    (one, two) = (MathF.Max(one, Vector3.Distance(now[i], Goes(was[i], user))), MathF.Max(two, Vector3.Distance(now[2 + i], Goes(was[2 + i], other))));
+            }
+
+            return (one, two, moments);
+        }
+
+        scene.Click(AnimHug);
+        scene.Run(1f);
+        View().Toggle!();
+        var up = new LineUpOffset(0f, 0f, 0.06f, 0f);
+        for (var k = 0; k < 6; k++)
+            View().Nudge!(LineUpAxis.Up, 1, LineUpStep.Small);
+        scene.Run(0.9f);
+        var her = Off(ApartWatched(scene, scene.Lina, 2.1f), default, up);
+        View().Mover!(true);
+        var chosen = View();
+        var (moveMe, below) = (chosen.MoveMe, chosen.Offset);
+        for (var k = 0; k < 6; k++)
+            View().Nudge!(LineUpAxis.Up, 1, LineUpStep.Small);
+        scene.Run(0.9f);
+        var both = Off(ApartWatched(scene, scene.Lina, 2.1f), up, up);
+        var view = View();
+        AnimCheck(FormattableString.Invariant($"apart, both: she goes 6 cm up ({her.Other * 1000f:F2} mm out, the user {her.User * 1000f:F2}), then the arrows move the user, who is {-below.Up * 100f:F0} cm down for her, and 6 cm up both are at every moment ({both.User * 1000f:F2} and {both.Other * 1000f:F2} mm out); level again, and Reset has something to do ({!view.AtReal})"),
+            her is { User: < 1e-3f, Other: < 1e-3f, Moments: > 100 } && moveMe && below.Near(new LineUpOffset(0f, 0f, -0.06f, 0f)) && both is { User: < 1e-3f, Other: < 1e-3f, Moments: > 100 } && view is { MoveMe: true, AtReal: false } && view.Offset.Near(LineUpOffset.Zero));
+        AnimCheck($"apart, both: the words say so (\"{view.ButtonTip()}\", \"{view.MoverTip(true)}\"), and where the game has the user is never written", view.MoverTip(true).EndsWith(" Only on your screen.", StringComparison.Ordinal) && scene.Aria.Editor.DrawnAtCount == 0 && scene.Playing == AnimHug);
+
+        // Aside and round as well: she stays, whatever the user does.
+        View().Nudge!(LineUpAxis.Right, 1, LineUpStep.Small);
+        View().Nudge!(LineUpAxis.Turn, 1, LineUpStep.Big);
+        scene.Run(0.9f);
+        var own = scene.Layer.Apart.Own;
+        var aside = Off(ApartWatched(scene, scene.Lina, 2.1f), own, up);
+        AnimCheck(FormattableString.Invariant($"apart, both: the user a step aside and 15 degrees round ({own}): they are just there ({aside.User * 1000f:F2} mm out), and she has not moved ({aside.Other * 1000f:F2} mm)"), aside is { User: < 1.5e-3f, Other: < 1e-3f } && MathF.Abs(own.Turn - 15f) < 0.1f);
+
+        // Kept, and there again from the first moment; with the parts swapped the user stays there.
+        scene.Run(1.2f);
+        var kept = config.AnimApart is [{ } one] ? one : null;
+        scene.Service.Stop();
+        scene.Run(3f);
+        var home = scene.Untouched;
+        scene.Click(AnimHug);
+        var first = scene.Layer.Apart.Own;
+        scene.Run(1f);
+        var again = Off(ApartWatched(scene, scene.Lina, 2.1f), own, up);
+        AnimCheck(FormattableString.Invariant($"apart, both: over, both are as the game has them ({home}); the next time both are there from the first moment ({again.User * 1000f:F2} and {again.Other * 1000f:F2} mm out)"),
+            home && kept != null && kept.Me().Near(own) && first.Near(own) && again is { User: < 2e-3f, Other: < 2e-3f, Moments: > 100 });
+
+        View().Reset!();
+        scene.Run(1f);
+        var back = Off(ApartWatched(scene, scene.Lina, 2.1f), default, default);
+        scene.Run(1.2f);
+        AnimCheck(FormattableString.Invariant($"apart, both: Reset has both where the animation does ({back.User * 1000f:F2} and {back.Other * 1000f:F2} mm out), and nothing of it is kept"), back is { User: < 1e-3f, Other: < 1e-3f } && View().AtReal && config.AnimApart is null or { Count: 0 });
     }
 
     private static void ApartKept(string root)
@@ -152,6 +230,7 @@ internal static partial class Shots
         AnimCheck(FormattableString.Invariant($"apart: with the parts swapped the second is as far from the first, so for the user she is now {swapped.Right * 100f:F0} cm to the right ({(hers - user).X * 100f:F1} cm before, {(after - scene.OffSpot(scene.Aria)).X * 100f:F1} after), and nobody leaps ({most * 1000f:F0} mm in a frame)"),
             swapped.Near(set.Inverse()) && MathF.Abs((hers - user).X - 0.06f) < 0.005f && MathF.Abs((after - scene.OffSpot(scene.Aria)).X + 0.06f) < 0.005f && most < 0.13f && Kept(1, set));
         scene.Service.Swap();
+        scene.Until(static () => false, 60);
         scene.Run(1f);
 
         View().Nudge!(LineUpAxis.Up, 1, LineUpStep.Small);

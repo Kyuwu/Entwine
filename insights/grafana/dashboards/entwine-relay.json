@@ -1322,7 +1322,7 @@
       "id": 25,
       "type": "timeseries",
       "title": "Memory",
-      "description": "The container may take 512 MB.",
+      "description": "The container may take 768 MB.",
       "datasource": {
         "type": "prometheus",
         "uid": "entwine-prometheus"

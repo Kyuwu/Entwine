@@ -321,6 +321,66 @@ internal sealed class LineUpState
     /// <summary> Where the one who moves really is, in the frame of <see cref="Rows"/>; from where the partner really is against the user. </summary>
     public LineUpOffset RealRows(in LineUpOffset partnerAgainstUser) => Still.Inverse().Then(MoveSelf ? partnerAgainstUser.Inverse() : partnerAgainstUser);
 
+    /// <summary> Where each of the two is to be against where the user really is, from where the partner really is against them; or, with <paramref name="shown"/>, where the drawing has them right now. For a
+    /// companion: that one is put there, and does not only look it. </summary>
+    public (LineUpOffset Me, LineUpOffset Them) Spots(in LineUpOffset partnerAgainstUser, bool shown = false)
+    {
+        var (still, rows) = shown ? (StillShown, Shown) : (Still, Rows);
+        if (!MoveSelf)
+            return (still, still.Then(rows));
+
+        var them = partnerAgainstUser.Then(still);
+        return (them.Then(rows), them);
+    }
+
+    /// <summary> Where the user is to be against where they really are, as this line-up has them, by where the partner was seen last. </summary>
+    public LineUpOffset Me => real is { } seen ? Spots(seen).Me : MoveSelf ? LineUpOffset.Zero : Still;
+
+    /// <summary> As good as where the user really is: what rounding to the record's steps leaves of it. </summary>
+    public static bool AtHome(in LineUpOffset me) => me.Local.LengthSquared() < 0.0012f * 0.0012f && MathF.Abs(me.Turn) < 0.08f;
+
+    /// <summary> For a companion: this line-up has the user's own body somewhere else, or is on its way there or back. </summary>
+    public bool HasMe => (On || Showing) && (MoveSelf || Still != LineUpOffset.Zero || StillShown != LineUpOffset.Zero);
+
+    /// <summary> For a companion, which stood at <paramref name="home"/>: the user is where another line-up had them until now, and from now on this one has them; nothing for nowhere else, and then it has only the
+    /// companion. That one stays where it is, and is the one who moves. </summary>
+    public void TakeOver(in LineUpOffset home, in LineUpOffset me, in LineUpOffset meShown)
+    {
+        var (them, shown) = (Spots(home).Them, Spots(home, shown: true).Them);
+        (MoveSelf, Still, StillShown) = (false, me.Clamped().Quantized(), meShown);
+        (Offset, Mine) = (Still.Inverse().Then(them).Clamped().Quantized(), true);
+        Shown = meShown.Inverse().Then(shown);
+        SentHome = false;
+        if (glide < 1f)
+            Glide();
+        Changed();
+    }
+
+    /// <summary> The user is on their way back to where they really are (<see cref="SendMeHome"/>). </summary>
+    public bool SentHome { get; private set; }
+
+    /// <summary> For a companion: the user goes back to where they really are, and the companion stays where it was put. To be called every frame until <see cref="HasMe"/> is over: then the user is there, and this
+    /// line-up has only the companion. </summary>
+    public void SendMeHome(in LineUpOffset home)
+    {
+        var there = AtHome(Spots(home).Me) && AtHome(Spots(home, shown: true).Me);
+        if (!Showing || there || SentHome && glide >= 1f && Shown == Rows)
+        {
+            TakeOver(home, LineUpOffset.Zero, LineUpOffset.Zero);
+            return;
+        }
+
+        if (SentHome)
+            return;
+
+        See(home);
+        if (!MoveSelf)
+            Swap();
+        Place(Spots(home).Them.Inverse());
+        Glide();
+        SentHome = true;
+    }
+
     public ushort Rev { get; private set; }
 
     /// <summary> The partner's plugin run whose word this state last took in (see <see cref="LineUpShared.From"/>); 0 before any. </summary>
@@ -398,6 +458,7 @@ internal sealed class LineUpState
             return;
 
         On = on;
+        SentHome = false;
         if (on)
             (Still, Lined) = (LineUpOffset.Zero, false);
         placed = false;
@@ -410,12 +471,13 @@ internal sealed class LineUpState
     public bool Nudge(LineUpAxis axis, int direction, LineUpStep step) => Place(Rows.Nudged(axis, direction, step));
 
     /// <summary> The one who moves straight to a spot, as the rows have it: dragged or typed. It is kept in the rows' own frame, so many small steps never add up to a drift. </summary>
-    public bool Place(LineUpOffset rows)
+    /// <param name="exact"> Not on the record's steps: for a companion that is counted from where another line-up has the user, whose own steps lie askew to these. </param>
+    public bool Place(LineUpOffset rows, bool exact = false)
     {
         if (!rows.IsFinite)
             return false;
 
-        var next = rows.Clamped().Quantized();
+        var next = exact ? rows.Clamped() : rows.Clamped().Quantized();
         if (next == Rows && Mine != MoveSelf)
             return false;
 
@@ -463,22 +525,23 @@ internal sealed class LineUpState
         if (!rows.IsFinite || (Still == LineUpOffset.Zero && Rows.Near(rows)))
             return false;
 
-        (Still, Lined) = (LineUpOffset.Zero, false);
+        (Still, Lined, SentHome) = (LineUpOffset.Zero, false, false);
         if (!Place(rows))
             Changed();
         Glide();
         return true;
     }
 
-    /// <summary> The one who moves exactly on the other's spot, facing the same way. </summary>
-    public bool LineUp()
+    /// <summary> The one who moves exactly on the other's spot, facing the same way. <paramref name="at"/>: where another line-up has the user, for a companion to be put there. </summary>
+    public bool LineUp(LineUpOffset at = default)
     {
-        if (Exact)
+        if (at == LineUpOffset.Zero ? Exact : View.Near(at))
             return false;
 
-        (Offset, Mine) = (LineUpOffset.Zero, true);
+        (Offset, Mine, SentHome) = (at, true, false);
         Glide();
         Changed();
+        Lined |= On;
         return true;
     }
 

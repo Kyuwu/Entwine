@@ -35,6 +35,7 @@ internal static unsafe partial class PairingChecks
             LineUpThroughTheMode();
             LineUpMovedAway();
             LineUpCompanion();
+            LineUpTwoCompanions();
             LineUpCompanionNudges();
             LineUpTwoScreens();
             LineUpRestart();
@@ -621,6 +622,161 @@ internal static unsafe partial class PairingChecks
         card = scene.Card();
         Check($"line up with a companion: it is asked to stand on Aria's spot ({asked.Ask.Spot}, weight {asked.Ask.Weight:F2}), none of its bones written, drawn here and told to pairs who see your companions (\"{card.LineUp.Reach()}\")",
             asked.Ask.Weight == 1f && asked.Ask.Spot.Length() < 1e-4f && scene.Hers.PoseIsUntouched(out _) && card.LineUp.Alone && card.LineUp.Companion && card.LineUp.Reach() == "Your pairs see it too");
+
+        // And the user themselves: the companion stays where it was put, and pairs are told where the user is.
+        card.LineUp.Reset!();
+        scene.Frames(60);
+        var told = scene.Tools.TryShareSpot(out _, out _, out _, out _);
+        var stood = Asked().Spot;
+        card = scene.Card();
+        card.LineUp.Mover!(true);
+        for (var k = 0; k < 5; k++)
+            card.LineUp.Nudge!(LineUpAxis.Up, 1, LineUpStep.Small);
+        scene.Frames(60);
+        card = scene.Card();
+        var mine = scene.Mine.WorldNow("n_root");
+        var shares = scene.Tools.TryShareSpot(out var withIndex, out _, out var companion, out var said);
+        Check(FormattableString.Invariant($"adjust with a companion, the arrows move Aria: she is drawn 5 cm up ({mine.Y * 100f:F1}), it stays where it stood ({Vector3.Distance(Asked().Spot, stood) * 1000f:F2} mm), none of its bones written; pairs are told where she is, with nobody, and nothing before she moved ({LineUpMath.Describe(said.Offset)})"),
+            card.LineUp is { MoveMe: true, On: true, AtReal: false } && MathF.Abs(mine.Y - 0.05f) < 2e-3f && MathF.Abs(mine.X) + MathF.Abs(mine.Z) < 2e-3f && Vector3.Distance(Asked().Spot, stood) < 1e-3f && scene.Hers.PoseIsUntouched(out _)
+            && !told && shares && companion && withIndex == -1 && said is { On: true, Moves: false } && MathF.Abs(said.Offset.Up - 0.05f) < 1.5e-3f && card.LineUp.MoverTip(true).EndsWith(" Your pairs see it too.", StringComparison.Ordinal));
+        card.LineUp.Reset!();
+        scene.Frames(60);
+        mine = scene.Mine.WorldNow("n_root");
+        var reset = scene.Card().LineUp.AtReal && mine.Length() < 1.5e-3f && !scene.Tools.TryShareSpot(out _, out _, out _, out _);
+        card.LineUp.Toggle!();
+        scene.Frames(60);
+        Check($"adjust with a companion: Reset has both where they are, and let go nothing is left of it", reset && scene.Mine.PoseIsUntouched(out _) && !scene.Tools.LineUpShowing);
+    }
+
+    /// <summary> Two companions and a person: the user's own body is in one line-up at a time, goes over without a leap, and by where it is drawn the others go. </summary>
+    private static void LineUpTwoCompanions()
+    {
+        using var scene = new LineUpScene(adult: false, SetupSource.Debug, companion: true);
+        using var second = FakeCharacter.WithSockets(new Vector3(-1f, 0f, 0.8f), 200f);
+        using var third = FakeCharacter.WithSockets(new Vector3(0.9f, 0f, -0.8f), 30f);
+        var tali = scene.Game.Add("Tali", second, SetupSource.Debug);
+        tali.Member.FromCompanion = true;
+        scene.Game.Seat(tali, 7, 1007);
+        var mira = scene.Game.Add("Mira Sol", third, SetupSource.None);
+        scene.Game.Seat(mira, 9, 1009);
+        scene.Frames(3);
+        var asks = (System.Collections.IDictionary)typeof(Entwine.Companions.CompanionService).GetField("lineUpAsks", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(scene.Game.Companions)!;
+        Vector3 Asked(string name) => asks.Contains(name) ? (((CompanionLineUp Ask, long At))asks[name]!).Ask.Spot : new Vector3(float.NaN);
+        LineUpView Card(string name) => scene.Tools.ViewOf(scene.Tools.Who(name)).LineUp;
+        var (most, last) = (0f, scene.Mine.WorldNow("n_root"));
+        void Frames(int count)
+        {
+            for (var k = 0; k < count; k++)
+            {
+                scene.Frames(1);
+                var now = scene.Mine.WorldNow("n_root");
+                (most, last) = (MathF.Max(most, Vector3.Distance(now, last)), now);
+            }
+        }
+
+        Vector3 Me() => scene.Mine.WorldNow("n_root");
+
+        // On with Tali once before: which of them was the first is not to matter.
+        Card("Tali").Toggle!();
+        Frames(30);
+        Card("Tali").Toggle!();
+        Frames(30);
+        Card("Lina").Toggle!();
+        Frames(30);
+        Card("Lina").Mover!(true);
+        Card("Lina").LineUp!();
+        Frames(60);
+        var onLina = Vector3.Distance(Me(), LineUpScene.MiraAt) < 2e-3f;
+        most = 0f;
+        Card("Tali").Toggle!();
+        Frames(30);
+        var stays = Vector3.Distance(Asked("Tali"), new Vector3(-1f, 0f, 0.8f)) < 2e-3f && most < 1e-4f && Card("Tali") is { MoveMe: false, AtReal: true, On: true };
+        Card("Tali").LineUp!();
+        Frames(60);
+        Check(FormattableString.Invariant($"adjust with two companions: the user is drawn on Lina's spot; Tali, on as well, stays where she stands, and lined up she goes to where the user is drawn ({Vector3.Distance(Asked("Tali"), LineUpScene.MiraAt) * 1000f:F2} mm off) and not to where the game has them"),
+            onLina && stays && Vector3.Distance(Asked("Tali"), LineUpScene.MiraAt) < 2e-3f && Card("Tali").Exact && most < 1e-4f);
+
+        // Dragged a millimetre at a time from the user, who is drawn at an angle: straight on, and nothing to the side.
+        Card("Lina").Nudge!(LineUpAxis.Turn, 1, LineUpStep.Big);
+        Card("Lina").Nudge!(LineUpAxis.Turn, 1, LineUpStep.Big);
+        Frames(60);
+        Card("Tali").LineUp!();
+        for (var k = 1; k <= 300; k++)
+            Card("Tali").Place!(Card("Tali").Offset.With(LineUpAxis.Forward, k * 0.0004f), false);
+        var dragged = Card("Tali").Offset;
+        for (var k = 0; k < 20; k++)
+            Card("Tali").Nudge!(LineUpAxis.Forward, 1, LineUpStep.Fine);
+        var clicked = Card("Tali").Offset;
+        Frames(60);
+        var (front, side) = (Asked("Tali") - Me(), Card("Tali"));
+        Check(FormattableString.Invariant($"adjust with two companions: Tali dragged 12 cm ahead of the user, who is drawn at an angle, by a fraction of a millimetre at a time goes straight ahead ({dragged}), and twenty of the finest clicks are 2 cm more ({clicked}, {front.Length() * 100f:F1} cm from the user)"),
+            dragged.Near(new LineUpOffset(0.12f, 0f, 0f, 0f)) && clicked.Near(new LineUpOffset(0.14f, 0f, 0f, 0f)) && MathF.Abs(front.Length() - 0.14f) < 2e-3f && side.MeElsewhere);
+
+        // Back, and now the arrows with Tali move the user.
+        Card("Tali").Reset!();
+        Frames(60);
+        var words = Card("Tali").ResetTip();
+        Check($"adjust with two companions: back she is where she was, which says nothing of the user (\"{words}\", \"{scene.Tools.Command("adjust reset Tali")}\")",
+            words == "Tali did not move." && Vector3.Distance(Asked("Tali"), new Vector3(-1f, 0f, 0.8f)) < 2e-3f && Card("Tali").AtReal);
+        var (lina, taliAt) = (Asked("Lina"), Asked("Tali"));
+        most = 0f;
+        Card("Tali").Mover!(true);
+        Frames(30);
+        var leap = most;
+        var (was, over) = (Me(), Card("Tali").MoveMe && !Card("Lina").MoveMe);
+        for (var k = 0; k < 5; k++)
+            Card("Tali").Nudge!(LineUpAxis.Up, 1, LineUpStep.Small);
+        Frames(60);
+        var one = scene.Tools.TryShareSpot(out _, out _, out var companion, out var said);
+        Check(FormattableString.Invariant($"adjust with two companions: Me with Tali takes the user over from Lina's without a leap ({leap * 1000f:F2} mm), 5 cm up is 5 cm up from there ({(Me() - was).Y * 100f:F1}), both companions stay ({Vector3.Distance(Asked("Lina"), lina) * 1000f:F2} and {Vector3.Distance(Asked("Tali"), taliAt) * 1000f:F2} mm), and pairs are told the one place where the user is"),
+            over && leap < 2e-3f && Vector3.Distance(Me() - was, new Vector3(0f, 0.05f, 0f)) < 2e-3f && Vector3.Distance(Asked("Lina"), lina) < 2e-3f && Vector3.Distance(Asked("Tali"), taliAt) < 2e-3f
+            && one && companion && Vector3.Distance(said.Offset.Local, Me()) < 3e-3f && Card("Lina").On && Card("Tali").On);
+
+        // A person's goes first.
+        most = 0f;
+        Card("Mira Sol").Toggle!();
+        Frames(60);
+        var tali2 = Card("Tali");
+        var refused = !scene.Tools.SetMover(scene.Tools.Who("Tali"), true);
+        Check(FormattableString.Invariant($"adjust with a person on top: the user goes home softly ({most * 1000f:F0} mm in a frame, {Me().Length() * 1000f:F2} mm off), both companions stay, and who moves with them is not to choose meanwhile (\"{tali2.MoverTip(true)}\")"),
+            Card("Mira Sol").On && most is > 1e-3f and < 0.2f && Me().Length() < 2e-3f && Vector3.Distance(Asked("Lina"), lina) < 3e-3f && Vector3.Distance(Asked("Tali"), taliAt) < 3e-3f
+            && tali2 is { MoveMe: false, MeTaken: "Mira" } && refused && tali2.MoverTip(true) == "Adjust is on with Mira too. Move yourself there.");
+
+        Card("Mira Sol").Mover!(true);
+        Card("Mira Sol").LineUp!();
+        Frames(60);
+        var onMira = Vector3.Distance(Me(), new Vector3(0.9f, 0f, -0.8f)) < 2e-3f;
+        Card("Lina").LineUp!();
+        Frames(60);
+        Check("adjust with a person on top: moved there the user is on that one's spot, that line-up stays on, and a companion lined up goes there too",
+            onMira && Card("Mira Sol") is { On: true, MoveMe: true } && Vector3.Distance(Asked("Lina"), new Vector3(0.9f, 0f, -0.8f)) < 3e-3f);
+
+        // On and off again right away, while the user is still on the way back: they get there, and then the arrows do what they did.
+        Card("Mira Sol").Toggle!();
+        Frames(60);
+        Card("Lina").Mover!(true);
+        Card("Lina").Nudge!(LineUpAxis.Up, 1, LineUpStep.Big);
+        Frames(60);
+        var up = Me().Y;
+        Card("Mira Sol").Toggle!();
+        Frames(4);
+        var busy = scene.Tools.LineUp(scene.Tools.Who("Lina"), orLetGo: false).Words;
+        Card("Mira Sol").Toggle!();
+        most = 0f;
+        Frames(60);
+        var there = Me().Length();
+        Card("Lina").Mover!(true);
+        Card("Lina").Nudge!(LineUpAxis.Up, 1, LineUpStep.Big);
+        Frames(60);
+        Check(FormattableString.Invariant($"adjust with a person on and off again at once: the user gets home ({up * 100f:F0} cm up before, {there * 1000f:F2} mm after, {most * 1000f:F0} mm in a frame at the most; \"{busy}\"), and the arrows with Lina move them again ({Me().Y * 100f:F1} cm)"),
+            up > 0.045f && there < 2e-3f && busy == "Wait until you are back." && Card("Lina").MoveMe && MathF.Abs(Me().Y - 0.05f) < 2e-3f);
+        Card("Mira Sol").Toggle!();
+        Frames(60);
+
+        foreach (var name in new[] { "Mira Sol", "Lina", "Tali" })
+            Card(name).Toggle!();
+        Frames(60);
+        Check("adjust with all three let go: nothing is left of it", !scene.Tools.LineUpShowing && scene.Mine.PoseIsUntouched(out _) && third.PoseIsUntouched(out _));
     }
 
     /// <summary> Two paired plugins, intimate mode and adult content off, pets and holds off: a press on one screen reaches the other. </summary>

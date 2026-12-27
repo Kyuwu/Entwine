@@ -75,10 +75,10 @@ services:
       - relay-data:/data
     networks:
       - web
-    # Filled to the brim the boxes take about 230 MB. A held read keeps only its small question (bodies are capped
+    # Filled to the brim the boxes take about 410 MB. A held read keeps only its small question (bodies are capped
     # at 16 KB and read whole first), so even 4000 of them add little. .NET keeps its heap to three quarters of
     # this. In practice it uses a small fraction of that.
-    mem_limit: 512m
+    mem_limit: 768m
     cpus: 1.0
     pids_limit: 512
     # It writes nothing but /data (and the runtime a little in /tmp).

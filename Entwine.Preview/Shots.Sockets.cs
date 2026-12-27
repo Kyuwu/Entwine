@@ -65,7 +65,7 @@ internal static partial class Shots
         var mouthPicks = -1;
         var mouthPress = PickResult.Taken;
         var mouthPick = SocketPick.None;
-        var inMouth = new PickSockets("Vagina", "Anus", SocketPick.None, false, false, Elsewhere: true);
+        var inMouth = new PickSockets("Vagina", "Anus", SocketPick.None, false, false, Elsewhere: true, Mouth: true);
         var mouth = Run(BothInReach, true, run =>
         {
             run.PickSocket(SocketPick.Anus).Wait(2f);
@@ -78,6 +78,7 @@ internal static partial class Shots
             mouthPick = run.State.Socket.Pick;
         });
         var mouthEntered = Run(inMouth, false, _ => { });
+        var onlyMouth = Run(new PickSockets(string.Empty, string.Empty, SocketPick.None, false, false, Elsewhere: true, Mouth: true, Finishes: true), false, _ => { });
         var back = Run(BothInReach, true, run =>
         {
             run.PickSocket(SocketPick.Anus).Wait(2f);
@@ -99,6 +100,8 @@ internal static partial class Shots
         Check($"with the plug in the mouth there is no row and no line about it, and a press does nothing ({mouthPress}); the pick stays ({mouthPick})",
             mouth is { ShowSockets: false, MayPickSocket: false, SocketNote.Length: 0, SocketUsed.Length: 0 } && mouthPress == PickResult.NotNow && mouthPicks == 1 && mouthPick == SocketPick.Anus
             && mouthEntered is { ShowSockets: false, SocketUsed.Length: 0 });
+        Check("in the mouth the menu knows that it is there, also of a body with nothing but a mouth, and out of it no more",
+            mouth.InMouth && mouthEntered.InMouth && onlyMouth is { InMouth: true, ShowSockets: false, ShowFinish: true } && !back.InMouth && !giver.InMouth && !none.InMouth);
         Check("back out of the mouth and into the anus, the row is there again with the anus lit", back is { ShowSockets: true, MayPickSocket: true, SocketPicked: 1, SocketIn: 1, SocketNote.Length: 0 });
 
         Check($"any plug has Outside as a third pill; a penis has a Finish row too, Inside lit ({finish.SocketNames[2]}, pull out {finish.PullOut})",
@@ -124,6 +127,7 @@ internal static partial class Shots
         Alone("intimate-menu-sockets-7-long-names", renamed);
         Alone("intimate-menu-sockets-8-large", giver, 1.5f);
         Alone("intimate-menu-sockets-10-in-the-mouth", mouth);
+        Alone("intimate-menu-sockets-10b-only-the-mouth", onlyMouth);
         Alone("intimate-menu-sockets-11-back-from-the-mouth", back);
         Alone("intimate-menu-sockets-13-partner-picked", told);
         Alone("intimate-menu-sockets-14-entered-picks", takerPicks);

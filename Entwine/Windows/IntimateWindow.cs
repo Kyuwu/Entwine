@@ -803,12 +803,18 @@ internal sealed partial class IntimateWindow : Window
     }
     internal Vector2 AimAt;
 
+    private static readonly string[] MouthName = ["Mouth"];
+
+    /// <summary> Where that one is, for the preview's checks; nowhere while it does not show. </summary>
+    internal readonly Vector2[] MouthAt = new Vector2[1];
+
     /// <summary> At the bottom: where it goes (the body's sockets, or outside) and how the climax ends, each as one small bar; the one picked (or else the one in use) lit. </summary>
     private bool DrawSockets()
     {
         Array.Clear(SocketAt);
+        Array.Clear(MouthAt);
         FinishAt[0] = FinishAt[1] = AimAt = Vector2.Zero;
-        if (view.Solo || (!view.ShowSockets && !view.ShowFinish))
+        if (view.Solo || (!view.ShowSockets && !view.ShowFinish && !view.InMouth))
             return false;
 
         var width = Width * S;
@@ -846,6 +852,17 @@ internal sealed partial class IntimateWindow : Window
                 view.PickSocket?.Invoke(clicked);
 
             GuideMarks.Rect("menu-into", min, min + new Vector2(width, height));
+            ImGui.SetCursorScreenPos(min);
+            ImGui.Dummy(new Vector2(width, height));
+        }
+        else if (view.InMouth)
+        {
+            // The one place it is in, with nothing to pick.
+            Span<int> ids = [0];
+            Span<bool> reach = [false];
+            var min = ImGui.GetCursorScreenPos();
+            list.AddText(new Vector2(min.X, MathF.Round(min.Y + (height - line) * 0.5f)), Theme.U32(Theme.Faint), SocketsLabel);
+            DrawPills("mouth", min, ImGui.CalcTextSize(SocketsLabel).X + 16f * S, MouthName, ids, 0, false, reach, 0, MouthAt, out _);
             ImGui.SetCursorScreenPos(min);
             ImGui.Dummy(new Vector2(width, height));
         }
