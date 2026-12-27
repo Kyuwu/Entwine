@@ -157,6 +157,57 @@ internal static partial class PairingChecks
             Check("everyone: with the real one removed on both sides they are light pairs again", UntilAll(all, () => TrustOf(aria, MiraAt) == Trust.Stranger && TrustOf(mira, AriaAt) == Trust.Stranger, 8000));
 
             aria.Pairing.SetStage(PairStage.AutoAsk);
+            var requested = false;
+            void Asks() => requested |= all.Any(game => game.Pairing.Requests.Count > 0 || game.Pairing.Session != null);
+
+            // Two who are a real pair, and one ends it: on the other one's list it stays, and yet Everyone goes on between them, without a request. Off for a moment, as the main switch, is no end.
+            foreach (var game in all)
+                game.Pairing.SetStage(PairStage.ByHand);
+            LiveAll(all, 700, Asks);
+            var secret = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+            aria.Config.Links = [new PairLink { Identity = mira.Identity, Name = "Mira Sol", World = FakeGame.HomeWorldName, Mine = aria.Identity, Secret = secret }];
+            mira.Config.Links = [new PairLink { Identity = aria.Identity, Name = "Aria Vale", World = FakeGame.HomeWorldName, Mine = mira.Identity, Secret = secret }];
+            foreach (var game in new[] { aria, mira })
+                game.Pairing.SetStage(PairStage.Everyone);
+            var paired = UntilAll(all, () => TrustOf(aria, MiraAt) == Trust.Pair && TrustOf(mira, AriaAt) == Trust.Pair, 8000, Asks);
+            aria.Config.Enabled = false;
+            LiveAll(all, 2500, Asks);
+            var stays = mira.Pairing.LightsHere.Count == 0 && aria.Pairing.LightsHere.Count == 0;
+            aria.Config.Enabled = true;
+            Check($"everyone: a real pair is one on Everyone too, also while one of the two has Entwine off ({paired}, {stays})", paired && stays && UntilAll(all, () => TrustOf(mira, AriaAt) == Trust.Pair && Got(mira, AriaAt) != null, 8000, Asks));
+
+            aria.Pairing.Remove(aria.Config.Links![0]);
+            var goes = UntilAll(all, () => Got(aria, MiraAt) != null && Got(mira, AriaAt) != null && TrustOf(aria, MiraAt) is Trust.Stranger or Trust.Light && TrustOf(mira, AriaAt) is Trust.Stranger or Trust.Light, 8000, Asks);
+            LiveAll(all, 1200, Asks);
+            var ended = mira.Config.Links is [var left] && mira.Pairing.StatusOf(left).Received is { Length: 0 };
+            Check($"everyone: one ends a real pair, the other one still has it on the list: without a request the two go on through Everyone, on both screens ({goes}), and it stays so; on that list it reads as ended ({ended})",
+                goes && !requested && ended && mira.Pairing.LightsHere is [_] && aria.Pairing.LightsHere is [_] && Got(mira, AriaAt) != null && Got(aria, MiraAt) != null);
+
+            // A new real pair between the two takes its place again.
+            secret = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+            aria.Config.Links = [new PairLink { Identity = mira.Identity, Name = "Mira Sol", World = FakeGame.HomeWorldName, Mine = aria.Identity, Secret = secret }];
+            mira.Config.Links = [new PairLink { Identity = aria.Identity, Name = "Aria Vale", World = FakeGame.HomeWorldName, Mine = mira.Identity, Secret = secret }];
+            Check("everyone: paired for real again, that is what counts on both screens", UntilAll(all, () => TrustOf(aria, MiraAt) == Trust.Pair && TrustOf(mira, AriaAt) == Trust.Pair && aria.Pairing.LightsHere.Count == 0 && mira.Pairing.LightsHere.Count == 0, 8000, Asks));
+            (aria.Config.Links, mira.Config.Links) = ([], []);
+            UntilAll(all, () => aria.Pairing.LightsHere is [_] && mira.Pairing.LightsHere is [_] && Got(mira, AriaAt) != null, 8000);
+
+            // The same two through a sync plugin as well: Auto-ask goes on underneath, and asks nobody about whom Everyone has. About somebody who is on Auto-ask only it does.
+            requested = false;
+            foreach (var (game, at) in new[] { (aria, MiraAt), (mira, AriaAt), (nym, AriaAtNym) })
+                game.SyncPlugins[Lightless] = () => game.Players.Where(player => player.ObjectIndex == at || (game == aria && player.ObjectIndex == NymAt)).Select(player => player.Address).ToList();
+            foreach (var game in new[] { aria, mira })
+                game.Pairing.SetStage(PairStage.ByHand);
+            LiveAll(all, 700);
+            foreach (var game in new[] { aria, mira })
+                game.Pairing.SetStage(PairStage.Everyone);
+            var quiet = UntilAll(all, () => aria.Pairing.LightsHere is [_] && mira.Pairing.LightsHere is [_] && Got(mira, AriaAt) != null, 8000, Asks);
+            LiveAll(all, 2500, Asks);
+            Check($"everyone: nobody is asked about somebody Everyone has, though a sync plugin syncs the two ({quiet}, asked {requested})", quiet && !requested);
+            nym.Pairing.SetStage(PairStage.AutoAsk);
+            Check("everyone: about one who is on Auto-ask only the user is asked as ever", UntilAll(all, () => aria.Pairing.Requests.Exists(request => request.Auto && request.Identity == nym.Identity) || nym.Pairing.Requests.Exists(request => request.Auto && request.Identity == aria.Identity), 8000));
+            nym.Pairing.SetStage(PairStage.ByHand);
+
+            aria.Pairing.SetStage(PairStage.AutoAsk);
             aria.PairingTick();
             Check("everyone: a stage lower they are gone at once here, and soon there", aria.Deformer.Links.Count == 0 && aria.Pairing.LightsHere.Count == 0 && UntilAll(all, () => mira.Deformer.Links.Count == 0, 8000));
             Check("everyone: stages and switches agree", aria.Config is { Stage: PairStage.AutoAsk, Everyone: false, AutoPair: true, PairingEnabled: true });

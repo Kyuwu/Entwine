@@ -1,6 +1,21 @@
 {
   "versions": [
     {
+      "number": "1.9.2.1",
+      "date": "December 27th 2026",
+      "tagline": "Everyone means everyone",
+      "sections": [
+        {
+          "title": "Fixes",
+          "items": [
+            "On Everyone you are no longer asked to send a pair request to somebody Everyone paired you with already. Auto-ask still asks about people who are not on Everyone.",
+            "Everyone also finds somebody you were paired with before. When only one of you had removed the other, it stayed on \"Their setup is on its way\". The one who was removed needs this version for it.",
+            "When nothing of somebody comes in, their row on the Pairs page says what may be the reason."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.9.2.0",
       "date": "December 27th 2026",
       "tagline": "Everyone near sees it now",
@@ -16,7 +31,7 @@
         {
           "title": "Intimate mode",
           "adult": true,
-          "picture": "1.9.2-watches",
+          "picture": "1.9.2-menu",
           "items": [
             "What a round does to the two of you now shows for every pair near who has adult content on, as it happens: the pace, the climax and pulling out. There is no switch for it.",
             "Your two emotes go at your pace and in step on their screen as well.",

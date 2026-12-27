@@ -47,6 +47,12 @@ internal sealed class Strangers
         public ulong MyId, TheirId;
         public PairLink? Link;
         public long NearAt, MarkedAt;
+
+        /// <summary> A real pair here still, which they ended (<see cref="NearbyPlayer.Ended"/>); and that they left a setup for the user as for somebody who is no pair of theirs, so it is over there for sure. </summary>
+        public bool Ended, Proven;
+
+        /// <summary> A light pair to go by. </summary>
+        public bool Counts => Link != null && (!Ended || Proven);
     }
 
     private readonly IMailbox mailbox;
@@ -59,6 +65,9 @@ internal sealed class Strangers
     private byte[] device = [];
     private NearbyPlayer[] nearby = [];
     private readonly Dictionary<string, Known> known = new(StringComparer.Ordinal);
+
+    /// <summary> Who of the players nearby was looked up since they came near: of the others nobody knows yet whether they are on it too. </summary>
+    private readonly HashSet<string> looked = new(StringComparer.Ordinal);
 
     /// <summary> How many of those are left for each player, and as of when. Apart from <see cref="known"/>, or a mark taken back in between would begin it anew. </summary>
     private readonly Dictionary<string, (double Left, long At)> makes = new(StringComparer.Ordinal);
@@ -95,6 +104,7 @@ internal sealed class Strangers
             {
                 known.Clear();
                 makes.Clear();
+                looked.Clear();
             }
 
             (on, me, device, myId) = (switchedOn, identity, deviceSecret ?? [], id);
@@ -106,9 +116,10 @@ internal sealed class Strangers
             {
                 nearby[i] = playersNearby[i];
                 if (known.TryGetValue(nearby[i].Identity, out var one))
-                    one.NearAt = now;
+                    (one.NearAt, one.Ended) = (now, nearby[i].Ended);
             }
 
+            looked.RemoveWhere(who => !Array.Exists(nearby, player => player.Identity == who));
             List<string>? gone = null;
             foreach (var (who, one) in known)
             {
@@ -125,6 +136,13 @@ internal sealed class Strangers
                     makes.Remove(who);
             }
         }
+    }
+
+    /// <summary> This player is on it too, or is near and was not looked up yet: nobody is to ask the user about them. </summary>
+    public bool Comes(string identity)
+    {
+        lock (gate)
+            return On && (known.TryGetValue(identity, out var one) ? one.Link != null : Array.Exists(nearby, player => player.Identity == identity) && !looked.Contains(identity));
     }
 
     /// <summary> Lets somebody go at once: kept away by the user, or a real pair now. </summary>
@@ -160,13 +178,13 @@ internal sealed class Strangers
                 foreach (var player in nearby)
                 {
                     near.Add(player.Identity);
-                    if (links.Count < Most && known.TryGetValue(player.Identity, out var one) && one.Link is { } link)
+                    if (links.Count < Most && known.TryGetValue(player.Identity, out var one) && one is { Counts: true, Link: { } link })
                         links.Add(link);
                 }
 
                 foreach (var (who, one) in known)
                 {
-                    if (links.Count < Most && !near.Contains(who) && one.Link is { } link)
+                    if (links.Count < Most && !near.Contains(who) && one is { Counts: true, Link: { } link })
                         links.Add(link);
                 }
 
@@ -179,7 +197,40 @@ internal sealed class Strangers
     public async Task StepAsync(CancellationToken cancel)
     {
         await MarkAsync(cancel).ConfigureAwait(false);
-        await LookAsync(cancel).ConfigureAwait(false);
+        if (await LookAsync(cancel).ConfigureAwait(false))
+            await ProveAsync(cancel).ConfigureAwait(false);
+    }
+
+    /// <summary> Somebody who is a real pair here still, and ended it, becomes a light one once a setup of theirs lies where only those get one who are no pair of theirs. An empty last word alone says too little: it
+    /// also comes from one who only switched something off, and that is a pair as ever. </summary>
+    private async Task ProveAsync(CancellationToken cancel)
+    {
+        List<(string Who, byte[] Secret, string Address)>? asks = null;
+        lock (gate)
+        {
+            if (!On)
+                return;
+
+            foreach (var (who, one) in known)
+            {
+                if (one is { Ended: true, Proven: false, Link: { } link } && link.SecretBytes() is { } secret)
+                    (asks ??= []).Add((who, secret, PairCrypto.BoxAddress(secret, who)));
+            }
+        }
+
+        if (asks == null)
+            return;
+
+        var read = await mailbox.ReadAsync(MailKind.Box, asks.ConvertAll(static ask => ask.Address), null, cancel).ConfigureAwait(false);
+        lock (gate)
+        {
+            foreach (var (who, secret, address) in asks)
+            {
+                if (read != null && read.Found.TryGetValue(address, out var box) && PairCrypto.TryOpen(secret, who, address, box.Data, out var said) && said.Setup.Length > 0
+                    && known.TryGetValue(who, out var one) && one.Link?.SecretBytes() is { } now && now.AsSpan().SequenceEqual(secret))
+                    one.Proven = true;
+            }
+        }
     }
 
     /// <summary> The last round: the mark is taken back, also right after a failure. </summary>
@@ -260,7 +311,8 @@ internal sealed class Strangers
         }
     }
 
-    private async Task LookAsync(CancellationToken cancel)
+    /// <summary> False when it was not the time for it, or the mailbox did not answer. </summary>
+    private async Task<bool> LookAsync(CancellationToken cancel)
     {
         string identity;
         ulong here;
@@ -270,7 +322,7 @@ internal sealed class Strangers
         {
             var now = ticks();
             if (!On || nearby.Length == 0 || now - lookedAt < (long)LookEvery.TotalMilliseconds || Resting(now))
-                return;
+                return false;
 
             lookedAt = now;
             (identity, here) = (me, myId);
@@ -279,7 +331,7 @@ internal sealed class Strangers
         }
 
         if (mine == null || here == 0)
-            return;
+            return false;
 
         var addresses = Array.ConvertAll(who, static player => PairCrypto.Open(player.Identity));
         var read = await mailbox.ReadAsync(MailKind.Meet, addresses, null, cancel).ConfigureAwait(false);
@@ -288,7 +340,7 @@ internal sealed class Strangers
             if (read == null)
             {
                 failedAt = ticks();
-                return;
+                return false;
             }
         }
 
@@ -318,9 +370,10 @@ internal sealed class Strangers
             lock (gate)
             {
                 if (!On || identity != me)
-                    return;
+                    return false;
 
                 var now = ticks();
+                looked.Add(who[i].Identity);
                 if (theirs == null)
                 {
                     // They took it back: that is a goodbye. One that is only missing may be the mailbox's doing, and is waited for.
@@ -330,15 +383,17 @@ internal sealed class Strangers
                 }
 
                 if (!known.TryGetValue(who[i].Identity, out var one))
-                    known[who[i].Identity] = one = new Known { NearAt = now };
+                    known[who[i].Identity] = one = new Known { NearAt = now, Ended = who[i].Ended };
                 one.MarkedAt = now;
                 if (!anew)
                     continue;
 
-                (one.Key, one.MyId, one.TheirId, one.Name, one.World) = (theirs, here, theirId, who[i].Name, who[i].WorldName);
+                (one.Key, one.MyId, one.TheirId, one.Name, one.World, one.Proven) = (theirs, here, theirId, who[i].Name, who[i].WorldName, false);
                 one.Link = secret == null ? null : new PairLink { Identity = who[i].Identity, Name = who[i].Name, World = who[i].WorldName, Mine = identity, Secret = secret, Light = true };
             }
         }
+
+        return true;
     }
 
     /// <summary> What two marks come to; null for a key nobody can agree on. </summary>

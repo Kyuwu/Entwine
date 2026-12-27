@@ -291,11 +291,12 @@ internal sealed class PairSync
             return states.TryGetValue(identity, out var state) && state is { Grown: true, Received.Length: > 0 };
     }
 
-    public PairStatus StatusOf(string identity)
+    /// <param name="secret"> Only of the link with this secret: a light pair and a real one with the same player are two. Null for whichever there is. </param>
+    public PairStatus StatusOf(string identity, string? secret = null)
     {
         lock (gate)
         {
-            return states.TryGetValue(identity, out var state)
+            return states.TryGetValue(identity, out var state) && (secret == null || string.Equals(state.LinkSecret, secret, StringComparison.Ordinal))
                 ? new PairStatus(state.Published != null, state.PublishedAt, state.Received, state.ReceivedAt, state.Problem)
                 : PairStatus.Nothing;
         }

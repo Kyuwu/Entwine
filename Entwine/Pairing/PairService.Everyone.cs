@@ -88,19 +88,21 @@ internal sealed partial class PairService
     /// <summary> The pairs with the light ones behind them, after telling the marks who is near. </summary>
     private List<PairLink> WithLights(List<PairLink> links, List<Seen>? players, Seen? me)
     {
+        // One that the other side ended is a pair on the user's list only: there Everyone may go on, once theirs says so too (Strangers.ProveAsync).
+        bool Stands(string who) => links.Exists(link => link.Identity == who && link.IsFor(Identity) && StatusOf(link).Received is not { Length: 0 });
         maybeLights.Clear();
         var on = EveryoneOn && Identity.Length > 0;
         if (on && players != null)
         {
             // Who is one already stays it unless somebody is clearly nearer.
             var skip = config.EveryoneSkip ?? [];
-            var all = players.Where(seen => seen.Distance <= NearEnough && seen.Identity != Identity && !skip.Contains(seen.Identity) && !links.Exists(link => link.Identity == seen.Identity && link.IsFor(Identity)))
+            var all = players.Where(seen => seen.Distance <= NearEnough && seen.Identity != Identity && !skip.Contains(seen.Identity) && !Stands(seen.Identity))
                 .OrderBy(seen => seen.Distance - (lights.ContainsKey(seen.Identity) ? 5f : 0f));
             foreach (var seen in all)
             {
                 if (maybeLights.Count >= Strangers.MaxNearby)
                     break;
-                maybeLights.Add(new NearbyPlayer(seen.Identity, seen.Name, seen.WorldName, seen.GameObjectId));
+                maybeLights.Add(new NearbyPlayer(seen.Identity, seen.Name, seen.WorldName, seen.GameObjectId, links.Exists(link => link.Identity == seen.Identity && link.IsFor(Identity))));
             }
         }
 
@@ -109,12 +111,33 @@ internal sealed partial class PairService
         foreach (var link in strangers.Links)
         {
             // One made a moment ago with somebody who is a real pair by now, or was sent away, is none.
-            if (link.Mine == Identity && !(config.EveryoneSkip ?? []).Contains(link.Identity) && !links.Exists(real => real.Identity == link.Identity && real.IsFor(Identity)))
+            if (link.Mine == Identity && !(config.EveryoneSkip ?? []).Contains(link.Identity) && !Stands(link.Identity))
                 lights.TryAdd(link.Identity, link);
         }
 
-        return lights.Count == 0 ? links : [.. links, .. lights.Values];
+        // One link with each: the ended one waits on the user's list, for as long as the light one lasts.
+        aside.Clear();
+        if (lights.Count == 0)
+            return links;
+
+        var both = new List<PairLink>(links.Count + lights.Count);
+        foreach (var link in links)
+        {
+            if (link.IsFor(Identity) && lights.ContainsKey(link.Identity))
+                aside[link.Identity] = link.Secret;
+            else
+                both.Add(link);
+        }
+
+        both.AddRange(lights.Values);
+        return both;
     }
+
+    /// <summary> The secrets of real pairs the other side ended, by identity, while Everyone has a light pair with the same player instead. </summary>
+    private readonly Dictionary<string, string> aside = new(StringComparer.Ordinal);
+
+    /// <summary> A light pair here of whom nothing came for half a minute: as when they have the user as a pair still, on an Entwine that leaves it at that. </summary>
+    public bool IsSilent(string identity) => silentLights.TryGetValue(identity, out var since) && since == 0;
 
     /// <summary> Keeps somebody away from pairing with everyone, until the user lets them back. </summary>
     public void KeepAwayLight(string identity)

@@ -141,7 +141,7 @@ internal sealed partial class SettingsWindow
         var status = pairing.StatusOf(link);
         var (pill, colour, tip) = grown ? ("18+", Theme.Pink, "You both have adult content on with Everyone.")
             : !string.IsNullOrEmpty(status.Received) ? ("Ready", Theme.Blue, "Their setup is here.")
-            : ("Nearby", Theme.Muted, "Their setup is on its way.");
+            : ("Nearby", Theme.Muted, pairing.IsSilent(link.Identity) ? "Nothing of theirs comes. Maybe you are still on their list of pairs: then let them remove you there." : "Their setup is on its way.");
 
         const string label = "Pair for real";
         var bin = ImGui.GetFrameHeight();
