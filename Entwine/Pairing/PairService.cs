@@ -1136,7 +1136,10 @@ internal sealed partial class PairService : IDisposable
 
     public bool IsHere(PairLink link) => link.IsFor(Identity) && here.ContainsKey(link.Identity);
 
-    public PairStatus StatusOf(PairLink link) => link.IsFor(Identity) ? sync?.StatusOf(link.Identity) ?? PairStatus.Nothing : PairStatus.Nothing;
+    public PairStatus StatusOf(PairLink link)
+        => !link.IsFor(Identity) ? PairStatus.Nothing
+            : aside.TryGetValue(link.Identity, out var ended) && ended == link.Secret ? PairStatus.Nothing with { Received = string.Empty }
+            : sync?.StatusOf(link.Identity, link.Secret) ?? PairStatus.Nothing;
 
     /// <summary> What went out to the pairs in sight and came in from them lately, for a word of feedback in the windows. </summary>
     public SyncActivity Activity => sync?.Activity ?? SyncActivity.Nothing;
@@ -2086,7 +2089,9 @@ internal sealed partial class PairService : IDisposable
 
                 autoSeen[who] = seen;
                 autoWatch.Add(who);
-                if (WantsAutoPair(who, link))
+
+                // Whoever is on Everyone too is paired with already, and without a question.
+                if (WantsAutoPair(who, link) && strangers?.Comes(who) != true)
                     autoWant.Add(who);
             }
         }

@@ -24,6 +24,81 @@ internal static class StrangerTests
         Setups(t);
         Hostile(t);
         Boxes(t);
+        EndedPairs(t);
+        RealServer(t);
+    }
+
+    /// <summary> Somebody who is a pair here still and ended it on their side: a light pair once they left a setup as for one who is no pair of theirs, and not before. </summary>
+    private static void EndedPairs(T t)
+    {
+        var now = 1_000_000L;
+        var box = new MemoryMailbox();
+        var (aria, mira) = (new Side(box, Aria, () => now), new Side(box, Mira, () => now));
+        void Both()
+        {
+            now += 4000;
+            aria.Look(Mira);
+            mira.Work.Update(Mira, mira.Device, [Near(Aria) with { Ended = true }], true, mira.Id);
+            mira.Work.StepAsync(CancellationToken.None).Wait();
+            mira.Work.Update(Mira, mira.Device, [Near(Aria) with { Ended = true }], true, mira.Id);
+        }
+
+        Both();
+        Both();
+        var (theirs, waits) = (aria.With(Mira), mira.With(Aria) == null);
+        var secret = theirs?.SecretBytes() ?? [];
+        var address = PairCrypto.BoxAddress(secret, Aria);
+        void Leaves(string setup) => box.PutAsync(MailKind.Brief, address, PairCrypto.Seal(secret, Aria, address, new BoxContent(1, Aria, setup)), PairCrypto.WriteToken(aria.Device, address), CancellationToken.None).Wait();
+        Leaves(string.Empty);
+        Both();
+        var still = mira.With(Aria) == null;
+        Leaves("ENT1:here");
+        Both();
+        t.Check($"everyone, a pair the other side ended: who ended it has a light pair at once ({theirs != null}), the other one waits for proof ({waits}), an empty last word is none ({still}), and a setup is ({mira.With(Aria) != null})",
+            theirs != null && waits && still && mira.With(Aria)?.Secret == theirs.Secret);
+        mira.Look();
+        t.Check("everyone, a pair the other side ended: out of sight for a moment it stays one", mira.With(Aria) != null);
+    }
+
+    /// <summary> Over the network and with the mailbox itself, not a stand-in: two who are on Everyone find each other, and what one leaves there the other one reads. </summary>
+    private static void RealServer(T t)
+    {
+        var app = Relay.RelayApp.Build(["--urls", "http://127.0.0.1:0"]);
+        app.StartAsync().Wait();
+        var every = Strangers.LookEvery;
+        Strangers.LookEvery = TimeSpan.FromMilliseconds(50);
+        try
+        {
+            HttpMailbox.TryParseAddress(app.Urls.First(), out var address);
+            using var one = new HttpMailbox(address, "test");
+            using var two = new HttpMailbox(address, "test");
+            var hello = one.HelloAsync(CancellationToken.None).Result && two.HelloAsync(CancellationToken.None).Result && one.KeepsBrief && two.KeepsBrief;
+            var (aria, mira) = (new Strangers(one), new Strangers(two));
+            var (deviceA, deviceM) = (RandomNumberGenerator.GetBytes(32), RandomNumberGenerator.GetBytes(32));
+            PairLink? there = null, here = null;
+            var began = Environment.TickCount64;
+            while ((there == null || here == null) && Environment.TickCount64 - began < 5000)
+            {
+                aria.Update(Aria, deviceA, [Near(Mira), Near(Nym)], true, IdOf(Aria));
+                mira.Update(Mira, deviceM, [Near(Aria)], true, IdOf(Mira));
+                aria.StepAsync(CancellationToken.None).Wait();
+                mira.StepAsync(CancellationToken.None).Wait();
+                (there, here) = (aria.Links.Find(static link => link.Identity == Mira), mira.Links.Find(static link => link.Identity == Aria));
+                Thread.Sleep(20);
+            }
+
+            var secret = there?.SecretBytes();
+            var box = secret != null ? PairCrypto.BoxAddress(secret, Aria) : string.Empty;
+            var put = secret != null ? one.PutAsync(MailKind.Brief, box, [1, 2, 3], PairCrypto.WriteToken(deviceA, box), CancellationToken.None).Result : PutResult.Refused;
+            var read = secret != null ? two.ReadAsync(MailKind.Box, [box], null, CancellationToken.None).Result : null;
+            t.Check($"everyone, real server: it says it can ({hello}), two who are on it find each other in {Environment.TickCount64 - began} ms with the same secret, and what the one leaves the other one reads ({put})",
+                hello && there != null && here != null && there.Secret == here.Secret && put == PutResult.Stored && read != null && read.Found.TryGetValue(box, out var found) && found.Data is [1, 2, 3]);
+        }
+        finally
+        {
+            Strangers.LookEvery = every;
+            app.StopAsync().Wait();
+        }
     }
 
     /// <summary> One plugin's end of it, on a clock of the test's. </summary>
