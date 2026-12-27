@@ -155,7 +155,7 @@ internal sealed partial class PairService
         var knows = inSetup == null && inLive == null ? (ToolsWire.Knows?)null : (inSetup ?? 0) | (inLive ?? 0);
         card.Older = knows is { } has && !has.HasFlag(ToolsWire.Knows.Anims);
         card.Entwine = knows == null ? "Their Entwine: not heard of yet"
-            : !card.Older ? "Entwine as new as yours"
+            : !card.Older ? knows.Value.HasFlag(ToolsWire.Knows.Duos) ? "Entwine as new as yours" : "Entwine from before 1.9.1"
             : inLive == ToolsWire.Knows.None ? "Older Entwine: no Sync, Adjust or animations"
             : look.ReadsFar == false ? "Older Entwine: no animations, Adjust only near" : "Older Entwine: no animations together";
 
@@ -494,6 +494,20 @@ internal sealed partial class PairService
     /// <summary> The two are set apart by hand in what plays or is asked for. </summary>
     private static bool IsApart(in AnimShared? said) => said is { Apart: { } apart } && !apart.Near(LineUpOffset.Zero) && said is { Plays: not 0 } or { Asks: not 0 };
 
+    /// <summary> What the user plays with somebody else, for a pair who can only watch: that it goes to them, or whose Entwine is in the way. </summary>
+    private PairWay Watching(ref long since, string who, in AnimPal partner, long now)
+    {
+        var first = partner.Name.Split(' ')[0];
+        if (!duoPals.Contains(who))
+            return Stays(NotSentWord, sync?.KnowsOf(who) == null && live?.KnowsOf(who) == null ? "Nothing was heard of their Entwine yet." : "Their Entwine is from before 1.9.1, so they can't see the two of you.");
+        if (!duoPals.Contains(partner.Identity))
+            return Stays(NotShownWord, $"{first}'s Entwine is from before 1.9.1. It takes the word of both of you.");
+        if (!lones.Goes(who))
+            return Missing(ref since, now, NotSentWord, "It is not in their box yet.");
+        since = BoxNotes.Never;
+        return new PairWay(WayState.Went, "plays", $"They see it if they are paired with {first} too.");
+    }
+
     private void AnimLine(PairCard card, in LiveLook look, long now)
     {
         var line = card[PairThing.Animation];
@@ -501,8 +515,11 @@ internal sealed partial class PairService
         var mine = look.AnimTo ?? default;
         if (mine is { Plays: 0, Asks: 0 })
         {
-            line.To = anims.Duet is { } duet && duet.Pal.Identity != card.Identity ? Stays(NotSentWord, OnlyTheTwo) : PairWay.Quiet;
-            line.ToSince = BoxNotes.Never;
+            var with = anims.Duet is { } duet && duet.Pal.Identity != card.Identity ? duet.Pal : default(AnimPal?);
+            if (with is { } partner)
+                line.To = Watching(ref line.ToSince, card.Identity, partner, now);
+            else
+                (line.To, line.ToSince) = (PairWay.Quiet, BoxNotes.Never);
         }
         else if ((line.To = LastingTo(line, look, BoxParts.Anim, now, 4_000)).State == WayState.Went)
         {
@@ -528,6 +545,7 @@ internal sealed partial class PairService
         var alone = (goes || comes) && line.To.State == WayState.Quiet && line.From.State == WayState.Quiet;
         if (alone)
             (line.To, line.From) = (goes ? new PairWay(WayState.Went, "plays") : PairWay.Quiet, comes ? new PairWay(WayState.Went, "plays") : PairWay.Quiet);
-        card.Call(PairThing.Animation, alone ? two ? "With somebody else" : "Solo or dance" : null);
+        var other = anims.Duet is { } on && on.Pal.Identity != card.Identity;
+        card.Call(PairThing.Animation, other || alone && two ? "With somebody else" : alone ? "Solo or dance" : null);
     }
 }

@@ -231,7 +231,7 @@ internal static class CumSquirtTests
         CumWire.Write(record, new CumNews(9, 120, 77, CumWhat.Squirt, 2));
         var read = CumWire.TryRead(record, out var news);
         t.Check("squirt: a press of Cum from the pussy goes to pairs as its own news", read && news is { What: CumWhat.Squirt, Seed: 77, Serial: 9, Cleans: 2 });
-        record[10] = (byte)CumWhat.Squirt + 1;
+        record[10] = (byte)CumWhat.ComesSquirting + 1;
         t.Check("squirt: news of a kind from a later plugin is left unread", !CumWire.TryRead(record, out _));
     }
 

@@ -218,6 +218,13 @@ internal sealed partial class PairService : IDisposable
             work.SayLone(identity, lones.Says(identity, out var news), news);
     }
 
+    /// <summary> For the log: whose Entwine can show it to them, and whether the partner's says its half. Whether they are paired with the partner nobody here knows. </summary>
+    private string WhoWatches(string partner)
+    {
+        var others = animPals.Where(pal => pal.Identity != partner).Select(pal => $"{pal.Name} {(duoPals.Contains(pal.Identity) ? "can watch" : "has an Entwine from before 1.9.1")}").ToArray();
+        return others.Length == 0 ? string.Empty : $"; {string.Join(", ", others)}{(duoPals.Contains(partner) ? string.Empty : $"; but {NameOf(partner)} has one from before 1.9.1, so nobody sees it")}";
+    }
+
     private void LogAnims()
     {
         var now = (Asks: anims.Question is { Show: true } asked ? asked.Pal.Identity : string.Empty, On: anims.Duet?.Pal.Identity ?? string.Empty);
@@ -227,7 +234,7 @@ internal sealed partial class PairService : IDisposable
         if (now.Asks.Length > 0 && now.Asks != animsLogged.Asks)
             FileLog.Write($"pairing: {NameOf(now.Asks)} would like to play an animation with you");
         if (now.On != animsLogged.On)
-            FileLog.Write(now.On.Length > 0 ? $"pairing: an animation is on with {NameOf(now.On)}" : $"pairing: the animation with {NameOf(animsLogged.On)} is over");
+            FileLog.Write(now.On.Length > 0 ? $"pairing: an animation is on with {NameOf(now.On)}{WhoWatches(now.On)}" : $"pairing: the animation with {NameOf(animsLogged.On)} is over");
         animsLogged = now;
     }
 

@@ -76,6 +76,14 @@ internal sealed partial class AnimLayer
     /// <summary> The other one of the two it plays on, by name; empty while it plays on nobody or on the user alone, and in a dance, where whoever dances along stands on a spot of their own. </summary>
     public string With => Together && play.Playing && play.People == 2 && next == null ? names[1] : string.Empty;
 
+    /// <summary> What the strokes of two others in it sound like here, for whoever watches them; and the socket and the place they were heard in last. </summary>
+    public Sound.SoundDirector Strokes { get; } = new();
+    public SocketState? StrokesIn;
+    public Vector3 StrokesAt;
+
+    /// <summary> The two it plays on right now, as they are on this screen; null for either while it does not. </summary>
+    public (Member? One, Member? Other) Two => play.Playing && play.People == 2 && next == null ? (Playing(names[0]), Playing(names[1])) : default;
+
     /// <summary> How the two are set apart by hand in what plays: it stays as it was until the next one begins. </summary>
     public AnimApart Apart { get; } = new();
 
