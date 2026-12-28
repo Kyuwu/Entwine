@@ -170,6 +170,21 @@ internal sealed class PairPrompts : IDisposable
             plugin.Pairing.Decline(identity);
     }
 
+    /// <summary> The answer to a request, given on Overview instead of on its toast, which goes with it. </summary>
+    internal void Answer(string identity, bool yes)
+    {
+        // Not shown as a toast yet, as in a fight: answered all the same.
+        if (asking.TryGetValue(identity, out var shown))
+            plugin.Toasts.Dismiss(shown.Id);
+        else
+            asking[identity] = (string.Empty, false);
+
+        if (yes)
+            Accept(identity);
+        else
+            Decline(identity);
+    }
+
     /// <summary> Takes a request's toast away; what happens to the request itself is up to the caller. </summary>
     private void Close(string identity)
     {

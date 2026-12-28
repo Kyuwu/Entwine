@@ -40,10 +40,10 @@ internal sealed partial class IntimateWindow : Window
     internal const double EndWaits = 3.0;
 
     /// <summary> What the cross says, what it says while it waits for the second click, and the line under the partner's name meanwhile. </summary>
-    internal const string EndTip = "End this round for both of you. It asks once first.", EndSureTip = "Click again to end this round for both of you.", EndSure = "Click again to end for both";
+    internal const string EndTip = "End this round for both of you.\nThe animation and the camera stop too. It asks once first.", EndSureTip = "Click again to end this round for both of you.", EndSure = "Click again to end for both";
 
     /// <summary> The same for a round alone. </summary>
-    internal const string EndTipSolo = "End this round. It asks once first.", EndSureSolo = "Click again to end";
+    internal const string EndTipSolo = "End this round.\nThe animation and the camera stop too. It asks once first.", EndSureSolo = "Click again to end";
 
     /// <summary> The menu's title and the line under it in a round alone: what pairs see of it, or that nobody does. </summary>
     internal const string SoloName = "Solo", SoloSeen = "Pairs near see it too", SoloHere = "Only on your screen";

@@ -46,7 +46,7 @@ internal sealed class OwnRig
     private readonly int[] spine, tail;
     private readonly Limb[] legs = new Limb[2], arms = new Limb[2];
     private readonly int[] collar = new int[2], helper = new int[2], foot = new int[2], hand = new int[2];
-    private readonly int[][] fingers = new int[2][];
+    private readonly int[][] fingers = new int[2][], tips = new int[2][], thumb = new int[2][];
     private readonly Vector3[] fingerAxis = new Vector3[2], palm = new Vector3[2], along = new Vector3[2], toes = new Vector3[2];
     private readonly float ankle, reach;
 
@@ -93,6 +93,9 @@ internal sealed class OwnRig
             fingers[s] = new int[8];
             for (var k = 0; k < 8; k++)
                 fingers[s][k] = body.IndexOf("j_" + new[] { "hito", "naka", "kusu", "ko" }[k / 2] + (k % 2 == 0 ? "_a" : "_b") + name);
+
+            tips[s] = Array.ConvertAll(new[] { "hito", "naka", "kusu", "ko" }, finger => body.IndexOf("iv_" + finger + "_c" + name));
+            thumb[s] = [body.IndexOf("j_oya_a" + name), body.IndexOf("j_oya_b" + name)];
 
             // They close about the way ahead; the palm is where they close to.
             fingerAxis[s] = new Vector3(0f, 0f, side);
@@ -384,6 +387,11 @@ internal sealed class OwnRig
     private Vector3 Free(int s, Vector3 goal)
         => at[arms[s].Upper] + (goal - figure[(int)(s == 0 ? FigureJoint.ShoulderL : FigureJoint.ShoulderR)]) * Arms;
 
+    /// <summary> Where a hand at the groin goes: as far from between the legs as the figure has it, the way the hips are turned. </summary>
+    private Vector3 ByHips(Vector3 goal, float yaw)
+        => (at[legs[0].Upper] + at[legs[1].Upper]) * 0.5f
+            + Vector3.Transform(goal - (figure[(int)FigureJoint.HipL] + figure[(int)FigureJoint.HipR]) * 0.5f, pelvis * Quaternion.Conjugate(OwnAnims.Turn(yaw, 0f, 0f))) * Legs;
+
     /// <summary> The arms and hands, once both bodies stand. </summary>
     public void Hold(in FigurePose pose, OwnRig? with, in FigurePose? other)
     {
@@ -391,7 +399,7 @@ internal sealed class OwnRig
         var (ahead, aside, up) = (Vector3.Transform(Vector3.UnitZ, trunk), Vector3.Transform(Vector3.UnitX, trunk), Vector3.Transform(Vector3.UnitY, trunk));
         for (var s = 0; s < 2; s++)
         {
-            var (goal, hint) = (s == 0 ? pose.HandL : pose.HandR, s == 0 ? pose.ElbowL : pose.ElbowR);
+            var (goal, hint, sign) = (s == 0 ? pose.HandL : pose.HandR, s == 0 ? pose.ElbowL : pose.ElbowR, s == 0 ? pose.SignL : pose.SignR);
             var side = s == 0 ? 1f : -1f;
 
             // A raised arm takes its shoulder along.
@@ -404,9 +412,9 @@ internal sealed class OwnRig
 
             Vector3? into = null;
             var (curl, end) = (15f, 20f);
-            var place = Free(s, goal);
+            var place = (s == 0 ? pose.GroinL : pose.GroinR) ? ByHips(goal, pose.Yaw) : Free(s, goal);
             (float Off, Vector3 At, Vector3 Into)? on = null;
-            if (with != null && other is { } them)
+            if (with != null && other is { } them && !sign.Made)
             {
                 // Hand in hand they meet in the middle; and otherwise on whichever of the two bodies it is nearer to.
                 for (var h = 0; h < 2; h++)
@@ -424,7 +432,7 @@ internal sealed class OwnRig
                     on = null;
             }
 
-            if (curl < 30f)
+            if (curl < 30f && !sign.Made)
             {
                 if (On(goal, this, true) is { } mine && (on is not { } theirs || mine.Off < theirs.Off))
                     on = mine;
@@ -442,6 +450,12 @@ internal sealed class OwnRig
                 var own = Quaternion.Normalize(Quaternion.Conjugate(Quaternion.Normalize(Body.Rest[arms[s].Upper].Rotation)) * Local[arms[s].Upper]);
                 var twist = MathF.IEEERemainder(2f * MathF.Atan2(own.X, own.W), MathF.Tau);
                 Local[helper[s]] = Quaternion.Normalize(Quaternion.Normalize(Body.Rest[helper[s]].Rotation) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, -0.5f * twist));
+            }
+
+            if (sign.Made)
+            {
+                Sign(s, sign);
+                continue;
             }
 
             Palm(s, into, up);
@@ -479,11 +493,56 @@ internal sealed class OwnRig
             return;
         }
 
+        Lay(s, loose, Vector3.Normalize(ahead), skin, 65f);
+    }
+
+    /// <summary> Turns a hand so that its fingers go one way and its palm looks another across it, or as far that way as a wrist goes, in degrees from how it hangs on the arm. </summary>
+    private void Lay(int s, Quaternion loose, Vector3 ahead, Vector3 looks, float most)
+    {
         var own = Vector3.Normalize(palm[s] - along[s] * Vector3.Dot(palm[s], along[s]));
-        var laid = Quaternion.Normalize(Basis(Vector3.Normalize(ahead), skin) * Quaternion.Conjugate(Basis(along[s], own)));
-        var most = 65f * MathF.PI / 180f;
+        var laid = Quaternion.Normalize(Basis(ahead, looks) * Quaternion.Conjugate(Basis(along[s], own)));
+        most *= MathF.PI / 180f;
         var far = 2f * MathF.Acos(Math.Clamp(MathF.Abs(Quaternion.Dot(loose, laid)), 0f, 1f));
-        Set(bone, far > most ? Quaternion.Normalize(Quaternion.Slerp(loose, Quaternion.Dot(loose, laid) < 0f ? -laid : laid, most / far)) : laid);
+        Set(hand[s], far > most ? Quaternion.Normalize(Quaternion.Slerp(loose, Quaternion.Dot(loose, laid) < 0f ? -laid : laid, most / far)) : laid);
+    }
+
+    /// <summary> How far the joints of a finger are bent in a fist, from the knuckle, in degrees; and how far a wrist turns for a sign, which is as far as one goes. </summary>
+    private static readonly float[] Fist = [78f, 96f, 48f];
+    private const float SignTurn = 76f;
+
+    /// <summary> Has a hand make its sign. </summary>
+    private void Sign(int s, in HandSign sign)
+    {
+        var bone = hand[s];
+        var ahead = Vector3.Normalize(sign.Along);
+        Lay(s, Quaternion.Normalize(turn[Body.Parents[bone]] * Quaternion.Normalize(Body.Rest[bone].Rotation)), ahead, Vector3.Normalize(sign.Palm - ahead * Vector3.Dot(sign.Palm, ahead)), SignTurn);
+        for (var k = 0; k < 4; k++)
+        {
+            var (closed, crook) = (sign.Finger(k), k == 1 ? sign.Crook : 0f);
+            Close(fingers[s][2 * k], fingerAxis[s], -(closed + 0.3f * crook) * Fist[0]);
+            Close(fingers[s][2 * k + 1], fingerAxis[s], -(closed + crook) * Fist[1]);
+            Close(tips[s][k], fingerAxis[s], -(closed + crook) * Fist[2]);
+        }
+
+        // A thumb lies beside the hand, half over the palm: from there it goes across the fingers that are closed, or stands off.
+        var (root, tip) = (thumb[s][0], thumb[s][1]);
+        if (root < 0 || tip < 0)
+            return;
+        var (straight, inward) = (Vector3.Transform(along[s], restTurn[bone]), Vector3.Transform(palm[s], restTurn[bone]));
+        var way = Vector3.Normalize(restAt[tip] - restAt[root]);
+        var to = Vector3.Normalize(sign.Thumb < 0f ? straight * 0.42f + inward * 0.10f + Vector3.UnitZ * 0.90f : straight * 0.62f + inward * 0.76f - Vector3.UnitZ * 0.05f);
+        var axis = Vector3.Cross(way, to);
+        if (axis.LengthSquared() < 1e-6f)
+            return;
+        Close(root, Vector3.Normalize(axis), MathF.Abs(sign.Thumb) * MathF.Acos(Math.Clamp(Vector3.Dot(way, to), -1f, 1f)) * 180f / MathF.PI);
+        Close(tip, Vector3.Normalize(Vector3.Cross(to, -Vector3.UnitZ)), MathF.Max(sign.Thumb, 0f) * 55f);
+    }
+
+    /// <summary> Turns a bone of a hand from how it rests about an axis, as the body at rest has that. </summary>
+    private void Close(int bone, Vector3 axis, float degrees)
+    {
+        if (bone >= 0)
+            Local[bone] = Quaternion.Normalize(Quaternion.Normalize(Body.Rest[bone].Rotation) * About(Vector3.Transform(axis, Quaternion.Conjugate(restTurn[bone])), degrees));
     }
 
     // ---- the tail ----

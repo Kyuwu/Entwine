@@ -185,15 +185,17 @@ internal sealed partial class AnimSession
 
     public LineUpOffset Apart { get; private set; }
 
+    public LineUpOffset Host { get; private set; }
+
     public bool ApartShared => with is { KnowsApart: true };
 
-    public void SetApart(in LineUpOffset apart)
+    public void SetApart(in LineUpOffset apart, in LineUpOffset host = default)
     {
-        if (Duet == null || apart == Apart)
+        if (Duet == null || apart == Apart && host == Host)
             return;
 
         Take();
-        Apart = apart;
+        (Apart, Host) = (apart, host);
     }
 
     /// <summary> The user changed something, so the other screen goes by this one from now on. </summary>

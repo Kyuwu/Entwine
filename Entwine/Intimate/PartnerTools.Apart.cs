@@ -1,3 +1,4 @@
+using System;
 using Entwine.Anims;
 using Entwine.Deform;
 using Entwine.Windows;
@@ -5,7 +6,7 @@ using Entwine.Windows;
 namespace Entwine.Intimate;
 
 /// <summary> Adjust while an animation of the Animations tab plays on the user and this partner: the same arrows, but they set the two apart in the animation itself (<see cref="AnimApart"/>), which goes on. Nothing
-/// is on or off here: what is set counts with the arrows open or not. Line up has nothing to do then, as both are on one spot. With a companion the arrows can move the user instead, too. </summary>
+/// is on or off here: what is set counts with the arrows open or not. Line up has nothing to do then, as both are on one spot. The arrows move the other one, or the user. </summary>
 internal sealed partial class PartnerTools
 {
     /// <summary> With whom the arrows are open on top of the animation, by name; empty while they are folded. </summary>
@@ -41,22 +42,24 @@ internal sealed partial class PartnerTools
         apartOpen = string.Empty;
     }
 
-    /// <summary> Which of the two the arrows move, with a companion. Both stay where they are. </summary>
-    private static bool ApartMover(in ToolPartner partner, AnimApart apart, bool self)
+    /// <summary> Which of the two the arrows move. Both stay where they are. </summary>
+    private static bool ApartMover(in ToolPartner partner, AnimApart apart, LineUpWho who)
     {
-        if (!apart.Choose(self))
+        if (!apart.Choose(who))
             return false;
 
-        FileLog.Write($"line-up: the arrows move {(self ? "you" : partner.Name)} now, with {partner.Name}, on top of the animation: {LineUpMath.Describe(apart.Rows)} of where the other one is");
+        FileLog.Write($"line-up: the arrows move {Named(apart, partner)} now, with {partner.Name}, on top of the animation: {LineUpMath.Describe(apart.Rows)} of where it has them");
         return true;
     }
+
+    private static string Named(AnimApart apart, in ToolPartner partner) => apart.Who switch { LineUpWho.Me => "you", LineUpWho.Both => "both", _ => partner.Name };
 
     private static bool ApartNudged(in ToolPartner partner, AnimApart apart, LineUpAxis axis, int direction, LineUpStep step)
     {
         if (!apart.Nudge(axis, direction, step))
             return false;
 
-        FileLog.Write($"line-up: nudge {axis} {(direction > 0 ? "+" : "-")}{(step == LineUpStep.Small ? string.Empty : $" ({step})")} for {(apart.MoveMe ? "you" : partner.Name)}, on top of the animation: {LineUpMath.Describe(apart.Rows)}");
+        FileLog.Write($"line-up: nudge {axis} {(direction > 0 ? "+" : "-")}{(step == LineUpStep.Small ? string.Empty : $" ({step})")} for {Named(apart, partner)}, on top of the animation: {LineUpMath.Describe(apart.Rows)}");
         return true;
     }
 
@@ -64,18 +67,24 @@ internal sealed partial class PartnerTools
     {
         var moved = apart.Place(offset);
         if (done)
-            FileLog.Write($"line-up: placed by hand for {(apart.MoveMe ? "you" : partner.Name)}, on top of the animation: {LineUpMath.Describe(apart.Rows)}");
+            FileLog.Write($"line-up: placed by hand for {Named(apart, partner)}, on top of the animation: {LineUpMath.Describe(apart.Rows)}");
         return moved;
     }
 
-    /// <summary> Reset: the two are as the animation has them. </summary>
-    private static ToolSaid ApartReset(in ToolPartner partner, AnimApart apart)
+    /// <summary> Reset: whom the arrows move is where the animation has them, or with <paramref name="all"/> everybody. </summary>
+    private static ToolSaid ApartReset(in ToolPartner partner, AnimApart apart, bool all)
     {
-        if (!apart.Back())
+        var who = all ? LineUpWho.Both : apart.Who;
+        if (!(all ? apart.BackAll() : apart.Back()))
             return new ToolSaid(false, "The animation has you both that way already.");
 
-        FileLog.Write($"line-up: back to where the animation has both, with {partner.Name}");
-        return new ToolSaid(true, "You are both as the animation has you again.");
+        FileLog.Write($"line-up: back to where the animation has {(who == LineUpWho.Both ? "both" : Named(apart, partner))}, with {partner.Name}");
+        return new ToolSaid(true, who switch
+        {
+            LineUpWho.Me => "You are as the animation has you again.",
+            LineUpWho.Them => $"{ToolsView.FirstName(partner.Name)} is where the animation has them again.",
+            _ => "You are both as the animation has you again.",
+        });
     }
 
     private void FillApart(LineUpView view, in ToolPartner partner, AnimApart apart)
@@ -83,10 +92,12 @@ internal sealed partial class PartnerTools
         (view.InAnimation, view.On, view.WhyNot) = (true, apartOpen == partner.Name, InClimax(partner.Name) ? NotInClimax : string.Empty);
         (view.May, view.Both, view.Alone, view.Stays) = (view.WhyNot.Length == 0, apart.Shared, !apart.Shared, apart.Stays || apart.Shared);
 
-        // Whoever is moved with a pair, the arrows move the other one as the user sees it. And a companion's place is not the animation's: pairs see her where she stood.
-        (view.Offset, view.Real, view.Opposite, view.Stuck) = (apart.Rows, LineUpOffset.Zero, apart.Opposite, apart.Stuck());
-        (view.Companion, view.MoveMe, view.Far, view.BothMoved, view.Ended) = (false, apart.MoveMe, false, apart.Own != LineUpOffset.Zero, string.Empty);
-        (view.Chooses, view.MeTaken, view.MeElsewhere) = (apart.Chooses, string.Empty, false);
+        // A companion's place is not the animation's: pairs see her where she stood.
+        (view.Offset, view.Real, view.Stuck, view.Who, view.Faces) = (apart.Rows, LineUpOffset.Zero, apart.Stuck(), apart.Who, apart.FacesIn(apart.Who));
+        (view.Companion, view.Far, view.BothMoved, view.Home, view.Ended) = (false, false, false, !apart.Moved, string.Empty);
+        (view.MeTaken, view.MeElsewhere, view.HasRoom) = (string.Empty, false, true);
+        foreach (var who in (ReadOnlySpan<LineUpWho>)[LineUpWho.Them, LineUpWho.Both, LineUpWho.Me])
+            view.Each[(int)who] = LineUpView.ByEyes(apart.OffOf(who), apart.FacesIn(who));
         foreach (var axis in LineUpView.Rows)
             view.Room[(int)axis] = apart.RangeOf(axis);
     }

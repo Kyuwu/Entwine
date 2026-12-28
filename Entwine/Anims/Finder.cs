@@ -123,7 +123,10 @@ internal static partial class Finder
         private (int Own, int Other)? bodies;
 
         /// <summary> The bodies it is for, and those its partner's option should be for, by its words; 0 where they do not say. </summary>
-        public (int Own, int Other) Meant => bodies ??= ReadBodies();
+        public (int Own, int Other) Meant => bodies ??= ReadBodies() is var (own, other) && own != 0 ? (own | Joined, other) : (own, other);
+
+        /// <summary> The bodies of the options that were made one with this ("Standard F" into "Standard M"): it is for them as well. </summary>
+        public int Joined;
 
         /// <summary>
         /// "Tall x Standard" on the one who takes can be meant both ways: whoever gives first, as is the custom, or itself first. Null as long as nobody has settled which.
@@ -174,6 +177,10 @@ internal static partial class Finder
                     return (a, b);
                 if (group != 0 && (group & b) != 0 && (group & a) == 0 || !OneSided)
                     return (b, a);
+
+                // "Standard M giver: Standard M x Standard MF": both halves have the group's bodies, but only one has no others.
+                if (group != 0 && a != 0 && b != 0 && (a & ~group) == 0 != ((b & ~group) == 0))
+                    return (a & ~group) == 0 ? (a, b) : (b, a);
                 return SelfFirst switch { true => (a, b), false => (b, a), _ => (0, 0) };
             }
         }
@@ -354,6 +361,7 @@ internal static partial class Finder
                     foreach (var (race, file) in piece.Files)
                         into.Files[race] = file;
                     into.OnAtFirst |= piece.OnAtFirst;
+                    into.Joined |= Bodies.Of(into.O.Tokens, Sorted) | Bodies.Of(piece.O.Tokens, Sorted);
                     Pieces.RemoveAt(i--);
                 }
                 else

@@ -77,7 +77,7 @@ internal sealed class Hotkeys
         new(Faster, GroupIntimate, "Faster", "One pace faster."),
         new(Slower, GroupIntimate, "Slower", "One pace slower; during a build-up it holds back."),
         new(Again, GroupIntimate, "Go again", "Starts again slowly after resting."),
-        new(Leave, GroupIntimate, "End the round", "Ends the round, as the cross on the menu and /entwine intimate off."),
+        new(Leave, GroupIntimate, "End the round", "Ends the round, its animation and the shot, as the cross on the menu and /entwine intimate off."),
         new(CumNow, GroupIntimate, "Cum now (just me)", "You cum now, with or without intimate mode. Needs cum on in the Intimate tab."),
         new(PushOut, GroupIntimate, "Push out", "Lets out the cum that fills you."),
     ];

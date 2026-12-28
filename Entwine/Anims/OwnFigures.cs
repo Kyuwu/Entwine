@@ -14,6 +14,22 @@ internal struct FigurePose
     public Vector3 HandL, HandR, FootL, FootR;
     /// <summary> Which way the elbows and knees point; zero for the usual way. </summary>
     public Vector3 ElbowL, ElbowR, KneeL, KneeR;
+    /// <summary> What the hands say; nothing for the usual loose ones. </summary>
+    public HandSign SignL, SignR;
+    /// <summary> A hand that is placed from the hips and not from its shoulder: one at the groin, which is by the hips on a body of any build. </summary>
+    public bool GroinL, GroinR;
+}
+
+/// <summary> A sign a hand makes in the air: which way its fingers go, which way its palm looks, and how far each finger is closed, from 0 for straight to 1 for a fist; a thumb also stands off, to -1. The middle one also crooks: its top bends down and its root stays nearly up. It is on nobody then. </summary>
+internal readonly record struct HandSign(Vector3 Along, Vector3 Palm, float Thumb, float Index, float Middle, float Ring, float Little, float Crook = 0f)
+{
+    public bool Made => Along != Vector3.Zero;
+
+    /// <summary> How far one of the four fingers is closed, from the index on. </summary>
+    public float Finger(int finger) => finger switch { 0 => Index, 1 => Middle, 2 => Ring, _ => Little };
+
+    public static HandSign Between(in HandSign a, in HandSign b, float share) => new(Vector3.Lerp(a.Along, b.Along, share), Vector3.Lerp(a.Palm, b.Palm, share), float.Lerp(a.Thumb, b.Thumb, share),
+        float.Lerp(a.Index, b.Index, share), float.Lerp(a.Middle, b.Middle, share), float.Lerp(a.Ring, b.Ring, share), float.Lerp(a.Little, b.Little, share), float.Lerp(a.Crook, b.Crook, share));
 }
 
 /// <summary> Entwine's own animations: everyday poses that go round, as figures of a few points. <see cref="OwnRig"/> puts them on a real body. </summary>
@@ -26,7 +42,7 @@ internal static partial class OwnAnims
     /// <summary> One for two: its name, the seconds one round takes, and the two at a moment. </summary>
     public sealed record Made(string Name, float Seconds, Pair At);
 
-    public sealed record Alone(string Name, AnimFolder Folder, float Seconds, Single At, AnimPlace Place = AnimPlace.Free);
+    public sealed record Alone(string Name, AnimFolder Folder, float Seconds, Single At, AnimPlace Place = AnimPlace.Free, bool Adult = false);
 
     public const float Thigh = 0.44f, Shin = 0.44f, Upper = 0.28f, Lower = 0.26f;
 

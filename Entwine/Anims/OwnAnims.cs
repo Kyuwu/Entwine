@@ -16,7 +16,7 @@ internal static partial class OwnAnims
     /// <summary> What stands for the mod they come from, and what a file of theirs begins with. </summary>
     private const string Mod = "entwine", Files = "own:";
 
-    private sealed record One(string Name, AnimPlace Place, AnimFolder Folder, float Seconds, int People, Func<float, (FigurePose, FigurePose?)> At)
+    private sealed record One(string Name, AnimPlace Place, AnimFolder Folder, float Seconds, int People, Func<float, (FigurePose, FigurePose?)> At, bool Adult = false)
     {
         public bool OnChair => Place == AnimPlace.Chair;
     }
@@ -28,6 +28,9 @@ internal static partial class OwnAnims
         "Hands in the air", "Clap along", "Conga line", "Learn to fly", "Snow angel", "Clapping game",
     };
 
+    /// <summary> And who smirks, with the mouth shut. </summary>
+    private static readonly HashSet<string> Smirks = new(StringComparer.Ordinal) { "Middle finger" };
+
     private static One Two(Made made, AnimPlace place) => new(made.Name, place, AnimFolder.Own, made.Seconds, 2, t =>
     {
         var (a, b) = made.At(t);
@@ -38,7 +41,7 @@ internal static partial class OwnAnims
     private static readonly Lazy<One[]> Listed = new(() =>
     [
         .. All.Select(made => Two(made, made.Name == "Couch cuddle" ? AnimPlace.Chair : AnimPlace.Free)), .. More.Select(more => Two(more.Made, more.Place)),
-        .. Singles.Select(one => new One(one.Name, one.Place, one.Folder, one.Seconds, 1, t => (one.At(t), null))),
+        .. Singles.Select(one => new One(one.Name, one.Place, one.Folder, one.Seconds, 1, t => (one.At(t), null), one.Adult)),
     ]);
 
     private static readonly Lazy<AnimTile[]> Tiled = new(() => [.. Listed.Value.Select(TileOf)]);
@@ -48,7 +51,7 @@ internal static partial class OwnAnims
 
     public static bool Is(AnimTile tile) => tile.Anim.Mod == Mod;
 
-    /// <summary> One of these is called so. They are all everyday ones; what the two do under such a name is looked at all the same. </summary>
+    /// <summary> One of these is called so. Nearly all are everyday ones; what the two do under such a name is looked at all the same. </summary>
     public static bool Named(string title) => Array.Exists(Listed.Value, one => one.Name == title);
 
     private static AnimTile TileOf(One one)
@@ -57,7 +60,7 @@ internal static partial class OwnAnims
         var facts = new ClipFacts(null, Files + one.Name, one.Seconds, 101, 0f, 0f, 0f);
         var anim = new FoundAnim
         {
-            Id = $"entwine/{one.Name}", Name = one.Name, Title = one.Name, Mod = Mod, ModName = "Entwine's own", Author = "Entwine", Maker = "Entwine", Sure = 1f, Why = "Entwine's own", Adult = false, AdultWhy = "",
+            Id = $"entwine/{one.Name}", Name = one.Name, Title = one.Name, Mod = Mod, ModName = "Entwine's own", Author = "Entwine", Maker = "Entwine", Sure = 1f, Why = "Entwine's own", Adult = one.Adult, AdultWhy = one.Adult ? "Entwine's own" : "",
             Variants = [new AnimVariant("", one.People == 2 ? [Part(PartSide.Gives), Part(PartSide.Takes)] : [Part(PartSide.Unknown)])],
         };
         return new AnimTile(anim, one.People == 2 ? [facts, facts with { }] : [facts], false) { Kind = new AnimKind(one.Folder, AnimWays.None, true) };
@@ -82,7 +85,7 @@ internal static partial class OwnAnims
         if (Array.Find(Listed.Value, one => one.Name == name) is not { } one || one.People == 2 != (theirs != null))
             return null;
 
-        IReadOnlyList<FaceCue> faces = Smiles.Contains(name) ? [new FaceCue(0f, one.Seconds, "smile")] : [];
+        IReadOnlyList<FaceCue> faces = Smiles.Contains(name) ? [new FaceCue(0f, one.Seconds, "smile")] : Smirks.Contains(name) ? [new FaceCue(0f, one.Seconds, "bossy")] : [];
         return new OwnMotion(mine, theirs, one.Seconds, one.OnChair, faces, t =>
         {
             var (a, b) = one.At(t);

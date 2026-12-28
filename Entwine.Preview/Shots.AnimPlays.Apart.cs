@@ -77,7 +77,7 @@ internal static partial class Shots
         AnimCheck(FormattableString.Invariant($"apart: Adjust opens the arrows while it plays, on nothing (\"{note}\", \"{view.Reach()}\"), and nobody moves by it ({MathF.Max(still.User, still.Other) * 1000f:F2} mm)"),
             closed && view is { On: true, May: true, InAnimation: true, Exact: false, AtReal: true, MoveMe: false } && view.Offset == LineUpOffset.Zero && note == "Adjust is on." && view.Reach() == "Only your screen" && still is { User: < 1e-4f, Other: < 1e-4f, Moments: > 100 });
         AnimCheck($"apart: Line up stays off and says why (\"{view.LineUpTip()}\"), also as a command (\"{tools.Command("lineup")}\", \"{tools.Command("lineup reset")}\"), and with a companion who moves is to choose",
-            view.LineUpTip() == AnimLayer.Words && tools.Command("lineup") == AnimLayer.Words && tools.Command("lineup reset") == AnimLayer.Words && view.Chooses && View().Offset == LineUpOffset.Zero && !tools.LineUpShowing);
+            view.LineUpTip() == AnimLayer.Words && tools.Command("lineup") == AnimLayer.Words && tools.Command("lineup reset") == AnimLayer.Words && view.Mover != null && View().Offset == LineUpOffset.Zero && !tools.LineUpShowing);
 
         // Five clicks ahead, one with Shift up, one with Shift round.
         for (var k = 0; k < 5; k++)
@@ -148,7 +148,7 @@ internal static partial class Shots
             View().Nudge!(LineUpAxis.Up, 1, LineUpStep.Small);
         scene.Run(0.9f);
         var her = Off(ApartWatched(scene, scene.Lina, 2.1f), default, up);
-        View().Mover!(true);
+        View().Mover!(LineUpWho.Me);
         var chosen = View();
         var (moveMe, below) = (chosen.MoveMe, chosen.Offset);
         for (var k = 0; k < 6; k++)
@@ -156,15 +156,15 @@ internal static partial class Shots
         scene.Run(0.9f);
         var both = Off(ApartWatched(scene, scene.Lina, 2.1f), up, up);
         var view = View();
-        AnimCheck(FormattableString.Invariant($"apart, both: she goes 6 cm up ({her.Other * 1000f:F2} mm out, the user {her.User * 1000f:F2}), then the arrows move the user, who is {-below.Up * 100f:F0} cm down for her, and 6 cm up both are at every moment ({both.User * 1000f:F2} and {both.Other * 1000f:F2} mm out); level again, and Reset has something to do ({!view.AtReal})"),
-            her is { User: < 1e-3f, Other: < 1e-3f, Moments: > 100 } && moveMe && below.Near(new LineUpOffset(0f, 0f, -0.06f, 0f)) && both is { User: < 1e-3f, Other: < 1e-3f, Moments: > 100 } && view is { MoveMe: true, AtReal: false } && view.Offset.Near(LineUpOffset.Zero));
-        AnimCheck($"apart, both: the words say so (\"{view.ButtonTip()}\", \"{view.MoverTip(true)}\"), and where the game has the user is never written", view.MoverTip(true).EndsWith(" Only on your screen.", StringComparison.Ordinal) && scene.Aria.Editor.DrawnAtCount == 0 && scene.Playing == AnimHug);
+        AnimCheck(FormattableString.Invariant($"apart, both: she goes 6 cm up ({her.Other * 1000f:F2} mm out, the user {her.User * 1000f:F2}), then the arrows move the user, who did not move yet ({below}), and 6 cm up both are at every moment ({both.User * 1000f:F2} and {both.Other * 1000f:F2} mm out); level again, and Reset has something to do ({!view.AtReal})"),
+            her is { User: < 1e-3f, Other: < 1e-3f, Moments: > 100 } && moveMe && below.Near(LineUpOffset.Zero) && both is { User: < 1e-3f, Other: < 1e-3f, Moments: > 100 } && view is { MoveMe: true, AtReal: false } && view.Offset.Near(up));
+        AnimCheck($"apart, both: the words say so (\"{view.ButtonTip()}\", \"{view.MoverTip(LineUpWho.Me)}\"), and where the game has the user is never written", view.MoverTip(LineUpWho.Me).EndsWith(" Only on your screen.", StringComparison.Ordinal) && scene.Aria.Editor.DrawnAtCount == 0 && scene.Playing == AnimHug);
 
         // Aside and round as well: she stays, whatever the user does.
         View().Nudge!(LineUpAxis.Right, 1, LineUpStep.Small);
         View().Nudge!(LineUpAxis.Turn, 1, LineUpStep.Big);
         scene.Run(0.9f);
-        var own = scene.Layer.Apart.Own;
+        var own = scene.Layer.Apart.Host;
         var aside = Off(ApartWatched(scene, scene.Lina, 2.1f), own, up);
         AnimCheck(FormattableString.Invariant($"apart, both: the user a step aside and 15 degrees round ({own}): they are just there ({aside.User * 1000f:F2} mm out), and she has not moved ({aside.Other * 1000f:F2} mm)"), aside is { User: < 1.5e-3f, Other: < 1e-3f } && MathF.Abs(own.Turn - 15f) < 0.1f);
 
@@ -175,12 +175,19 @@ internal static partial class Shots
         scene.Run(3f);
         var home = scene.Untouched;
         scene.Click(AnimHug);
-        var first = scene.Layer.Apart.Own;
+        var first = scene.Layer.Apart.Host;
         scene.Run(1f);
         var again = Off(ApartWatched(scene, scene.Lina, 2.1f), own, up);
         AnimCheck(FormattableString.Invariant($"apart, both: over, both are as the game has them ({home}); the next time both are there from the first moment ({again.User * 1000f:F2} and {again.Other * 1000f:F2} mm out)"),
             home && kept != null && kept.Me().Near(own) && first.Near(own) && again is { User: < 2e-3f, Other: < 2e-3f, Moments: > 100 });
 
+        // Both, a step up as one and back: the two stay as they are to each other. Then Reset, with Both picked, for everything.
+        View().Mover!(LineUpWho.Both);
+        var (apartWas, hostWas) = (scene.Layer.Apart.Kept, scene.Layer.Apart.Host);
+        View().Nudge!(LineUpAxis.Up, 1, LineUpStep.Big);
+        scene.Run(0.9f);
+        var asOne = Off(ApartWatched(scene, scene.Lina, 2.1f), hostWas with { Up = hostWas.Up + 0.05f }, up with { Up = up.Up + 0.05f });
+        AnimCheck(FormattableString.Invariant($"apart, both: Both picked and 5 cm up, the two go as one ({asOne.User * 1000f:F2} and {asOne.Other * 1000f:F2} mm out), and the row says it (\"{View().Story()}\")"), asOne is { User: < 2e-3f, Other: < 2e-3f } && scene.Layer.Apart.Kept == apartWas && View().Offset.Near(new LineUpOffset(0f, 0f, 0.05f, 0f)) && View().Story().Contains("both 5 cm up", StringComparison.Ordinal));
         View().Reset!();
         scene.Run(1f);
         var back = Off(ApartWatched(scene, scene.Lina, 2.1f), default, default);

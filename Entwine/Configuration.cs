@@ -316,7 +316,8 @@ public class Configuration : IPluginConfiguration
     /// <summary> Toward a climax an animation for two of the Animations tab makes a last thrust: a stroke of its own ends in deep just as it begins, where it stays; pulled out, it stays just outside (Anims.LastThrust). </summary>
     public bool AnimLastThrust { get; set; } = true;
 
-    /// <summary> An animation for two of the Animations tab stands still just outside until one of the two picks a place in intimate mode's menu, and again whenever Outside is picked (Anims.OutHold). </summary>
+    /// <summary> An animation for two of the Animations tab begins standing still, where it has the two, until one of them picks a place in intimate mode's menu; and stands still just
+    /// outside whenever Outside is picked (Anims.OutHold). </summary>
     public bool AnimPauses { get; set; } = true;
 
     /// <summary> The good shot swings slowly to and fro round whoever it shows (Deform.ShotLook). </summary>

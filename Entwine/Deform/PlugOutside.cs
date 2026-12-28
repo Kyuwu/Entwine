@@ -92,6 +92,17 @@ internal sealed partial class PlugState
 
     /// <summary> The way it points then, in its own body's space: kept, so it holds as it was while the other body is not drawn. </summary>
     public Vector3 OutGoes;
+
+    /// <summary> True while it rests before a body's opening: as the animation has it, turned at its root as a whole only as far as keeps it out of that body's real
+    /// skin (<see cref="LinkEngine.RestBefore"/>). Neither laid along the body nor bent. </summary>
+    public bool OutRests;
+
+    /// <summary> Resting so and turned by the way the other's skin faces where it is in its way: that way, in the other body's own space; nothing while it is not. </summary>
+    public Vector3 OutTurnWay;
+
+    /// <summary> Resting so: which of the ways it may turn was taken, from 1; 0 while none is. And for how long the other body's skin has not been read while it rests, in seconds. </summary>
+    public int OutTurnPick;
+    public float OutRestBlind;
 }
 
 internal sealed partial class EnterState
@@ -184,7 +195,7 @@ internal sealed partial class LinkEngine
     private void StepOutside(PlugState plug, ReadOnlySpan<Xform> rest, PlugSettings settings, float blendTime, float dt)
     {
         var socket = plug.OutOf ?? (plug.OutWeight > 0f ? plug.OutLast : null);
-        var (solved, onSkin, straight) = (false, false, false);
+        var (solved, onSkin, straight, rests) = (false, false, false, false);
         var tip = MathF.Max(settings.TipLength, 0f);
         if (socket is { Found: true, Owner: { Ready: true, Editor: { } body } } && plug.Owner.Editor is { } editor && plug.Found && rest.Length >= 2)
         {
@@ -207,10 +218,14 @@ internal sealed partial class LinkEngine
 
             var anew = !ReferenceEquals(socket, plug.OutLast);
             straight = StaysStraight(socket);
-            var count = straight ? 0 : OutsideLine(plug, socket, body, editor, plug.OutSide, plug.OutLine, plug.OutWay);
+            // Where the body's real skin is known it rests before the opening, as the animation has it. Along the body it is laid only by the bones, where it is not.
+            rests = !straight && RestBefore(plug, socket, body, editor, rest, tip, thick, anew || !plug.OutRests, dt);
+            var count = straight || rests ? 0 : OutsideLine(plug, socket, body, editor, plug.OutSide, plug.OutLine, plug.OutWay);
             plug.OutLineCount = count;
             if (straight)
                 solved = StandOut(plug, socket, body, editor, rest, tip, thick, anew || !plug.OutStraight, dt, out onSkin);
+            else if (rests)
+                (solved, onSkin) = (true, true);
             else if (count >= 2)
             {
                 var reach = Vector3.Distance(rest[^1].Pos, rest[^2].Pos) * tip;
@@ -239,14 +254,16 @@ internal sealed partial class LinkEngine
         var away = !solved && socket != null && plug.OutWeight > 0f && (!plug.Owner.Ready || !plug.Found || !socket.Owner.Ready || !socket.Found);
         plug.OutAwayFor = away ? plug.OutAwayFor + dt : 0f;
         var held = plug.OutOnSkin ? plug.OutSkin.AsSpan(0, plug.OutSkinCount) : plug.OutLine.AsSpan(0, plug.OutLineCount);
-        var drawn = away && plug.Found && plug.Owner is { Ready: true, Editor: not null } && rest.Length >= 2 && (plug.OutStraight || held.Length >= 2);
+        var drawn = away && plug.Found && plug.Owner is { Ready: true, Editor: not null } && rest.Length >= 2 && (plug.OutStraight || plug.OutRests || held.Length >= 2);
         if (away && (plug.OutAwayFor < PlugAwayGrace || (drawn && plug.OutWeight >= 1e-3f)))
         {
             // Its own body drawn: it goes on lying along the line it had (or stays turned as it was), so it neither drops nor comes back at once; with the other gone for
             // good it comes off softly.
             plug.OutSolved = drawn && (plug.OutStraight
                 ? LayStraight(plug, rest, plug.OutGoes, tip)
-                : LayAlong(plug, rest, held, plug.OutJoin, tip) && WriteLie(plug, rest, plug.OutLaid.AsSpan(0, rest.Length + 1)));
+                : plug.OutRests
+                    ? LayTurned(plug, rest, plug.OutSwing > 0f ? plug.OutGoes : Vector3.Zero, tip)
+                    : LayAlong(plug, rest, held, plug.OutJoin, tip) && WriteLie(plug, rest, plug.OutLaid.AsSpan(0, rest.Length + 1)));
             if (plug.OutAwayFor < PlugAwayGrace)
                 plug.OutWeightVelocity = 0f;
             else
@@ -257,6 +274,7 @@ internal sealed partial class LinkEngine
         plug.OutOnSkin = solved && onSkin;
         plug.OutSolved = solved;
         plug.OutStraight = solved && straight;
+        plug.OutRests = solved && rests;
         if (!solved)
         {
             ComeOff(plug);
@@ -280,9 +298,13 @@ internal sealed partial class LinkEngine
     /// <summary> What rubbing along the outside is felt as at its quickest, and how much of that the one whose it is feels. </summary>
     private const float OutFelt = 0.55f, OutOwnFelt = 0.7f;
 
-    /// <summary> Both feel it rub there, as they feel a hand that strokes: the more the quicker it goes. Beside a mouth only the one whose it is does. </summary>
+    /// <summary> Both feel it rub there, as they feel a hand that strokes: the more the quicker it goes. Beside a mouth only the one whose it is does. Nothing of it while their
+    /// animation stands still with nothing begun (<see cref="Member.Waits"/>): it is not felt yet, as what is in is not. </summary>
     private static void FeelOutside(PlugState plug, SocketState socket)
     {
+        if (plug.Owner.Waits || socket.Owner.Waits)
+            return;
+
         var felt = OutFelt * Math.Clamp(plug.OutWeight, 0f, 1f) * DeformMath.SmoothStep(0.02f, 0.3f, plug.OutRub);
         plug.Owner.Sensitive = MathF.Max(plug.Owner.Sensitive, OutOwnFelt * felt);
         if (TemplateOf(socket) != PartTemplates.Mouth)
@@ -306,6 +328,7 @@ internal sealed partial class LinkEngine
         Array.Clear(plug.OutLiftVelocity);
         (plug.OutJoinWant, plug.OutJoinVelocity, plug.OutSkinCount) = (-1f, 0f, 0);
         (plug.OutStraight, plug.OutSwing, plug.OutSwingVelocity, plug.OutSwingHeld, plug.OutGoes) = (false, 0f, 0f, 0f, Vector3.Zero);
+        (plug.OutRests, plug.OutTurnWay, plug.OutTurnPick, plug.OutRestBlind) = (false, Vector3.Zero, 0, 0f);
     }
 
     /// <summary> True for a socket a plug kept out of it stays straight beside, rather than lying along the body: a mouth. </summary>
@@ -422,23 +445,7 @@ internal sealed partial class LinkEngine
         var need = asked.Need;
         onSkin = asked.BySkin;
 
-        // Up at once as the other comes into its way; held while each stroke comes back near it; only well after that back down, slowly.
-        if (fresh)
-            (plug.OutSwing, plug.OutSwingVelocity, plug.OutSwingHeld) = (need, 0f, 0f);
-        else if (need > plug.OutSwing)
-        {
-            plug.OutSwingHeld = 0f;
-            plug.OutSwing = DeformMath.Ease(plug.OutSwing, need, ref plug.OutSwingVelocity, dt, StraightRise);
-        }
-        else
-        {
-            plug.OutSwingHeld = need >= plug.OutSwing - StraightNear ? 0f : plug.OutSwingHeld + dt;
-            if (plug.OutSwingHeld < StraightHold)
-                plug.OutSwingVelocity = 0f;
-            else
-                plug.OutSwing = DeformMath.Ease(plug.OutSwing, need, ref plug.OutSwingVelocity, dt, StraightSettle);
-        }
-
+        SwingTo(plug, need, fresh, dt);
         plug.OutGoes = way.Goes(plug.OutSwing);
         if (!LayStraight(plug, rest, plug.OutGoes, tip))
             return false;
@@ -460,6 +467,27 @@ internal sealed partial class LinkEngine
         plug.OutLies = MathF.Max(gone - past, 0f);
         (plug.OutJoin, plug.OutJoinVelocity, plug.OutJoinWant) = (0f, 0f, -1f);
         return true;
+    }
+
+    /// <summary> The turn at its root goes to what is needed: up at once as the other comes into its way; held while each stroke comes back near it; only well
+    /// after that back down, slowly. Where nothing strokes, how long it is held and how long it takes back are given. </summary>
+    private static void SwingTo(PlugState plug, float need, bool fresh, float dt, float rise = StraightRise, float hold = StraightHold, float settle = StraightSettle)
+    {
+        if (fresh)
+            (plug.OutSwing, plug.OutSwingVelocity, plug.OutSwingHeld) = (need, 0f, 0f);
+        else if (need > plug.OutSwing)
+        {
+            plug.OutSwingHeld = 0f;
+            plug.OutSwing = DeformMath.Ease(plug.OutSwing, need, ref plug.OutSwingVelocity, dt, rise);
+        }
+        else
+        {
+            plug.OutSwingHeld = need >= plug.OutSwing - StraightNear ? 0f : plug.OutSwingHeld + dt;
+            if (plug.OutSwingHeld < hold)
+                plug.OutSwingVelocity = 0f;
+            else
+                plug.OutSwing = DeformMath.Ease(plug.OutSwing, need, ref plug.OutSwingVelocity, dt, settle);
+        }
     }
 
     /// <summary> What a straight shaft has to turn to keep out: the least turn that keeps it off the real skin, but never more than keeps it off the ball round the

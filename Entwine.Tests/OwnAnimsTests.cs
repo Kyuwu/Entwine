@@ -14,14 +14,83 @@ internal static class OwnAnimsTests
     public static void Run(T t)
     {
         var tiles = OwnAnims.Tiles;
-        t.Check($"own animations: {tiles.Count}, each with a name of its own, all for one or two and none for adults", tiles.Count > 50 && tiles.Select(tile => tile.Name).Distinct().Count() == tiles.Count
-            && tiles.Select(tile => tile.Id).Distinct().Count() == tiles.Count && tiles.All(tile => tile is { Adult: false, People: 1 or 2 } && OwnAnims.Is(tile) && OwnAnims.Named(tile.Name)) && !OwnAnims.Named("Something else"));
+        t.Check($"own animations: {tiles.Count}, each with a name of its own, all for one or two and none for adults but the one that strokes", tiles.Count > 50 && tiles.Select(tile => tile.Name).Distinct().Count() == tiles.Count
+            && tiles.Select(tile => tile.Id).Distinct().Count() == tiles.Count && tiles.All(tile => tile is { People: 1 or 2 } && tile.Adult == (tile.Name == "Middle finger") && OwnAnims.Is(tile) && OwnAnims.Named(tile.Name)) && !OwnAnims.Named("Something else"));
         t.Check("own animations: no path of a mod's file is taken for one, and one for a body nobody knows is none",
             OwnAnims.Open(@"C:\mods\hug\a.pap", model => AnimsClipFiles.Person(0, model)) == null && OwnAnims.Open("own:Long hug/0/101/801", _ => null) == null && OwnAnims.Open("own:Nothing/0/101/801", model => AnimsClipFiles.Person(0, model)) == null);
 
         On(t, "a made-up body", [(101, 801)], model => AnimsClipFiles.Person(0, model), real: false);
-        if (GameInstall.Data != null)
-            On(t, "the game's skeletons", [(701, 1401), (1501, 801)], AnimsBodies.Dressed, real: true);
+        if (GameInstall.Data == null)
+            return;
+        On(t, "the game's skeletons", [(701, 1401), (1501, 801)], AnimsBodies.Dressed, real: true);
+        Signs(t);
+    }
+
+    /// <summary> A hand that says something says it on every body: first the index points ahead, and then the middle finger is up and the others are down. </summary>
+    private static void Signs(T t)
+    {
+        var (wrong, still, arms, locked) = (new List<string>(), new List<string>(), new List<string>(), new List<string>());
+        foreach (var model in new[] { 101, 201, 701, 801, 1401, 1501 })
+        {
+            if (AnimsBodies.Dressed(model) is not { } body || OwnAnims.Make("Middle finger", 0, body, null) is not { } motion)
+            {
+                wrong.Add($"{model} has none");
+                continue;
+            }
+
+            var pose = new ClipPose(motion.Clip, motion, body, [.. Enumerable.Range(0, body.Names.Length)]);
+            Vector3 Way(string finger) => Vector3.Normalize(pose.Place(body.IndexOf($"j_{finger}_b_l")) - pose.Place(body.IndexOf($"j_{finger}_a_l")));
+            pose.Move(1.2f);
+            if (Way("hito").Z < 0.9f || Way("naka").Z > 0.5f)
+                wrong.Add($"{model} does not point ({Way("hito").Z:F2}, {Way("naka").Z:F2})");
+            // Between two waggles it is up.
+            pose.Move(3.6f);
+            if (Way("naka").Y < 0.9f || new[] { "hito", "kusu", "ko" }.Any(finger => Way(finger).Y > 0.5f))
+                wrong.Add($"{model} shows another finger ({string.Join(", ", new[] { "hito", "naka", "kusu", "ko" }.Select(finger => $"{Way(finger).Y:F2}"))})");
+
+            // How often something goes there and back in a stretch of it, by at least so much each way.
+            int Swings(float from, float to, float least, Func<float> where)
+            {
+                var (times, low, high, up) = (0, float.MaxValue, float.MinValue, false);
+                for (var time = from; time <= to; time += 1f / 120f)
+                {
+                    pose.Move(time);
+                    var now = where();
+                    (low, high) = (MathF.Min(low, now), MathF.Max(high, now));
+                    if (up ? now > high - least : now < low + least)
+                        continue;
+                    (times, up, low, high) = (times + (up ? 1 : 0), !up, now, now);
+                }
+
+                return times;
+            }
+
+            var (tip, root, hand, shoulder) = (body.IndexOf("j_naka_b_l"), body.IndexOf("j_naka_a_l"), body.IndexOf("j_te_r"), body.IndexOf("j_ude_a_r"));
+            var end = Vector3.Transform(Vector3.Normalize(pose.Place(tip) - pose.Place(root)), Quaternion.Conjugate(pose.Turn(tip)));
+            var (waggles, strokes) = (Swings(2.4f, 4.6f, 0.4f, () => Vector3.Transform(end, pose.Turn(tip)).Y), Swings(0f, motion.Duration, 0.05f, () => pose.Place(hand).Z - pose.Place(shoulder).Z));
+            if (waggles is < 9 or > 12 || strokes is < 19 or > 21)
+                still.Add($"{model} waggles {waggles} times and strokes {strokes} times");
+
+            // The stroking arm is bent all along, never locked straight, and its hand stays in front of the groin: ahead of where the legs begin, a little over that and near the middle.
+            var (elbow, legL, legR) = (body.IndexOf("j_ude_b_r"), body.IndexOf("j_asi_a_l"), body.IndexOf("j_asi_a_r"));
+            var (straightest, low, high, near, far, aside) = (0f, float.MaxValue, float.MinValue, float.MaxValue, float.MinValue, 0f);
+            for (var time = 0f; time <= motion.Duration; time += 1f / 60f)
+            {
+                pose.Move(time);
+                var (upper, lower, off) = (pose.Place(elbow) - pose.Place(shoulder), pose.Place(hand) - pose.Place(elbow), pose.Place(hand) - (pose.Place(legL) + pose.Place(legR)) * 0.5f);
+                straightest = MathF.Max(straightest, Vector3.Dot(Vector3.Normalize(upper), Vector3.Normalize(lower)));
+                (low, high, near, far, aside) = (MathF.Min(low, off.Y), MathF.Max(high, off.Y), MathF.Min(near, off.Z), MathF.Max(far, off.Z), MathF.Max(aside, MathF.Abs(off.X)));
+            }
+
+            var bend = 180f - MathF.Acos(Math.Clamp(straightest, -1f, 1f)) * 180f / MathF.PI;
+            arms.Add($"{model}: elbow at most {bend:F0} degrees, hand {low * 100f:F0} to {high * 100f:F0} cm over where the legs begin, {near * 100f:F0} to {far * 100f:F0} cm ahead, {aside * 100f:F0} cm aside");
+            if (bend > 150f || low < 0f || high > 0.12f || near < 0.08f || far > 0.28f || far - near < 0.07f || aside > 0.05f)
+                locked.Add($"{model}");
+        }
+
+        t.Check($"own animations: the finger waggles for as long as it is up, and the other hand strokes to the front and back all along ({(still.Count == 0 ? "all" : string.Join("; ", still))})", still.Count == 0);
+        t.Check($"own animations: the stroking arm stays bent and its hand in front of the groin ({string.Join("; ", arms)})", locked.Count == 0);
+        t.Check($"own animations: a hand that points or shows a finger does on every body ({(wrong.Count == 0 ? "all" : string.Join("; ", wrong))})", wrong.Count == 0);
     }
 
     private static void On(T t, string what, (int A, int B)[] pairs, Func<int, ClipBody?> bodyOf, bool real)
@@ -85,7 +154,7 @@ internal static class OwnAnimsTests
                     var parcel = AnimCast.PackLone(library, tile, b, bodyOf, out _);
                     if (parcel == null)
                         unsent.Add(tile.Name);
-                    else if (real && tile.Name != "Push-ups" && LoneJudge.Look(parcel, bodyOf) != (false, true))
+                    else if (real && tile.Name != "Push-ups" && LoneJudge.Look(parcel, bodyOf) != (tile.Adult, true))
                         adult.Add(tile.Name);
                     continue;
                 }
@@ -106,7 +175,7 @@ internal static class OwnAnimsTests
         t.Check($"own animations on {what}: nobody is in the floor ({Said(under)})", under.Count == 0);
         t.Check($"own animations on {what}: wrists and ankles bend no further than people's ({Said(bent)})", bent.Count == 0);
         t.Check($"own animations on {what}: no tail goes through a body or the floor ({Said(tails)})", tails.Count == 0);
-        t.Check($"own animations on {what}: a pair's Entwine takes none for one for adults ({Said(adult)})", adult.Count == 0);
+        t.Check($"own animations on {what}: a pair's Entwine takes none for one for adults but the one that says so ({Said(adult)})", adult.Count == 0);
     }
 
     private static Quaternion RestTurn(ClipBody body, string bone)

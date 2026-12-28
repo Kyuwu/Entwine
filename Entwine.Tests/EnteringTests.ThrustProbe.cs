@@ -12,7 +12,8 @@ namespace Entwine.Tests;
 
 internal static partial class EnteringTests
 {
-    /// <summary> "anims-thrust FOLDER [each=N] [skip=N] [scene=N] [other=N] [swap] [seconds=N] [out]": the last thrust toward a climax in the animations for two, on the bodies of a saved scene, with the engine on top. </summary>
+    /// <summary> "anims-thrust FOLDER [each=N] [skip=N] [scene=N] [other=N] [swap] [seconds=N] [out] [rest] [skin]": the last thrust toward a climax in the animations for two, on the bodies of a saved scene,
+    /// with the engine on top. "rest": and the rest after it, a quarter of a minute of it: how far what is in goes back and in again, turn by turn. "skin": with the bodies' real skins. </summary>
     internal static int AnimsThrust(string folder, string[] args)
     {
         int Arg(string name, int otherwise) => args.FirstOrDefault(a => a.StartsWith(name + "=", StringComparison.Ordinal)) is { } one ? int.Parse(one[(name.Length + 1)..]) : otherwise;
@@ -36,6 +37,17 @@ internal static partial class EnteringTests
             who = [who[1], who[0]];
         Console.WriteLine($"{Path.GetFileName(path)}: c{scene.Bodies[who[0]].Kind:D4} and c{scene.Bodies[who[1]].Kind:D4}, {tiles.Count} to try{(outside ? ", pulled out" : "")}");
         const float Dt = 1f / 60f;
+        var (rest, skins) = (args.Contains("rest"), (BodySurface?[]?)null);
+        if (args.Contains("skin"))
+        {
+            skins = new BodySurface?[2];
+            using var first = new PlayedStage(scene, who, null, false);
+            first.Step(Dt);
+            for (var k = 0; k < 2; k++)
+                skins[k] = SkinAsInGame(scene, first.Bodies[k], first.World.Members[k]);
+        }
+
+        var rests = new List<(float Shown, float Plug, float Pose, float Least)>();
         var (tried, joined, known, unread, shallow, byRound) = (0, 0, 0, 0, 0, 0);
         // How often it said that it landed, how often the engine told the hit of that stroke (as it landed, or as it came to rest just before), and how often it told a second
         // hard one in the second after. And how long before the climax the hit was told, at the most.
@@ -60,11 +72,12 @@ internal static partial class EnteringTests
 
             if (parts is not [{ } a, { } b])
                 continue;
-            using var stage = new PlayedStage(scene, who, null, true) { Thrust = new LastThrust() };
+            using var stage = new PlayedStage(scene, who, skins, true) { Thrust = new LastThrust() };
             var cast = FittedMotion.For([new(a.Motion, a.Body, stage.BonesOf(0), stage.Roots[0].Scale.Y), new(b.Motion, b.Body, stage.BonesOf(1), stage.Roots[1].Scale.Y)])!;
             stage.Play.Start(cast);
             tried++;
-            var spots = new[] { "j_kosi", "j_sebo_c", "j_kao", "j_te_l", "j_te_r", "j_asi_d_l", "j_asi_d_r" };
+            // Knees and elbows as well: they bend while hands and feet are held, and a snap there is seen at the hands and feet not at all.
+            var spots = new[] { "j_kosi", "j_sebo_c", "j_kao", "j_te_l", "j_te_r", "j_asi_d_l", "j_asi_d_r", "j_asi_b_l", "j_asi_b_r", "j_ude_b_l", "j_ude_b_r" };
             Vector3[] last = [], before = [];
             float sudden = 0f, step = 0f;
             var frame = 0;
@@ -207,6 +220,65 @@ internal static partial class EnteringTests
                         (low[i], high[i]) = (Vector3.Min(low[i], last[i]), Vector3.Max(high[i], last[i]));
             }
 
+            // The rest after it, as the round and the layer have it: both worn out, the climax's press easing out, and the round's time going on. How far what is in goes back and
+            // in again, turn by turn: between the base and the other one's hips as they are drawn, by the plug's own depth, and by the pose alone.
+            if (rest && !outside)
+            {
+                var gives = stage.FirstGives ? 0 : 1;
+                var giver = stage.World.Members[gives];
+                // The base against the other one's hips, along the way the plug points as the rest begins: what the eye sees go back and in.
+                var (shownNow, shownWas, way, slides) = (float.NaN, float.NaN, Vector3.Zero, 0f);
+                stage.World.AfterStep = () =>
+                {
+                    if (giver.Plugs.FirstOrDefault(p => p.Found && !p.IsTongue) is not { Count: >= 2 } plug || stage.World.Editors[gives] is not { } mine || stage.World.Editors[1 - gives] is not { } theirs)
+                        return;
+                    var root = mine.ToWorld(BodyFrame.At(mine, plug.Names[0], out var at) ? at : stage.Fakes[gives].Now(plug.Names[0]).Pos);
+                    var hips = theirs.ToWorld(BodyFrame.At(theirs, "j_kosi", out var there) ? there : stage.Fakes[1 - gives].Now("j_kosi").Pos);
+                    if (way == Vector3.Zero)
+                        way = Vector3.Normalize(mine.DirectionToWorld(plug.Rest[1].Pos - plug.Rest[0].Pos));
+                    shownNow = Vector3.Dot(root - hips, way);
+                    if (float.IsFinite(shownWas))
+                        slides = MathF.Max(slides, MathF.Abs(shownNow - shownWas) / Dt);
+                    shownWas = shownNow;
+                };
+                var says = new List<string>();
+                var (turnLow, turnHigh, plugLow, plugHigh, poseLow, poseHigh, turnAt) = (float.MaxValue, float.MinValue, float.MaxValue, float.MinValue, float.MaxValue, float.MinValue, 0f);
+                var (most, plugMost, poseMost, leastTurn, moves) = (0f, 0f, 0f, float.MaxValue, 0f);
+                for (var t = 0f; t < 15f; t += Dt)
+                {
+                    stage.Cue = new StrokeCue(On: true, Since: Climax.ClimaxFor + t);
+                    for (var k = 0; k < 2; k++)
+                    {
+                        var member = stage.World.Members[k];
+                        (member.Spent, member.SpentTime) = (stage.Thrust.Rests, 1f);
+                        member.Climax = new ClimaxBody { Gives = k == gives, Shown = 1f, RestFor = args.Contains("nohips") ? 0f : t, Press = 1f - DeformMath.SmoothStep(0f, 3f, t) };
+                    }
+
+                    Go();
+                    moves = MathF.Max(moves, step);
+                    if (float.IsFinite(shownNow))
+                        (turnLow, turnHigh) = (MathF.Min(turnLow, shownNow), MathF.Max(turnHigh, shownNow));
+                    if (float.IsFinite(stage.Plugged))
+                        (plugLow, plugHigh) = (MathF.Min(plugLow, stage.Plugged), MathF.Max(plugHigh, stage.Plugged));
+                    if (float.IsFinite(stage.Deep))
+                        (poseLow, poseHigh) = (MathF.Min(poseLow, stage.Deep), MathF.Max(poseHigh, stage.Deep));
+                    if (t - turnAt >= 2.4f)
+                    {
+                        // The first of them still has the climax's own press going out of it.
+                        if (turnAt >= 2.4f)
+                            (most, plugMost, poseMost, leastTurn) = (MathF.Max(most, turnHigh - turnLow), MathF.Max(plugMost, plugHigh - plugLow), MathF.Max(poseMost, poseHigh - poseLow), MathF.Min(leastTurn, turnHigh - turnLow));
+                        says.Add(FormattableString.Invariant($"{(turnHigh - turnLow) * 1000f:F0}/{(plugHigh - plugLow) * 1000f:F0}/{(poseHigh - poseLow) * 1000f:F0}"));
+                        (turnLow, turnHigh, plugLow, plugHigh, poseLow, poseHigh, turnAt) = (float.MaxValue, float.MinValue, float.MaxValue, float.MinValue, float.MaxValue, float.MinValue, t);
+                    }
+                }
+
+                stage.World.AfterStep = null;
+                foreach (var member in stage.World.Members.Take(2))
+                    (member.Spent, member.Climax) = (false, default);
+                rests.Add((most, plugMost, poseMost, leastTurn));
+                Console.WriteLine(FormattableString.Invariant($"    rest of {tile.Anim.Cover}: {(stage.Thrust.Rests ? "rests" : "does not rest")}; each 2.4 s, mm back and in between base and hips / by the plug's depth / by the pose: {string.Join(" ", says)}; the base goes at {slides * 100f:F1} cm/s at the most (anything of the two at {moves / Dt * 100f:F1})"));
+            }
+
             var (after, letAt) = (0f, stage.Play.Clock);
             for (var t = 0f; t < 4f; t += Dt)
             {
@@ -241,6 +313,15 @@ internal static partial class EnteringTests
         {
             var sorted = rows.Select(what).Order().ToArray();
             return sorted.Length == 0 ? "-" : string.Join(" / ", new[] { 0.1, 0.5, 0.9, 1.0 }.Select(q => (sorted[(int)Math.Min(sorted.Length - 1, q * sorted.Length)] * by).ToString("F1")));
+        }
+
+        if (rests.Count > 0)
+        {
+            string Line(Func<(float Shown, float Plug, float Pose, float Least), float> of) => string.Join(" ", rests.Select(of).Order().Select(v => (v * 1000f).ToString("F0", System.Globalization.CultureInfo.InvariantCulture)));
+            Console.WriteLine($"rest, {rests.Count} of them, mm back and in at the most in a turn, between base and hips: {Line(r => r.Shown)}");
+            Console.WriteLine($"  the least of their turns: {Line(r => r.Least)}");
+            Console.WriteLine($"  by the plug's own depth: {Line(r => r.Plug)}");
+            Console.WriteLine($"  by the pose alone: {Line(r => r.Pose)}");
         }
 
         Console.WriteLine($"tried {tried} (not read {unread}), in each other {joined} (touching only {shallow}), with a last thrust {known} ({byRound} by the round); it said that it landed in {landings}, the engine told the hit of that stroke in {hitThen} ({hitEarly:F2} s before the climax at the soonest) and a second one within a second in {hitTwice}. 10/50/90/100 %: the pose short of the deep end of its stroke at the climax {Of(r => r.PoseOff, 100f)} cm, the plug short of its deepest in passing {Of(r => r.Off, 100f)} cm; least deep in it {Of(r => r.Stays, 100f)} cm; jerk against usual x{Of(r => r.Jerk, 1f)}, after x{Of(r => r.After, 1f)}; held moves {Of(r => r.Alive, 1000f)} mm; fastest {Of(r => r.Fast, 1f)} m/s; {all.Elapsed.TotalSeconds:F0} s");

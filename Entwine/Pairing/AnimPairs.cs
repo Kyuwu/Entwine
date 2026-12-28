@@ -141,11 +141,15 @@ internal interface IAnimPairs
     /// <summary> How the two are set apart by hand on both screens, the second movement against the first (<see cref="Anims.AnimApart.Kept"/>). </summary>
     LineUpOffset Apart { get; }
 
-    /// <summary> Their screen shows that. False for an Entwine from before: what the user sets is on this screen alone then. </summary>
+    /// <summary> And where the one whose spot it is was put, against where the animation has them (<see cref="Anims.AnimApart.Host"/>): nothing as each begins. An Entwine from before 1.10.0 shows the two just as they
+    /// are to each other, but that one where they stand. </summary>
+    LineUpOffset Host { get; }
+
+    /// <summary> Their screen shows how the two are set apart. False for an Entwine from before: what the user sets is on this screen alone then. </summary>
     bool ApartShared { get; }
 
     /// <summary> The user set the two apart another way, and it is so on both screens from then on. </summary>
-    void SetApart(in LineUpOffset apart);
+    void SetApart(in LineUpOffset apart, in LineUpOffset host = default);
 
     /// <summary> The user's side is over, whatever the reason: the question, what plays, and the yes with it. </summary>
     void Stop();

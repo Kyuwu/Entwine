@@ -22,6 +22,12 @@ internal static class CompanionMoreTests
         GazeSmooth(t);
         GazeOnASkeleton(t);
         GazeInAnAnimation(t);
+        GazeLaid(t);
+        GazeEyesLast(t);
+        GazeTurnedInside(t);
+        GazeRedrawn(t);
+        GazeMouthHeld(t);
+        GazeInAndOut(t);
         Poses(t);
         MirrorPoses(t);
         StandsIn(t);
@@ -260,7 +266,16 @@ internal static class CompanionMoreTests
         public Vector3 Target;
         public GazeTurn Turn = GazeTurn.None;
 
-        public GazeInput Input => new(Gaze.ChestFrame(ChestRot), Gaze.HeadForward(HeadRot), Gaze.HeadUp(HeadRot), Head, Eyes, Target);
+        /// <summary> The body is in an animation laid on it. </summary>
+        public bool Laid;
+
+        /// <summary> Which way the bone the neck hangs on faces: ahead, however the back is curled below it. </summary>
+        public Vector3 Shoulders = Vector3.UnitZ;
+
+        public GazeInput Input => new(Gaze.ChestFrame(ChestRot), Gaze.HeadForward(HeadRot), Gaze.HeadUp(HeadRot), Head, Eyes, Target, Laid, Shoulders);
+
+        /// <summary> Where the upper body points after the turn of the last step. </summary>
+        public Vector3 Chest => Vector3.Normalize(Vector3.Transform(Gaze.ChestFrame(ChestRot).Forward, Turn.Body));
 
         public GazeTurn Step(bool wanted = true, float most = 1f, float dt = Frame) => Turn = Gaze.Step(State, Input, wanted, most, dt);
 
@@ -562,11 +577,21 @@ internal static class CompanionMoreTests
         world.Run(120);
         t.Check("companions, gaze: and switched on it looks again", Angle(FaceOf(friend), toUser) < asked - 50f);
 
-        // In an animation of the tab it looks just the same.
+        // In an animation of the tab its head is the animation's: somebody that far to its side is not turned to at all, and somebody before it only by a turn on top.
         theirs.Animated = true;
         world.Run(180);
-        t.Check("companions, gaze: in an animation it looks too", Angle(FaceOf(friend), toUser) < asked - 50f);
+        var kept = Angle(FaceOf(friend), facing);
+        t.Check($"companions, gaze: in an animation its head is not wrenched round to somebody {asked:F0} degrees to its side ({kept:F1} degrees from the animation's)", kept < 4f);
+        user.Place(new Vector3(0.9f + 1.1f, 0f, 1.6f - 1.5f), 0f, 1f);
+        world.Run(180);
+        toUser = Vector3.Normalize(EyesOf(user) - EyesOf(friend));
+        var (aside, turned) = (Angle(facing, toUser), Angle(FaceOf(friend), facing));
+        var sees = Angle(Vector3.Transform(Vector3.Transform(Vector3.UnitZ, friend.Now("j_f_eye_l").Rot), Facing(friend)), toUser);
+        t.Check($"companions, gaze: in one it looks at somebody before it ({aside:F0} degrees aside): the head goes part of the way ({turned:F0} degrees) and the eyes the rest ({sees:F1} degrees off)",
+            aside is > 20f and < 50f && turned > 0.5f * aside && turned <= Gaze.LaidMost / Degrees + 0.5f && turned < aside - 3f && sees < 2.5f);
+        user.Place(new Vector3(2.4f, 0f, 1.45f), 0f, 1f);
         theirs.Animated = false;
+        world.Run(120);
 
         theirs.GazeAtLocal = false;
         world.Run(180);
@@ -611,16 +636,21 @@ internal static class CompanionMoreTests
         world.Run(120);
         t.Check("target, gaze: with no animation of the tab the head stays the game's own", user.PoseIsUntouched(out _));
         mine.Animated = true;
+        // The head goes part of the way and the eyes the rest: by where the eyes look.
+        Vector3 Sees() => Vector3.Normalize(Vector3.Transform(Vector3.Transform(Vector3.UnitZ, user.Now("j_f_eye_l").Rot) + Vector3.Transform(Vector3.UnitZ, user.Now("j_f_eye_r").Rot), Facing(user)));
+        var ahead = Vector3.Transform(Vector3.UnitZ, Facing(user));
         world.Run(180);
-        var off = Angle(FaceOf(user), Vector3.Normalize(EyesOf(friend) - EyesOf(user)));
-        t.Check($"target, gaze: in one the user looks at whom they target, in the eyes ({off:F2} degrees off), and that one stays as they are", off < 2.5f && friend.PoseIsUntouched(out _));
+        var to = Vector3.Normalize(EyesOf(friend) - EyesOf(user));
+        var (off, face) = (Angle(Sees(), to), Angle(FaceOf(user), ahead));
+        t.Check($"target, gaze: in one the user looks at whom they target, in the eyes ({off:F2} degrees off, the head {face:F0} of the {Angle(ahead, to):F0} degrees there), and that one stays as they are",
+            off < 2.5f && face > 0.5f * Angle(ahead, to) && face < Angle(ahead, to) && friend.PoseIsUntouched(out _));
         friend.Place(new Vector3(-0.9f, 0f, 1.5f), 180f, 1f);
         world.Run(180);
-        off = Angle(FaceOf(user), Vector3.Normalize(EyesOf(friend) - EyesOf(user)));
+        off = Angle(Sees(), Vector3.Normalize(EyesOf(friend) - EyesOf(user)));
         t.Check($"target, gaze: also as they move ({off:F2} degrees off)", off < 2.5f);
         (mine.LookAt, mine.LookWho) = (new Vector3(0.6f, 1.4f, 2f), null);
         world.Run(180);
-        off = Angle(FaceOf(user), Vector3.Normalize(new Vector3(0.6f, 1.4f, 2f) - EyesOf(user)));
+        off = Angle(Sees(), Vector3.Normalize(new Vector3(0.6f, 1.4f, 2f) - EyesOf(user)));
         t.Check($"target, gaze: at somebody who is not in the scene, by where they stand ({off:F2} degrees off)", off < 2.5f);
         mine.LookAt = new Vector3(0f, 1.4f, -3f);
         world.Run(180);
@@ -628,6 +658,529 @@ internal static class CompanionMoreTests
         mine.LookAt = null;
         world.Run(180);
         t.Check("target, gaze: and with no target the head is the animation's own", user.PoseIsUntouched(out _) && mine.Gaze.Weight == 0f);
+    }
+
+    /// <summary> In an animation laid on a body the look is a turn on top of how the animation holds the head: by the face, never by the chest. </summary>
+    private static void GazeLaid(T t)
+    {
+        // A back curled every which way under a head that looks ahead: the look is the same whatever the chest does.
+        Quaternion[] chests =
+        [
+            SpineRest,
+            Quaternion.CreateFromAxisAngle(Vector3.UnitX, 75f * Degrees) * SpineRest,
+            Quaternion.CreateFromAxisAngle(Vector3.UnitX, -80f * Degrees) * SpineRest,
+            Quaternion.CreateFromYawPitchRoll(2.1f, -1.2f, 0.7f) * SpineRest,
+        ];
+        var (apart, most, wrenched, missed) = (0f, 0f, 0f, 0f);
+        Vector3? first = null;
+        foreach (var chest in chests)
+        {
+            var look = new Looker { ChestRot = chest, Laid = true };
+            look.TargetAt(40f, -10f);
+            look.Run(3f);
+            first ??= look.Face;
+            apart = MathF.Max(apart, Angle(look.Face, first.Value));
+            most = MathF.Max(most, Angle(look.Face, Vector3.UnitZ));
+            missed = MathF.Max(missed, Angle(look.Sight, look.ToTarget));
+
+            // And what the old way did on the same body, for the measure of it.
+            var old = new Looker { ChestRot = chest };
+            old.TargetAt(40f, -10f);
+            old.Run(3f);
+            wrenched = MathF.Max(wrenched, Angle(old.Face, Vector3.UnitZ));
+        }
+
+        t.Check($"target, laid: however the back is curled the head turns the same ({apart:F2} degrees apart over four backs)", apart < 0.01f);
+        t.Check($"target, laid: part of the way to somebody 41 degrees off the face ({most:F1} degrees; by the chest it was up to {wrenched:F0})", most is > 20f and < 33f && wrenched > 50f);
+        t.Check($"target, laid: and the eyes go the rest ({missed:F2} degrees off)", missed < 1.5f);
+
+        // Never further than its most, wherever the target is and however the head is held.
+        var (furthest, behind, least) = (0f, 0f, 1f);
+        for (var yaw = -180f; yaw < 180f; yaw += 15f)
+        {
+            for (var pitch = -75f; pitch <= 75f; pitch += 25f)
+            {
+                var look = new Looker { Laid = true, HeadRot = Quaternion.CreateFromYawPitchRoll(0.5f, -0.9f, 0.3f) * HeadRest, ChestRot = chests[2] };
+                var shown = Gaze.HeadForward(look.HeadRot);
+                look.Target = look.Eyes + Gaze.Direction(GazeFrame.Model, yaw * Degrees, pitch * Degrees) * 1.2f;
+                var off = Angle(shown, look.Target - look.Eyes);
+                look.Run(2.5f);
+                furthest = MathF.Max(furthest, Angle(look.Face, shown));
+                if (off > Gaze.LaidOffTo / Degrees + 1f)
+                    behind = MathF.Max(behind, MathF.Max(Angle(look.Face, shown), look.State.Weight));
+                else if (off < Gaze.LaidOffFrom / Degrees - 1f)
+                    least = MathF.Min(least, look.State.Weight);
+            }
+        }
+
+        t.Check($"target, laid: wherever somebody is, the face is never further than its most from the animation's ({furthest:F1} of {Gaze.LaidMost / Degrees:F0} degrees)", furthest <= Gaze.LaidMost / Degrees + 0.2f && furthest > Gaze.LaidMost / Degrees - 3f);
+        t.Check($"target, laid: somebody behind the face or beside it is not turned to at all ({behind:F3})", behind < 1e-3f);
+        t.Check($"target, laid: and somebody before it fully ({least:F2})", least > 0.98f);
+
+        // Far below the face: the head as far as it goes, the eyes down as far as eyes go.
+        var low = new Looker { Laid = true };
+        low.TargetAt(0f, -56f, 0.6f);
+        low.Run(3f);
+        var (faceDown, short_) = (Angle(low.Face, Vector3.UnitZ), Angle(low.Sight, low.ToTarget));
+        t.Check($"target, laid: somebody 56 degrees below the face is looked down at: the head by {faceDown:F0}, the eyes to within {short_:F1} degrees", faceDown > Gaze.LaidMost / Degrees - 1f && low.Sight.Y < low.Face.Y - 0.2f && short_ < 12f);
+
+        // Smoothly on and off, and the eyes do not jump back before the head once nobody is there.
+        var smooth = new Looker { Laid = true };
+        smooth.TargetAt(-35f, 15f);
+        var (fastest, last) = (0f, Vector3.UnitZ);
+        for (var i = 0; i < 180; i++)
+        {
+            smooth.Step();
+            (fastest, last) = (MathF.Max(fastest, Angle(last, smooth.Face) / Frame), smooth.Face);
+        }
+
+        var held = Angle(smooth.Sight, smooth.Face);
+        smooth.Step(wanted: false);
+        var after = Angle(smooth.Sight, smooth.Face);
+        smooth.Run(3f, wanted: false);
+        t.Check($"target, laid: the head never turns faster than a head does ({fastest:F0} degrees a second)", fastest <= Gaze.Fastest / Degrees + 2f);
+
+        // A head that nods with every stroke, and somebody at the edge of what it looks at: nearer and further off the face each time. The look does not come and go with it, nor the
+        // head's turn on top of the nod, nor where the eyes look.
+        foreach (var (nod, period) in new[] { (15f, 0.6f), (25f, 1.2f) })
+        {
+            foreach (var away in new[] { 66f, 75f, 84f })
+            {
+                var deep = new Looker { Laid = true };
+                var (dipped, most_, at, turnLeast, turnMost) = (1f, 0f, 0f, 180f, 0f);
+                for (var i = 0; i < 1200; i++, at += Frame)
+                {
+                    deep.HeadRot = Quaternion.CreateFromAxisAngle(Vector3.UnitX, nod * MathF.Sin(at / period * MathF.Tau) * Degrees) * HeadRest;
+                    deep.Target = deep.Eyes + Gaze.Direction(GazeFrame.Model, 0f, -away * Degrees) * 1.2f;
+                    deep.Step();
+                    if (i < 900)
+                        continue;
+
+                    var turn = Angle(deep.Face, Gaze.HeadForward(deep.HeadRot));
+                    (dipped, most_, turnLeast, turnMost) = (MathF.Min(dipped, deep.State.Weight), MathF.Max(most_, deep.State.Weight), MathF.Min(turnLeast, turn), MathF.Max(turnMost, turn));
+                }
+
+                // The turn itself goes by how far off the face they are this frame, as ever: with the look as much there all the while, it changes by no more than that asks.
+                var swung = Gaze.LaidAttention((away - nod) * Degrees) - Gaze.LaidAttention((away + nod) * Degrees);
+                var (asksLeast, asksMost) = (float.MaxValue, 0f);
+                for (var off = away - nod; off <= away + nod; off += 0.5f)
+                {
+                    var asks = Gaze.LaidTurn(off * Degrees) * Gaze.LaidBefore(off * Degrees) / Degrees * most_;
+                    (asksLeast, asksMost) = (MathF.Min(asksLeast, asks), MathF.Max(asksMost, asks));
+                }
+
+                t.Check($"target, laid: a head nodding {nod:F0} degrees each way every {period:F1} s with somebody {away:F0} degrees off it: the look stays as much there as it is ({dipped:F2} to {most_:F2}; by the nod alone it would be asked to go {swung:F2} up and down), its turn on top of the nod goes {turnLeast:F1} to {turnMost:F1} degrees as the way to them asks ({asksLeast:F1} to {asksMost:F1})",
+                    most_ - dipped < 0.05f && swung > 0.3f && turnMost - turnLeast < asksMost - asksLeast + 0.5f);
+            }
+        }
+
+        foreach (var away in new[] { 66f, 75f, 84f })
+        {
+            var nods = new Looker { Laid = true };
+            var (least_, most_, at) = (1f, 0f, 0f);
+            for (var i = 0; i < 900; i++, at += Frame)
+            {
+                nods.HeadRot = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 15f * MathF.Sin(at / 0.6f * MathF.Tau) * Degrees) * HeadRest;
+                nods.Target = nods.Eyes + Gaze.Direction(GazeFrame.Model, 0f, -away * Degrees) * 1.2f;
+                nods.Step();
+                if (i >= 600)
+                    (least_, most_) = (MathF.Min(least_, nods.State.Weight), MathF.Max(most_, nods.State.Weight));
+            }
+
+            // And when the pose itself changes, as from one animation to the next, so that they are behind the head: the look is gone soon, not after it has gone after them.
+            if (away == 66f)
+            {
+                var (turned, late, held_) = (0f, 0f, HeadRest);
+                for (var i = 0; i < 150; i++)
+                {
+                    nods.HeadRot = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 50f * Degrees) * HeadRest;
+                    if (i == 0 && MathF.Abs(Angle(Gaze.HeadForward(nods.HeadRot), nods.Target - nods.Eyes) - 116f) > 3f)
+                        nods.HeadRot = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -50f * Degrees) * HeadRest;
+                    else if (i > 0)
+                        nods.HeadRot = held_;
+                    held_ = nods.HeadRot;
+                    nods.Step();
+                    if (i == 45)
+                        turned = nods.State.Weight;
+                    if (i >= 90)
+                        late = MathF.Max(late, nods.State.Weight);
+                }
+
+                t.Check($"target, laid: the pose changes and they are 116 degrees off the face at once: three quarters of a second on the look is at {turned:F2} of itself, and after a second and a half at {late:F2}", turned < 0.2f && late < 0.02f);
+                continue;
+            }
+
+            var swung = Gaze.LaidAttention((away - 15f) * Degrees) - Gaze.LaidAttention((away + 15f) * Degrees);
+            t.Check($"target, laid: a head nodding 15 degrees each way every 0.6 s with somebody {away:F0} degrees off it: the look stays as much there as it is ({least_:F2} to {most_:F2}; by the nod alone it would be asked to go {swung:F2} up and down)",
+                most_ - least_ < 0.08f && swung > 0.3f);
+        }
+        t.Check($"target, laid: with nobody to look at any more the eyes keep theirs as the look goes ({held:F1} then {after:F1} degrees in the head), and all of it ends", held > 3f && MathF.Abs(after - held) < 1f && smooth.Turn.IsNone && smooth.State.Weight == 0f);
+
+        // Two faces a hand apart, nearer and further with every stroke: the look does not come and go with that either, nor the head's turn or where the eyes look. Strokes as
+        // short as in a quick round, and as long and slow as in Bed 4 on the saved pair, where the eyes are 17 to 31 cm apart.
+        foreach (var (gap, swing, period) in new[] { (0.22f, 0.03f, 0.8f), (0.24f, 0.075f, 2.5f) })
+        {
+            var close = new Looker { Laid = true };
+            var (least_, most_, at, turnLeast, turnMost, sightLeast, sightMost) = (1f, 0f, 0f, 180f, 0f, 180f, 0f);
+            for (var i = 0; i < 1500; i++, at += Frame)
+            {
+                close.Target = close.Eyes + Gaze.Direction(GazeFrame.Model, 35f * Degrees, 0f) * (gap + swing * MathF.Sin(at / period * MathF.Tau));
+                close.Step();
+                if (i < 1000)
+                    continue;
+
+                var (turn, sight) = (Angle(close.Face, Vector3.UnitZ), Angle(close.Sight, Vector3.UnitZ));
+                (least_, most_, turnLeast, turnMost, sightLeast, sightMost) = (MathF.Min(least_, close.State.Weight), MathF.Max(most_, close.State.Weight), MathF.Min(turnLeast, turn), MathF.Max(turnMost, turn), MathF.Min(sightLeast, sight), MathF.Max(sightMost, sight));
+            }
+
+            var swung = DeformMath.SmoothStep(Gaze.LaidNearNone, Gaze.LaidNearFull, gap + swing) - DeformMath.SmoothStep(Gaze.LaidNearNone, Gaze.LaidNearFull, gap - swing);
+            t.Check($"target, laid: two faces {gap * 100f:F0} cm gap that come {swing * 100f:F1} cm nearer and go as much further every {period:F1} s: the look stays as much there as it is ({least_:F2} to {most_:F2}; by the distance alone it would be asked to go {swung:F2} up and down), the head turned {turnLeast:F1} to {turnMost:F1} degrees, the eyes {sightLeast:F1} to {sightMost:F1}",
+                most_ - least_ < 0.03f && least_ > 0.2f && swung > 0.3f && turnMost - turnLeast < 0.5f && sightMost - sightLeast < 0.5f);
+        }
+
+        // An animation that nods the head from 66 to 92 degrees round against the shoulders and back with every stroke, and somebody further round still: what the look adds round
+        // is held back as smoothly as the head nods, and the face never goes past where it may.
+        {
+            var over90 = new Looker { Laid = true };
+            // Mostly to its side, as in Chair 41 on the saved pair: the look adds only a little round to a turn that goes mostly aside.
+            over90.Target = over90.Eyes + Vector3.Normalize(new Vector3(0.75f, -0.62f, -0.08f)) * 0.9f;
+            var (added, past, at, was, seen, turned) = (0f, 0f, 0f, Vector3.Zero, Vector3.Zero, 0f);
+            for (var i = 0; i < 900; i++, at += Frame)
+            {
+                over90.HeadRot = Quaternion.CreateFromAxisAngle(Vector3.UnitX, (79f + 13f * MathF.Sin(at / 0.9f * MathF.Tau)) * Degrees) * HeadRest;
+                over90.Step();
+                var (face, shown) = (over90.Face, Gaze.HeadForward(over90.HeadRot));
+                if (i > 180)
+                {
+                    added = MathF.Max(added, Angle(face, was) - Angle(shown, seen));
+                    past = MathF.Max(past, Angle(Vector3.UnitZ, face) - MathF.Max(Gaze.LaidRound / Degrees, Angle(Vector3.UnitZ, shown)));
+                    turned = MathF.Max(turned, Angle(face, shown));
+                }
+
+                (was, seen) = (face, shown);
+            }
+
+            t.Check($"target, laid: a head nodded from 66 to 92 degrees round against the shoulders and back, somebody further round still: the look turns it up to {turned:F0} degrees, adds at most {added:F2} degrees to a frame of the nod, and never takes the face past where it may go ({past:F2})",
+                turned > 10f && added < 1f && past < 0.05f);
+        }
+
+        // Going over into an animation that has the head turned right round, in 0.4 s, while it looks at somebody beside it: whom it looks at passes behind the face, and the head
+        // never flicks over to the other side for it.
+        {
+            var swaps = new Looker { Laid = true };
+            swaps.TargetAt(25f, 0f, 1.2f);
+            swaps.Run(3f);
+            var (worst, eyes, at, was, sight, seen, weight) = (0f, 0f, 0f, swaps.Face, swaps.Sight, Gaze.HeadForward(swaps.HeadRot), swaps.State.Weight);
+            for (var i = 0; i < 60; i++, at += Frame)
+            {
+                swaps.HeadRot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -180f * Degrees * DeformMath.SmoothStep(0f, 0.4f, at)) * HeadRest;
+                swaps.Step();
+                var (face, shown) = (swaps.Face, Gaze.HeadForward(swaps.HeadRot));
+                (worst, eyes) = (MathF.Max(worst, Angle(face, was) - Angle(shown, seen)), MathF.Max(eyes, Angle(swaps.Sight, sight) - Angle(shown, seen)));
+                (was, sight, seen) = (face, swaps.Sight, shown);
+            }
+
+            t.Check($"target, laid: the head turned right round in 0.4 s while it looked at somebody 25 degrees beside it (looking {weight:F2}): the look adds at most {worst:F1} degrees to a frame of that turn, the eyes {eyes:F1}, and neither flicks over",
+                weight > 0.95f && worst < 6f && eyes < Gaze.EyesFastest / Degrees * Frame + 1.5f);
+        }
+
+        // Into an animation with a look on, as a companion that looks at you has, and out of it again: neither the head nor the upper body is somewhere else from one frame
+        // to the next.
+        {
+            var goes = new Looker();
+            goes.TargetAt(60f, 10f);
+            goes.Run(3f);
+            var (was, head, body, face, chest) = (Angle(goes.Face, Vector3.UnitZ), 0f, 0f, goes.Face, goes.Chest);
+            void Watch(int frames, bool wanted = true)
+            {
+                for (var i = 0; i < frames; i++)
+                {
+                    goes.Step(wanted);
+                    (head, body, face, chest) = (MathF.Max(head, Angle(face, goes.Face)), MathF.Max(body, Angle(chest, goes.Chest)), goes.Face, goes.Chest);
+                }
+            }
+
+            goes.Laid = true;
+            Watch(120);
+            var (into, intoBody, there) = (head, body, Angle(goes.Face, Vector3.UnitZ));
+            (head, body) = (0f, 0f);
+            goes.Laid = false;
+            Watch(180);
+            t.Check($"target: into an animation with the look on the head goes from {was:F0} to {there:F0} degrees round at {into:F1} degrees a frame at the most, the upper body at {intoBody:F2}; and out of it again to {Angle(goes.Face, Vector3.UnitZ):F0} at {head:F1} and {body:F2}",
+                was > 50f && there < Gaze.LaidMost / Degrees + 0.5f && into < Gaze.Fastest / Degrees * Frame + 0.2f && intoBody < 1f && head < Gaze.Fastest / Degrees * Frame + 0.2f && body < 1f && Angle(goes.Face, Vector3.UnitZ) > 50f);
+
+            // And one's own look, which ends with the animation, on a back that is curled: the head lets go from where it was, and is not pulled to the chest's front first.
+            var own = new Looker { Laid = true, ChestRot = chests[1] };
+            own.TargetAt(40f, -10f);
+            own.Run(3f);
+            var (turned, most_, ownWas) = (Angle(own.Face, Vector3.UnitZ), 0f, own.Face);
+            own.Laid = false;
+            for (var i = 0; i < 120; i++)
+            {
+                own.Step(wanted: false);
+                (most_, ownWas) = (MathF.Max(most_, Angle(ownWas, own.Face)), own.Face);
+            }
+
+            t.Check($"target: an animation ends with one's own look on, on a back curled 75 degrees: from {turned:F0} degrees the head lets go at {most_:F2} degrees a frame at the most, and ends where the pose has it ({Angle(own.Face, Vector3.UnitZ):F2})",
+                turned > 20f && most_ < 2f && Angle(own.Face, Vector3.UnitZ) < 0.01f && own.State.Weight == 0f);
+        }
+
+        // An animation that has the head over the shoulder already: the look takes it no further round than a neck goes, and the eyes go on.
+        {
+            var over = new Looker { Laid = true, HeadRot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 80f * Degrees) * HeadRest };
+            over.TargetAt(125f, 0f);
+            over.Run(3f);
+            var (round, eyes) = (Angle(over.Face, Vector3.UnitZ), Angle(over.Sight, over.Face));
+
+            var beyond = new Looker { Laid = true, HeadRot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 100f * Degrees) * HeadRest };
+            beyond.TargetAt(140f, 0f);
+            beyond.Run(3f);
+            var further = Angle(beyond.Face, Vector3.UnitZ);
+            beyond.TargetAt(60f, 0f);
+            beyond.Run(3f);
+            t.Check($"target, laid: a head the animation has 80 degrees round, and somebody 45 further: the look takes it to {round:F1} and no further than {Gaze.LaidRound / Degrees:F0}, the eyes {eyes:F0} more; one it has 100 round stays there ({further:F1}) and still comes back toward somebody before it ({Angle(beyond.Face, Vector3.UnitZ):F0})",
+                round > Gaze.LaidRound / Degrees - 1f && round < Gaze.LaidRound / Degrees + 0.2f && eyes > 10f && MathF.Abs(further - 100f) < 0.2f && Angle(beyond.Face, Vector3.UnitZ) < 80f);
+        }
+    }
+
+    /// <summary> The eyes of one who looks at somebody end on them, whatever turned them before: a face that rolls them, or the game itself. With no look they are left alone. </summary>
+    private static void GazeEyesLast(T t)
+    {
+        using var user = Body(Vector3.Zero, 0f);
+        using var friend = Body(new Vector3(0.5f, 0f, 1.5f), 180f);
+        var world = new World();
+        var mine = world.Add(user, "Aria");
+        var theirs = world.Add(friend, "Lina");
+        mine.IsLocal = true;
+        (mine.Setup.Hands, theirs.Setup.Hands) = ([], []);
+        mine.Animated = true;
+
+        // As a face or the game has them: rolled up by 18 degrees, and the two a little toward each other.
+        var face = user.Partials[1];
+        var roll = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -18f * Degrees);
+        face.Bones[face.IndexOf("j_f_eye_l")].Rot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -9f * Degrees) * roll;
+        face.Bones[face.IndexOf("j_f_eye_r")].Rot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 9f * Degrees) * roll;
+
+        Vector3 Sees(string eye) => Vector3.Transform(Vector3.Transform(Vector3.UnitZ, user.Now(eye).Rot), Facing(user));
+        world.Run(60);
+        t.Check("target, eyes: with nobody targeted, eyes that something has rolled are left exactly as they are", user.PoseIsUntouched(out _) && Sees("j_f_eye_l").Y > 0.25f);
+
+        (mine.LookAt, mine.LookWho) = (EyesOf(friend), theirs);
+        world.Run(180);
+        var to = Vector3.Normalize(EyesOf(friend) - EyesOf(user));
+        var (left, right) = (Angle(Sees("j_f_eye_l"), to), Angle(Sees("j_f_eye_r"), to));
+        t.Check($"target, eyes: looking at somebody, they end on them all the same ({left:F1} and {right:F1} degrees off; rolled they were 18 above)", left < 2.5f && right < 2.5f && mine.Gaze.Weight > 0.99f);
+
+        // Half way into the look they are half way there: no jump as it comes on.
+        (mine.LookAt, mine.LookWho) = (null, null);
+        world.Run(180);
+        (mine.LookAt, mine.LookWho) = (EyesOf(friend), theirs);
+        var (worst, before) = (0f, Sees("j_f_eye_l"));
+        for (var i = 0; i < 120; i++)
+        {
+            world.Frame();
+            (worst, before) = (MathF.Max(worst, Angle(before, Sees("j_f_eye_l")) * 60f), Sees("j_f_eye_l"));
+        }
+
+        t.Check($"target, eyes: and they get there without a jump ({worst:F0} degrees a second at the most)", worst < 260f && Angle(Sees("j_f_eye_l"), to) < 2.5f);
+
+        // Rolled by a face the engine itself puts on, after the look has turned the head: they still end on them. Were they written before the faces, the face would lift them off.
+        using var plainEyes = Body(Vector3.Zero, 0f);
+        using var other = Body(new Vector3(0.5f, 0f, 1.5f), 180f);
+        var faced = new World();
+        faced.Engine.AllowAdult = true;
+        var (dazed, lina) = (faced.Add(plainEyes, "Aria"), faced.Add(other, "Lina"));
+        dazed.IsLocal = true;
+        (dazed.Setup.Hands, lina.Setup.Hands) = ([], []);
+        (dazed.Setup.Faces, dazed.Setup.HeldFace, dazed.Setup.HeldFaceStrength) = (true, "dazed", 1f);
+        dazed.Animated = true;
+        Vector3 SeesNow(string eye) => Vector3.Transform(Vector3.Transform(Vector3.UnitZ, plainEyes.Now(eye).Rot), Facing(plainEyes));
+        faced.Run(60);
+        var rolled = MathF.Asin(Math.Clamp(SeesNow("j_f_eye_l").Y, -1f, 1f)) / Degrees;
+        (dazed.LookAt, dazed.LookWho) = (EyesOf(other), lina);
+        faced.Run(180);
+        var toOther = Vector3.Normalize(EyesOf(other) - EyesOf(plainEyes));
+        var (leftOff, rightOff) = (Angle(SeesNow("j_f_eye_l"), toOther), Angle(SeesNow("j_f_eye_r"), toOther));
+        t.Check($"target, eyes: with a face on that rolls them up ({rolled:F0} degrees with nobody targeted), they end on whom they look at all the same ({leftOff:F1} and {rightOff:F1} degrees off)",
+            rolled > 10f && leftOff < 2.5f && rightOff < 2.5f && dazed.Gaze.Weight > 0.99f);
+    }
+
+    /// <summary> An animation has the body face another way than its character, and the body's own space goes round to that softly (<see cref="PoseEditor.FaceAsBody"/>): which way it looks
+    /// keeps where it was in the world all the while. Taken along with that space, the head swung off whom it looked at and came back half a second later. </summary>
+    private static void GazeTurnedInside(T t)
+    {
+        var clock = 0f;
+        var (plain, round) = (new World { Turned = _ => null }, new World());
+        // 69 degrees inside its character counts as standing as it does; two more and it counts as a quarter turned, and its space goes round by 90 degrees.
+        round.Turned = i => i == 0 ? (69f + 2f * MathF.Min(MathF.Max(clock - 2f, 0f) / 0.05f, 1f), 0f) : null;
+        var bodies = new List<FakeCharacter>();
+        (Member Mine, FakeCharacter User) Make(World world)
+        {
+            var (user, friend) = (Body(Vector3.Zero, 0f), Body(new Vector3(0.6f, 0f, 1.5f), 180f));
+            bodies.AddRange([user, friend]);
+            var (mine, theirs) = (world.Add(user, "Aria"), world.Add(friend, "Lina"));
+            mine.IsLocal = true;
+            (mine.Setup.Hands, theirs.Setup.Hands) = ([], []);
+            mine.Animated = true;
+            (mine.LookAt, mine.LookWho) = (EyesOf(friend), theirs);
+            return (mine, user);
+        }
+
+        var ((a, one), (b, two)) = (Make(plain), Make(round));
+        var (most, sees) = (0f, 0f);
+        for (; clock < 4.5f; clock += Frame)
+        {
+            plain.Frame(Frame);
+            round.Frame(Frame);
+            if (clock < 1.5f)
+                continue;
+
+            most = MathF.Max(most, Angle(FaceOf(one), FaceOf(two)));
+            sees = MathF.Max(sees, Angle(Vector3.Transform(Vector3.Transform(Vector3.UnitZ, one.Now("j_f_eye_l").Rot), Facing(one)), Vector3.Transform(Vector3.Transform(Vector3.UnitZ, two.Now("j_f_eye_l").Rot), Facing(two))));
+        }
+
+        foreach (var body in bodies)
+            body.Dispose();
+        t.Check($"target, laid: the body faces another way than its character, and its own space goes round to that: head and eyes look as with one whose character stands so ({most:F2} and {sees:F2} degrees apart at the most; looking {a.Gaze.Weight:F2} and {b.Gaze.Weight:F2})",
+            most < 0.5f && sees < 0.5f && a.Gaze.Weight > 0.9f && b.Gaze.Weight > 0.9f);
+    }
+
+    /// <summary> Whom it looks at is drawn anew by the game for half a second, as when a sync plugin dresses them: the look stays on where their eyes were, and does not glance up at where somebody
+    /// standing at their place would have them. Gone for longer, it goes by that place after all. </summary>
+    private static void GazeRedrawn(T t)
+    {
+        using var user = Body(Vector3.Zero, 0f);
+        using var friend = Body(new Vector3(0.5f, 0f, 1.5f), 180f);
+        var world = new World();
+        var (mine, theirs) = (world.Add(user, "Aria"), world.Add(friend, "Lina"));
+        mine.IsLocal = true;
+        (mine.Setup.Hands, theirs.Setup.Hands) = ([], []);
+        mine.Animated = true;
+        // What the plugin says of somebody targeted: where the game has them, at a standing body's height. Here well above their eyes, as of somebody who kneels or lies.
+        var stands = EyesOf(friend) + new Vector3(0f, 0.6f, 0f);
+        (mine.LookAt, mine.LookWho) = (stands, theirs);
+        Vector3 Sees() => Vector3.Normalize(Vector3.Transform(Vector3.Transform(Vector3.UnitZ, user.Now("j_f_eye_l").Rot), Facing(user)));
+        world.Run(180);
+        var (was, face) = (Sees(), FaceOf(user));
+        var (eyes, head) = (0f, 0f);
+        world.Away.Add(friend);
+        for (var i = 0; i < 30; i++)
+        {
+            world.Frame();
+            (eyes, head) = (MathF.Max(eyes, Angle(was, Sees())), MathF.Max(head, Angle(face, FaceOf(user))));
+        }
+
+        world.Away.Remove(friend);
+        world.Run(60);
+        var back = Angle(Sees(), was);
+        t.Check($"target, redrawn: whom it looks at is drawn anew for half a second: the eyes stay within {eyes:F2} degrees and the head within {head:F2} of where they looked, and after it {back:F2}",
+            eyes < 0.5f && head < 0.5f && back < 0.5f && mine.Gaze.Weight > 0.9f);
+
+        world.Away.Add(friend);
+        world.Run(240);
+        var up = Angle(Sees(), Vector3.Normalize(stands - EyesOf(user)));
+        world.Away.Remove(friend);
+        t.Check($"target, redrawn: gone for four seconds, it looks where the game has them after all ({up:F1} degrees off that)", up < 3f);
+    }
+
+    /// <summary> Strokes that take the tip out of a mouth for a moment each time: the look stays off all the while, as with something in the mouth, and does not come on in between. Out for good,
+    /// it comes on again. </summary>
+    private static void GazeMouthHeld(T t)
+    {
+        using var user = Body(Vector3.Zero, 0f);
+        using var friend = Body(new Vector3(0.4f, 0f, 1.5f), 180f);
+        var world = new World();
+        var (mine, theirs) = (world.Add(user, "Aria"), world.Add(friend, "Lina"));
+        mine.IsLocal = true;
+        (mine.Setup.Hands, theirs.Setup.Hands) = ([], []);
+        mine.Setup.Sockets = [PartTemplates.NewSocket(PartTemplates.Mouth)];
+        world.Run(3);
+        var mouth = mine.Sockets.FirstOrDefault(s => s.Setup.Template == PartTemplates.Mouth);
+        var plug = new PlugState(theirs, new PlugSetup());
+        mine.Animated = true;
+        (mine.LookAt, mine.LookWho) = (EyesOf(friend), theirs);
+        var (most, clock) = (0f, 0f);
+        for (var i = 0; i < 480; i++, clock += Frame)
+        {
+            // In for a little over half of every stroke of 0.8 s.
+            if (mouth != null)
+                mouth.Occupant = clock % 0.8f < 0.45f ? plug : null;
+            world.Frame();
+            most = MathF.Max(most, mine.Gaze.Weight);
+        }
+
+        t.Check($"target, mouth: strokes that take it out of the mouth for a third of a second each time: the look stays off ({most:F3} at the most)", mouth != null && most < 0.01f);
+        world.Run(300);
+        t.Check($"target, mouth: out of it for good, the look comes on again ({mine.Gaze.Weight:F2})", mine.Gaze.Weight > 0.9f);
+    }
+
+    /// <summary> A companion that looks at you, with a face on that rolls the eyes, goes into an animation, through its way back with only <see cref="Member.Laid"/> said, and out of it: head,
+    /// chest and eyes never jump from one frame to the next. And on the way back the look is still one on top of the animation's head, not one that wrenches it round to somebody far aside. </summary>
+    private static void GazeInAndOut(T t)
+    {
+        Vector3 ChestOf(FakeCharacter body) => Vector3.Normalize(Vector3.Transform(Gaze.ChestFrame(body.Now("j_sebo_c", 0).Rot).Forward, Facing(body)));
+        Vector3 Sees(FakeCharacter body) => Vector3.Normalize(Vector3.Transform(Vector3.Transform(Vector3.UnitZ, body.Now("j_f_eye_l").Rot), Facing(body)));
+
+        // You before it, a little to one side: it looks at you in and out of the animation alike, and only how the eyes go changes.
+        {
+            using var user = Body(Vector3.Zero, 0f);
+            using var friend = Body(new Vector3(0.45f, 0f, 1.6f), 180f);
+            var world = new World();
+            world.Engine.AllowAdult = true;
+            var (mine, theirs) = (world.Add(user, "Aria"), world.Add(friend, "Lina"));
+            mine.IsLocal = true;
+            (mine.Setup.Hands, theirs.Setup.Hands, theirs.Kin) = ([], [], Kin.Pair);
+            (theirs.Setup.Faces, theirs.Setup.HeldFace, theirs.Setup.HeldFaceStrength) = (true, "dazed", 1f);
+            theirs.GazeAtLocal = true;
+            world.Run(180);
+            var (eyes, head, chest) = (0f, 0f, 0f);
+            var (sawEyes, sawHead, sawChest) = (Sees(friend), FaceOf(friend), ChestOf(friend));
+            void Watch(int frames)
+            {
+                for (var i = 0; i < frames; i++)
+                {
+                    world.Frame();
+                    (eyes, head, chest) = (MathF.Max(eyes, Angle(sawEyes, Sees(friend))), MathF.Max(head, Angle(sawHead, FaceOf(friend))), MathF.Max(chest, Angle(sawChest, ChestOf(friend))));
+                    (sawEyes, sawHead, sawChest) = (Sees(friend), FaceOf(friend), ChestOf(friend));
+                }
+            }
+
+            theirs.Animated = true;
+            Watch(120);
+            var inside = Angle(Sees(friend), Vector3.Normalize(EyesOf(user) - EyesOf(friend)));
+            (theirs.Animated, theirs.Laid) = (false, true);
+            Watch(90);
+            theirs.Laid = false;
+            Watch(150);
+            t.Check($"companions, gaze: with a face on that rolls the eyes, into an animation, on its way back and out of it, the eyes go {eyes:F1} degrees a frame at the most, the head {head:F1} and the chest {chest:F2}; in it they look at you ({inside:F1} degrees off)",
+                eyes < 5f && head < Gaze.Fastest / Degrees * Frame + 0.2f && chest < 1f && inside < 2.5f);
+        }
+
+        // You far to its side: in the animation and on the way back from it the head is the animation's and turns no further than a look on top of it, and out of it as far as a neck does.
+        {
+            using var user = Body(new Vector3(2.4f, 0f, 1.45f), 0f);
+            using var friend = Body(new Vector3(0.9f, 0f, 1.6f), 180f);
+            var world = new World();
+            var (mine, theirs) = (world.Add(user, "Aria"), world.Add(friend, "Lina"));
+            mine.IsLocal = true;
+            (mine.Setup.Hands, theirs.Setup.Hands, theirs.Kin) = ([], [], Kin.Pair);
+            theirs.GazeAtLocal = true;
+            var facing = Vector3.Transform(Vector3.UnitZ, Facing(friend));
+            theirs.Animated = true;
+            world.Run(180);
+            (theirs.Animated, theirs.Laid) = (false, true);
+            var back = 0f;
+            for (var i = 0; i < 120; i++)
+            {
+                world.Frame();
+                back = MathF.Max(back, Angle(FaceOf(friend), facing));
+            }
+
+            theirs.Laid = false;
+            world.Run(180);
+            t.Check($"companions, gaze: you far to its side, on the way back from an animation its head stays the animation's ({back:F1} degrees from it), and only out of it does it turn to you ({Angle(FaceOf(friend), facing):F0})",
+                back < Gaze.LaidMost / Degrees + 0.5f && Angle(FaceOf(friend), facing) > 50f);
+        }
     }
 
     private static EmoteAnimation A(ushort id, string key, bool pause = false) => new(id, key, pause);

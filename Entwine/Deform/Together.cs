@@ -9,6 +9,19 @@ internal enum TogetherNow
     Now,
     OffForMe,
     OffForThem,
+
+    /// <summary> Both have hugs on, but none of the same kind. </summary>
+    Differ,
+}
+
+/// <summary> The ways of holding somebody that have a switch each. </summary>
+[System.Flags]
+internal enum HugKinds
+{
+    None = 0,
+    Front = 1,
+    Behind = 2,
+    Side = 4,
 }
 
 /// <summary> Why nothing goes in between two characters who are close and both have adult content on; the first reason that is true (see <see cref="Together.WhyNot"/>). </summary>
@@ -58,9 +71,14 @@ internal static class Together
     /// <summary> A hug between the two: going on, ready, or off on one side. </summary>
     public static TogetherNow Hug(Member me, Member them)
         => (ReferenceEquals(me.HugPartner, them) && me.HugWeight > 0.01f) || (ReferenceEquals(them.HugPartner, me) && them.HugWeight > 0.01f) ? TogetherNow.Now
-            : !me.Setup.Hugs ? TogetherNow.OffForMe
-            : !them.Setup.Hugs ? TogetherNow.OffForThem
+            : HugsOf(me.Setup) == HugKinds.None ? TogetherNow.OffForMe
+            : HugsOf(them.Setup) == HugKinds.None ? TogetherNow.OffForThem
+            : (HugsOf(me.Setup) & HugsOf(them.Setup)) == HugKinds.None ? TogetherNow.Differ
             : TogetherNow.Ready;
+
+    /// <summary> Which hugs a character has on. </summary>
+    public static HugKinds HugsOf(CharacterSetup setup)
+        => (setup.Hugs ? HugKinds.Front : HugKinds.None) | (setup.HugBehind ? HugKinds.Behind : HugKinds.None) | (setup.HugSide ? HugKinds.Side : HugKinds.None);
 
     /// <summary> True while a plug is linked to a socket. </summary>
     public static bool IsLinked(PlugState plug) => plug.Found && plug.Target != null && plug.Solved && plug.Weight > 0.01f;

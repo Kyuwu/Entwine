@@ -58,6 +58,7 @@ internal static class Suites
         new("AnimFaceTests", AnimFaceTests.Run, 16, Rest),
         new("AnimSoundTests", AnimSoundTests.Run, 16, Rest),
         new("AnimEffectTests", AnimEffectTests.Run, 16, Rest),
+        new("AnimChoiceTests", AnimChoiceTests.Run, 16, Rest),
         new("LoneTests", LoneTests.Run, 16, Rest),
         new("OwnAnimsTests", OwnAnimsTests.Run, 16, Rest),
         new("ShutEyesFaceTests", ShutEyesFaceTests.Run, 1, Rest),

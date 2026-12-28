@@ -15,11 +15,48 @@ internal static partial class AnimsPlayTests
     internal static void RunStandsOut(T t)
     {
         OutHolds(t);
+        OutWaits(t);
         OutMoments(t);
         OutOnLayer(t);
         OutOnTwoScreens(t);
         OutInTheRound(t);
         OutOnTheWire(t);
+    }
+
+    /// <summary> Waiting outside, nothing has begun: the layer says so of both, and the faces the animation has for that moment wait with it. </summary>
+    private static void OutWaits(T t)
+    {
+        using var two = new Two { Out = 0.6, Held = true };
+        two.Begin();
+        var waits = true;
+        for (var k = 0; k < 120; k++)
+        {
+            two.Layer.Pause(true);
+            two.Frame();
+            waits &= two.Members.All(m => m is { Animated: true, Waits: true });
+        }
+
+        two.Layer.Pause(false, mine: true);
+        two.Frame();
+        var begun = two.Members.All(m => m is { Animated: true, Waits: false });
+        two.Layer.Stop();
+        for (var k = 0; k < 240; k++)
+            two.Frame();
+        t.Check("outside, waiting: for as long as it stands still outside the engine is told of both that nothing has begun; from the frame a place is picked, and after it, it is not",
+            waits && begun && two.Members.All(m => !m.Waits));
+
+        var body = Person();
+        using var stage = new Stage(body);
+        var sits = Sits(body);
+        sits.Comes([new FaceCue(0f, 60f, "smile")], null!);
+        stage.Play.Start(FittedMotion.For([new AnimRole(sits, body, body, 1f, true)])!);
+        var who = new Member(CharacterSetup.CreateDefault("One"), "One");
+        stage.Frame();
+        stage.Play.Tell(0, who, stage.Laid, waits: true);
+        var (held, said) = (who.FaceCue, who.Waits);
+        stage.Frame();
+        stage.Play.Tell(0, who, stage.Laid);
+        t.Check($"outside, waiting: the face the animation has there waits with it (\"{held}\"), and is made as it begins (\"{who.FaceCue}\")", held.Length == 0 && said && who is { FaceCue: "smile", Waits: false });
     }
 
     /// <summary> The hold by itself: it stays at its moment, never quite still, and lets go slowly. </summary>
@@ -327,10 +364,10 @@ internal static partial class AnimsPlayTests
         t.Check($"outside, two screens: one picks a place and the other hears of it late; twenty seconds on both are at the same moment, with nobody ever going back or hurrying ({string.Join("; ", says)})", ok);
     }
 
-    /// <summary> The round of the two: on from the first moment, with Outside lit and both places to pick, and what each screen says of standing still. </summary>
+    /// <summary> The round of the two: on from the first moment, with both places to pick and nothing kept out until Outside is picked, and what each screen says of standing still. </summary>
     private static void OutInTheRound(T t)
     {
-        var both = new PickSockets("Vagina", "Anus", SocketPick.Outside, true, true, Finishes: true);
+        var both = new PickSockets("Vagina", "Anus", SocketPick.None, true, true, Finishes: true);
         var waits = new IntimateRun { In = false, StandsOut = true, Sockets = both };
         var plain = new IntimateRun();
         waits.Frame();
@@ -338,11 +375,29 @@ internal static partial class AnimsPlayTests
         var atOnce = waits.State.Active && !plain.State.Active;
         waits.Wait(0.5f);
         var view = waits.View;
-        t.Check($"outside, round: standing still the round is on in its first frame, where one that waits for something to go in is not; the menu's row shows with Outside lit ({view.SocketIn}) and both places in reach",
-            atOnce && view is { ShowSockets: true, SocketIn: 2, MayPickSocket: true } && view.SocketReach is [true, true, true] && view.SocketPicked == -1);
+        t.Check($"outside, round: standing still the round is on in its first frame, where one that waits for something to go in is not; the menu's row shows with nothing picked, Outside not lit ({view.SocketIn}) and both places in reach",
+            atOnce && view is { ShowSockets: true, MayPickSocket: true, SocketIn: -1 } && view.SocketReach is [true, true, true] && view.SocketPicked == -1);
 
         var state = waits.State;
-        var keptOut = state.KeepsOut(waits.Micros) && state.Share(waits.Micros).Paused && state.PartnerPaused;
+        var keptOut = !state.KeepsOut(waits.Micros) && state.Share(waits.Micros).Paused && state.PartnerPaused;
+
+        // Nothing is lit while it stands with nothing picked, wherever the plug is: any place can be clicked. Outside picked while it stands: then it is kept out, and the row has Outside lit.
+        var picksOut = new IntimateRun { In = false, StandsOut = true, Sockets = both };
+        picksOut.Wait(0.5f);
+        var before = !picksOut.State.KeepsOut(picksOut.Micros) && picksOut.View is { SocketPicked: -1, SocketIn: -1 };
+        var saysBefore = picksOut.View.SocketNote;
+        picksOut.PickSocket(SocketPick.Outside);
+        picksOut.Wait(1.5f);
+        // A round that is on and has the row, but does not stand still.
+        var rowOnly = new IntimateRun { Sockets = both };
+        rowOnly.Wait(2f);
+        t.Check($"outside, round: while it stands still with nothing picked the menu says what it waits for (\"{saysBefore}\"), and no longer once a place is picked (\"{picksOut.View.SocketNote}\"); "
+                + $"a round that is on with the same row but does not stand still never says it (\"{rowOnly.View.SocketNote}\", on {rowOnly.State.Active}, row {rowOnly.View.ShowSockets})",
+            saysBefore == IntimateState.WaitsForAPick && picksOut.View.SocketNote.Length == 0 && rowOnly.State.Active && rowOnly.View.ShowSockets && rowOnly.View.SocketNote.Length == 0);
+        // What a menu lights: the place picked, and with none picked the one it is in.
+        var lit = picksOut.View.SocketPicked >= 0 ? picksOut.View.SocketPicked : picksOut.View.SocketIn;
+        t.Check($"outside, round: nothing is kept out while it stands still with nothing picked, and no place is lit; with Outside picked it is kept out, and Outside is lit ({lit})",
+            before && picksOut.State is { Active: true, Paused: true } && picksOut.State.KeepsOut(picksOut.Micros) && lit == 2);
         waits.Wait(8f);
         var together = !state.PartnerGoesOn(waits.Micros) && state.Active;
 
@@ -354,7 +409,7 @@ internal static partial class AnimsPlayTests
         var then = alone.State.PartnerGoesOn(alone.Micros);
         var companion = new IntimateRun { In = false, StandsOut = true, Sockets = both, Paired = false };
         companion.Wait(10f);
-        t.Check("outside, round: the plug is kept out meanwhile and the partner is told; where their screen says for four seconds that it does not stand still, this one goes on too, and with a companion it stands on",
+        t.Check("outside, round: nothing is kept out meanwhile and the partner is told that it stands still; where their screen says for four seconds that it does not stand still, this one goes on too, and with a companion it stands on",
             keptOut && together && notYet && then && companion.State is { Active: true, Paused: true } && !companion.State.PartnerGoesOn(companion.Micros));
 
         // Who picked: this screen, then the other one, then this one again.

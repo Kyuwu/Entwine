@@ -16,7 +16,7 @@ small hug 12fd25778f2c0cd3
 small plug b57400bbb5e34fbe
 small ring3 e7d817e7bacf3886
 small crowd8 fa2dad7f281ad63d
-small companion 2a64754e10a29742
+small companion f93dcaf97981a6a7
 small act-hold ef5bb1cf585220fa
 small act-chest b600a4ccaa7cb15f
 small act-pet caa1e89efe8c7251
@@ -24,7 +24,7 @@ small things cfee045e27d30dfa
 small thing-told b3e90e3a3c5dd813
 small kiss 4c2b9da0380e10f5
 small behind 63b07a51d6a5bc76
-small outside f9795ca5e8609370
+small outside 653cbf4863a56c8f
 game off 72860e632d8bfbff
 game empty cbf29ce484222325
 game alone ebe6409b1fefe4c6
@@ -38,7 +38,7 @@ game hug f958d9aebc7d6e61
 game plug 36d194de5a41b5ee
 game ring3 c738c9853371c13d
 game crowd8 758e2eb04a86cdb8
-game companion 18d607c95162fa23
+game companion 8b5099a8d6bcad4e
 game act-hold f12066fbb5c727a5
 game act-chest fc9bcd2c5fe20f0f
 game act-pet b7c36a6ec1647b4d
@@ -46,7 +46,7 @@ game things 5057e95e3d4a0f9b
 game thing-told d1222d854f242bae
 game kiss 7d398ebe72734404
 game behind bcad810f25618bc0
-game outside 1e5dad7168a3d7d8
+game outside 5a5e855b6e17853b
 skin off 72860e632d8bfbff
 skin empty cbf29ce484222325
 skin alone ebe6409b1fefe4c6
@@ -60,7 +60,7 @@ skin hug 0b266c5dbe52d60e
 skin plug 55561fa6c757a905
 skin ring3 c738c9853371c13d
 skin crowd8 758e2eb04a86cdb8
-skin companion 18d607c95162fa23
+skin companion 8b5099a8d6bcad4e
 skin act-hold bc18ea029380ed88
 skin act-chest fc9bcd2c5fe20f0f
 skin act-pet b7c36a6ec1647b4d
@@ -68,4 +68,4 @@ skin things 5057e95e3d4a0f9b
 skin thing-told d1222d854f242bae
 skin kiss 76013901a5fe322c
 skin behind bcad810f25618bc0
-skin outside 359081923a06696f
+skin outside af507e9265b2f3fc

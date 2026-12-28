@@ -24,6 +24,7 @@ internal sealed partial class LinkEngine
     private void SettleFaceAndTremble(Member member, float blendTime, float dt)
     {
         var react = member.React;
+        // Of an animation that stands still with nothing begun, nothing that is in is felt (SettleReactions): no face for it yet, and no trembling. A touch and a climax show as ever.
         var adult = AllowAdult && AutoReactions && !member.NoAdult;
         react.Knock *= MathF.Exp(-dt / KnockFelt);
         if (react.Knock < 0.01f)

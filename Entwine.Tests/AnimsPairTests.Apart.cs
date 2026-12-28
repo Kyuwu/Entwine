@@ -14,12 +14,15 @@ internal static partial class AnimsPairTests
     private static void Apart(T t)
     {
         ApartRecord(t);
+        HostRecord(t);
         var asks = PairLive.AskEvery;
         PairLive.AskEvery = TimeSpan.FromMilliseconds(1);
         try
         {
             ApartOnBoth(t);
             ApartOlder(t);
+            HostOnBoth(t);
+            HostOlder(t);
         }
         finally
         {
@@ -61,6 +64,93 @@ internal static partial class AnimsPairTests
         t.Check("apart record: a number that nobody writes is refused, and a metre each of two ways is one metre",
             Refused(0, 2001, 11) && Refused(11, 2047, 11) && Refused(22, 1001, 10) && Refused(32, 3600, 12) && !Refused(0, 2000, 11) && !Refused(32, 3599, 12)
             && AnimWire.TryRead(Written(Full with { Apart = new LineUpOffset(9f, 9f, 9f, 0f) }, 0), 0, out var far) && far.Apart is { } held && MathF.Abs(held.Forward - 0.707f) < 0.001f && MathF.Abs(held.Right - 0.707f) < 0.001f && held.Up == 0.5f);
+    }
+
+    private static readonly LineUpOffset Put = new(0.2f, -0.05f, -0.03f, 12.3f);
+
+    /// <summary> Where the one whose spot it is was put has a record of its own. </summary>
+    private static void HostRecord(T t)
+    {
+        byte[] Record(ushort number, LineUpOffset host)
+        {
+            var record = new byte[HostWire.Bytes];
+            HostWire.Write(record, number, host);
+            return record;
+        }
+
+        var most = 0f;
+        foreach (var set in Enumerable.Range(-1799, 3600).Select(turn => Put with { Turn = turn / 10f }).Concat([new(1f, 0f, 0.5f, 180f), new(-1f, 0f, -0.5f, 0f), new(0f, -1f, 0f, 90f)]))
+            most = MathF.Max(most, HostWire.TryRead(Record(65535, set), out var number, out var back) && number == 65535 && back.Near(set) ? System.Numerics.Vector3.Distance(back.Local, set.Local) : 1f);
+        bool Reads(int at, byte value)
+        {
+            var record = Record(7, Put);
+            record[at] = value;
+            return HostWire.TryRead(record, out _, out _);
+        }
+
+        t.Check($"host record: it comes back at every step ({most:F6} out); another kind, a later version, no animation and a number nobody writes are refused, and a plugin from before skips it", most < 1e-4f
+            && Reads(6, 8) && !Reads(4, AnimWire.Kind) && !Reads(5, 2) && !Reads(6, 0) && !Reads(0, 1) && !Reads(14, 1) && !Reads(13, 15) && !HostWire.TryRead(new byte[12], out _, out _) && !AnimWire.TryRead(Record(7, Put), 0, out _));
+    }
+
+    private static void HostOnBoth(T t)
+    {
+        var stage = new Stage();
+        var (a, m) = (stage.A, stage.M);
+        bool Both(LineUpOffset apart, LineUpOffset host) => a.Anims.Apart.Near(apart) && m.Anims.Apart.Near(apart) && a.Anims.Host.Near(host) && m.Anims.Host.Near(host);
+        var began = stage.Together(Dance("Hug")) && Both(default, default);
+        a.Anims.SetApart(Near, Put);
+        var quick = stage.Run(1000, () => Both(Near, Put));
+        var live = a.Line.Live + m.Line.Live;
+        stage.Run(3000);
+        t.Check($"host: whoever's spot it is moves themselves, and it is so on both, and stays ({(a.Line.Live + m.Line.Live - live) / 6.0:F1} boxes a second each)", began && quick && Both(Near, Put) && a.Line.Live + m.Line.Live - live <= 8);
+
+        // Whoever leads next, by the pace, leaves both where they are.
+        m.Wish = 0.7f;
+        stage.Run(1500);
+        var paced = Both(Near, Put) && MathF.Abs(a.Anims.Beat.Speed - 0.7f) < 0.006f;
+        m.Anims.Swap();
+        stage.Run(1000);
+        t.Check("host: the pace and a swap by the other one leave both where they were put", paced && Both(Near, Put) && a.Both(m));
+
+        // The one who came moves them too; and back is back, though there is no record of it in the box then.
+        m.Anims.SetApart(Near, Put with { Up = 0.1f });
+        var hers = stage.Run(1000, () => Both(Near, Put with { Up = 0.1f }));
+        a.Anims.SetApart(default, default);
+        t.Check("host: the other one moves them as well, and Reset has both where the animation does", hers && stage.Run(1000, () => Both(default, default)));
+
+        // Beside a question nothing is said of it, so nobody goes anywhere meanwhile; the next one begins without it.
+        m.Anims.SetApart(Near, Put);
+        stage.Run(1000);
+        a.Ask(Mira, Dance("Another", adult: true));
+        stage.Run(2000, () => m.Toasts == 2);
+        var waits = Both(Near, Put);
+        m.Says = true;
+        stage.Run(4000, () => a.Plays == m.Plays && a.Anims.Duet?.Parcel.Title == "Another");
+        t.Check("host: a question in between moves nobody, and the next animation begins with both where it has them", waits && a.Both(m) && Both(default, default));
+    }
+
+    /// <summary> With 1.9.2, which knows how the two are set apart but not that either may be moved. </summary>
+    private static void HostOlder(T t)
+    {
+        foreach (var older in new[] { "the pair", "the user" })
+        {
+            var stage = new Stage();
+            var (a, m) = (stage.A, stage.M);
+            var (now, before) = older == "the pair" ? (a, m) : (m, a);
+            before.BeforeHost = true;
+            var plays = stage.Together(Dance("Hug"));
+            now.Anims.SetApart(Near, Put);
+            var told = stage.Run(1000, () => before.Anims.Apart.Near(Near));
+
+            // It leads for a while, and says nothing of it: that is no word that they went back.
+            before.Wish = 0.6f;
+            stage.Run(1500);
+            var paced = now.Anims.Host.Near(Put) && now.Anims.Apart.Near(Near) && MathF.Abs(now.Anims.Beat.Speed - 0.6f) < 0.006f;
+            before.Anims.SetApart(Near with { Up = 0.2f });
+            stage.Run(1000);
+            t.Check($"host: where {older} has 1.9.2 both screens have the two the same to each other, whoever sets it, and on the newer one whoever was moved stays there", plays && told && paced && a.Both(m) && before.Anims.Host == default
+                && now.Anims.Host.Near(Put) && now.Anims.Apart.Near(Near with { Up = 0.2f }) && now.Anims.ApartShared && now.Endings.Count == 0);
+        }
     }
 
     private static void ApartOnBoth(T t)

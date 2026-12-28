@@ -54,11 +54,18 @@ internal static partial class Shots
                 return Said();
             }
 
+            if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "choices")
+            {
+                AnimChoices(Path.Combine(root, "choices"));
+                return Said();
+            }
+
             AnimAlone(root);
             if (alone)
                 return Said();
             AnimPlaysAndStops(root);
             AnimEndings(root);
+            AnimAgain(root);
             AnimGoesOn(root);
             AnimPaced(root);
             AnimStandsOutside(root);
@@ -75,6 +82,7 @@ internal static partial class Shots
             AnimLastPlayed(root);
             AnimEffectsShow(Path.Combine(root, "effects"));
             AnimSteps(Path.Combine(root, "steps"));
+            AnimChoices(Path.Combine(root, "choices"));
             AnimInFolders(Path.Combine(root, "many"));
             if (mods)
                 AnimRealMods(root);
@@ -465,6 +473,45 @@ internal static partial class Shots
 
     // ---- every way it ends by itself ----
 
+    /// <summary> Why it ended, as Overview says it. </summary>
+    private static readonly Dictionary<string, string> EndedWords = new(StringComparer.Ordinal)
+    {
+        ["you moved"] = "you moved", ["you jump"] = "you jumped", ["you are on a mount"] = "you are on a mount", ["you are in a fight"] = "you are in a fight", ["you are in PvP"] = "you are in PvP",
+        ["you are knocked out"] = "you are knocked out", ["a cutscene"] = "a cutscene began", ["you began an emote (Dance)"] = "you began an emote", ["you began an emote"] = "you began an emote",
+        ["a change of zone"] = "you changed zones", ["the other one was sent away"] = "Lina was sent home", ["the other one is not drawn"] = "Lina is gone", ["your character is not drawn"] = "you were not drawn",
+        ["Entwine is off"] = "Entwine was off", ["another plugin plays an animation on one of the two"] = "another plugin plays an animation", ["a body that takes no part in animations"] = "",
+    };
+
+    /// <summary> Play again on Overview, through the plugin's own service: what ended by a step plays once more with whom it was, and is forgotten once somebody else is picked. </summary>
+    private static void AnimAgain(string root)
+    {
+        using var scene = new AnimScene(root);
+        var plays = scene.Click(AnimHug);
+        scene.Run(0.8f);
+        var none = scene.Service.Last;
+        scene.At += new Vector3(0f, 0f, 0.5f);
+        var over = scene.Until(() => scene.Service.State == AnimState.Nothing, 330) >= 0;
+        scene.Run(1f);
+        var last = scene.Service.Last;
+        AnimCheck($"again: nothing while the first one plays, then what ended, with whom and why ({last}), {scene.Service.LastAgo:F1} s ago", plays && over && none == null
+            && last is { Picture.Title: AnimHug, With.Name: "Lina Faye", Why: "you moved" } && scene.Service.LastAgo is > 0.5f and < 4f && scene.Service.Shown == null && scene.Service.Refused.Length == 0);
+
+        // As from Overview, with the tab closed.
+        scene.Main.Show(MainWindow.Tab.Overview);
+        scene.Run(3f);
+        var not = scene.Service.WhyNotAgain;
+        scene.Service.Again();
+        var again = scene.Until(() => scene.Layer.Plays, 600) >= 0;
+        scene.Run(1f);
+        AnimCheck($"again: it plays once more with her, with the tab closed (\"{not}\", \"{scene.Service.Words}\")", not.Length == 0 && again && scene.Service is { State: AnimState.Playing, Now.Name: AnimHug, With.Name: "Lina Faye", Shown.Title: AnimHug });
+
+        scene.Service.Stop();
+        scene.Run(1f);
+        AnimCheck($"again: ended by hand there is no reason to give ({scene.Service.Last?.Why.Length})", scene.Service.Last is { Why: "", Picture.Title: AnimHug });
+        scene.Service.Pick(AnimPerson.Nobody);
+        AnimCheck("again: with somebody else picked it is forgotten", scene.Service.Last == null);
+    }
+
     private static void AnimEndings(string root)
     {
         var held = new HeldActor(5, 0x15000);
@@ -500,6 +547,8 @@ internal static partial class Shots
             var frames = scene.Until(() => scene.Service.State == AnimState.Nothing, 330);
             scene.Each = null;
             scene.Run(3f);
+            var last = scene.Service.Last;
+            AnimCheck($"it ends: {what}, and Overview says why (\"{last?.Why}\")", EndedWords.TryGetValue(says, out var words) ? last?.Why == words && last.With.Name == "Lina Faye" : last == null);
             AnimCheck($"it ends: {what}, after {frames} frames (\"{scene.Log.LastOrDefault(l => l.Contains("is over", StringComparison.Ordinal))}\") {scene.Left}",
                 plays && goesOn && frames is >= 0 and < 320 && scene.Log.Any(l => l.EndsWith($"is over: {says}", StringComparison.Ordinal)) && !scene.Layer.Shows
                 && (!scene.Aria.Member.Present || scene.Aria.Character.PoseIsUntouched(out _)) && (!scene.Lina.Member.Present || scene.Lina.Character.PoseIsUntouched(out _)) && scene.Game.Companions.WithYouNow.Length == 0);
@@ -1100,6 +1149,10 @@ internal static partial class Shots
         round.Watch.EndFor("a check");
         scene.Run(0.1f);
         AnimCheck($"shot: which is over with it ({stays}, {shot.On})", stays && !shot.On);
+
+        // The cross on the menu ends all of it, in a round alone and in one with her: the round and the shot at once, and the animation.
+        CrossEnds(scene, "alone", null);
+        CrossEnds(scene, "with her", scene.Lina.Member.Runtime);
         scene.Game.Config.IntimateMode = false;
         scene.Run(0.5f);
 
@@ -1163,6 +1216,34 @@ internal static partial class Shots
         AnimCheck($"shot: a cutscene ends it, and having nobody to show ({cut}, {again}, {shot.On})", cut && again && !shot.On);
         (shot.Lost, shot.Failure) = (false, "the game was patched");
         AnimCheck("shot: where it cannot be that is said", shots.Set(true, "a check").Contains("the game was patched", StringComparison.Ordinal) && !shot.On);
+    }
+
+    /// <summary> The cross of the menu, pressed while an animation plays in a round and the shot is on. </summary>
+    private static void CrossEnds(AnimScene scene, string word, Entwine.Deform.Member? with)
+    {
+        var (service, shots) = (scene.Game.Plugin.Intimate, scene.Game.Plugin.Shots);
+        var watch = service.State.Watch;
+        scene.Run(4f);
+        var plays = scene.Click(AnimHug);
+        var begun = watch.Begin();
+        if (with != null)
+        {
+            // As once something of hers is in: the watch would else see for itself that nothing is.
+            var partner = watch.GetType().GetProperty("Partner")!;
+            scene.Each = () => partner.SetValue(watch, service.State.Active ? with : null);
+        }
+
+        scene.Run(0.5f);
+        var refused = shots.Set(true, "a check");
+        scene.Run(0.5f);
+        var was = plays && begun && refused.Length == 0 && shots.On && scene.Playing == AnimHug && service.State.Active && service.State.Solo == (with == null);
+        service.View.Leave?.Invoke();
+        var atOnce = !shots.On && !service.View.Shot && !service.State.Active && scene.Service.State == AnimState.Nothing;
+        scene.Each = null;
+        var said = scene.Game.Plugin.Toasts.All.Any(toast => toast.Message == Entwine.Intimate.IntimateService.RoundAndAnimationWords);
+        scene.Run(1.5f);
+        AnimCheck($"the cross, {word}: the round, the animation and the shot are over with it, and a toast says so only with somebody ({was}, {atOnce}, {said})",
+            was && atOnce && said == (with != null) && !shots.On && !service.State.Active && scene.Playing.Length == 0);
     }
 
     // ---- group pose ----

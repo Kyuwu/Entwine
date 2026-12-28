@@ -23,6 +23,9 @@ internal static partial class Shots
         e.Check($"both play it, and the third sees both of them in it without being asked ({j.Questions} questions)", play && e.Came && j.Questions == 0 && !j.Own.Editor.Laid && j.Service.State == AnimState.Nothing);
         yield return Evening.For(4.0);
         var off = Off();
+        var couples = j.Service.Couples.ToArray();
+        e.Check($"and Overview has the two as a couple there, once and by the name of what they play ({string.Join("; ", couples)}), but not on their own screens ({a.Service.Couples.Count}, {m.Service.Couples.Count})",
+            couples is [{ Title.Length: > 0 } couple] && new[] { couple.One, couple.Other }.Order().SequenceEqual(["Aria Vale", "Mira Sol"]) && a.Service.Couples.Count == 0 && m.Service.Couples.Count == 0);
         e.Check($"on the third's screen the two are as on theirs: hips, hands, heads and feet {off * 1000f:F0} mm from there at the most", off < 0.04f);
         var (says, back) = (CardOf(a, j)[PairThing.Animation], CardOf(j, a)[PairThing.Animation]);
         e.Check($"What pairs get says so on both sides (\"{says.Name}\": {says.To.Word}, {says.To.Why}; there {back.From.Word})", says is { Name: "With somebody else", To: { State: WayState.Went, Word: "plays" } } && says.To.Why.Contains("Mira", StringComparison.Ordinal)
@@ -153,8 +156,45 @@ internal static partial class Shots
         bool Third(Func<Anims.AnimLayer, bool> has) => j.Game.Deformer.Others.Any(layer => layer.Plays && has(layer));
         yield return new Wait(() => a.Layer.Rests && m.Layer.Rests && Third(static layer => layer.Rests), 14.0);
         var restAll = e.Came;
+
+        // Resting, the one whose plug is in goes on a little: the hips draw back and come in again, on each of the three screens, and on nobody else's body.
+        // Who that is, is said once, by the first one's own screen: it is that same body's hips on all three, and the other one's on none. And all three are at the same
+        // moment of the rest, by one clock beside them.
+        var (backA, backM, backJ, backOther) = (0f, 0f, 0f, 0f);
+        var firstGives = a.Own.Member.Runtime.Climax.Gives;
+        var beside = System.Diagnostics.Stopwatch.StartNew();
+        var (atA, atM, atJ) = (double.NaN, double.NaN, double.NaN);
+        (float Gives, float Other, double At) Back(Body first, Body second)
+        {
+            var (gives, other) = firstGives ? (first, second) : (second, first);
+            return (gives.Member.Runtime.React.RestBack, other.Member.Runtime.React.RestBack, gives.Member.Runtime.Climax.RestFor - beside.Elapsed.TotalSeconds);
+        }
+
+        var (seenA, seenM, seenJ) = (a.Seen, m.Seen, j.Seen);
+        a.Seen = () =>
+        {
+            seenA?.Invoke();
+            var back = Back(a.Own, a.Of(m));
+            (backA, backOther, atA) = (MathF.Max(backA, back.Gives), MathF.Max(backOther, back.Other), back.At);
+        };
+        m.Seen = () =>
+        {
+            seenM?.Invoke();
+            var back = Back(m.Of(a), m.Own);
+            (backM, backOther, atM) = (MathF.Max(backM, back.Gives), MathF.Max(backOther, back.Other), back.At);
+        };
+        j.Seen = () =>
+        {
+            seenJ?.Invoke();
+            var back = Back(j.Of(a), j.Of(m));
+            (backJ, backOther, atJ) = (MathF.Max(backJ, back.Gives), MathF.Max(backOther, MathF.Max(back.Other, j.Own.Member.Runtime.React.RestBack)), back.At);
+        };
         yield return Evening.For(8.0);
+        (a.Seen, m.Seen, j.Seen) = (seenA, seenM, seenJ);
         restAll &= a.Layer.Rests && m.Layer.Rests && Third(static layer => layer.Rests);
+        var restsApart = Math.Max(atA, Math.Max(atM, atJ)) - Math.Min(atA, Math.Min(atM, atJ));
+        e.Check(FormattableString.Invariant($"resting, the one whose plug is in goes on a little on all three screens: that one's hips draw back by {backA * 1000f:F0}, {backM * 1000f:F0} and {backJ * 1000f:F0} mm at the most, the other one's on none ({backOther * 1000f:F1}), and the three are at the same moment of the rest ({restsApart:F2} s apart)"),
+            backA > 0.012f && backM > 0.012f && backJ > 0.012f && MathF.Max(backA, MathF.Max(backM, backJ)) <= LinkEngine.RestThrust + 1e-4f && backOther < 1e-4f && restsApart < 0.3);
         a.With(() => a.Game.Plugin.Intimate.View.Again?.Invoke());
         yield return Evening.For(1.5);
         var restOver = !a.Layer.Rests && !m.Layer.Rests && !Third(static layer => layer.Rests);
@@ -176,8 +216,10 @@ internal static partial class Shots
         var still = j.Game.Deformer.WatchedHits;
         yield return Evening.For(2.0);
         e.Check("nor is anything of it heard then", j.Game.Deformer.WatchedHits == still);
-        foreach (var one in new[] { a, m })
-            one.With(() => one.Game.Command("intimate off"));
+        a.With(() => a.Game.Plugin.Intimate.View.Leave?.Invoke());
+        var here = !a.Playing && !a.Game.Plugin.Intimate.State.Active;
+        yield return new Wait(() => !m.Playing && !m.Game.Plugin.Intimate.State.Active, 6.0);
+        e.Check($"the cross on one's menu ends the round and the animation there at once ({here}), and on the other's screen too", here && e.Came);
         yield return new Wait(() => j.Game.Deformer.RoundsWatched == 0, 6.0);
         e.Check($"the round over, nothing of it stays on the third's screen ({j.Game.Deformer.RoundsWatched} rounds, {j.Of(a).Member.Runtime.Climax.Shows})", e.Came && !j.Of(a).Member.Runtime.Climax.Shows && !j.Of(m).Member.Runtime.Climax.Shows);
         a.Stop();

@@ -489,7 +489,10 @@ internal sealed partial class LinkEngine
             return;
 
         Impacts.Add(new EnterImpact(socket, plug, amount));
-        body.React.Knock = MathF.Max(body.React.Knock, strength * near);
+
+        // No face for it while its animation stands still with nothing begun (Member.Waits), as for what is in.
+        if (!body.Waits)
+            body.React.Knock = MathF.Max(body.React.Knock, strength * near);
         if (body.Editor is { } editor)
             KnockBody(body, editor.ToModel(socket.WorldPos), editor.DirectionToModel(e.PoseWay), amount, mouth);
 

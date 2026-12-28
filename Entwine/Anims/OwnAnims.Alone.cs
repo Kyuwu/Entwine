@@ -152,5 +152,6 @@ internal static partial class OwnAnims
             (p.HandL, p.HandR) = (p.Hips + V(0.30f + 0.26f * up, -0.06f + 0.92f * up, 0.02f), p.Hips + V(-0.30f - 0.26f * up, -0.06f + 0.92f * up, 0.02f));
             return p;
         }),
+        new("Middle finger", AnimFolder.Solo, 4.9f, MiddleFinger, Adult: true),
     ];
 }

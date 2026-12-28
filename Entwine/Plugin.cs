@@ -830,7 +830,7 @@ public sealed class Plugin : IDalamudPlugin
 
                 break;
             case "intimate off" when Configuration.AdultContent && Configuration.IntimateMode:
-                Chat.Print(Intimate.Leave() ? "[Entwine] Left intimate mode." : "[Entwine] Intimate mode isn't going on right now.");
+                Chat.Print(Intimate.EndRound(says: false) ? "[Entwine] Left intimate mode." : "[Entwine] Intimate mode isn't going on right now.");
                 break;
 
             case "intimate" or "intimate off" or "climax" or "faster" or "slower" or "again" when Configuration.AdultContent:

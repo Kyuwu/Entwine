@@ -46,6 +46,12 @@ internal static class TogetherTests
         t.Check("overview: holding hands off on the user's side says so, a hug off on theirs says so",
             Together.HoldHands(me, them) == TogetherNow.OffForMe && Together.Hug(me, them) == TogetherNow.OffForThem);
         (me.Setup.Holding, them.Setup.Holding) = (true, false);
+        (me.Setup.Hugs, me.Setup.HugBehind, them.Setup.Hugs, them.Setup.HugBehind) = (false, true, true, false);
+        t.Check("overview: hugs on for both, but of another kind each", Together.Hug(me, them) == TogetherNow.Differ);
+        them.Setup.HugBehind = true;
+        t.Check("overview: only From behind on for the user, and for them too: that counts as hugs on", Together.Hug(me, them) == TogetherNow.Ready);
+        me.Setup.HugBehind = false;
+        t.Check("overview: every kind of hug off for the user", Together.Hug(me, them) == TogetherNow.OffForMe);
         t.Check("overview: holding hands off on their side", Together.HoldHands(me, them) == TogetherNow.OffForThem);
 
         them.Setup.Holding = true;

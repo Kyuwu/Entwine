@@ -696,7 +696,7 @@ internal sealed partial class SettingsWindow : Window
         {
             var byHand = Config.DebugSetups;
             if (Ui.SwitchRow("Set up other characters by hand",
-                    "For characters whose players don't run Entwine. Only you see it.\nAdd them here, then Edit on their card on Overview.",
+                    "For characters whose players don't run Entwine. Only you see it.\nAdd them here. Edit is behind the dots on their card on Overview.",
                     ref byHand, Theme.Lilac))
                 SetByHand(byHand);
 

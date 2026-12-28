@@ -407,6 +407,7 @@ internal static unsafe partial class MixChecks
                 Say($"the round says for {saidOnly:F1} s that the animation stands still outside and it does not, after {Last}");
             Count("stands outside", stands);
             Count("stands outside, in a round", stands && round is { Active: true, Paused: true });
+            Count("stands still, nothing picked", stands && g.Game.Plugin.Intimate.View is { ShowSockets: true, SocketPicked: -1 });
             Count("stands outside, Outside lit", stands && g.Game.Plugin.Intimate.View is { ShowSockets: true, SocketIn: 2 });
             Count("goes on from outside", layer is { Shows: true, Paused: false, PausedOrStarts: true });
             Count("friend held", g.Flight.Held);
@@ -460,7 +461,7 @@ internal static unsafe partial class MixChecks
                 tools.Nudge(tools.Who(null, Who()), (LineUpAxis)random.Next(4), random.Next(2) * 2 - 1, (LineUpStep)random.Next(3));
                 return "nudge";
             case 12:
-                return random.Next(2) == 0 ? $"mover {tools.SetMover(tools.Who(null, MixGame.Mira), random.Next(2) == 0)}" : $"reset {tools.ResetLineUp(tools.Who(null, Who()), random.Next(2) == 0).Words}";
+                return random.Next(2) == 0 ? $"mover {tools.SetMover(tools.Who(null, MixGame.Mira), (LineUpWho)random.Next(3))}" : $"reset {tools.ResetLineUp(tools.Who(null, Who()), random.Next(2) == 0).Words}";
             case 13:
                 if (random.Next(2) == 0)
                     g.Theirs.Toggle();

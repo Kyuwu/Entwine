@@ -463,14 +463,25 @@ internal sealed class TouchSkin
     /// (a crease, the edge of an opening), and a point is as deep as the nearest of them is far. </summary>
     public float Under(Vector3 p, int skip = 0)
     {
-        var under = -Distance(p, out _, out var nearest, skip);
+        var off = Off(p, skip);
+        return float.IsNaN(off) ? Reach * size : -off;
+    }
+
+    /// <summary> How far a point is off the skin in metres, measured as <see cref="Under"/> measures: below zero under it; and not a number where no skin is near, which
+    /// <see cref="Under"/> cannot tell from deep under it. </summary>
+    public float Off(Vector3 p, int skip = 0) => Off(p, out _, skip);
+
+    /// <summary> The same, and the way the skin faces there; nothing where none is near. </summary>
+    public float Off(Vector3 p, out Vector3 facing, int skip = 0)
+    {
+        var under = -Distance(p, out facing, out var nearest, skip);
         if (!float.IsFinite(under))
-            return Reach * size;
+            return float.NaN;
 
         // No place on the skin is further from a point of it than the points are apart: so near the skin the planes alone say it.
         var width = MathF.Max(Kernel, Skin.Gap * 1.1f) * size;
         var least = MathF.Sqrt(MathF.Max(nearest * nearest - width * width, 0f));
-        return under >= 0f ? MathF.Max(under, least) : under + least * (1f - DeformMath.SmoothStep(0f, 0.5f * nearest, -under));
+        return -(under >= 0f ? MathF.Max(under, least) : under + least * (1f - DeformMath.SmoothStep(0f, 0.5f * nearest, -under)));
     }
 
     /// <summary> The same, and how far the nearest point of the skin is, in metres. </summary>

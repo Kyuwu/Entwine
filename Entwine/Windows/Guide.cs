@@ -203,7 +203,7 @@ internal sealed class GuideWindow : Window
                 "What you share is locked: only you two can read it."),
 
             new(Chapter.Core, FontAwesomeIcon.HandHoldingHeart, "Hold hands and hug",
-                () => "Once paired, stand close: you both show up on Overview by yourselves. Hands that come close take hold. Face each other for a hug. With Kiss on, on the Touch tab, you kiss when you stand closer still. From behind and Side by side are there too.",
+                () => "Once paired, stand close: you both show up on Overview by yourselves. Hands that come close take hold. Face each other for a hug. With Kiss on you kiss when you stand closer still. The switches for all three are here; From behind and Side by side are on the Touch tab.",
                 ["overview-hold", "overview-hug"], () => showMain(MainWindow.Tab.Overview), HoldChecks,
                 "Their card says what is going on, and why when something does not."),
 
@@ -224,7 +224,7 @@ internal sealed class GuideWindow : Window
 
             new(Chapter.More, FontAwesomeIcon.Crosshairs, "Sync and Adjust",
                 () => "While one of you plays a looping emote, their card on Overview has Sync and Adjust. Sync starts your emotes together. Adjust moves and turns one of you from where you are; its Line up puts one exactly on the other. "
-                      + "In an animation from the Animations tab it moves the other one a bit, and that is kept for the next time. With a companion you pick who moves: them or you.",
+                      + "You pick who moves: them, you or both. In an animation from the Animations tab it moves one of you a bit, and how you two are to each other is kept for the next time.",
                 ["overview-emotes"], () => showMain(MainWindow.Tab.Overview), null,
                 "Your pair sees the same, and your other pairs near can see where Adjust has you."),
 

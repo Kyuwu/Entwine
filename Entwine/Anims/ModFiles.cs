@@ -28,11 +28,23 @@ internal enum ModGroupKind
 }
 
 /// <summary> One option of a mod: the files it puts in place, game path to path in the mod's folder. </summary>
-internal sealed record ModOption(string Name, string Description, IReadOnlyList<KeyValuePair<string, string>> Files);
+internal sealed record ModOption(string Name, string Description, IReadOnlyList<KeyValuePair<string, string>> Files)
+{
+    /// <summary> Its name with every space the author put round it: that is what Penumbra knows it by. And which goes first where two switches have a file for the same path. </summary>
+    public string Key { get; init; } = Name;
+    public int Priority { get; init; }
+}
 
 /// <summary> A group of options as the mod's author made it. </summary>
 internal sealed record ModGroup(string Name, string Description, ModGroupKind Kind, ulong Default, IReadOnlyList<ModOption> Options, IReadOnlyList<ModOption> Containers)
 {
+    /// <summary> As those of an option. </summary>
+    public string Key { get; init; } = Name;
+    public int Priority { get; init; }
+
+    /// <summary> Its options are switches: any number of them at once. </summary>
+    public bool Many => Kind is ModGroupKind.Multi or ModGroupKind.Combining;
+
     /// <summary> True for an option that is on before anybody chose. </summary>
     public bool OnAtFirst(int option) => Kind switch
     {
@@ -304,7 +316,7 @@ internal sealed record ModFiles(string Folder, string Name, string Author, strin
         }
 
         var on = group.TryGetProperty("DefaultSettings", out var set) && set.ValueKind == JsonValueKind.Number && set.TryGetUInt64(out var bits) ? bits : 0ul;
-        return new ModGroup(Text(group, "Name"), Text(group, "Description"), kind, on, options, containers);
+        return new ModGroup(Text(group, "Name"), Text(group, "Description"), kind, on, options, containers) { Key = Whole(group, "Name"), Priority = Priority(group) };
     }
 
     /// <summary> The name of a mix of switches: the names of those that are on, as far as they fit. There are thousands of mixes of a dozen switches. </summary>
@@ -337,7 +349,7 @@ internal sealed record ModFiles(string Folder, string Name, string Author, strin
             }
         }
 
-        return new ModOption(Text(given, "Name"), Text(given, "Description"), files ?? (IReadOnlyList<KeyValuePair<string, string>>)[]);
+        return new ModOption(Text(given, "Name"), Text(given, "Description"), files ?? (IReadOnlyList<KeyValuePair<string, string>>)[]) { Key = Whole(given, "Name"), Priority = Priority(given) };
     }
 
     /// <summary> No file has one of these in its name. </summary>
@@ -383,6 +395,21 @@ internal sealed record ModFiles(string Folder, string Name, string Author, strin
 
     private static long? Number(JsonElement from, string name)
         => from.TryGetProperty(name, out var found) && found.ValueKind == JsonValueKind.Number && found.TryGetInt64(out var number) ? number : null;
+
+    private static int Priority(JsonElement from) => Number(from, "Priority") is { } number ? (int)Math.Clamp(number, int.MinValue, int.MaxValue) : 0;
+
+    /// <summary> A name as it is written, with the spaces round it. </summary>
+    private static string Whole(JsonElement from, string name)
+    {
+        try
+        {
+            return from.TryGetProperty(name, out var found) && found.ValueKind == JsonValueKind.String ? found.GetString() ?? "" : "";
+        }
+        catch (InvalidOperationException)
+        {
+            return "";
+        }
+    }
 
     private static string Text(JsonElement from, string name) => from.TryGetProperty(name, out var found) ? Text(found) : "";
 

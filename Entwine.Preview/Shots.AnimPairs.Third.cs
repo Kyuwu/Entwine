@@ -67,7 +67,7 @@ internal static partial class Shots
         // Who moves is swapped: nobody leaps on the third's screen, and both are said now.
         leap = 0f;
         var self = LineA()!.MoveSelf;
-        a.With(() => ta.LineUpWith("Mira Sol")!.SetMover(!self));
+        a.With(() => ta.LineUpWith("Mira Sol")!.SetMover(self ? LineUpWho.Them : LineUpWho.Me));
         yield return new Wait(() => LineM() is { } line && line.MoveSelf == self, 4.0);
         yield return Evening.For(3.0);
         off = Off();

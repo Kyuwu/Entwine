@@ -10,6 +10,28 @@ internal sealed partial class Member
     /// and how far the hips have really gone this step, as the legs let them. </summary>
     public Vector3 Along, AlongVelocity, AlongWanted, AlongGone;
 
+    /// <summary> While its hips draw back for a pull-out (<see cref="DrawNow"/>): how far they have gone, in the world, in metres, coming after what the legs let them softly, and
+    /// how fast that changes. What the legs let through can change at once from one frame of an animation to the next, and hips drawn far would jump with it. </summary>
+    public Vector3 DrawWent, DrawWentVelocity;
+    public bool DrawEases;
+
+    /// <summary> And how far the head has gone back for a pull-out from its mouth, coming after what is asked as softly, and back as softly where that ends at once. </summary>
+    public Vector3 LeanWent, LeanWentVelocity;
+    public bool LeanEases;
+
+    /// <summary> How much of what keeps hands and feet in place for a pull-out is on, 0 to 1, and how fast that changes: it comes after how far the hips or the head have really gone,
+    /// softly. What is asked is all there within a frame or two, the hips take a few more, and hands put back by what was asked went before them. </summary>
+    public float DrawHolds, DrawHoldsVelocity;
+
+    /// <summary> While its hips are drawn: how much each leg stays where it is for it, 0 to 1, coming after what the pose says softly, how fast that changes, and whether it is known yet.
+    /// A leg on the edge of carrying the body goes from staying to going with the hips within a few frames as the animation moves them a little, and its foot would snap. </summary>
+    public readonly float[] DrawFeet = new float[2], DrawFeetVelocity = new float[2];
+    public bool DrawFeetKnown;
+
+    /// <summary> This step: how far its hips went for a pull-out, in the world, in metres, and where they were before that, as the animation has them. Free hands and feet of the
+    /// other one that rest on them go along (<see cref="LinkEngine"/>'s AlongTheHips). </summary>
+    public Vector3 DrewWorld, DrewFrom;
+
     /// <summary> For how long it has not been drawn while its hips were along, in seconds. </summary>
     public float AlongAway;
 
@@ -35,10 +57,20 @@ internal sealed partial class Member
     public void ResetAlong()
     {
         (Along, AlongVelocity, AlongWanted, AlongGone, AlongBack, AlongHead) = (Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
+        (DrawWent, DrawWentVelocity, DrawEases) = (Vector3.Zero, Vector3.Zero, false);
+        (LeanWent, LeanWentVelocity, LeanEases) = (Vector3.Zero, Vector3.Zero, false);
+        NotHeld();
         (AlongStands, AlongAway, AlongNoted) = (0f, 0f, false);
         (AlongStood[0], AlongStood[1], AlongLeant) = (Vector3.Zero, Vector3.Zero, Quaternion.Identity);
         (Planted, PlantedHeld, PlantedAsked) = (0f, 0f, false);
         LateKicks.Clear();
+    }
+
+    /// <summary> Nothing is kept in place for a pull-out any more. </summary>
+    public void NotHeld()
+    {
+        (DrawHolds, DrawHoldsVelocity, DrawFeetKnown, DrewWorld, DrewFrom) = (0f, 0f, false, Vector3.Zero, Vector3.Zero);
+        (DrawFeet[0], DrawFeet[1], DrawFeetVelocity[0], DrawFeetVelocity[1]) = (0f, 0f, 0f, 0f);
     }
 }
 
@@ -188,13 +220,14 @@ internal sealed partial class LinkEngine
     private void GoWithStrokes(List<Member> members, bool enabled, float dt)
     {
         SenseStrokes(members, enabled, dt);
+        DrawBack(members, dt);
 
         var moved = false;
         foreach (var member in members)
         {
             (member.AlongStood[0], member.AlongStood[1], member.AlongLeant) = (Vector3.Zero, Vector3.Zero, Quaternion.Identity);
             var wanted = member.AlongWanted;
-            if (wanted == Vector3.Zero && member.Along == Vector3.Zero && member.AlongVelocity == Vector3.Zero && member.AlongBack == Vector3.Zero && member.AlongHead == Vector3.Zero)
+            if (wanted == Vector3.Zero && member.DrawNow == Vector3.Zero && member.LeanNow == Vector3.Zero && !member.DrawEases && !member.LeanEases && member.Along == Vector3.Zero && member.AlongVelocity == Vector3.Zero && member.AlongBack == Vector3.Zero && member.AlongHead == Vector3.Zero)
             {
                 member.AlongGone = Vector3.Zero;
                 continue;
@@ -217,7 +250,7 @@ internal sealed partial class LinkEngine
 
             var finite = float.IsFinite(member.Along.X + member.Along.Y + member.Along.Z + member.AlongVelocity.X + member.AlongVelocity.Y + member.AlongVelocity.Z
                                         + member.AlongBack.X + member.AlongBack.Y + member.AlongBack.Z + member.AlongHead.X + member.AlongHead.Y + member.AlongHead.Z);
-            var still = wanted == Vector3.Zero && member.Along.LengthSquared() < 1e-10f && member.AlongVelocity.LengthSquared() < 1e-8f
+            var still = wanted == Vector3.Zero && member.DrawNow == Vector3.Zero && member.LeanNow == Vector3.Zero && !member.DrawEases && !member.LeanEases && member.Along.LengthSquared() < 1e-10f && member.AlongVelocity.LengthSquared() < 1e-8f
                         && member.AlongBack.LengthSquared() < 1e-10f && member.AlongHead.LengthSquared() < 1e-10f;
             if (!finite || still)
             {
@@ -240,6 +273,9 @@ internal sealed partial class LinkEngine
             }
         }
 
+        // What of the other one rests on hips that drew back goes along with them.
+        moved |= AlongTheHips();
+
         // By how much that has each plug's two bodies further apart than the pose has them, along its way: what reacts to how deep a plug is goes by the depth the pose has.
         foreach (var member in members)
         {
@@ -260,6 +296,9 @@ internal sealed partial class LinkEngine
     private void StillAlong(Member member)
     {
         (member.Along, member.AlongVelocity, member.AlongGone, member.AlongBack, member.AlongHead, member.AlongAway) = (Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero, 0f);
+        (member.DrawWent, member.DrawWentVelocity, member.DrawEases) = (Vector3.Zero, Vector3.Zero, false);
+        (member.LeanWent, member.LeanWentVelocity, member.LeanEases) = (Vector3.Zero, Vector3.Zero, false);
+        member.NotHeld();
         if (!member.AlongNoted)
             return;
 
@@ -367,53 +406,188 @@ internal sealed partial class LinkEngine
             return false;
 
         var metres = MathF.Max(editor.WorldPerModel, 1e-4f);
-        var shift = editor.DirectionToModel(member.Along) / metres;
+        var asked = member.Along + member.DrawNow;
+        var shift = editor.DirectionToModel(asked) / metres;
         if (!float.IsFinite(shift.X + shift.Y + shift.Z))
             return false;
 
         var up = UnitOr(editor.DirectionToModel(Vector3.UnitY), Vector3.UnitY);
         var legs = member.Feet.Count == 2;
+        // How much of a draw for a pull-out is on, 0 to 1, for what the legs hold the hips to: by what is asked as well as by how far the hips are still drawn, so where a draw
+        // ends at once, as with the animation, they let go as softly as the hips come back. And by how far the hips have really gone alone, for what is kept in place: what is
+        // asked is there within a frame or two and the hips take a few more, and a hand put back by that would go before they do.
+        var left = member.DrawEases ? member.DrawWent.Length() : 0f;
+        left = float.IsFinite(left) ? left : 0f;
+        var drawn = DeformMath.SmoothStep(0f, DrawnFull * metres, MathF.Max(member.DrawNow.Length(), left));
+        var went = DeformMath.SmoothStep(0f, DrawnFull * metres, left);
+
+        // A head that leans back out of it goes after what is asked softly, and comes back softly where that ends at once.
+        if (member.LeanNow != Vector3.Zero || member.LeanEases)
+        {
+            if (!member.LeanEases || !float.IsFinite(member.LeanWent.X + member.LeanWent.Y + member.LeanWent.Z + member.LeanWentVelocity.X + member.LeanWentVelocity.Y + member.LeanWentVelocity.Z))
+                (member.LeanWent, member.LeanWentVelocity, member.LeanEases) = (Vector3.Zero, Vector3.Zero, true);
+            if (dt > 0f)
+                DeformMath.Spring(ref member.LeanWent, ref member.LeanWentVelocity, member.LeanNow, 2f * MathF.PI * DrawHertz, 1f, dt);
+            if (member.LeanNow == Vector3.Zero && member.LeanWent.LengthSquared() < 2.5e-7f)
+                (member.LeanWent, member.LeanWentVelocity, member.LeanEases) = (Vector3.Zero, Vector3.Zero, false);
+        }
+
+        var lean = member.LeanEases ? member.LeanWent : Vector3.Zero;
+
+        // Hands and feet are kept in place by how far the hips or the head have really gone, and softly: so they never go before the hips do.
+        var holds = MathF.Max(went, DeformMath.SmoothStep(0f, DrawnFull * metres, lean.Length()));
+        if (!float.IsFinite(member.DrawHolds + member.DrawHoldsVelocity))
+            (member.DrawHolds, member.DrawHoldsVelocity) = (holds, 0f);
+        else if (dt > 0f)
+            member.DrawHolds = Math.Clamp(DeformMath.Ease(member.DrawHolds, holds, ref member.DrawHoldsVelocity, dt, DrawHoldTime), 0f, 1f);
+        if (holds <= 0f && member.DrawHolds < 1e-3f)
+            (member.DrawHolds, member.DrawHoldsVelocity) = (0f, 0f);
+        var kept = member.DrawHolds;
+
         (alongFeet[0], alongFeet[1], alongLets[0], alongLets[1]) = (default, default, default, default);
-        if (legs && shift.LengthSquared() >= 1e-12f)
+        var draws = member.DrawNow != Vector3.Zero || member.DrawEases;
+
+        // What of the move is the strokes' own, as the legs let that be: the draw of a pull-out goes on top of it, and softly.
+        var alone = draws ? editor.DirectionToModel(member.Along) / metres : shift;
+        if (!float.IsFinite(alone.X + alone.Y + alone.Z))
+            alone = Vector3.Zero;
+        if (legs && (shift.LengthSquared() >= 1e-12f || member.DrawEases))
         {
             for (var i = 0; i < 2; i++)
-                alongFeet[i].Stays = Carries(member.Feet[i], up, out alongFeet[i].Kneels);
+            {
+                var carries = Carries(member.Feet[i], up, out alongFeet[i].Kneels);
+                // Hips that draw back for a pull-out leave every leg that carries anything where it is, all of it: with a stroke a leg that carries little goes along a little.
+                alongFeet[i].Stays = carries + (1f - carries) * drawn * DeformMath.SmoothStep(0f, 0.2f, carries);
+
+                // While they are drawn, each leg goes softly to that from what the strokes had it do: one on the edge of carrying the body would let go of its foot, or take
+                // it, within a few frames as the animation moves the hips by a little, and a foot that went along with the strokes would be put back at once.
+                if (draws)
+                {
+                    if (!member.DrawFeetKnown || !float.IsFinite(member.DrawFeet[i] + member.DrawFeetVelocity[i]))
+                        (member.DrawFeet[i], member.DrawFeetVelocity[i]) = (carries, 0f);
+                    if (dt > 0f)
+                        member.DrawFeet[i] = Math.Clamp(DeformMath.Ease(member.DrawFeet[i], alongFeet[i].Stays, ref member.DrawFeetVelocity[i], dt, DrawFeetTime), 0f, 1f);
+                    alongFeet[i].Stays = member.DrawFeet[i];
+                }
+            }
+
+            member.DrawFeetKnown = draws;
+            if (draws && alone.LengthSquared() >= 1e-12f)
+            {
+                alone = RoundLegs(member, alone, up);
+                if (!AlongLegs(member, alone))
+                    alone = AsFarAsLegs(member, alone);
+            }
 
             shift = RoundLegs(member, shift, up);
             if (!AlongLegs(member, shift))
                 shift = AsFarAsLegs(member, shift);
+        }
+        else
+        {
+            member.DrawFeetKnown = false;
+        }
+
+        // Hips that draw back go softly to what the legs let them: that can be another thing at once from one frame of the animation to the next, and far as these go it
+        // would show. Only the draw: what the strokes move the hips by stays as quick as it is.
+        var drawShift = Vector3.Zero;
+        if (draws)
+        {
+            var lets = editor.DirectionToWorld(shift - alone) * metres;
+            if (!member.DrawEases || !float.IsFinite(member.DrawWent.X + member.DrawWent.Y + member.DrawWent.Z + member.DrawWentVelocity.X + member.DrawWentVelocity.Y + member.DrawWentVelocity.Z))
+            {
+                // It begins with the hips where the strokes have them: never with a step.
+                (member.DrawWent, member.DrawWentVelocity, member.DrawEases) = (Vector3.Zero, Vector3.Zero, true);
+            }
+
+            if (dt > 0f && float.IsFinite(lets.X + lets.Y + lets.Z))
+                DeformMath.Spring(ref member.DrawWent, ref member.DrawWentVelocity, lets, 2f * MathF.PI * DrawHertz, 1f, dt);
+
+            if (member.DrawNow != Vector3.Zero || member.DrawWent.LengthSquared() > 2.5e-7f)
+            {
+                drawShift = editor.DirectionToModel(member.DrawWent) / metres;
+                if (!float.IsFinite(drawShift.X + drawShift.Y + drawShift.Z))
+                    drawShift = Vector3.Zero;
+
+                var soft = alone + drawShift;
+                if (legs && soft.LengthSquared() >= 1e-12f && !AlongLegs(member, soft))
+                {
+                    // As far as the legs follow, and as much of each share of it.
+                    var far = AsFarAsLegs(member, soft);
+                    var part = MathF.Sqrt(far.LengthSquared() / soft.LengthSquared());
+                    (soft, drawShift) = (far, drawShift * (float.IsFinite(part) ? Math.Clamp(part, 0f, 1f) : 0f));
+                }
+
+                shift = soft;
+            }
+            else
+            {
+                // The pull-out is over and the hips are where the strokes have them again.
+                (member.DrawWent, member.DrawWentVelocity, member.DrawEases) = (Vector3.Zero, Vector3.Zero, false);
+                shift = alone;
+                if (legs && shift.LengthSquared() >= 1e-12f && !AlongLegs(member, shift))
+                    shift = AsFarAsLegs(member, shift);
+            }
         }
 
         // The back and the head come after the hips as far as these have really gone: where the legs held the hips back there is nothing to come after, and the shoulders
         // are never moved against the stroke for it.
         var gone = editor.DirectionToWorld(shift) * metres;
         member.AlongGone = gone;
-        member.AlongBack += (gone - member.AlongBack) * (dt > 0f ? 1f - MathF.Exp(-dt / AlongBackLag) : 0f);
-        member.AlongHead += (member.AlongBack - member.AlongHead) * (dt > 0f ? 1f - MathF.Exp(-dt / AlongHeadLag) : 0f);
-        var back = editor.DirectionToModel(member.AlongBack - gone) / metres;
-        var head = editor.DirectionToModel(member.AlongHead - member.AlongBack) / metres;
-        if (!float.IsFinite(back.X + back.Y + back.Z + head.X + head.Y + head.Z))
-            (member.AlongBack, member.AlongHead, back, head) = (gone, gone, Vector3.Zero, Vector3.Zero);
 
-        if (shift.LengthSquared() < 1e-12f && back.LengthSquared() < 1e-12f && head.LengthSquared() < 1e-12f)
+        // What of it is the draw of a pull-out: the shoulders do not come after that. They stay where the animation has them, and the back leans for it.
+        // While it comes back after one that ended at once, the same.
+        var drew = editor.DirectionToWorld(drawShift) * metres;
+
+        var strokes = gone - drew;
+        member.AlongBack += (strokes - member.AlongBack) * (dt > 0f ? 1f - MathF.Exp(-dt / AlongBackLag) : 0f);
+        member.AlongHead += (member.AlongBack - member.AlongHead) * (dt > 0f ? 1f - MathF.Exp(-dt / AlongHeadLag) : 0f);
+        var back = editor.DirectionToModel(member.AlongBack - strokes) / metres;
+        var head = editor.DirectionToModel(member.AlongHead - member.AlongBack) / metres;
+        // And a head that goes back out of it: the same lean the other way, with the hips where they are.
+        var stays = editor.DirectionToModel(lean - drew) / metres;
+        if (!float.IsFinite(back.X + back.Y + back.Z + head.X + head.Y + head.Z))
+            (member.AlongBack, member.AlongHead, back, head) = (strokes, strokes, Vector3.Zero, Vector3.Zero);
+        if (!float.IsFinite(stays.X + stays.Y + stays.Z))
+            stays = Vector3.Zero;
+
+        if (shift.LengthSquared() < 1e-12f && back.LengthSquared() < 1e-12f && head.LengthSquared() < 1e-12f && stays.LengthSquared() < 1e-12f)
             return false;
 
-        var leans = back.LengthSquared() >= 1e-12f;
+        var leans = back.LengthSquared() >= 1e-12f || stays.LengthSquared() >= 1e-12f;
         var upWas = leans ? BodyFrame.Of(editor).Up : default;
         if (shift.LengthSquared() >= 1e-12f)
         {
+            // Where the hips were before, as the animation has them, and how far the draw takes them: what of the other one rests on them goes along (AlongTheHips).
+            if (drew.LengthSquared() > 1e-12f)
+                (member.DrewFrom, member.DrewWorld) = (editor.ToWorld(BodyFrame.At(editor, "j_kosi", out var hipsAt) ? hipsAt : bellyAt.Pos), drew);
+
             editor.MoveSubtree(belly, bellyAt.Pos, bellyAt.Pos + shift, Quaternion.Identity, includeSelf: true, exclude: BoneRef.None);
+            var keeps = kept > 0f && drawShift.LengthSquared() >= 1e-12f;
             for (var i = 0; i < 2 && legs; i++)
             {
-                if (!(alongFeet[i].Stays > 0f))
+                var foot = member.Feet[i];
+                var (share, kneels) = alongFeet[i];
+                // What the draw moves the hips by goes into no foot, as far as its leg reaches: a leg that carries the body little or not at all went with the hips, and its
+                // foot is to stay where the animation has it as well. The knee bends for it; what the strokes move the hips by it still goes along with as it did.
+                if (keeps && share < 1f)
+                {
+                    var from = foot.RestEnd.Pos + shift * (1f - share);
+                    var ends = KeepFoot(foot, editor, shift, from, from - drawShift * ((1f - share) * kept), kneels, share > 0f ? alongLegs[i] : null);
+                    member.AlongStood[i] = shift - (ends - foot.RestEnd.Pos);
+                    continue;
+                }
+
+                if (!(share > 0f))
                     continue;
 
-                PutLeg(member.Feet[i], editor, shift, alongLegs[i]);
-                member.AlongStood[i] = shift * alongFeet[i].Stays;
+                PutLeg(foot, editor, shift, alongLegs[i]);
+                member.AlongStood[i] = shift * share;
             }
         }
 
         BackBehind(editor, back);
+        BackStays(editor, stays);
         HeadBehind(editor, head, BodyFrame.Of(editor).Side);
         if (leans)
         {
@@ -422,9 +596,366 @@ internal sealed partial class LinkEngine
         }
 
         if (legs)
-            KeepHands(member, editor, up);
+            KeepHands(member, editor, up, 1f, kept);
         return true;
     }
+
+    /// <summary> How much a body's legs carry it at the least for its hips to draw back for a pull-out at all, and from how much on all the way: between, by as much more as they
+    /// carry it more. One that hardly stands on them, as somebody lying on the side with a knee a little under the hip, drew all of it from a hair over the least, and was slid along
+    /// the ground by that. </summary>
+    private const float DrawsFrom = 0.25f, DrawsFull = 1f;
+
+    /// <summary> Hips drawn by this much, in metres on a body of usual size, keep the legs and the hands in place in full; by less, by as much less. </summary>
+    private const float DrawnFull = 0.012f;
+
+    /// <summary> How long what keeps hands and feet in place for a pull-out takes to come after how far the hips have gone, and each leg after what the pose says, in seconds. </summary>
+    private const float DrawHoldTime = 0.2f, DrawFeetTime = 0.2f;
+
+    /// <summary> How far hips draw along the body's own back at the most, in metres on a body of usual size, softly toward that: along it the back cannot lean for the shoulders to
+    /// stay, and all of the body but hands and feet would go with the hips, as with somebody bent over who draws back along the back, or upright who has to go down for it. What is
+    /// left stays in, and the plug itself keeps it out of the skin (RestBefore). </summary>
+    private const float DrawAlongMost = 0.025f;
+
+    /// <summary> How far a back gives in its own length at the most for what the hips draw along it, in metres on a body of usual size: it rounds, as a back does that draws the hips
+    /// under it, and the shoulders stay. </summary>
+    private const float DrawBackGives = 0.02f;
+
+    /// <summary> How fast drawn hips come after what the legs let them, in hertz: there within a fifth of a second. </summary>
+    private const float DrawHertz = 2.5f;
+
+    /// <summary> A way steeper down than this (about twenty degrees) is no way for the hips of somebody who sits or crouches to draw: they would go into what the body is on. </summary>
+    private const float DrawsSteep = 0.35f;
+
+    /// <summary> Somebody stands or kneels upright, and their hips may go down, when a leg that carries them has its thigh this upright at the least: how far the hip is above the
+    /// knee, for the thigh's length. Under somebody who sits the thighs lie. </summary>
+    private const float DrawsUpright = 0.6f;
+
+    /// <summary> For a pull-out the back leans from its lowest bone so the shoulders stay where they were, never further than this, in degrees, and softly toward that. </summary>
+    private const float DrawBackTurn = 24f;
+
+    /// <summary> A pull-out, where the animation has it still in (<see cref="Member.DrawnWay"/>). Nobody is moved as a whole: one of the two draws the hips back by it, as far as
+    /// the legs let them, with feet, shoulders and hands where the animation has them (<see cref="WriteAlong"/>). The one who gives, if their legs carry them and the way is not down
+    /// into what they sit or lie on; else the one who takes, the other way; and where neither can, nobody. Out of a mouth the head of the one whose mouth it is leans back where the
+    /// one who gives cannot draw all of it, and that one's hips never draw: they would take nothing out of a mouth. Each draws by as much as its legs carry it, and along its own
+    /// back only as far as a back gives. What is then still in is kept out of the skin by the plug itself (RestBefore). Who it is stays for as long as it lasts. </summary>
+    private void DrawBack(List<Member> members, float dt)
+    {
+        foreach (var member in members)
+            (member.DrawNow, member.LeanNow, member.DrewWorld) = (Vector3.Zero, Vector3.Zero, Vector3.Zero);
+        onHips.Clear();
+
+        foreach (var giver in members)
+        {
+            var way = giver.DrawnWay;
+            if (giver.DrawnGives && giver.DrawnWith is { } taker && way != Vector3.Zero && float.IsFinite(way.X + way.Y + way.Z) && members.Contains(taker))
+            {
+                (giver.DrawnKept, giver.DrawnKeptWith, giver.DrawnAway) = (way, taker, 0f);
+            }
+            else if (giver.DrawnBy != 0 && !giver.Ready && giver.DrawnKeptWith is { } with && members.Contains(with) && (giver.DrawnAway += dt) <= PlugAwayGrace)
+            {
+                // Not drawn for a moment, as while the game makes the body anew: nobody says its pull-out then. It holds as it was said last, so the other one's hips do
+                // not come in and go out again for it.
+                (way, taker) = (giver.DrawnKept, with);
+            }
+            else
+            {
+                (giver.DrawnBy, giver.DrawnKeptWith, giver.DrawnAway) = (0, null, 0f);
+                continue;
+            }
+
+            if (giver.DrawnBy == 0)
+            {
+                // Not drawn for a moment: chosen once both are there.
+                if (!giver.Ready || !taker.Ready)
+                    continue;
+
+                // Out of a mouth it is the head that goes back, where the one who gives cannot draw the hips all the way: the back leans, and the hips of the one whose mouth it
+                // is stay, for they would take nothing out of the mouth. Else whoever's legs carry them the more draws, the one who gives where both do alike.
+                var mouth = InMouth(giver, taker);
+                var gives = Draws(giver, way, out var givesDown, out var whyGiver);
+                var (leans, whyLeans) = (false, string.Empty);
+                if (gives < 1f && mouth)
+                    leans = Leans(taker, -way, out whyLeans);
+                var (takes, takesDown, whyTaker) = (0f, false, mouth ? $"{(whyLeans.Length > 0 ? whyLeans + "; " : string.Empty)}out of a mouth its hips take nothing out" : whyLeans);
+                if (gives < 1f && !leans && !mouth)
+                    takes = Draws(taker, -way, out takesDown, out whyTaker);
+                giver.DrawnBy = gives >= 1f ? (byte)1 : leans ? (byte)4 : takes > gives ? (byte)2 : gives > 0f ? (byte)1 : (byte)3;
+                (giver.DrawnShare, giver.DrawnDown) = giver.DrawnBy switch { 1 => (gives, givesDown), 2 => (takes, takesDown), _ => (1f, false) };
+                var drawer = giver.DrawnBy == 1 ? giver : giver.DrawnBy == 2 ? taker : null;
+                var share = giver.DrawnShare < 0.995f ? FormattableString.Invariant($" by {giver.DrawnShare * 100f:F0} in 100 of the way, as far as its legs carry it,") : string.Empty;
+                var along = drawer != null ? AlongBackSays(drawer, ReferenceEquals(drawer, giver) ? way : -way) : string.Empty;
+                Note?.Invoke(giver.DrawnBy switch
+                {
+                    1 => $"{giver.Label}: draws the hips back for the pull-out{share} ({whyGiver}){along}; feet, shoulders and hands stay where the animation has them",
+                    4 => $"{taker.Label}: leans the head back for the pull-out from the mouth ({whyLeans}; the one who gives: {whyGiver}); hips, feet and hands stay where the animation has them",
+                    2 => $"{taker.Label}: draws the hips away for the pull-out{share} ({whyTaker}; the one who gives: {whyGiver}){along}; feet, shoulders and hands stay where the animation has them",
+                    _ => $"{giver.Label}: nobody draws the hips back for the pull-out (the one who gives: {whyGiver}; the one who takes: {whyTaker}); nobody is moved, it rests before the opening",
+                });
+            }
+
+            if (giver.DrawnBy == 4)
+            {
+                taker.LeanNow = -way;
+                continue;
+            }
+
+            var who = giver.DrawnBy == 1 ? giver : giver.DrawnBy == 2 ? taker : null;
+            if (who == null)
+                continue;
+
+            // Never down into what the body sits or lies on: only who stands or kneels upright goes down, on bending knees. By as much as the legs carry it, and along its back
+            // only as far as a back gives: the rest stays in, and the plug itself keeps it out of the skin.
+            var by = ReferenceEquals(who, giver) ? way : -way;
+            if (!giver.DrawnDown)
+                by.Y = MathF.Max(by.Y, 0f);
+            who.DrawNow = AlongBackHeld(who, by * Math.Clamp(giver.DrawnShare, 0f, 1f));
+            OnHips(who, ReferenceEquals(who, giver) ? taker : giver);
+        }
+    }
+
+    /// <summary> Of a way the hips would draw, what goes along the body's own back only as far as a back gives (<see cref="DrawAlongMost"/>), softly toward that; what goes across it all.
+    /// Across it the back leans and the shoulders stay; along it all of the back would go with the hips, shoulders and head. </summary>
+    private static Vector3 AlongBackHeld(Member member, Vector3 by)
+    {
+        if (!(by.LengthSquared() > 1e-12f) || member.Editor is not { } editor || !BackLine(editor, out var line))
+            return by;
+
+        var along = Vector3.Dot(by, line);
+        var held = MathF.Sign(along) * Soft(MathF.Abs(along), DrawAlongMost * MathF.Max(editor.WorldPerModel, 1e-3f));
+        var kept = by - line * (along - held);
+        return float.IsFinite(kept.X + kept.Y + kept.Z) ? kept : by;
+    }
+
+    /// <summary> For the log: how much of the way goes along the back of the one who draws, where that is much. </summary>
+    private static string AlongBackSays(Member member, Vector3 way)
+    {
+        if (!(way.LengthSquared() > 1e-12f) || member.Editor is not { } editor || !BackLine(editor, out var line))
+            return string.Empty;
+
+        var along = MathF.Abs(Vector3.Dot(Vector3.Normalize(way), line));
+        return along < 0.3f ? string.Empty : FormattableString.Invariant($"; the way goes {along * 100f:F0} in 100 along its back, and along it the hips go no more than {DrawAlongMost * 100f:F1} cm: the rest stays in, before the opening");
+    }
+
+    /// <summary> Which way a body's back goes, from its lowest bone to its neck, in the world. </summary>
+    private static bool BackLine(PoseEditor editor, out Vector3 line)
+    {
+        line = Vector3.UnitY;
+        var (low, top) = (editor.Find("j_sebo_a"), editor.Find("j_kubi"));
+        if (!low.Valid || !top.Valid || !editor.TryGet(low, out var from) || !editor.TryGet(top, out var to) || !(Vector3.DistanceSquared(from.Pos, to.Pos) > 1e-8f))
+            return false;
+
+        line = editor.DirectionToWorld(to.Pos - from.Pos);
+        if (!(line.LengthSquared() > 1e-12f) || !float.IsFinite(line.X + line.Y + line.Z))
+            return false;
+
+        line = Vector3.Normalize(line);
+        return true;
+    }
+
+    /// <summary> Scratch: free hands and feet of the other one that rest on hips that draw back this step, whose hips those are, and how much they rest there, 0 to 1. </summary>
+    private readonly List<(HandState Part, Member Drawer, float Share)> onHips = new();
+
+    /// <summary> A free hand or foot of the other one rests on hips that draw back this near them, all of it, and from the second on not at all, in metres on a body of usual size from
+    /// where those hips are; and this near their skin, the same way. Where that skin cannot be read: this much nearer those hips than its own. </summary>
+    private const float OnHipsNear = 0.18f, OnHipsFar = 0.3f, OnSkinNear = 0.03f, OnSkinFar = 0.07f, OnHipsRather = 0.06f;
+
+    /// <summary> Which free hands and feet of <paramref name="other"/> rest on the hips of <paramref name="drawer"/>, which draw back this step: by both bodies as the animation has them,
+    /// before anything has moved for it. On that body's real skin, and nearer it than their own; by the bones where no skin is read. </summary>
+    private void OnHips(Member drawer, Member other)
+    {
+        if (!other.Ready || other.Editor is not { } editor || !drawer.Ready || drawer.Editor is not { } theirs || !BodyFrame.At(theirs, "j_kosi", out var hipsAt))
+            return;
+
+        var hips = theirs.ToWorld(hipsAt);
+        var metres = MathF.Max(theirs.WorldPerModel, 1e-3f);
+        var (skin, own) = (TouchOf(drawer), TouchOf(other));
+        var ownHips = BodyFrame.At(editor, "j_kosi", out var ownAt) ? editor.ToWorld(ownAt) : hips;
+        var up = UnitOr(editor.DirectionToModel(Vector3.UnitY), Vector3.UnitY);
+
+        void Part(HandState part, Vector3 at)
+        {
+            var share = 1f - DeformMath.SmoothStep(OnHipsNear * metres, OnHipsFar * metres, Vector3.Distance(at, hips));
+            if (!(share > 0f) || !float.IsFinite(at.X + at.Y + at.Z))
+                return;
+
+            if (skin != null)
+            {
+                // On that skin, and not on its own that lies against it there.
+                var off = skin.Off(at, TouchSkin.SkipArms);
+                var mine = own?.Off(at, part.Foot ? TouchSkin.SkipArms : part.IsRight ? TouchSkin.SkipRight : TouchSkin.SkipLeft) ?? float.NaN;
+                share *= float.IsNaN(off) ? 0f : 1f - DeformMath.SmoothStep(OnSkinNear * metres, OnSkinFar * metres, off);
+                if (!float.IsNaN(mine))
+                    share *= DeformMath.SmoothStep(0f, OnSkinNear * metres, mine - off);
+            }
+            else
+            {
+                share *= DeformMath.SmoothStep(0f, OnHipsRather * metres, Vector3.Distance(at, ownHips) - Vector3.Distance(at, hips));
+            }
+
+            if (share > 1e-3f)
+                onHips.Add((part, drawer, share));
+        }
+
+        foreach (var hand in other.Hands)
+        {
+            if (FreeHand(hand))
+                Part(hand, hand.GripWorld);
+        }
+
+        // A foot only where it carries nothing: one the body stands on stays where it stands.
+        foreach (var foot in other.Feet)
+        {
+            if (foot is { Found: true, HasLeg: true, Act: null } && Carries(foot, up, out _) < 0.05f)
+                Part(foot, editor.ToWorld(foot.RestEnd.Pos));
+        }
+    }
+
+    /// <summary> After the hips have drawn back this step: free hands and feet of the other one that rest on them go along by as much as they rest there. Left where they were, they
+    /// would hang in the air before those hips, or be in them where they lay round the back of them. A hand as far as its arm reaches, a foot as far as its leg does. </summary>
+    private bool AlongTheHips()
+    {
+        var moved = false;
+        foreach (var (part, drawer, share) in onHips)
+        {
+            if (drawer.DrewWorld == Vector3.Zero || part.Owner is not { Ready: true, Editor: { } editor } owner)
+                continue;
+
+            var metres = MathF.Max(editor.WorldPerModel, 1e-4f);
+            var by = editor.DirectionToModel(drawer.DrewWorld) / metres * share;
+            if (!float.IsFinite(by.X + by.Y + by.Z) || by.LengthSquared() < 1e-12f)
+                continue;
+
+            if (part.Foot)
+            {
+                // Its own hips may have gone with strokes of their own: the foot hangs from them as they are.
+                var hip = editor.DirectionToModel(owner.AlongGone) / metres;
+                hip = float.IsFinite(hip.X + hip.Y + hip.Z) ? hip : Vector3.Zero;
+                var from = part.RestEnd.Pos + hip;
+                KeepFoot(part, editor, hip, from, from + by, 0f, null);
+            }
+            else if (editor.TryGet(part.End, out var end))
+            {
+                HandBack(part, editor, new Xform(end.Pos + by, end.Rot, end.Scale), 1f);
+            }
+
+            Read(owner);
+            moved = true;
+        }
+
+        onHips.Clear();
+        return moved;
+    }
+
+    /// <summary> How much a body's hips can draw that way, 0 to 1: as much as its legs carry it, standing or kneeling (<see cref="DrawsFrom"/>), where the way is not steeply down, or
+    /// it stands or kneels upright (<paramref name="mayGoDown"/>). <paramref name="why"/>: what it went by, for the log. </summary>
+    internal static float Draws(Member member, Vector3 way, out bool mayGoDown, out string why)
+    {
+        (mayGoDown, why) = (false, "not there");
+        if (!member.Ready || member.NoAdult || member.Editor is not { } editor || member.Feet.Count != 2 || !(way.LengthSquared() > 1e-12f))
+            return 0f;
+
+        var up = UnitOr(editor.DirectionToModel(Vector3.UnitY), Vector3.UnitY);
+        var (carries, upright) = (0f, 0f);
+        foreach (var foot in member.Feet)
+        {
+            var one = Carries(foot, up, out _);
+            carries = MathF.Max(carries, one);
+            if (one >= DrawsFrom && foot.Leg.Thigh > 1e-4f)
+                upright = MathF.Max(upright, Vector3.Dot(foot.RestUpper.Pos - foot.RestLower.Pos, up) / foot.Leg.Thigh);
+        }
+
+        mayGoDown = upright >= DrawsUpright;
+        var down = -MathF.Asin(Math.Clamp(Vector3.Normalize(way).Y, -1f, 1f)) / DeformMath.RadiansPerDegree;
+        why = FormattableString.Invariant($"its legs carry it by {carries * 100f:F0} in 100, {(mayGoDown ? "upright" : "not upright")}, its way is {MathF.Abs(down):F0} degrees {(down > 0f ? "down" : "up")}");
+        return mayGoDown || Vector3.Normalize(way).Y >= -DrawsSteep ? Math.Clamp((carries - DrawsFrom) / (DrawsFull - DrawsFrom), 0f, 1f) : 0f;
+    }
+
+    /// <summary> True where what the one has of the other is their mouth: in it, kept out of it this step, or the one it let go of last. </summary>
+    private static bool InMouth(Member giver, Member taker)
+    {
+        foreach (var plug in giver.Plugs)
+        {
+            if (!plug.IsTongue && (plug.Target ?? plug.OutOf ?? plug.OutLast ?? plug.LastTarget) is { } socket && ReferenceEquals(socket.Owner, taker))
+                return socket.Setup.Template == PartTemplates.Mouth;
+        }
+
+        return false;
+    }
+
+    /// <summary> A way more along the back than across it is none a head can go by leaning back. And a back that is not upright, as one bent over or lying, only lifts its
+    /// head: it leans for a way that goes up at least this much, never level or down into what it lies on. </summary>
+    private const float LeansAcross = 0.6f, LeansUpright = 0.45f, LeansLifts = 0.35f;
+
+    /// <summary> True for a body whose head can go that way by leaning its back: the way goes across the back and not steeply down, and the back is upright enough, as kneeling,
+    /// sitting or standing, or the way goes up. <paramref name="why"/>: what it went by, for the log. </summary>
+    internal static bool Leans(Member member, Vector3 way, out string why)
+    {
+        why = "not there";
+        if (!member.Ready || member.NoAdult || member.Editor is not { } editor || !(way.LengthSquared() > 1e-12f))
+            return false;
+
+        var (low, top) = (editor.Find("j_sebo_a"), editor.Find("j_kubi"));
+        if (!low.Valid || !top.Valid || !editor.TryGet(low, out var from) || !editor.TryGet(top, out var to) || !(Vector3.DistanceSquared(from.Pos, to.Pos) > 1e-8f))
+            return false;
+
+        var up = UnitOr(editor.DirectionToModel(Vector3.UnitY), Vector3.UnitY);
+        var (line, goes) = (Vector3.Normalize(to.Pos - from.Pos), UnitOr(editor.DirectionToModel(way), Vector3.Zero));
+        var (upright, across) = (Vector3.Dot(line, up), (goes - line * Vector3.Dot(goes, line)).Length());
+        why = FormattableString.Invariant($"its back is {upright * 100f:F0} in 100 upright, the way goes {across * 100f:F0} in 100 across it and {MathF.Abs(MathF.Asin(Math.Clamp(Vector3.Normalize(way).Y, -1f, 1f))) / DeformMath.RadiansPerDegree:F0} degrees {(way.Y < 0f ? "down" : "up")}");
+        var rises = Vector3.Normalize(way).Y;
+        return float.IsFinite(upright + across) && across >= LeansAcross && (upright >= LeansUpright ? rises >= -DrawsSteep : rises >= LeansLifts);
+    }
+
+    /// <summary> The hips have drawn back and the shoulders are to stay where they were: <paramref name="off"/> from where the hips have carried them, in the body's own space. The
+    /// back leans that way from its lowest bone, across its own line, never further than <see cref="DrawBackTurn"/> degrees and softly toward that; and the neck turns back by as
+    /// much, so the face looks where it looked. Along its own line a back cannot lean: there it gives in its own length a little, each bone above the lowest its share, as behind
+    /// hips that go with a stroke, and so little is drawn along a back (<see cref="DrawAlongMost"/>). </summary>
+    private static void BackStays(PoseEditor editor, Vector3 off)
+    {
+        if (off.LengthSquared() < 1e-12f)
+            return;
+
+        var bone = editor.Find("j_sebo_a");
+        var (middle, upper, neck) = (editor.Find("j_sebo_b"), editor.Find("j_sebo_c"), editor.Find("j_kubi"));
+        var end = neck.Valid ? neck : upper.Valid ? upper : middle;
+        if (!bone.Valid || !end.Valid || !editor.TryGet(bone, out var at) || !editor.TryGet(end, out var top))
+            return;
+
+        var line = top.Pos - at.Pos;
+        var length = line.Length();
+        if (length < 1e-4f)
+            return;
+
+        line /= length;
+        var along = Vector3.Dot(off, line);
+        var across = off - line * along;
+        var aside = across.Length();
+        var angle = aside >= 1e-7f ? Soft(MathF.Atan2(aside, length), DrawBackTurn * DeformMath.RadiansPerDegree) : 0f;
+        var axis = aside >= 1e-7f ? Vector3.Cross(line, across / aside) : Vector3.Zero;
+        if (angle >= 1e-6f && axis.LengthSquared() >= 1e-8f && float.IsFinite(angle))
+        {
+            var turn = Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), angle);
+            editor.MoveSubtree(bone, at.Pos, at.Pos, turn, includeSelf: true, exclude: BoneRef.None);
+            if (neck.Valid && editor.TryGet(neck, out var neckAt))
+                editor.MoveSubtree(neck, neckAt.Pos, neckAt.Pos, Quaternion.Conjugate(turn), includeSelf: true, exclude: BoneRef.None);
+            line = Vector3.Transform(line, turn);
+        }
+
+        var gives = MathF.Sign(along) * Soft(MathF.Abs(along), DrawBackGives);
+        if (MathF.Abs(gives) < 1e-7f || !float.IsFinite(gives))
+            return;
+
+        // Each bone of the back above the lowest goes its share and takes all that is on it along: the highest, with the shoulders on it, has gone all of it.
+        if (!middle.Valid && !upper.Valid)
+            middle = end;
+
+        var step = line * (gives / ((middle.Valid ? 1 : 0) + (upper.Valid ? 1 : 0)));
+        if (middle.Valid && editor.TryGet(middle, out var low))
+            editor.MoveSubtree(middle, low.Pos, low.Pos + step, Quaternion.Identity, includeSelf: true, exclude: BoneRef.None);
+        if (upper.Valid && editor.TryGet(upper, out var high))
+            editor.MoveSubtree(upper, high.Pos, high.Pos + step, Quaternion.Identity, includeSelf: true, exclude: BoneRef.None);
+    }
+
 
     /// <summary> The body's front for what turns a leg about its hip: as it is without the back's lean behind hips that go with the strokes. </summary>
     private static Vector3 FrontStood(Member member, in BodyFrame body)
@@ -695,6 +1226,58 @@ internal sealed partial class LinkEngine
         return true;
     }
 
+    /// <summary> Scratch: a leg worked out to keep its foot (<see cref="KeepFoot"/>). </summary>
+    private KissLeg keptLeg;
+
+    /// <summary> A leg whose hip has gone by <paramref name="shift"/> and whose ankle is at <paramref name="from"/> for it reaches for <paramref name="wanted"/> instead, as far as it does: the knee
+    /// bends for it, and the foot is put there as it lay. Gives where the ankle ends. <paramref name="based"/>: the leg as it is worked out for <paramref name="from"/>, put where it reaches
+    /// nothing further; with none it is left as it is, carried by its hip. </summary>
+    private Vector3 KeepFoot(HandState foot, PoseEditor editor, Vector3 shift, Vector3 from, Vector3 wanted, float kneels, KissLeg? based)
+    {
+        if (!foot.Found || !foot.HasLeg || !float.IsFinite(wanted.X + wanted.Y + wanted.Z))
+        {
+            if (based is { } leg)
+                PutLeg(foot, editor, shift, leg);
+            return from;
+        }
+
+        bool Reaches(float share)
+        {
+            var ankle = Vector3.Lerp(from, wanted, share);
+            (keptLeg.Toes, keptLeg.Ball, keptLeg.Heel, keptLeg.Out, keptLeg.Ankle) = (BoneRef.None, ankle, Quaternion.Identity, Quaternion.Identity, ankle);
+            if (!BendLeg(foot, shift, ref keptLeg))
+                return false;
+
+            if (kneels > 0f)
+                KneeStays(foot, shift, ref keptLeg, kneels);
+            return true;
+        }
+
+        // As far toward it as the leg reaches: halved until that is found, as a leg that is near straight reaches no further.
+        if (!Reaches(1f))
+        {
+            var (low, high) = (0f, 1f);
+            for (var i = 0; i < 8; i++)
+            {
+                var middle = 0.5f * (low + high);
+                if (Reaches(middle))
+                    low = middle;
+                else
+                    high = middle;
+            }
+
+            if (!(low > 0f) || !Reaches(low))
+            {
+                if (based is { } leg)
+                    PutLeg(foot, editor, shift, leg);
+                return from;
+            }
+        }
+
+        PutLeg(foot, editor, shift, keptLeg);
+        return keptLeg.Ankle;
+    }
+
     /// <summary> A leg is worked out by its ankle alone, and reaches it with the knee anywhere on a ring round the line from hip to ankle. One on its knee is turned about that
     /// line to where the knee is nearest the place it kneels on, by as much as it is on its knee: hip and ankle stay, and so does the knee where the hips went aside of it. </summary>
     private static void KneeStays(HandState foot, Vector3 shift, ref KissLeg leg, float kneels)
@@ -724,7 +1307,9 @@ internal sealed partial class LinkEngine
     private Vector3 AsFarAsLegs(Member member, Vector3 shift)
     {
         var (low, high) = (0f, 1f);
-        for (var i = 0; i < 6; i++)
+        // A long way, as hips that draw back for a pull-out go: as finely, so what is left of it does not show as steps.
+        var halvings = shift.LengthSquared() > 0.05f * 0.05f ? 10 : 6;
+        for (var i = 0; i < halvings; i++)
         {
             var middle = 0.5f * (low + high);
             if (AlongLegs(member, shift * middle))
@@ -739,16 +1324,21 @@ internal sealed partial class LinkEngine
 
     /// <summary> Hands the pose has on the ground the body is on, and that nothing else has, stay there while the hips go: the arm bends from the shoulder as it has moved, and the hand
     /// lies as it lay. A hand on a thing or on somebody is put where it belongs by what has it, later in the step. <paramref name="weight"/>: by how much of it, 0 to 1. </summary>
-    private static void KeepHands(Member member, PoseEditor editor, Vector3 up, float weight = 1f)
+    /// <param name="all"> By this much, 0 to 1, every hand that nothing else has stays, wherever it is: on the other one's body as on the ground. For hips that draw back for a
+    /// pull-out. </param>
+    private static void KeepHands(Member member, PoseEditor editor, Vector3 up, float weight = 1f, float all = 0f)
     {
         if (member.HugWeight > 0f || !(weight > 0f))
             return;
 
-        var (ground, length) = (float.MaxValue, float.MaxValue);
+        var (ground, length, grounded) = (float.MaxValue, float.MaxValue, true);
         foreach (var foot in member.Feet)
         {
             if (!foot.Found || !foot.HasLeg)
-                return;
+            {
+                grounded = false;
+                break;
+            }
 
             // The ground is where the knees or the feet are; under a leg that hangs in the air, it is where the body's animation stands.
             Carries(foot, up, out var kneels);
@@ -757,7 +1347,9 @@ internal sealed partial class LinkEngine
             length = MathF.Min(length, foot.Leg.Thigh + foot.Leg.Piece + foot.Leg.Shin);
         }
 
-        if (!(length > 1e-4f) || !float.IsFinite(ground))
+        grounded &= length > 1e-4f && float.IsFinite(ground);
+        all = float.IsFinite(all) ? Math.Clamp(all, 0f, 1f) : 0f;
+        if (!grounded && !(all > 0f))
             return;
 
         foreach (var hand in member.Hands)
@@ -770,8 +1362,11 @@ internal sealed partial class LinkEngine
             if (!(arm > 1e-4f))
                 continue;
 
-            var stays = (1f - DeformMath.SmoothStep(PlantedWithin, PlantedNoMore, MathF.Abs(Vector3.Dot(wrist, up) - ground) / length))
-                        * DeformMath.SmoothStep(PropsFrom, PropsFull, Vector3.Dot(shoulder - wrist, up) / arm) * MathF.Min(weight, 1f);
+            var stays = grounded
+                ? (1f - DeformMath.SmoothStep(PlantedWithin, PlantedNoMore, MathF.Abs(Vector3.Dot(wrist, up) - ground) / length))
+                  * DeformMath.SmoothStep(PropsFrom, PropsFull, Vector3.Dot(shoulder - wrist, up) / arm)
+                : 0f;
+            stays = MathF.Max(stays, all) * MathF.Min(weight, 1f);
             if (stays > 0f)
                 HandBack(hand, editor, hand.RestEnd, stays);
         }

@@ -93,12 +93,67 @@ internal interface IAnimStage
     /// <summary> It is over. While a pair is asked for the next one this takes only that question back. </summary>
     void Stop();
 
+    /// <summary> All of it is over, a question to a pair and what plays: the user ended the round it was in. </summary>
+    void StopAll(string why) => Stop();
+
     /// <summary> The two change parts, while it plays; kept for this animation. With a pair on both screens. </summary>
     void Swap();
+
+    /// <summary> What its mod lets one pick for this animation, and what is picked. Null until that is known. Asked every frame for what is on the screen. </summary>
+    TileChoice? Choices(AnimTile tile);
+
+    /// <summary> A click on an option: it is picked from now on, or switched. In Penumbra as well. Why that did not work, in a few words; empty when it did. </summary>
+    string Pick(AnimTile tile, AnimSetting setting, AnimOption option);
 
     bool Loved(AnimTile tile);
     void Love(AnimTile tile, bool loved);
 
     /// <summary> The line under "Entwine is on" for <see cref="Now"/>: what plays and with whom, what is waited for, or why it came to nothing. Empty without one. </summary>
     string Words { get; }
+
+    // ---- for the Overview tab ----
+
+    /// <summary> What plays or is waited for, also one that a pair chose; null for nothing. The same object until it changes. </summary>
+    AnimPicture? Shown => State != AnimState.Nothing && Now is { } tile ? AnimPicture.Of(tile) : null;
+
+    /// <summary> Which part the user has in <see cref="Shown"/>, and whether that is the giver's. </summary>
+    (int Mine, bool Gives) PartIn(AnimPicture shown) => shown.Tile is { } tile ? (Mine(tile), Gives(tile)) : (0, Gives(null));
+
+    /// <summary> The moving figures of a picture, as <see cref="Preview(AnimTile)"/> has them. </summary>
+    IReadOnlyList<PreviewClip>? Preview(AnimPicture picture) => picture.Tile is { } tile ? Preview(tile) : null;
+
+    /// <summary> What played before this and is over; null for nothing, or while it may not be shown. And for how long, in seconds. </summary>
+    AnimLast? Last => null;
+    float LastAgo => float.MaxValue;
+
+    /// <summary> Why that one cannot be played again right now, in a few words; empty when it can. And plays it, with whom it was with: a pair is asked again. </summary>
+    string WhyNotAgain => string.Empty;
+    void Again()
+    {
+    }
+
+    /// <summary> Why one that was chosen came to nothing, in words, for a moment; empty when nothing did, or when <see cref="Last"/> says it. </summary>
+    string Refused => State == AnimState.Nothing ? Words : string.Empty;
+
+    /// <summary> What a pair asks the user, while they may answer; null for nothing. For how much longer, in seconds. And the answer. </summary>
+    AnimAsk? Asks => null;
+    float AskLeft => 0f;
+    void Answer(bool yes)
+    {
+    }
+
+    /// <summary> Who of the others play one together right now, where the user sees it. Good until it is asked for again. </summary>
+    IReadOnlyList<AnimCouple> Couples => [];
+
+    /// <summary> Somebody the user sees, by their name, as <see cref="Pick(AnimPerson)"/> takes them; null for whom nothing can be played with. </summary>
+    AnimPerson? PersonOf(string name)
+    {
+        foreach (var person in People)
+        {
+            if (person.Name == name && name.Length > 0)
+                return person;
+        }
+
+        return null;
+    }
 }

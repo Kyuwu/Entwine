@@ -34,6 +34,7 @@
     <Compile Include="..\Entwine\Deform\LinkEngine.Choice.cs" Link="Plugin\LinkEngine.Choice.cs" />
     <Compile Include="..\Entwine\Deform\PlugFree.cs" Link="Plugin\PlugFree.cs" />
     <Compile Include="..\Entwine\Deform\PlugOutside.cs" Link="Plugin\PlugOutside.cs" />
+    <Compile Include="..\Entwine\Deform\PlugRests.cs" Link="Plugin\PlugRests.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Acts.cs" Link="Plugin\LinkEngine.Acts.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Gaze.cs" Link="Plugin\LinkEngine.Gaze.cs" />
     <Compile Include="..\Entwine\Deform\Gaze.cs" Link="Plugin\Gaze.cs" />
@@ -233,7 +234,7 @@
     <Compile Include="..\Entwine\Deform\LinkEngine.Friend.cs" Link="Plugin\LinkEngine.Friend.cs" />
     <Compile Include="..\Entwine\Companions\OwnModels.cs" Link="Plugin\OwnModels.cs" />
     <!-- The animations in the user's mods, read without the game. -->
-    <Compile Include="..\Entwine\Anims\*.cs" Exclude="..\Entwine\Anims\AnimService*.cs" Link="Plugin\%(Filename)%(Extension)" />
+    <Compile Include="..\Entwine\Anims\*.cs" Exclude="..\Entwine\Anims\AnimService*.cs;..\Entwine\Anims\PenumbraPicks.cs" Link="Plugin\%(Filename)%(Extension)" />
     <Compile Include="..\Entwine\Companions\WithYou.cs" Link="Plugin\WithYou.cs" />
   </ItemGroup>
   <ItemGroup>

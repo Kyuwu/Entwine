@@ -877,6 +877,12 @@ internal sealed class PairLive
             AnimWire.Write(plain.Slice(HeaderBytes, RecordBytes), anim!.Said!.Value, now + (long)trip);
             count++;
             had |= anim.Said is { Plays: not 0 } or { Asks: not 0 } ? BoxParts.Anim : 0;
+            if (anim.Said is { Plays: not 0 and var number, Host: { } host } && host != LineUpOffset.Zero)
+            {
+                HostWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), number, host);
+                count++;
+                animated++;
+            }
         }
 
         if (anim?.Lone is { } lone)
@@ -1699,6 +1705,7 @@ internal sealed class PairLive
             (state.LoneNew, state.Lone) = (state.AnimNew, null);
         }
 
+        (ushort Number, LineUpOffset At) put = default;
         var highest = state.Highest;
         var stillHeld = new HashSet<uint>();
         var thingsOn = 0;
@@ -1738,6 +1745,13 @@ internal sealed class PairLive
                     had |= anim is { Plays: not 0 } or { Asks: not 0 } ? BoxParts.Anim : 0;
                 }
 
+                continue;
+            }
+
+            if (record[4] == HostWire.Kind)
+            {
+                if (newer && HostWire.TryRead(record, out var number, out var host))
+                    put = (number, host);
                 continue;
             }
 
@@ -1861,6 +1875,9 @@ internal sealed class PairLive
             pending.Add((now + (longest - before), act));
         }
 
+        // None in there of an Entwine that knows of it: where the animation has them.
+        if (newer && state.Knows.HasFlag(ToolsWire.Knows.Movers) && state.Anim is { Plays: not 0, Asks: 0 } on)
+            state.Anim = on with { Host = put.Number == on.Plays ? put.At : LineUpOffset.Zero };
         if (newer)
         {
             had |= state is { PressNew: true, PressAge: <= ToolsWire.PressFresh } && state.PressSeenAt == now ? BoxParts.Sync : 0;

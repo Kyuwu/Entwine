@@ -155,6 +155,19 @@ internal static partial class Shots
             for (var i = 0; i < views.Count; i++)
                 placed[i] = new Placed(new IntimateWindow(views[i].View, () => true) { WindowName = $"Entwine intimate###moments-{name}-{i}" }, new Vector2(16 + i % 5 * cell.X, 16 + i / 5 * cell.Y) * size, Look: Palette.Intimate);
             Compose($"moments-{name}", new Vector2(5 * cell.X + 16, 4 * cell.Y + 16) * size, size, null, placed);
+
+            // Adjust open under it, with each of the three that move picked; the last outside of an animation.
+            var opened = new Placed[4];
+            for (var i = 0; i < opened.Length; i++)
+            {
+                var at = i;
+                var open = AtMoment(_ => { }, friend: false);
+                Playing(open.Tools, "Mira Sol", at == 1 ? default : Nudged);
+                (open.Tools.LineUp.InAnimation, open.Tools.LineUp.Who) = (at < 3, at < 3 ? (LineUpWho)at : LineUpWho.Them);
+                opened[i] = new Placed(new IntimateWindow(open, () => true) { WindowName = $"Entwine intimate###moments-adjust-{name}-{i}" }, new Vector2(16 + i * cell.X, 16) * size, Look: Palette.Intimate);
+            }
+
+            Compose($"moments-adjust-{name}", new Vector2(4 * cell.X + 16, 400) * size, size, null, opened);
         }
 
         MouthShows(AtMoment, Check);

@@ -16,7 +16,10 @@ internal static partial class EnteringTests
         FaceToFace(t);
         TheOtherNotDrawn(t);
         ByTheRealSkin(t);
+        SkinUnreadStaysTurned(t);
         StrokesSlideIt(t);
+        WaitingNothingBegins(t);
+        NothingLitWhileItWaits(t);
         SteadyThroughAClimax(t);
         BackInAgain(t);
         CountsAsWith(t);
@@ -357,7 +360,112 @@ internal static partial class EnteringTests
         return (least, most);
     }
 
-    /// <summary> Bodies whose real skin is known: thinner and fatter than the bones guess. The plug lies on that skin either way. </summary>
+    /// <summary> How deep the middle of a plug as it is drawn is under a real skin at the most, in metres (below 0: out of it everywhere), measured within the frame and by
+    /// nothing the engine itself says: each bone of it and two places between, walked out from its root, where deep in a body no skin is near and it is still under it.
+    /// Only from this far along it, and how many places that were. </summary>
+    private static (float Deepest, int Places) UnderSkin(World world, FakeCharacter plugBody, TouchSkin measure, PoseEditor of, long stamp, float from)
+    {
+        var (deepest, places) = (float.MinValue, 0);
+        world.AfterStep = () =>
+        {
+            if (!measure.Begin(of, stamp))
+                return;
+
+            var chain = ChainOf(plugBody);
+            var (gone, inside) = (0f, false);
+            for (var i = 0; i + 1 < chain.Length; i++)
+            {
+                var length = Vector3.Distance(chain[i], chain[i + 1]);
+                for (var k = i == 0 ? 0 : 1; k <= 3; k++)
+                {
+                    var off = measure.Off(Vector3.Lerp(chain[i], chain[i + 1], k / 3f), TouchSkin.SkipArms);
+                    if (float.IsNaN(off))
+                        off = inside ? -TouchSkin.Reach * measure.Size : TouchSkin.Reach * measure.Size;
+                    else
+                        inside = off < 0f;
+                    if (gone + length * k / 3f < from)
+                        continue;
+
+                    (deepest, places) = (MathF.Max(deepest, -off), places + 1);
+                }
+
+                gone += length;
+            }
+        };
+        world.Frame();
+        world.AfterStep = null;
+        return (deepest, places);
+    }
+
+    /// <summary> Resting before a body by its real skin, turned out of it, and that skin is not read for a moment (a redraw of that body throws it away): the plug stays
+    /// turned as it was and is not laid along the body by its bones meanwhile, and nothing jumps when the skin is back. Only when it stays away for long does it lie by the bones. </summary>
+    private static void SkinUnreadStaysTurned(T t)
+    {
+        var (world, a, b, plugBody, body) = BentScene(60f);
+        using var ownedPlug = plugBody;
+        using var ownedBody = body;
+        var plug = a.Plugs[0];
+        a.KeepOut = b;
+        world.Run(90);
+        WholeSkin? skin = null;
+        world.BeforeStep = () => skin ??= RealSkinTests.BodySkin(world.Editors[1], 1f, 0f);
+        world.Frame();
+        world.BeforeStep = null;
+        var known = new BodySurface { WholeSkin = skin };
+        b.Surface = known;
+        world.Run(90);
+        var (rested, swing) = (plug.OutRests, plug.OutSwing);
+
+        // Its own animation tilts it meanwhile, the way it is turned already: what holds only the way it pointed, and not how far it is turned and which way,
+        // stays behind its own body and jumps once the skin is back.
+        var bones = plugBody.Partials[0].Bones.Where(bone => bone.Name.StartsWith("iv_ochinko_", StringComparison.Ordinal)).ToArray();
+        var posed = bones.Select(bone => (bone.Pos, bone.Rot)).ToArray();
+        var about = Vector3.Cross(Vector3.Normalize(posed[^1].Pos - posed[0].Pos), plug.OutGoes);
+        about = about.LengthSquared() > 1e-8f ? Vector3.Normalize(about) : Vector3.UnitX;
+        var tilted = 0f;
+        void Tilt(float degrees)
+        {
+            tilted = degrees;
+            var turn = Quaternion.CreateFromAxisAngle(about, degrees * MathF.PI / 180f);
+            for (var i = 0; i < bones.Length; i++)
+                (bones[i].Pos, bones[i].Rot) = (posed[0].Pos + Vector3.Transform(posed[i].Pos - posed[0].Pos, turn), Quaternion.Normalize(turn * posed[i].Rot));
+        }
+
+        // The most any bone of it goes in one frame, in metres a second, and whether it rested all the while.
+        (float Jump, bool Rests) Through(int frames, BodySurface? surface, float tiltsTo = float.NaN)
+        {
+            var before = ChainOf(plugBody);
+            var (jump, rests, from) = (0f, true, tilted);
+            for (var k = 0; k < frames; k++)
+            {
+                b.Surface = surface;
+                if (!float.IsNaN(tiltsTo))
+                    Tilt(from + (tiltsTo - from) * DeformMath.SmoothStep(0f, 1f, (k + 1f) / frames));
+
+                world.Frame();
+                var now = ChainOf(plugBody);
+                for (var i = 0; i < now.Length; i++)
+                    jump = MathF.Max(jump, Vector3.Distance(now[i], before[i]) * 60f);
+                rests &= plug.OutRests && plug.OutWeight > 0.95f;
+                before = now;
+            }
+
+            return (jump, rests);
+        }
+
+        var unread = Through(120, null, tiltsTo: 12f);
+        var back = Through(60, known);
+        // Read again, the time without it counts anew: all but the last half second of it rests, and only past it does it lie by the bones.
+        var nearly = Through((int)((LinkEngine.RestBlindMost - 0.5f) * 60f), null);
+        var gone = Through(60, null);
+        t.Check($"outside, real skin not read for a moment: turned {swing * 180f / MathF.PI:F0} degrees out of it, the plug stays so for two seconds without that skin while its own animation tilts it by 12 more "
+                + $"(rests {unread.Rests}, {unread.Jump:F2} m/s at the most) and nothing jumps when it is back (rests {back.Rests}, {back.Jump:F2} m/s); with it gone again it rests for all but the last half second of "
+                + $"{LinkEngine.RestBlindMost:F0} (rests {nearly.Rests}), and only past them does it lie by the bones (rests {plug.OutRests})",
+            rested && swing > 0.05f && unread.Rests && unread.Jump < 0.15f && back.Rests && back.Jump < 0.3f && nearly.Rests && !gone.Rests && !plug.OutRests && plug.OutWeight > 0.5f);
+    }
+
+    /// <summary> Bodies whose real skin is known: thinner and fatter than the bones guess. The plug is not laid along them: it stays straight as the animation has it,
+    /// turned at its root only as far as keeps it out of that skin. </summary>
     private static void ByTheRealSkin(T t)
     {
         var said = new List<string>();
@@ -385,28 +493,66 @@ internal static partial class EnteringTests
             b.Surface = new BodySurface { WholeSkin = skin };
             world.Run(60);
             var before = ChainOf(plugBody);
-            var (jump, least, most) = (0f, float.MaxValue, float.MinValue);
+            var (jump, least, most, bend) = (0f, float.MaxValue, float.MinValue, 0f);
+
+            // By nothing the engine says of itself: how deep the middle of the plug as it is drawn is under that skin, past where no turn frees it.
+            var chainLength = 0f;
+            for (var i = 0; i + 1 < before.Length; i++)
+                chainLength += Vector3.Distance(before[i], before[i + 1]);
+            var (under, measured) = (float.MinValue, int.MaxValue);
             for (var k = 0; k < 180; k++)
             {
                 var stroke = 0.5f - 0.5f * MathF.Cos(k / 60f * 2f * MathF.PI * 2f);
                 body.Place(BehindAt(0.04f + 0.05f * stroke), 0f, 1f);
-                var (lo, hi) = OffSkin(world, plugBody, plug, measure, world.Editors[1], 2 + k, past);
+                var (lo, hi) = (float.MaxValue, float.MinValue);
+                if (k % 2 == 0)
+                    (lo, hi) = OffSkin(world, plugBody, plug, measure, world.Editors[1], 2 + k, past);
+                else
+                {
+                    var (deepest, places) = UnderSkin(world, plugBody, measure, world.Editors[1], 2 + k, MathF.Max(LinkEngine.RestStuckShare * chainLength, past));
+                    (under, measured) = (MathF.Max(under, deepest), Math.Min(measured, places));
+                }
+
                 (least, most) = (MathF.Min(least, lo), MathF.Max(most, hi));
                 var now = ChainOf(plugBody);
                 for (var i = 0; i < now.Length; i++)
                     jump = MathF.Max(jump, Vector3.Distance(now[i], before[i]) * 60f);
+                for (var i = 2; i < now.Length; i++)
+                    bend = MathF.Max(bend, MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(now[i] - now[i - 1]), Vector3.Normalize(now[i - 1] - now[i - 2])), -1f, 1f)) * 180f / MathF.PI);
 
                 before = now;
             }
 
-            // A shaft nobody measured counts as 18 mm thick from its line (Stroke.ShaftRadiusUsual), and lies 3 mm off the skin.
-            var thick = LinkEngine.ShaftRadiusUsual + 0.003f;
-            var fine = !byBones && plug.OutOnSkin && least > thick - deep && most < thick + 0.003f && jump < 1.5f && plug.Target == null;
+            // Its middle may sink 4 mm where its whole thickness cannot be kept off the skin (LinkEngine.RestSink); the fattest has its opening 26 mm under the made-up
+            // skin, and there the plug's root is under it whatever is done.
+            _ = deep;
+            var fine = !byBones && plug.OutOnSkin && plug.OutRests && least > -0.0055f && bend < 1f && jump < 1.5f && plug.Target == null
+                       && measured >= 3 && under <= LinkEngine.RestSink + 0.0015f;
             ok &= fine;
-            said.Add($"trunk {trunk:F2}{(butt > 0f ? " with buttocks" : string.Empty)}: by its bones alone {bonesLeast * 1000f:F0} to {bonesMost * 1000f:F0} mm off that skin, by the skin {least * 1000f:F1} to {most * 1000f:F1} mm through every stroke, {jump:F2} m/s at the most{(fine ? string.Empty : " (WRONG)")}");
+            said.Add($"(measured apart from the engine: {under * 1000f:F1} mm under it at the deepest, over {measured} places and more)");
+            said.Add($"trunk {trunk:F2}{(butt > 0f ? " with buttocks" : string.Empty)}: laid by its bones alone {bonesLeast * 1000f:F0} to {bonesMost * 1000f:F0} mm off that skin, by the skin {least * 1000f:F1} to {most * 1000f:F1} mm through every stroke, bent {bend:F1} degrees at the most, {jump:F2} m/s at the most{(fine ? string.Empty : " (WRONG)")}");
         }
 
-        t.Check($"outside, real skin: where a body's real skin is known the plug lies on it, about as far off as it is thick, whatever the bones would guess, and never hovers; on a body whose opening is far under its skin it may lie up to 1 cm deep where it comes out ({string.Join("; ", said)})", ok);
+        t.Check($"outside, real skin: where a body's real skin is known the plug is not laid along it: it stays as straight as the animation has it, turned at its root only as far as keeps it out of that skin, whatever the bones would guess, and never jumps ({string.Join("; ", said)})", ok);
+    }
+
+    /// <summary> What the menu's row of places is told while an animation stands still: both places can be picked, and none is the one it is in, wherever the animation
+    /// has the plug, so that any of them can be clicked. Only kept out is it said to be outside. </summary>
+    private static void NothingLitWhileItWaits(T t)
+    {
+        var (world, a, b, plugBody, body) = BentScene(60f);
+        using var ownedPlug = plugBody;
+        using var ownedBody = body;
+        _ = world;
+        var settled = ReferenceEquals(a.Plugs[0].Target?.Owner, b) && a.Plugs[0].Depth > 0.01f;
+        var waiting = LinkEngine.SocketsToPick(a, b);
+        a.KeepOut = b;
+        var keptOut = LinkEngine.SocketsToPick(a, b);
+        a.KeepOut = null;
+        var other = LinkEngine.SocketsToPick(b, a);
+        t.Check($"outside, waiting: with the plug in as the animation has it ({settled}) the row has both places to pick and none of them as the one it is in ({waiting.In}); kept out it says outside ({keptOut.In}); "
+                + $"and there is no row the other way round, where nothing can go in ({other.Shows})",
+            settled && waiting is { Shows: true, In: SocketPick.None, VaginaInReach: true, AnusInReach: true } && keptOut is { Shows: true, In: SocketPick.Outside } && !other.Shows);
     }
 
     /// <summary> A body with a longer, thicker penis that points up at an angle, as a standing one does. </summary>
@@ -494,18 +640,74 @@ internal static partial class EnteringTests
                     (before, bendsBefore, alongBefore) = (chain, bends, plug.OutAlong);
                 }
 
-                var fine = plug.OutSolved && plug.OutOnSkin == skinned && plug.OutWeight > 0.95f && least > 0.08f && turns < TurnMost && bendChanges < BendMost && slides < SlideMost;
+                // By the real skin it is not laid along the body: it lies on it only as far as the animation presses it there, and far apart on none of it.
+                var fine = plug.OutSolved && plug.OutOnSkin == skinned && plug.OutRests == skinned && plug.OutWeight > 0.95f && (skinned || least > 0.08f) && turns < TurnMost
+                           && bendChanges < BendMost && slides < SlideMost;
                 ok &= fine;
                 said.Add($"{name} at {fps:F0} fps: turns {turns:F0} deg/s, bends change {bendChanges:F0} deg/s, slides {slides:F2} m/s, {least * 1000f:F0} mm on it at the least{(fine ? string.Empty : " (WRONG)")}");
             }
         }
 
-        t.Check($"outside, through a climax: kept out while the other sways against it, the plug lies still on that body, apart and pressed close: no bone turns faster than {TurnMost:F0} deg/s, no bend changes faster than {BendMost:F0} deg/s, and what lies on the body never slides faster than {SlideMost:F1} m/s ({string.Join("; ", said)})", ok);
+        t.Check($"outside, through a climax: kept out while the other sways against it, the plug stays still before that body, apart and pressed close: no bone turns faster than {TurnMost:F0} deg/s, no bend changes faster than {BendMost:F0} deg/s, and what lies on the body never slides faster than {SlideMost:F1} m/s ({string.Join("; ", said)})", ok);
     }
 
     /// <summary> How fast a bone of a plug lying on a swaying body may turn, a bend between two change, and what lies on the body slide. It follows the skin
     /// down where it would else stand off it (the crease under a bust), so what lies on it goes with the sway a little more; a whip goes far past this. </summary>
     private const float TurnMost = 300f, BendMost = 450f, SlideMost = 0.8f;
+
+    /// <summary> An animation that stands still until a place is picked, nothing has begun (<see cref="Member.Waits"/>): neither of the two makes a face, trembles or reacts for
+    /// what is in as the animation has it, nor for what is kept out and rubs there. A hand that strokes is felt as ever. Once it has begun they do, for either. </summary>
+    private static void WaitingNothingBegins(T t)
+    {
+        var (world, a, b, plugBody, body) = BentScene(60f);
+        using var ownedPlug = plugBody;
+        using var ownedBody = body;
+        (a.Setup.Excited, b.Setup.Excited, b.Setup.Reacts) = (true, true, true);
+        (float Rubs, float Shown) Strokes(bool waits, float hand = 0f)
+        {
+            var (rubs, shown) = (0f, 0f);
+            for (var k = 0; k < 240; k++)
+            {
+                (a.Waits, b.Waits) = (waits, waits);
+
+                // A hand that strokes says so each frame, as the plug's rubbing does.
+                b.Sensitive = MathF.Max(b.Sensitive, hand);
+                var stroke = 0.5f - 0.5f * MathF.Cos(k / 60f * 2f * MathF.PI * 2f);
+                body.Place(BehindAt(0.04f + 0.05f * stroke), 0f, 1f);
+                world.Frame();
+                rubs = MathF.Max(rubs, MathF.Min(a.Sensitive, b.Sensitive));
+                foreach (var member in new[] { a, b })
+                    shown = MathF.Max(shown, MathF.Max(MathF.Max(member.React.Face, member.React.Excite), MathF.Max(member.React.Level, member.React.Want)));
+            }
+
+            return (rubs, shown);
+        }
+
+        // What was shown before is gone first.
+        void Settle()
+        {
+            (a.Waits, b.Waits) = (true, true);
+            world.Run(480);
+        }
+
+        // In, as the animation has it: the way an animation starts.
+        Settle();
+        var inDeep = a.Plugs[0].Depth;
+        var inWaiting = Strokes(true);
+        var inBegun = Strokes(false);
+        t.Check($"waiting, in: while the animation stands still with it in ({inDeep * 100f:F1} cm) and nothing begun, neither makes a face for it, trembles or reacts (shown {inWaiting.Shown:F3}); once it has begun they do (shown {inBegun.Shown:F2})",
+            inDeep > 0.03f && inWaiting.Shown < 1e-3f && inBegun.Shown > 0.1f);
+
+        a.KeepOut = b;
+        Settle();
+        var waiting = Strokes(true);
+        var stroked = Strokes(true, 0.5f);
+        Settle();
+        var begun = Strokes(false);
+        t.Check($"waiting, outside: while it waits outside until a place is picked, its rubbing there is not felt (felt {waiting.Rubs:F3}) and neither makes a face for it, trembles or reacts (shown {waiting.Shown:F3}); "
+                + $"a hand that strokes meanwhile is felt as ever (shown {stroked.Shown:F2}); once it has begun the rubbing is felt (felt {begun.Rubs:F2}, shown {begun.Shown:F2})",
+            waiting.Rubs < 1e-3f && waiting.Shown < 1e-3f && stroked.Shown > 0.1f && begun.Rubs > 0.1f && begun.Shown > 0.1f);
+    }
 
     private static void StrokesSlideIt(T t)
     {

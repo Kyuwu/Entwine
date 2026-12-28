@@ -287,6 +287,7 @@ internal sealed partial class AnimService
             var (from, tile, mine, bodies) = (library!, asks.Tile, asks.Mine, asks.Bodies);
             int[] races = mine == 0 ? [bodies[0].Bones.Model, bodies[1].Bones.Model] : [bodies[1].Bones.Model, bodies[0].Bones.Model];
             var calls = asks.Packs = packs = new CancellationTokenSource();
+            LearnPicks(from, tile, now: true);
             asks.Pack = Task.Run(() => (AnimCast.Pack(from, tile, races, mine, BodyOf, out var no, calls.Token), no), calls.Token);
         }
 
@@ -482,6 +483,8 @@ internal sealed partial class AnimService
         var toast = plugin.Toasts.Show(PairPrompts.ToPlay(ToastId, question.Pal.Name, question.Parcel.Title, shownAdult, yes => Answer(question, yes), not));
         if (shown != null)
             toast.CreatedAt = shownAt;
+        else
+            askNot = string.Empty;
         (shown, shownAt) = (question, toast.CreatedAt);
     }
 
@@ -503,6 +506,7 @@ internal sealed partial class AnimService
         if (yes == true && (shownAdult && !Config.AdultContent ? AdultOff : WhyNotYet(question.Pal)) is { Length: > 0 } not)
         {
             // Something is in the way right now: the question stays, and the next press may work.
+            askNot = not;
             ShowToast(question, not);
             return;
         }
@@ -639,7 +643,13 @@ internal sealed partial class AnimService
         if (asked != null)
             round = null;
         if (played && (coming ?? duo) != null)
+        {
+            var wasLast = last;
             EndDuo("the pair", tell: false);
+            if (last != null && !ReferenceEquals(last, wasLast))
+                last = last with { Why = words.TrimEnd('.') };
+        }
+
         sorry = (tile, words, now);
     }
 
@@ -817,14 +827,14 @@ internal sealed partial class AnimService
             return;
 
         // A frame's time goes by before anybody sees it, and this is where it is to be then.
-        var spots = new AnimSpots(next.CastFor, !next.Duet.AtMine, next.Apart);
+        var spots = new AnimSpots(next.CastFor, !next.Duet.AtMine, next.Apart, Either: true);
         if (!next.Plays)
         {
             KeepApart(now, atOnce: true);
 
             // They may have moved somebody since the yes.
             if (Pairs is { } pairs && MayBeApart(next, pairs.Apart, next.Apart) == true)
-                spots = spots with { Apart = pairs.Apart };
+                spots = spots with { Apart = pairs.Apart, Host = pairs.Host };
         }
 
         // Held outside until one of the two picks a place, where their screen does that as well: else the two would be apart from the first moment on.
@@ -839,7 +849,7 @@ internal sealed partial class AnimService
             return;
 
         next.Plays = true;
-        WatchApart(next.Tile, spots.Apart);
+        WatchApart(next.Tile, spots.Apart, spots.Host);
         if (duo == null)
             duoEnds.Begin(SeesDuo());
         (duo, coming) = (next, null);
@@ -855,6 +865,8 @@ internal sealed partial class AnimService
             return;
 
         FileLog.Write($"animations: {was.Called} with {was.With.Name} is over: {why}");
+        if (duo is { Plays: true } played)
+            KeepLast(played, why);
         KeepApart(Time(), atOnce: true);
         (duo, coming, left) = (null, null, Pairs?.Duet);
         if (tell)

@@ -85,7 +85,8 @@ internal sealed partial class LinkEngine
                     continue;
                 }
 
-                if (e.Plug == null || e.Light || !socket.Setup.Enabled)
+                // An animation that stands still with nothing begun (Member.Waits): what is in is not felt yet. Fingers are, and a touch, as ever.
+                if (e.Plug == null || e.Light || !socket.Setup.Enabled || member.Waits)
                     continue;
 
                 // By how deep the animation has the plug: hips that go along with the strokes have it less far in, and a body reacts no less for that.
@@ -117,7 +118,7 @@ internal sealed partial class LinkEngine
             var own = 0f;
             foreach (var plug in member.Plugs)
             {
-                if (plug.Target is not { } target || !ReferenceEquals(target.Enter.Plug, plug) || target.Enter.Light || AsPosed(target.Enter).Depth <= 0f)
+                if (plug.Target is not { } target || !ReferenceEquals(target.Enter.Plug, plug) || target.Enter.Light || AsPosed(target.Enter).Depth <= 0f || member.Waits)
                     continue;
 
                 var e = target.Enter;
@@ -249,7 +250,7 @@ internal sealed partial class LinkEngine
             var face = react.Face > 1e-4f || react.Peak > 1e-4f || react.Pleased > 1e-4f || react.Held > 1e-4f || member.KissFace > 1e-4f || member.KissEyes > 1e-4f || CumEyesShow(member) || SpentFace(member) > 1e-4f;
             var tender = AutoReactions && member.Setup.Reacts && !member.InEmote && (member.EarsFelt > 0f || member.TailFelt > 0f || member.Glad > 0f);
             var tremble = react.Excite > 1e-4f;
-            var push = climax.Gives && (climax.Press > 1e-4f || climax.Beat > 1e-4f || climax.Rock > 1e-5f);
+            var push = climax.Gives && (climax.Press > 1e-4f || climax.Beat > 1e-4f || climax.Rock > 1e-5f) || react.RestBack > 1e-5f;
             var breath = climax.Breath > 1e-4f;
             var pants = SpentShown(member) > 1e-4f;
             if (!posture && !jaw && !face && !tremble && !push && !breath && !pants && !tender)

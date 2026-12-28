@@ -26,10 +26,25 @@ internal static partial class EnteringTests
         public readonly Xform[][] Found, Game;
         public readonly bool[] Laid;
         public float Speed = 1f;
+
+        /// <summary> The moment of the animation it stands still at, as one that waits outside does; null while it goes. </summary>
+        public double? HoldAt;
+
+        /// <summary> The animation waits outside, as far as the engine is told. </summary>
+        public bool Waits;
         public double LayMs;
         public int Lays;
         public long Bytes;
         public Action? AfterLay = null;
+
+        /// <summary> How far all of each body was moved as it was laid this frame, in the world: nothing unless <see cref="WholeSlide"/>. </summary>
+        public readonly Vector3[] Slid = new Vector3[2];
+
+        /// <summary> A pull-out moves all of one body, as before the hips drew back for it. </summary>
+        public bool WholeSlide;
+
+        /// <summary> A pull-out has nobody draw at all: all else as ever, the clock and what is kept out alike, to tell what the draw itself does from all else the engine does. </summary>
+        public bool NoDraw;
 
         /// <summary> The last thrust toward a climax, as the plugin has it: which comes how near. </summary>
         public LastThrust? Thrust;
@@ -116,13 +131,26 @@ internal static partial class EnteringTests
                             World.Members[FirstGives ? 0 : 1].ThrustLanded = true;
                         Play.Go(moment, dt);
                     }
+                    else if (HoldAt is { } held)
+                    {
+                        Play.Go(held, dt);
+                    }
                     else
                     {
                         Play.Step(dt, Speed);
                     }
 
                     for (var b = 0; b < who.Length; b++)
-                        Play.Tell(b, World.Members[b], Laid[b] = Play.Lay(b, World.Editors[b], default, Thrust != null ? Thrust.Slide(Inward, (b == 0) == FirstGives, moved: b == 1) : default));
+                    {
+                        // As the layer does it (AnimLayer): nobody is moved for a pull-out, the engine has one of the two draw the hips back. "WholeSlide" moves all of one
+                        // body instead, as it was before, for the measure of that.
+                        var isGiver = (b == 0) == FirstGives;
+                        var slide = Slid[b] = Thrust != null && WholeSlide ? Thrust.Slide(Inward, isGiver, moved: b == 1) : default;
+                        Play.Tell(b, World.Members[b], Laid[b] = Play.Lay(b, World.Editors[b], default, slide), Waits, Thrust is { Clears: > 0f } && !WholeSlide);
+                        World.Members[b].NotDrawn();
+                        if (Laid[b] && Thrust != null && !WholeSlide && !NoDraw && who.Length == 2)
+                            (World.Members[b].DrawnWay, World.Members[b].DrawnGives, World.Members[b].DrawnWith) = (Thrust.Draw(Inward, isGiver), isGiver, World.Members[1 - b]);
+                    }
                     LayMs += Stopwatch.GetElapsedTime(began).TotalMilliseconds;
                     Bytes += GC.GetAllocatedBytesForCurrentThread() - before;
                     Lays += Laid.Count(l => l);

@@ -324,7 +324,7 @@ internal sealed partial class PairService : IDisposable
     /// <summary> True while the mailbox in use carries what hands are doing to pairs. </summary>
     public bool LiveCarried => live?.Carried == true;
 
-    /// <summary> An animation for two stands still outside on this pair's screen until a place is picked, by the newest live box of theirs: an Entwine since 1.9.3 that has the switch for it,
+    /// <summary> An animation for two stands still outside on this pair's screen until a place is picked, by the newest live box of theirs: an Entwine since 1.10.0 that has the switch for it,
     /// adult content and intimate mode on. Their setup box never says it. </summary>
     public bool Pauses(string identity) => live?.KnowsOf(identity) is { } knows && knows.HasFlag(ToolsWire.Knows.Pauses);
 

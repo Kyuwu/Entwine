@@ -17,6 +17,9 @@ internal sealed partial class ReactState
     /// <summary> How worn out it is, 0 to 1, eased. </summary>
     public float Spent, SpentVelocity;
 
+    /// <summary> How far the hips of the one whose plug is in are drawn back this frame while the two rest, in metres, eased (<see cref="LinkEngine.RestThrust"/>). </summary>
+    public float RestBack, RestBackVelocity;
+
     /// <summary> How it breathes meanwhile, and how often it was worn out before: each time it breathes another way. </summary>
     public Breather Breath;
     public uint SpentTimes;
@@ -63,10 +66,62 @@ internal sealed partial class LinkEngine
     internal static float SpentFace(Member member)
         => member.React.Spent > 0f && member.Setup is { Faces: true, ClimaxFace: true } ? SpentShown(member) * (1f - Math.Clamp(member.React.Peak, 0f, 1f)) : 0f;
 
+    /// <summary> While the two rest after a climax the one whose plug is in goes on a little: the hips draw back by this at the most and come in again, in metres. A small thrust every
+    /// couple of seconds, no two quite alike (<see cref="Anims.LastThrust.Rocks"/>), by the round's own time, so both screens and whoever watches see the same. It comes in as the
+    /// rest begins and the body gets worn out (<see cref="RestThrustIn"/> seconds), goes softly once the two go on (<see cref="RestThrustOut"/>), and whatever makes what is asked
+    /// jump, the hips never go faster for it than a slow thrust does (<see cref="RestThrustFastest"/>, in metres a second).
+    /// <para> By the hips and not by the animation's clock: going back on the clock by so little moved the plug by millimetres, and where the two skins press the other body's hips
+    /// went along with most of that. This is no part of what the strokes are followed by (<see cref="HipsPush"/>), so nothing goes along with it: what is in slides out by it, and in. </para> </summary>
+    public const float RestThrust = 0.022f;
+
+    /// <summary> And never by more than this share of how deep the pose has it: what is only just in stays in, and is not drawn out and let in again with every turn. </summary>
+    public const float RestThrustOfDepth = 0.35f;
+    private const float RestThrustIn = 0.6f, RestThrustEase = 0.1f, RestThrustOut = 0.5f, RestThrustFastest = 0.08f;
+
+    /// <summary> How far the hips of the one whose plug is in are to be drawn back now, in metres: nothing for one whose plug is not in, or kept out. </summary>
+    private static float RestBackWanted(Member member, bool gives)
+    {
+        if (!gives || !member.Spent || member.NoAdult)
+            return 0f;
+
+        // How deep is by where the pose has it, which the hips' drawing back is no part of (SeeStroke), so the two do not chase each other.
+        var (inIt, deep) = (0f, 0f);
+        foreach (var plug in member.Plugs)
+        {
+            if (!plug.Found || plug.Target is not { } target || plug.IsTongue)
+                continue;
+
+            var share = Math.Clamp(plug.Weight, 0f, 1f) * (1f - Math.Clamp(plug.OutWeight, 0f, 1f));
+            if (share > inIt)
+                (inIt, deep) = (share, ReferenceEquals(target.Enter.Plug, plug) && target.Enter.PoseSeen ? target.Enter.PoseDepth : plug.Depth);
+        }
+
+        var far = MathF.Min(RestThrust, RestThrustOfDepth * MathF.Max(deep, 0f));
+        var rested = member.Climax.RestFor;
+        // Nothing of it through a one-off emote, as with all a climax does to a body; and no more of it than the body is worn out yet.
+        var shows = Math.Clamp(member.Climax.Shown, 0f, 1f) * Math.Clamp(member.React.ClimaxGate, 0f, 1f) * DeformMath.SmoothStep(0f, 1f, member.React.Spent);
+        var back = far * inIt * shows * (float)Anims.LastThrust.Rocks(rested) * DeformMath.SmoothStep(0f, RestThrustIn, rested);
+        return float.IsFinite(back) ? MathF.Max(back, 0f) : 0f;
+    }
+
     /// <summary> Each frame, before anything of it is written: how worn out it is, and its next breath. </summary>
     private static void SettleSpent(Member member, bool gives, float dt)
     {
         var react = member.React;
+        var back = RestBackWanted(member, gives);
+        if (back > 0f || react.RestBack > 0f)
+        {
+            // Time stands still for it only while it rests and group pose holds everything; going on from the rest it comes back in whatever the time was.
+            var step = member.Spent ? dt * Math.Clamp(member.SpentTime, 0f, 1f) : dt;
+            var next = DeformMath.Ease(react.RestBack, back, ref react.RestBackVelocity, step, member.Spent ? RestThrustEase : RestThrustOut);
+            var most = RestThrustFastest * MathF.Max(step, 0f);
+            if (MathF.Abs(next - react.RestBack) > most)
+                (next, react.RestBackVelocity) = (react.RestBack + MathF.CopySign(most, next - react.RestBack), Math.Clamp(react.RestBackVelocity, -RestThrustFastest, RestThrustFastest));
+            react.RestBack = next;
+            if (!float.IsFinite(react.RestBack + react.RestBackVelocity) || (back <= 0f && react.RestBack < 1e-5f))
+                react.RestBack = react.RestBackVelocity = 0f;
+        }
+
         if (!member.Spent && react.Spent <= 0f)
             return;
 

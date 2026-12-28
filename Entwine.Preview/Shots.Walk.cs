@@ -88,6 +88,9 @@ internal static partial class Shots
         /// <summary> The wheel, until the page stops moving: to its end (down) or its top. Slow goes in steps smaller than the window, so no card is skipped. </summary>
         public void Wheel(Window window, Vector2 size, string page, Vector2 mouse, bool down, bool slow = false)
         {
+            // The wheel stays for a moment with what it turned last, also when that is on another page: a mouse that moves lets go of it.
+            Screen.MoveMouse(mouse + new Vector2(0f, 40f));
+            Frames(window, size, 1);
             for (var turn = 0; turn < 600; turn++)
             {
                 var before = Seen(page).At;

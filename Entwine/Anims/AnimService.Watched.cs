@@ -144,8 +144,8 @@ internal sealed partial class AnimService
                     : MathF.Max(0f, layer.Thrusts || layer.ToRest || layer.PausedOrStarts ? beat.Speed : beat.Toward(layer.Soon, now, layer.Round, back));
 
                 // With adult content off only once it was looked at, so set apart (Watches).
-                if (layer.Apart.Kept != heard.Apart && (Config.AdultContent || one.Made is { } seen && heard.Apart.Near(seen.Apart)))
-                    layer.Apart.Follow(heard.Apart);
+                if ((layer.Apart.Kept != heard.Apart || layer.Apart.Host != heard.Off) && (Config.AdultContent || one.Made is { } seen && heard.Apart.Near(seen.Apart)))
+                    layer.Apart.Follow(heard.Apart, heard.Off);
             }
         }
 
@@ -198,7 +198,7 @@ internal sealed partial class AnimService
 
         // As it was just looked at, if they are further along already: that is looked at next.
         if (one.Plays >= 0 && !Config.AdultContent && !layer.Apart.Kept.Near(ready.Apart))
-            layer.Apart.Follow(ready.Apart);
+            layer.Apart.Follow(ready.Apart, heard.Off);
         if (one.Plays == ready.HostPart)
             return;
 
@@ -211,7 +211,7 @@ internal sealed partial class AnimService
         var goesOn = one.Plays >= 0;
         // Where theirs stands still outside it does here, once both say so (Deformer.WatchRounds): never by itself, so it is not held as it begins.
         var hostGives = (ready.HostPart == 0) == heard.Parcel.FirstGives;
-        layer.Begin(cast, who, one.Bodies, goesOn, at: where - dt, spots: new AnimSpots(ready.HostPart, false, Config.AdultContent ? heard.Apart : ready.Apart, Out: ready.Out, Gives: who[hostGives ? 0 : 1]));
+        layer.Begin(cast, who, one.Bodies, goesOn, at: where - dt, spots: new AnimSpots(ready.HostPart, false, Config.AdultContent ? heard.Apart : ready.Apart, Host: heard.Off, Out: ready.Out, Gives: who[hostGives ? 0 : 1]));
         layer.Guest.Begin(host.Name, guest.Name, layer.OnFeet(guest.Name));
         layer.Meant(ready.Adult ? heard.Parcel.Opening : string.Empty, who[hostGives ? 0 : 1], who[hostGives ? 1 : 0]);
         (one.Plays, one.ShowsAdult, one.ShowsMods) = (ready.HostPart, ready.Adult, OfMods(heard.Parcel));

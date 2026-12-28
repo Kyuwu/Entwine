@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 
 namespace Entwine.Deform;
 
@@ -57,6 +58,45 @@ internal sealed partial class Member
 
     /// <summary> That one is an everyday one: none of this body's plugs goes into a socket by itself, only into one that is picked. </summary>
     public bool Everyday;
+
+    /// <summary> That one stands still (Anims.OutHold) and no climax is coming or on: nothing has begun, so what is in is not felt yet. No face for it, no reaction, no toy.
+    /// A touch is felt as ever. </summary>
+    public bool Waits;
+
+    /// <summary> That one stands still (Anims.OutHold), whatever has begun: nothing strokes now. </summary>
+    public bool Still;
+
+    /// <summary> A pull-out in an animation of the tab, where the animation has it still in: how far this body's hips would have to go for it to be out, in the world, in metres
+    /// (Anims.LastThrust.Draw). Back out for the one who gives, on the other way for the one who takes. Said every frame by what plays the animation, and nothing while no pull-out is on.
+    /// Nobody is moved as a whole for it: one of the two draws the hips back, with feet, shoulders and hands where the animation has them (<see cref="LinkEngine.DrawBack"/>). </summary>
+    public Vector3 DrawnWay;
+
+    /// <summary> In that: this one is the one who gives. And the other of the two. </summary>
+    public bool DrawnGives;
+    public Member? DrawnWith;
+
+    /// <summary> Kept on the one who gives, for as long as it lasts: who of the two draws back. 0 not chosen yet, 1 this one, 2 the other one, 3 neither, 4 the other one by
+    /// leaning the head back, out of whose mouth it is. And whether that one's hips may go down for it, as those of somebody who stands or kneels upright may: the knees bend. </summary>
+    public byte DrawnBy;
+    public bool DrawnDown;
+
+    /// <summary> And by how much of the way that one's hips draw, 0 to 1: as much as its legs carry it. One that hardly stands on them draws next to nothing, not all of it. </summary>
+    public float DrawnShare = 1f;
+
+    /// <summary> By how much this body's hips are drawn in this step, in the world, in metres. </summary>
+    public Vector3 DrawNow;
+
+    /// <summary> By how much this body's head goes back in this step for a pull-out from its mouth, in the world, in metres: the back leans for it, the hips stay. </summary>
+    public Vector3 LeanNow;
+
+    /// <summary> Kept on the one who gives: the pull-out as it was said last, and for how long nobody has said it while this body is not drawn, in seconds. While the game makes
+    /// a body anew nobody says it, and it holds as it was for that moment. </summary>
+    public Vector3 DrawnKept;
+    public Member? DrawnKeptWith;
+    public float DrawnAway;
+
+    /// <summary> No pull-out is on for this body. </summary>
+    public void NotDrawn() => (DrawnWay, DrawnGives, DrawnWith) = (default, false, null);
 }
 
 internal sealed partial class PlugState
@@ -292,7 +332,9 @@ internal sealed partial class LinkEngine
         return (vagina, anus);
     }
 
-    /// <summary> The same while an animation stands still with the plug outside: both can be picked, as it goes there with the first stroke. Whether it gets there shows then. </summary>
+    /// <summary> The same while an animation stands still: both can be picked, as it goes there with the first stroke. Whether it gets there shows then. Where the plug is
+    /// meanwhile is said only while it is kept out: outside. Else it is in none of them yet, wherever the animation has it: nothing is lit in the menu, and whichever place is
+    /// clicked is the one it goes on in. A place the plug happens to stand in is not said: a menu takes that for chosen and would not let it be clicked. </summary>
     public static PickSockets SocketsToPick(Member? giver, Member? taker)
     {
         if (giver == null || taker == null || giver.NoAdult || taker.NoAdult || PlugToPick(giver) is not { } plug)
@@ -303,7 +345,8 @@ internal sealed partial class LinkEngine
             return default;
 
         var side = plug.OutSide != 0 ? plug.OutSide : taker.Editor is { } body ? SideFacing(giver, body) : 0;
-        return new PickSockets(vagina != null ? NameOf(vagina, "Vagina") : string.Empty, anus != null ? NameOf(anus, "Anus") : string.Empty, SocketPick.Outside, vagina != null, anus != null,
+        var into = ReferenceEquals(giver.KeepOut, taker) ? SocketPick.Outside : SocketPick.None;
+        return new PickSockets(vagina != null ? NameOf(vagina, "Vagina") : string.Empty, anus != null ? NameOf(anus, "Anus") : string.Empty, into, vagina != null, anus != null,
             Side: side, Finishes: plug.Setup.Template is PartTemplates.Plug or PartTemplates.SoftPlug);
     }
 

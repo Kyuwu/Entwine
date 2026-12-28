@@ -576,16 +576,6 @@ internal sealed partial class IntimateWindow
         ImGui.PopStyleVar();
     }
 
-    /// <summary> Adjust opens and shuts its arrows. Shut with nothing moved it is off again; moved, the two stay as they are and it stays lit. </summary>
-    private void SlimAdjust()
-    {
-        var (tools, line) = (view.Tools, view.Tools.LineUp);
-        var open = line.On && tools.NudgesOpen;
-        tools.NudgesOpen = !open;
-        if (open ? line.InAnimation || line.AtReal : !line.On)
-            line.Toggle?.Invoke();
-    }
-
     /// <summary> What the partner is in, or they are, is on the user's own body, so it is one row with the user's own places that friends go to. </summary>
     private bool OwnPlaces => view.RoleLine.EndsWith("Receiver: you", StringComparison.Ordinal);
 
@@ -827,7 +817,7 @@ internal sealed partial class IntimateWindow
             if (Switch("sync", min, each, FontAwesomeIcon.SyncAlt, "Sync", tools.SyncKeeps, going, why, out SyncAt, syncTurn))
                 tools.SwitchSync?.Invoke();
             if (Switch("adjust", min + new Vector2(each + gap, 0f), each, FontAwesomeIcon.ArrowsAlt, "Adjust", line.On, going && (line.May || line.On), !line.On ? line.ButtonTip() : !tools.NudgesOpen ? "Adjust is on. Opens its arrows." : line.InAnimation || line.AtReal ? "Shuts the arrows." : "Shuts the arrows. You stay as you are now; Reset puts you back.", out LineUpAt))
-                SlimAdjust();
+                tools.OpenAdjust();
         }
 
         var cannot = view.StayNote.Length > 0 && !view.Stay;
@@ -847,9 +837,10 @@ internal sealed partial class IntimateWindow
     {
         var letGo = !view.ToolNoteFresh ? view.ToolNote : string.Empty;
         return view.Stage is IntimateStage.Climax ? string.Empty
-            : view.SocketNote.Length > 0 ? view.SocketNote
+            : view.SocketNoteFresh && view.SocketNote.Length > 0 ? view.SocketNote
             : view.ToolNoteFresh && view.ToolNote.Length > 0 ? view.ToolNote
             : view.AutoRising && view.AutoNote.Length > 0 ? view.AutoNote
+            : view.SocketNote.Length > 0 ? view.SocketNote
             : letGo.Length > 0 ? letGo
             : view.Note.Length > 0 ? view.Note
             : view.AutoNote.Length > 0 ? view.AutoNote

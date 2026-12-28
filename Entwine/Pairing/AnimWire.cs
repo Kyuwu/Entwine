@@ -33,8 +33,10 @@ internal enum AnimReply : byte
 /// <param name="Here"> It is played where the one who says this stands. Whoever asked goes by what the one who said yes has: only they know whether this is the first one of a yes. </param>
 /// <param name="Apart"> How the two are set apart by hand (<see cref="AnimApart.Kept"/>), led like the pace and the parts: in the one they ask for, as it is to begin, or without a question in the one that
 /// plays. Null from an Entwine that knows nothing of it. </param>
+/// <param name="Host"> Where the one whose spot it is was put in the one that plays (<see cref="AnimApart.Host"/>), led like the rest; it has a record of its own (<see cref="HostWire"/>). Null beside a question,
+/// and from an Entwine that knows nothing of it. </param>
 internal readonly record struct AnimShared(ushort Plays, ushort Asks = 0, byte Boxes = 0, uint Mark = 0, ushort Answers = 0, AnimReply Reply = AnimReply.None, byte Turn = 0, bool Leads = false,
-    bool Swapped = false, AnimBeat Beat = default, bool Here = false, LineUpOffset? Apart = null)
+    bool Swapped = false, AnimBeat Beat = default, bool Here = false, LineUpOffset? Apart = null, LineUpOffset? Host = null)
 {
     /// <summary> Whose question or animation counts where the two screens have different ones: the later number, counting round past 65535; for one and the same, and where neither is later, the name
     /// decides as everywhere else. Both screens come to the same. </summary>
@@ -98,6 +100,9 @@ internal static class AnimWire
         record[29] = (byte)(bits >> 36);
     }
 
+    /// <summary> In how many bits. </summary>
+    internal const int PackedBits = 2 * AcrossBits + UpBits + TurnBits;
+
     internal static ulong Packed(in LineUpOffset apart)
     {
         var turn = ((int)MathF.Round(apart.Turn * PerDegree) % Round + Round) % Round;
@@ -146,5 +151,34 @@ internal static class AnimWire
         said = new AnimShared(plays, asks, boxes, BinaryPrimitives.ReadUInt32LittleEndian(record[16..]), answers, answers != 0 ? reply : AnimReply.None, record[15], (record[6] & LeadsBit) != 0,
             (record[6] & SwappedBit) != 0, new AnimBeat(written, clock / 1000.0, speed), (record[6] & HereBit) != 0, apart);
         return true;
+    }
+}
+
+/// <summary> Reads and writes where the one whose spot it is was put in an animation two pairs play (kind 26), beside the record of that: it is in the box only while they were put anywhere, and an Entwine that knows
+/// of it (<see cref="ToolsWire.Knows.Movers"/>) and has none in there has them where the animation does. Bytes 0 to 3 stay 0, so plugins from before skip it. </summary>
+internal static class HostWire
+{
+    public const byte Kind = 26, Version = 1;
+    public const int Bytes = 30;
+
+    /// <param name="number"> Which animation it is about (<see cref="AnimShared.Plays"/>). </param>
+    public static void Write(Span<byte> record, ushort number, in LineUpOffset host)
+    {
+        record[..Bytes].Clear();
+        (record[4], record[5]) = (Kind, Version);
+        BinaryPrimitives.WriteUInt16LittleEndian(record[6..], number);
+        BinaryPrimitives.WriteUInt64LittleEndian(record[8..], AnimWire.Packed(AnimApart.Within(host)));
+    }
+
+    /// <summary> False for any other record, one of a later version, and one with a number in it that no Entwine writes. </summary>
+    public static bool TryRead(ReadOnlySpan<byte> record, out ushort number, out LineUpOffset host)
+    {
+        (number, host) = (0, default);
+        if (record.Length < Bytes || BinaryPrimitives.ReadUInt32LittleEndian(record) != 0 || record[4] != Kind || record[5] != Version)
+            return false;
+
+        number = BinaryPrimitives.ReadUInt16LittleEndian(record[6..]);
+        var bits = BinaryPrimitives.ReadUInt64LittleEndian(record[8..]);
+        return number != 0 && bits >> AnimWire.PackedBits == 0 && AnimWire.TryUnpack(bits, out host);
     }
 }

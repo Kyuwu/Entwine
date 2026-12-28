@@ -443,16 +443,28 @@ internal sealed class IntimateService : IDisposable
     private string? overWords;
 
     /// <summary> The toast's title when a round is ended, and what it says when the user ended it. </summary>
-    internal const string RoundOverTitle = "Round over", RoundOverWords = "Ended for both of you. It starts again once you pull out.";
+    internal const string RoundOverTitle = "Round over", RoundOverWords = "Ended for both of you. It starts again once you pull out.",
+        RoundAndAnimationWords = "Ended for both of you, and the animation with it.";
 
-    /// <summary> The cross on the menu or the Leave key: the round ends for both, and a toast says so. Alone the menu just goes. </summary>
-    public void EndRound()
+    /// <summary> The cross on the menu, the Leave key or /entwine intimate off: the round ends for both, and with it whatever animation plays on the user and the shot. A toast says so, unless
+    /// <paramref name="says"/> is off; alone the menu just goes. False while there is no round. On the game's main thread. </summary>
+    public bool EndRound(bool says = true)
     {
         bool solo;
         lock (gate)
             solo = State.Solo;
-        if (Leave() && !solo)
-            plugin.Toasts.Say(RoundOverTitle, RoundOverWords, Windows.ToastKind.Info, TimeSpan.FromSeconds(5));
+        if (!Leave())
+            return false;
+
+        // At once, not a moment after the animation as when that ends by itself.
+        if (plugin.Shots is { On: true } shots)
+            shots.Set(false, "the round was ended");
+        View.Shot = false;
+        var played = plugin.Animations is { State: not Anims.AnimState.Nothing };
+        plugin.Animations?.StopAll("the round was ended");
+        if (says && !solo)
+            plugin.Toasts.Say(RoundOverTitle, played ? RoundAndAnimationWords : RoundOverWords, Windows.ToastKind.Info, TimeSpan.FromSeconds(5));
+        return true;
     }
 
     /// <summary> What the toast says when the partner ended the round. </summary>
@@ -756,7 +768,7 @@ internal sealed class IntimateService : IDisposable
         return started ? MenuAsked.Started : on ? MenuAsked.Shown : MenuAsked.NotNow;
     }
 
-    /// <summary> The user leaves intimate mode, as /entwine intimate off does: off at once, and not on again until nothing has been in for a moment. </summary>
+    /// <summary> The round alone is over: off at once, and not on again until nothing has been in for a moment. What the user presses is <see cref="EndRound"/>. </summary>
     public bool Leave()
     {
         lock (gate)

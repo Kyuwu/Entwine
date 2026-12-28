@@ -108,21 +108,36 @@ internal sealed partial class AnimLibrary : IDisposable
     }
 
     /// <summary> The effects an animation file asks for, each being read aside, with where they go on the body. </summary>
-    public IReadOnlyList<EffectCue> EffectsOf(string file, bool adult, IReadOnlyList<EffectCue> cues, Clip clip, IClipTracks tracks, ClipBody made)
+    public IReadOnlyList<EffectCue> EffectsOf(string file, bool adult, IReadOnlyList<EffectCue> cues, Clip clip, IClipTracks tracks, ClipBody made, TileChoice? choice = null)
     {
+        var (mod, inside) = Inside(file);
+        if (choice != null)
+            cues = [.. cues.Where(cue => Of(choice, mod, cue.Path).From != CueFrom.Off || InGame(cue.Path))];
         if (cues.Count == 0)
             return cues;
 
         var points = PlacesOf(made.Model).For(clip, tracks, made);
-        var inside = Path.GetRelativePath(mods, file).Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], 2);
+        var picked = choice != null && string.Equals(choice.Mod, mod, StringComparison.OrdinalIgnoreCase) ? choice : null;
         foreach (var cue in cues)
-            (cue.Places, cue.Unseen, cue.Rest, cue.Voice, cue.Effect) = (points, !adult, MathF.Max(clip.Duration - cue.At, 0.1f), sound => SoundOf(file, sound), effects.Get(inside[0], inside.Length > 1 ? inside[1] : string.Empty, cue.Path));
+        {
+            (cue.Places, cue.Unseen, cue.Rest, cue.Voice, cue.Effect) = (points, !adult, MathF.Max(clip.Duration - cue.At, 0.1f), sound => SoundOf(file, sound, choice), effects.Get(mod, inside, cue.Path, picked));
+            cue.Exactly = picked?.Exactly(cue.Path);
+        }
+
         return cues;
     }
 
     /// <summary> A sound that an animation file asks for, read aside. </summary>
-    public System.Threading.Tasks.Task<Sound.ModSound?> SoundOf(string file, string path)
-        => sounds.Get(Path.GetRelativePath(mods, file).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0], path);
+    public System.Threading.Tasks.Task<Sound.ModSound?> SoundOf(string file, string path, TileChoice? choice = null)
+    {
+        var mod = Inside(file).Mod;
+        return Of(choice, mod, path) switch
+        {
+            (CueFrom.File, var picked) => sounds.Of(mod, picked),
+            (CueFrom.Off, _) => sounds.OfGame(path),
+            _ => sounds.Get(mod, path),
+        };
+    }
 
     /// <summary> The tiles by name, those for one behind the others; the same list until there is another one. </summary>
     public IReadOnlyList<AnimTile> Tiles => tiles;
@@ -280,6 +295,7 @@ internal sealed partial class AnimLibrary : IDisposable
         {
             sounds.Stale();
             effects.Stale();
+            ForgetChoices();
         }
         if (same && (!all || Failed == null && last is { Missed: false } && last.Holds()) && last?.Mended() != true)
             return false;
@@ -433,9 +449,10 @@ internal sealed partial class AnimLibrary : IDisposable
     /// of the bodies has no part in this (<see cref="Bodies.TakesNoPart"/>): a Lalafell or a child. Only files that were looked at are given, and for an everyday one none that shows what
     /// only those for adults do, or could.
     /// </summary>
-    public (AnimVariant Make, string?[] Files) FilesFor(AnimTile tile, ReadOnlySpan<int> races)
+    /// <param name="choice"> What is picked in its mod; what was worked out last where none is given. </param>
+    public (AnimVariant Make, string?[] Files) FilesFor(AnimTile tile, ReadOnlySpan<int> races, TileChoice? choice = null)
     {
-        var make = tile.Anim.For(races);
+        var make = (choice ?? LastChoice(tile))?.Make(races) ?? tile.Anim.For(races);
         var files = new string?[make.Parts.Count];
         foreach (var race in races)
             if (Bodies.TakesNoPart(race))

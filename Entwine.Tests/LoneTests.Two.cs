@@ -34,6 +34,16 @@ internal static partial class LoneTests
         }
 
         t.Check("two, watched: another version, no boxes or too many, and a pace nobody has are not read", !Other(5, 2) && !Other(7, 0) && !Other(7, CoupleParcel.MostBoxes + 1) && !Other(20, 0) && !Other(20, 255) && !Other(0, 1));
+        var none = record.AsSpan(21, 4).ToArray().All(static b => b == 0);
+        var most = 0f;
+        foreach (var put in new LineUpOffset[] { new(0.2f, -0.05f, -0.03f, 12f), new(-1f, 0f, 0.5f, 180f), new(0f, -1f, -0.5f, -179f), new(-0.7f, -0.7f, 0f, 0f), new(0.01f, 0f, 0f, 0f) })
+        {
+            var of = new byte[DuoWire.Bytes];
+            DuoWire.Write(of, new LoneSaid(9, 3, 1, new AnimBeat(0, 1.0, 1f)), duo with { Host = put }, 0);
+            most = MathF.Max(most, DuoWire.TryRead(of, 0, out var there) && there.Duo is { } said && said.Apart.Near(apart) && MathF.Abs(LineUpOffset.Wrap(said.Host.Turn - put.Turn)) < 0.6f ? System.Numerics.Vector3.Distance(said.Host.Local, put.Local) : 1f);
+        }
+
+        t.Check($"two, watched: where the one whose spot it is was put goes with it, to a centimetre ({most * 1000f:F1} mm), and nothing of it is as an Entwine from before writes it", none && back.Duo is { } plain && plain.Host == default && most < 0.009f);
         var walks = new byte[DuoWire.Bytes];
         DuoWire.Write(walks, new LoneSaid(9, 3, 1, new AnimBeat(0, 1.0, 1f), MayWalk: true), duo, 0);
         var alone = new byte[LoneWire.Bytes];
@@ -51,7 +61,7 @@ internal static partial class LoneTests
             if (!DuoWire.TryRead(record, 0, out var said))
                 continue;
             any++;
-            odd += said.Duo is { Couple: not 0 } of && of.Apart.IsFinite && of.Apart.Local.Length() < 1.2f && said.Beat.Clock is >= -21.0 and <= 86401.0 ? 0 : 1;
+            odd += said.Duo is { Couple: not 0 } of && of.Apart.IsFinite && of.Apart.Local.Length() < 1.2f && of.Host.IsFinite && of.Host.Local.Length() < 1.2f && said.Beat.Clock is >= -21.0 and <= 86401.0 ? 0 : 1;
         }
 
         t.Check($"two, watched: whatever is read has numbers that could be ({odd} of {any} without)", odd == 0 && any > 100);
@@ -131,6 +141,7 @@ internal static partial class LoneTests
         room.Look();
 
         var (parcel, clock, number, swapped, apart) = (ForTwo(), 0.0, (ushort)4711, false, LineUpOffset.Zero);
+        var put = LineUpOffset.Zero;
         var (ariaSays, miraSays) = (true, true);
         AnimParcel? on = parcel;
         room.Each = r =>
@@ -142,7 +153,7 @@ internal static partial class LoneTests
         void Plays(LoneShare share, string with, bool says, bool second, bool here)
         {
             if (on != null && says)
-                share.PlaysWith(with, number, on, second, here, apart, clock, 1f);
+                share.PlaysWith(with, number, on, second, here, apart, clock, 1f, put);
             else
                 share.Plays(null, 0.0, 1f);
         }
@@ -178,6 +189,10 @@ internal static partial class LoneTests
         (swapped, apart) = (true, new LineUpOffset(0.2f, 0f, 0f, 0f));
         room.Go(5);
         t.Check("two, watched: the parts changed and the two set apart, it is so for who watches", room.At(Bram) is [{ HostPart: 1 } changed] && changed.Host.Identity == Aria && changed.Apart.Near(apart));
+
+        put = new LineUpOffset(0f, 0f, -0.1f, 30f);
+        room.Go(15);
+        t.Check("two, watched: the one whose spot it is moved, and who watches has them there", room.At(Bram) is [{ } moved] && moved.Off.Near(put) && moved.Apart.Near(apart));
 
         miraSays = false;
         room.Go(5);

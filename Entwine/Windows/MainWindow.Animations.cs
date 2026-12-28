@@ -39,10 +39,12 @@ internal sealed partial class MainWindow
         public PairView? View => view;
 
         /// <summary> Other clips: from where to look at them takes a moment to work out, so that is done aside. </summary>
-        public void Take(IReadOnlyList<PreviewClip> given, AnimTile tile)
+        public void Take(IReadOnlyList<PreviewClip> given, AnimTile tile) => Take(given, tile.OwnSpots, tile.Anim.Place);
+
+        public void Take(IReadOnlyList<PreviewClip> given, bool ownSpots, AnimPlace place)
         {
             if (!Same(given, clips))
-                Look(clips = given, tile.OwnSpots, tile.Anim.Place);
+                Look(clips = given, ownSpots, place);
         }
 
         /// <summary> By the clips in it: the list itself may be made anew each time it is asked for. </summary>
@@ -100,6 +102,12 @@ internal sealed partial class MainWindow
 
         /// <summary> What the tile under the mouse says besides its name. </summary>
         public string Note = string.Empty;
+
+        /// <summary> Whose settings are open, empty for none; every option in there with its setting and whether it is on; and the tiles that have the sign for them. </summary>
+        public string PicksOf = string.Empty;
+        public Vector2 PicksClose;
+        public readonly List<(string Setting, string Name, bool On, Vector2 Middle)> Options = new();
+        public readonly List<string> Signs = new();
     }
 
     internal static AnimsSeen? AnimSeen { get; set; }
@@ -202,6 +210,9 @@ internal sealed partial class MainWindow
             seen.Narrows.Clear();
             seen.Pictures.Clear();
             seen.Named.Clear();
+            seen.Options.Clear();
+            seen.Signs.Clear();
+            seen.PicksOf = string.Empty;
             (seen.Swap, seen.End, seen.Back, seen.Quiet, seen.Note) = (default, default, default, string.Empty, string.Empty);
         }
 
@@ -230,13 +241,17 @@ internal sealed partial class MainWindow
         }
 
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        var shown = ImGui.BeginChild(folders ? "folders" : "wall", Vector2.Zero, false, ImGuiWindowFlags.None);
+        var (from, room, scale) = (ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail(), Theme.Scale);
+        var picks = folders ? 0f : PicksWidth(room.X, scale);
+        var shown = ImGui.BeginChild(folders ? "folders" : "wall", new Vector2(room.X - picks, 0f), false, ImGuiWindowFlags.None);
         ImGui.PopStyleVar();
         if (shown && folders)
             DrawAnimFolders(now);
         else if (shown)
             DrawAnimWall(now);
         ImGui.EndChild();
+        if (picks > 0f)
+            DrawAnimPicks(now, new Vector2(from.X + room.X - picks + ChoicesGap * scale, from.Y), new Vector2(picks - ChoicesGap * scale, room.Y), scale);
     }
 
     // ---- which tiles ----
@@ -889,6 +904,16 @@ internal sealed partial class MainWindow
         var top = ImGui.GetWindowPos().Y;
         var bottom = top + ImGui.GetWindowHeight();
         Vector2 Place(int i) => from + new Vector2(i % across * (tile.X + gap), i / across * (tile.Y + gap));
+        if (animPicksKeep.Length > 0 && ImGui.GetWindowWidth() != animPicksWide)
+        {
+            var at = animFound.FindIndex(i => animWall[i].Id == animPicksKeep);
+            var (up, down) = (at / across * (tile.Y + gap), at / across * (tile.Y + gap) + tile.Y - ImGui.GetWindowHeight());
+            if (at >= 0 && (ImGui.GetScrollY() > up || ImGui.GetScrollY() < down))
+                ImGui.SetScrollY(Math.Clamp(ImGui.GetScrollY(), MathF.Max(down, 0f), MathF.Max(up, 0f)));
+            animPicksKeep = string.Empty;
+        }
+
+        animPicksWide = ImGui.GetWindowWidth();
 
         StartFigures();
         var first = Math.Max(0, (int)((top - from.Y) / (tile.Y + gap))) * across;
@@ -995,7 +1020,7 @@ internal sealed partial class MainWindow
         var half = new Vector2(12f * scale);
         var heartAt = new Vector2(max.X - 13f * scale, min.Y + 13f * scale);
         var swapAt = min + new Vector2(13f * scale);
-        var (heart, swap) = (false, false);
+        var (heart, swap, sign) = (false, false, false);
         if (!waiting)
         {
             ImGui.SetCursorScreenPos(heartAt - half);
@@ -1015,12 +1040,27 @@ internal sealed partial class MainWindow
                 Ui.Tooltip("Swap");
         }
 
+        var choice = now.Stage.Choices(tile);
+        var has = choice is { Settings.Count: > 0 };
+        if (has && !swaps)
+        {
+            ImGui.SetCursorScreenPos(swapAt - half);
+            if (ImGui.InvisibleButton("picks", half * 2f) && !SecondClick)
+                TogglePicks(tile);
+            sign = ImGui.IsItemHovered();
+            if (sign)
+                Ui.Tooltip(ChoicesSign);
+        }
+
         ImGui.SetCursorScreenPos(min);
         if (ImGui.InvisibleButton("tile", size) && !on && why.Length == 0 && !SecondClick)
             now.Stage.Play(tile);
         var over = ImGui.IsItemHovered();
         ImGui.PopID();
-        var hovered = over || heart || swap;
+        if (over || sign)
+            AskPicks(tile, has);
+        var hovered = over || heart || swap || sign;
+        var open = tile.Id == animPicks;
         var raised = hovered && why.Length == 0;
 
         var words = now.Under(tile);
@@ -1029,7 +1069,7 @@ internal sealed partial class MainWindow
         if (over && AnimSeen is { } seen)
             seen.Note = note;
         if (over)
-            AnimHover(tile, words, note, shown.Length != words.Length);
+            AnimHover(tile, words, note, shown.Length != words.Length, choice);
 
         var strip = ImGui.GetTextLineHeight() + 9f * scale;
         var room = size - new Vector2(0f, strip - 4f * scale);
@@ -1043,7 +1083,7 @@ internal sealed partial class MainWindow
         }
         else
         {
-            list.AddRectFilled(min, max, Theme.U32(raised ? Theme.Raised : Theme.Card), 6f * scale);
+            list.AddRectFilled(min, max, Theme.U32(raised || open ? Theme.Raised : Theme.Card), 6f * scale);
             var lit = why.Length > 0 ? 0.42f : now.State != AnimState.Nothing && !hovered ? 0.78f : 1f;
             DrawAnimFigure(now, list, tile, place, min, room, lit, 1f, raised, scale);
         }
@@ -1051,6 +1091,12 @@ internal sealed partial class MainWindow
         var ink = on || raised ? Theme.Text : why.Length > 0 ? Theme.Faint : Theme.Muted;
         var wide = ImGui.CalcTextSize(shown);
         list.AddText(new Vector2(MathF.Round((min.X + max.X - wide.X) * 0.5f), MathF.Round(max.Y - strip + (strip - wide.Y) * 0.5f)), Theme.U32(ink), shown);
+        if (has && !swaps)
+        {
+            Ui.IconAt(list, FontAwesomeIcon.SlidersH, swapAt, Theme.U32(open ? Theme.Pink : sign ? Theme.Text : hovered ? Theme.Muted : Theme.Faint), 0.66f);
+            AnimSeen?.Signs.Add(tile.Name);
+        }
+
         if (!waiting && (hovered || loved))
             Ui.IconAt(list, FontAwesomeIcon.Heart, heartAt, Theme.U32(loved ? Theme.Pink : heart ? Theme.Text : Theme.Faint), 0.72f);
     }
@@ -1061,13 +1107,23 @@ internal sealed partial class MainWindow
     private AnimTile? animOver;
     private double animOverSince, animOverLast;
     private (string Mod, string Option) animFrom;
+    private TileChoice? animFromOf;
+    private float animPicksWide;
 
     /// <summary> Under the mouse: what has to be known before a click, at once, and once the mouse rests there which mod it is from, and which option of it where that says more. </summary>
-    private void AnimHover(AnimTile tile, string words, string note, bool cut)
+    private void AnimHover(AnimTile tile, string words, string note, bool cut, TileChoice? choice)
     {
         var now = ImGui.GetTime();
         if (!ReferenceEquals(tile, animOver) || now - animOverLast > 0.2)
-            (animOver, animOverSince, animFrom) = (tile, now, AnimSource.Of(tile));
+            (animOver, animOverSince, animFrom, animFromOf) = (tile, now, AnimSource.Of(tile), null);
+
+        // What is picked now says more than which option it was found in.
+        if (choice != null && !ReferenceEquals(choice, animFromOf))
+        {
+            animFromOf = choice;
+            if (choice.Settings.Count > 0)
+                animFrom = (animFrom.Mod, PickedWords(choice) is { Length: > 0 } picked ? $"{picked}\n{ChoicesHint}" : ChoicesHint);
+        }
         animOverLast = now;
         var rests = now - animOverSince >= AnimRests;
         if (!rests && note.Length == 0 && !cut)

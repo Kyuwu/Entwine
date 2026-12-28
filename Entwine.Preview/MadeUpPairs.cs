@@ -74,7 +74,7 @@ internal sealed class MadeUpPairs(Func<long> now) : IAnimPairs
         adultYes |= parcel.Adult;
         if (Duet == null)
             atMine = true;
-        Apart = AskedApart;
+        (Apart, Host) = (AskedApart, default);
         beat = new AnimBeat(now(), where, speed);
         Duet = new AnimDuet(Pal(asked), ++number, parcel, parcel.AskerPlays, atMine);
     }
@@ -103,7 +103,7 @@ internal sealed class MadeUpPairs(Func<long> now) : IAnimPairs
     public void Swaps() => Duet = Duet! with { Mine = 1 - Duet.Mine };
 
     /// <summary> They set the two apart another way. </summary>
-    public void Moves(in LineUpOffset apart) => Apart = apart;
+    public void Moves(in LineUpOffset apart, in LineUpOffset host = default) => (Apart, Host) = (apart, host);
 
     /// <summary> Their question is gone. </summary>
     public void Forgets() => Question = null;
@@ -179,14 +179,14 @@ internal sealed class MadeUpPairs(Func<long> now) : IAnimPairs
         adultYes |= question.Parcel.Adult;
         if (Duet == null)
             atMine = false;
-        (number, leads, Apart) = (question.Number, true, theirsApart);
+        (number, leads, Apart, Host) = (question.Number, true, theirsApart, default);
         beat = new AnimBeat(now(), -Lead - question.Parcel.LeadSeconds, 1f);
         Duet = new AnimDuet(question.Pal, number, question.Parcel, 1 - question.Parcel.AskerPlays, atMine);
         var (begins, which) = (beat, number);
         Post(there =>
         {
             there.Asking = false;
-            there.Apart = there.AskedApart;
+            (there.Apart, there.Host) = (there.AskedApart, default);
             (there.yes, there.adultYes, there.leads, there.number, there.beat) = (true, there.adultYes || question.Parcel.Adult, false, which, begins);
             if (there.Duet == null)
                 there.atMine = true;
@@ -240,13 +240,14 @@ internal sealed class MadeUpPairs(Func<long> now) : IAnimPairs
 
     private LineUpOffset theirsApart;
     public LineUpOffset Apart { get; private set; }
+    public LineUpOffset Host { get; private set; }
 
-    public void SetApart(in LineUpOffset apart)
+    public void SetApart(in LineUpOffset apart, in LineUpOffset host = default)
     {
         Did.Add("apart");
-        Apart = apart;
-        var so = AnimApart.Rounded(apart);
-        Post(there => there.Apart = so);
+        (Apart, Host) = (apart, host);
+        var (so, put) = (AnimApart.Rounded(apart), AnimApart.Rounded(host));
+        Post(there => (there.Apart, there.Host) = (so, put));
     }
 
     public void Swap()

@@ -39,6 +39,7 @@ internal static unsafe partial class LineUpTests
         SwitchedOff(t);
         CompanionStopped(t);
         CompanionBoth(t);
+        BothAsOne(t);
         Menu(t);
         PairLiveTests.RunLineUp(t);
     }
@@ -1396,14 +1397,14 @@ internal static unsafe partial class LineUpTests
         view.WhyNot = "Not during the climax.";
         t.Check($"line-up words: the button's tooltip off, with a pair whose screen said nothing yet, with Entwine on both, on, on with a pair not heard yet, and dim: \"{off}\" / \"{maybe}\" / \"{both}\" / \"{onBoth}\" / \"{onMaybe}\" / \"{view.ButtonTip()}\"",
             off.EndsWith("\nOnly on your screen.", StringComparison.Ordinal) && alone == "Only your screen"
-            && maybe == "Moves and turns Mira or you, from where you both are now. Nobody really moves.\nTheir screen too, with Entwine 1.0 or newer." && maybeReach.Length == 0
+            && maybe == "Moves and turns Mira, you or both, from where you both are now. Nobody really moves.\nTheir screen too, with Entwine 1.0 or newer." && maybeReach.Length == 0
             && both.EndsWith("\nTheir screen shows the same.", StringComparison.Ordinal)
             && onBoth == "On, on both screens. Click to let go." && onMaybe == "On. Click to let go.\nTheir screen too, with Entwine 1.0 or newer." && onMaybeReach.Length == 0
             && view.ButtonTip() == "Not during the climax." && view.LineUpTip() == "Not during the climax." && view.ResetTip() == "Not during the climax.");
 
         (view.May, view.WhyNot, view.Offset, view.Real) = (true, string.Empty, new LineUpOffset(0.22f, 0f, 0f, 180f), new LineUpOffset(0.22f, 0f, 0f, 180f));
         var (lineUp, reset) = (view.LineUpTip(), view.ResetTip());
-        (view.Offset, view.MoveMe) = (LineUpOffset.Zero, true);
+        (view.Offset, view.Who) = (LineUpOffset.Zero, LineUpWho.Me);
         t.Check($"line-up words: Line up and Reset say what they do and when there is nothing to do: \"{lineUp}\" / \"{reset}\" / \"{view.LineUpTip()}\" / \"{view.ResetTip()}\"",
             lineUp == "Puts Mira exactly on your spot, facing your way." && reset == "You are both where you really are."
             && view.LineUpTip() == "You are exactly on Mira's spot, facing the same way. Click to go back to where you both really are." && view.ResetTip() == "Back to where you both really are.");

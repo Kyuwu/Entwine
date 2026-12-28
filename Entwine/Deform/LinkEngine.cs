@@ -1323,6 +1323,8 @@ internal sealed partial class LinkEngine
         var gave = WriteGive(members, dt);
         gave |= WriteSway(members);
         gave |= WriteReactions(members, blendTime, dt);
+        // After the faces: the eyes of one who looks at somebody are on them, whatever a face had them do.
+        GazeEyes(members);
 
         // A back that a hit has leaned or shoved, or that shivers, takes the arms with it: hands the pose has on the ground stay there all the same.
         if (gave && Begins(EnginePart.Thrusts))

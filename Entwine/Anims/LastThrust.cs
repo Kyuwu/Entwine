@@ -260,7 +260,7 @@ internal sealed class LastThrust
 
     /// <summary> How near the climax of a round is, by its times. It is on until the two go on, as they rest where it ended until then; pulled out, the plug stays out as long
     /// (<see cref="IntimateState.PulledOut"/>). </summary>
-    /// <param name="rests"> False for two whose own screens let the animation go on by itself after the climax, as an Entwine from before 1.9.3 does. </param>
+    /// <param name="rests"> False for two whose own screens let the animation go on by itself after the climax, as an Entwine from before 1.10.0 does. </param>
     public static StrokeCue CueOf(in IntimateTimes times, bool pullOut, bool rests = true)
     {
         var after = (pullOut || rests) && times.Phase == IntimatePhase.After;
@@ -293,7 +293,13 @@ internal sealed class LastThrust
         return byPose ? posed : depth;
     }
 
-    /// <summary> How much further off the one who is moved is drawn while it is pulled out, in the world: away along the way in, never down into the floor. </summary>
+    /// <summary> How far the hips of this one of the two have to go for it to be out while it is pulled out, in the world: back along the way in for the one who gives, on along it
+    /// for the one who takes. Nobody is moved as a whole for it: what plays the animation hands this to the engine, which has one of them draw the hips back by it. </summary>
+    public Vector3 Draw(Vector3 inward, bool gives)
+        => Clears > 0f && inward.LengthSquared() > 0.01f ? Vector3.Normalize(inward) * (gives ? -Clears : Clears) : default;
+
+    /// <summary> How much further off the one who is moved would be if all of that body were moved for it, as it was before the hips drew back (<see cref="Draw"/>): away along the way
+    /// in, never down into the floor. Kept to measure against. </summary>
     public Vector3 Slide(Vector3 inward, bool movedGives)
     {
         if (!(Clears > 0f) || !(inward.LengthSquared() > 0.01f))

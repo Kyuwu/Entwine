@@ -37,6 +37,9 @@ internal struct ClimaxBody
     /// <summary> How much of intimate mode there is on this body, 0 to 1: 1 while it is on, fading as it ends. </summary>
     public float Shown;
 
+    /// <summary> How long the climax has been over, in seconds of the round, which every screen has alike; 0 while none is. </summary>
+    public float RestFor;
+
     /// <summary> How far it is alone in it, 0 to 1, eased as a partner comes or goes; and alone, how far the ring has filled: what a hand there is felt as rises with it. </summary>
     public float Alone, Warm;
 
@@ -61,6 +64,7 @@ internal struct ClimaxBody
             Breath = Climax.Breath(now.After) * shown,
             Gives = gives,
             Shown = shown,
+            RestFor = float.IsFinite(now.After) ? MathF.Max(now.After, 0f) : 0f,
         };
     }
 }
@@ -237,11 +241,12 @@ internal sealed partial class LinkEngine
         return float.IsFinite(metres) ? MathF.Max(metres, 0f) : 0f;
     }
 
-    /// <summary> The hips of the body whose plug is in press in a little through the climax and push in with each pulse, where that body reacts at all; the feet stay where they stand. </summary>
+    /// <summary> The hips of the body whose plug is in press in a little through the climax and push in with each pulse, where that body reacts at all; the feet stay where they stand.
+    /// And while the two rest afterwards they draw back a little and come in again (<see cref="ReactState.RestBack"/>). </summary>
     private static bool PushHips(Member member, PoseEditor editor, in ClimaxBody c)
     {
-        var metres = HipsPush(member, c);
-        if (metres <= 1e-5f)
+        var metres = HipsPush(member, c) - member.React.RestBack;
+        if (MathF.Abs(metres) <= 1e-5f)
             return false;
 
         var way = Vector3.Zero;
@@ -491,7 +496,8 @@ internal sealed class IntimateState
     public bool OwnRests;
     public bool PartnerRests { get; private set; }
 
-    /// <summary> An animation of the tab stands still outside with the two in it, until one of them picks a place: handed over by the host each frame. And it does so on the partner's screen, as that said. </summary>
+    /// <summary> An animation of the tab stands still with the two in it, until one of them picks a place, and again while Outside is picked: handed over by the host each frame. And it does so on
+    /// the partner's screen, as that said. Before anything is picked the plug is where the animation has it, in already or not; it is kept out only while Outside is picked. </summary>
     public bool Paused;
     public bool PartnerPaused { get; private set; }
 
@@ -813,9 +819,10 @@ internal sealed class IntimateState
                || ((times.Phase == IntimatePhase.Build || (times.Phase == IntimatePhase.Flow && times.Leading)) && times.StageLength - times.StageTime <= PullOutLead);
     }
 
-    /// <summary> True while the plug stays out of the body it is with: Outside is picked, or it is pulled out for the climax. </summary>
-    /// <remarks> Outside is a pick among the vagina and the anus: beside a mouth, where the row does not show, it holds nothing out. </remarks>
-    public bool KeepsOut(long now) => Active && (Paused || (Socket.Pick == SocketPick.Outside && !Sockets.Mouth) || PulledOut(now));
+    /// <summary> True while the plug stays out of the body it is with: Outside is picked, or it is pulled out for the climax. An animation that stands still with nothing
+    /// picked yet keeps nothing out: there it is where the animation has it. </summary>
+    /// <remarks> Outside is a pick among the vagina and the anus: beside a mouth, where the row does not show, it holds nothing out, unless the animation stands still for it. </remarks>
+    public bool KeepsOut(long now) => Active && ((Socket.Pick == SocketPick.Outside && (Paused || !Sockets.Mouth)) || PulledOut(now));
 
     /// <summary> The user pressed a socket of the menu's row. </summary>
     public PickResult Pick(SocketPick pick, long now)
@@ -849,8 +856,15 @@ internal sealed class IntimateState
             return OutOfReachNote(Sockets.NameOf(refused));
 
         var pick = Socket.Pick;
-        return pick is SocketPick.Vagina or SocketPick.Anus && Sockets.In != pick && !Sockets.InReach(pick) ? OutOfReachNote(Sockets.NameOf(pick)) : string.Empty;
+        if (pick is SocketPick.Vagina or SocketPick.Anus && Sockets.In != pick && !Sockets.InReach(pick))
+            return OutOfReachNote(Sockets.NameOf(pick));
+
+        // Their animation stands still until a place is picked: no place is lit meanwhile, so the menu says what it waits for.
+        return Paused && !Solo && pick == SocketPick.None ? WaitsForAPick : string.Empty;
     }
+
+    /// <summary> What the menu says while an animation stands still with no place picked yet. </summary>
+    public const string WaitsForAPick = "Pick a place to begin.";
 
     private string noteName = string.Empty, noteText = string.Empty;
 
@@ -1005,22 +1019,28 @@ internal sealed partial class LinkEngine
     /// <summary> The plug that is in, for a body: its own in somebody's socket, or somebody's in one of its own, whichever is deeper. </summary>
     public static IntimateLink IntimateLinkOf(Member body)
     {
-        var best = default(IntimateLink);
+        var (best, deepest) = (default(IntimateLink), 0f);
         foreach (var plug in body.Plugs)
         {
             if (plug.Target is not { } socket || !plug.Solved || !ReferenceEquals(socket.Enter.Plug, plug))
                 continue;
 
             var e = socket.Enter;
-            if (!e.Light && IntimateWatch.CountsAsIn(e.Depth, e.Length, e.Strength) && e.Depth > best.Depth)
-                best = new IntimateLink(true, socket.Owner, true, e.Depth, e.Share, socket);
+            var deep = RestedDepth(e, plug);
+            if (!e.Light && IntimateWatch.CountsAsIn(deep, e.Length, e.Strength) && deep > deepest)
+                (best, deepest) = (new IntimateLink(true, socket.Owner, true, e.Depth, e.Share, socket), deep);
         }
 
         foreach (var socket in body.Sockets)
         {
             var e = socket.Enter;
-            if (e.Plug is { Friend: false } plug && !e.Light && IntimateWatch.CountsAsIn(e.Depth, e.Length, e.Strength) && e.Depth > best.Depth)
-                best = new IntimateLink(true, plug.Owner, false, e.Depth, e.Share, socket);
+            if (e.Plug is not { Friend: false } plug || e.Light)
+                continue;
+
+            // Somebody's plug in a socket of a body whose own hips are back just now may be the deeper for that alone: it takes the lead only by more than that.
+            var deep = RestedDepth(e, plug);
+            if (IntimateWatch.CountsAsIn(deep, e.Length, e.Strength) && deep > deepest + (best.Gives && body.React.RestBack > 0f ? body.React.RestBack : 0f))
+                (best, deepest) = (new IntimateLink(true, plug.Owner, false, e.Depth, e.Share, socket), deep);
         }
 
         if (best.In)
@@ -1048,10 +1068,16 @@ internal sealed partial class LinkEngine
                 continue;
 
             var e = socket.Enter;
-            if (!e.Light && IntimateWatch.CountsAsIn(e.Depth, e.Length, e.Strength))
+            if (!e.Light && IntimateWatch.CountsAsIn(RestedDepth(e, plug), e.Length, e.Strength))
                 return true;
         }
 
         return false;
     }
+
+    /// <summary> How deep a plug is for who is in whom: without what its owner's hips draw back while the two rest (<see cref="RestThrust"/>). That small movement is the giver's
+    /// own, so it takes nothing out and never changes who gives: where each is in the other, the lead would else pass to and fro with every turn of it. What is out stays out,
+    /// and a tongue is none of what the hips move. </summary>
+    private static float RestedDepth(EnterState e, PlugState plug)
+        => e.Depth > 0f && !plug.IsTongue && plug.Owner.React.RestBack is > 0f and var back && float.IsFinite(back) ? e.Depth + back : e.Depth;
 }

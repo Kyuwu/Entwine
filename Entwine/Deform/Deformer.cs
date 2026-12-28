@@ -1221,7 +1221,8 @@ internal sealed unsafe class Deformer
                 member.Looping = member.LoopEnded = member.LoopModeWas = false;
                 member.EndedLoop = string.Empty;
                 member.Moves.Reset();
-                member.Moving = member.Walks = member.Runtime.Animated = member.Runtime.Laid = member.Runtime.Everyday = false;
+                member.Moving = member.Walks = member.Runtime.Animated = member.Runtime.Laid = member.Runtime.Everyday = member.Runtime.Waits = member.Runtime.Still = false;
+                member.Runtime.NotDrawn();
             }
 
             plugin.Intimate?.Released();
@@ -1842,7 +1843,7 @@ internal sealed unsafe class Deformer
         handSince = state.Touch.Holds && (state.Solo || state.Touch.Does != SoloHand.Friend) ? 0f : handSince + dt;
         service.HandAt = handSince < HandPauses;
         var seen = IntimateBridge.See(state, own?.Runtime, link, isDrawn, isLooping, switches && !inArms, service.HandAt, service.WhyNotAlone.Length == 0);
-        var outside = StandsOutside(state, own, switches && !inArms, service.Clock());
+        var outside = StandsOutside(state, own, switches && !inArms, service.Clock(), service.Plan.Rising || service.PartnerRisingLeft > 0f);
         if (outside != null)
             seen = seen with { In = true, Partner = outside.Runtime, PartnerHere = isDrawn(outside.Runtime), Loop = true, Allowed = seen.Allowed && outside.Runtime is { NoAdult: false, Setup.Adult: true }, AtOnce = true };
         state.Paused = outside != null && seen.Allowed;
@@ -1863,7 +1864,7 @@ internal sealed unsafe class Deformer
             member.Runtime.Climax = showing && stepped ? IntimateBridge.BodyFor(state, member.Runtime, own?.Runtime) : default;
 
         state.Sockets = stepped ? IntimateBridge.SocketsOf(state, own?.Runtime) : default;
-        // Standing still outside both can be picked; and the same until it is back at its own pace, or the one just picked would be called out of reach until the first stroke gets there.
+        // Standing still both can be picked; and the same until it is back at its own pace, or the one just picked would be called out of reach until the first stroke gets there.
         var toPick = state is { Paused: true, Active: true } ? outside?.Runtime
             : stepped && state.Active && Anims.PausedOrStarts && state.Partner is Member inIt && ReferenceEquals(Find(Anims.With)?.Runtime, inIt) ? inIt : null;
         if (toPick != null)
@@ -1898,16 +1899,18 @@ internal sealed unsafe class Deformer
         }
 
         var with = SceneOf(state.ShownPartner as Member);
-        service.Stepped(was, PartnerTools.TargetOf(own), PartnerTools.TargetOf(with), with?.Name ?? string.Empty, seen.Loop, why, dt, Joined(own?.Runtime, state.Partner as Member), tells);
+        service.Stepped(was, PartnerTools.TargetOf(own), PartnerTools.TargetOf(with), with?.Name ?? string.Empty, seen.Loop, why, dt, state.Paused || Joined(own?.Runtime, state.Partner as Member), tells);
         StepSounds(state, own?.Runtime, link, service.Clock(), dt);
     }
 
     /// <summary> The animation whose first moment a round was begun for already, by its number (<see cref="Anims.AnimLayer.Turn"/>). </summary>
     private int outsideTurn = -1;
 
-    /// <summary> Whether the animation the user is in stands still with the plug outside, and tells it so: from its first moment until one of the two picks a place, and whenever Outside is picked. Whoever the
-    /// user is in it with then, or null. A round the user left, or one with somebody else, holds nothing. </summary>
-    private SceneMember? StandsOutside(IntimateState state, SceneMember? own, bool allowed, long now)
+    /// <summary> Whether the animation the user is in stands still, and tells it so: from its first moment until one of the two picks a place, with the plug where the animation has it, and whenever Outside
+    /// is picked, with the plug kept out. Whoever the user is in it with then, or null. A round the user left, or one with somebody else, holds nothing. A climax asked for before a place was picked
+    /// is a beginning too: it goes on for that, so the strokes toward it, the last thrust and the rest are as ever. </summary>
+    /// <param name="rising"> A climax was asked for and builds up over a longer time first: that is a beginning as well. </param>
+    private SceneMember? StandsOutside(IntimateState state, SceneMember? own, bool allowed, long now, bool rising = false)
     {
         if (own == null || !allowed || !Anims.MayPause || Find(Anims.With) is not { } with)
             return null;
@@ -1922,8 +1925,10 @@ internal sealed unsafe class Deformer
 
         var elsewhere = state is { Active: true, Partner: { } other } && !ReferenceEquals(other, with.Runtime);
         var pick = state.Active && !elsewhere ? state.Socket.Pick : SocketPick.None;
+        // Only a climax of the round with this one: one left over from a round alone, or with somebody else, begins nothing here.
+        var begun = state is { Active: true, Partner: not null } && !elsewhere && (state.Flow.HasClimax || rising);
         var stands = !elsewhere && (state.Active || !state.Watch.Left) && !state.PartnerGoesOn(now) && !(state.Active && state.Sockets.Mouth && pick != SocketPick.Outside)
-                     && (pick == SocketPick.Outside || (pick == SocketPick.None && Anims.Paused));
+                     && (pick == SocketPick.Outside || (pick == SocketPick.None && Anims.Paused && !begun));
 
         // Only a place picked on this screen has this one say where the two go on from: let go of for anything else, it goes after the clock of the two as it is.
         Anims.Pause(stands, state.PickedHere && pick is SocketPick.Vagina or SocketPick.Anus);

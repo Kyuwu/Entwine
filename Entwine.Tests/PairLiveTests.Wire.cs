@@ -277,7 +277,7 @@ internal static partial class PairLiveTests
         var junk = new byte[PairCrypto.LiveBytes];
         junk[ToolsWire.TailAt] = 0xFF;
         t.Check("wire: the last three bytes say all seven things this one knows, an old box (0 there) neither, a short box neither, and bits nobody knows are left unread",
-            ToolsWire.ReadTail(box) == ToolsWire.ThisBuild && box[ToolsWire.TailAt] == 127 && box[ToolsWire.TailAt + 1] == 0 && box[ToolsWire.TailAt + 2] == 0
+            ToolsWire.ReadTail(box) == ToolsWire.ThisBuild && box[ToolsWire.TailAt] == 255 && box[ToolsWire.TailAt + 1] == 0 && box[ToolsWire.TailAt + 2] == 0
             && ToolsWire.ReadTail(new byte[PairCrypto.LiveBytes]) == ToolsWire.Knows.None && ToolsWire.ReadTail(new byte[100]) == ToolsWire.Knows.None
             && ToolsWire.ReadTail(junk) == ToolsWire.ThisBuild);
     }

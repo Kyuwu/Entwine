@@ -93,6 +93,10 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         /// <summary> The two play it. </summary>
         public bool Plays;
 
+        /// <summary> What was picked in its mod as it was opened; and that it is opened anew only because that is something else now. </summary>
+        public TileChoice? Choice;
+        public bool Again;
+
         /// <summary> When it was chosen. </summary>
         public required long Since;
 
@@ -104,7 +108,11 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
 
     /// <summary> What came of opening one: everybody's part, or why it cannot be played. </summary>
     /// <param name="Out"> The moment at which the one who gives is just out, for two it can stand still at (<see cref="OutMoment"/>); null for none. </param>
-    private sealed record Opened(int Mine, AnimBody[] Bodies, IReadOnlyList<FittedMotion>? Cast, string Opening, string Why, double? Out = null);
+    private sealed record Opened(int Mine, AnimBody[] Bodies, IReadOnlyList<FittedMotion>? Cast, string Opening, string Why, double? Out = null)
+    {
+        /// <summary> What was picked in its mod then. </summary>
+        public TileChoice? Choice { get; init; }
+    }
 
     private readonly Plugin plugin;
     private readonly Deformer deformer;
@@ -448,6 +456,8 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
     {
         if ((person.Name != with.Name || person.Pair != with.Pair) && !GoesOnAlone(person))
             StopAll("somebody else was picked");
+        if (last != null && (last.With.Name != person.Name || last.With.Pair != person.Pair))
+            last = null;
         (with, picked, sorry) = (person, true, null);
         look = true;
         See();
@@ -774,7 +784,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             StopAll("stopped by hand");
     }
 
-    private void StopAll(string why)
+    public void StopAll(string why)
     {
         End(why);
         EndDuo(why);
@@ -789,6 +799,8 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             return;
 
         FileLog.Write($"animations: {Called(was.Tile)} is over: {why}");
+        if ((before ?? was) is { Plays: true } played)
+            KeepLast(played, why);
         KeepApart(Time(), atOnce: true);
         (round, before) = (null, null);
         plugin.Companions?.AskWithYou(string.Empty);
@@ -938,6 +950,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         }
 
         KeepAlong(chosen);
+        FollowPicks(chosen);
         Prepare(chosen, sees);
         if ((before ?? round) is { Plays: true, With.Length: > 0 } shown)
             plugin.Companions.AskWithYou(shown.With);
@@ -1019,7 +1032,8 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         {
             needs = false;
             var (tile, mine, bodies, from) = (now.Tile, now.Mine, now.Bodies, library!);
-            now.Work = Task.Run(() => Open(from, tile, mine, bodies));
+            LearnPicks(from, tile, now: true);
+            now.Work = Task.Run(() => Open(from, tile, mine, bodies) with { Choice = ChoiceIn(from, tile, mine, bodies) });
         }
 
         // Somebody who still walks begins once they stand.
@@ -1044,14 +1058,19 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         if (who.Length < 2 && now.Along.Length > 0)
             (now.CannotAlong, now.Along) = (now.Along, string.Empty);
         var goesOn = now.Plays;
-        var spots = now.With.Length > 0 ? new AnimSpots(made.Mine, false, ApartIn(now.Tile), Either: true, Own: OwnIn(now.Tile)) : new AnimSpots(made.Mine, false, default);
+        var (again, dances) = (goesOn && now.Again, now.Tile.Solo);
+        (now.Choice, now.Again) = (made.Choice, false);
+        var spots = now.With.Length > 0 ? new AnimSpots(made.Mine, false, ApartIn(now.Tile), Either: true, Host: OwnIn(now.Tile)) : new AnimSpots(made.Mine, false, default);
         if (!goesOn)
             KeepApart(Time(), atOnce: true);
         lock (deformer.Gate)
         {
             var iGive = (made.Mine == 0) == (now.Tile.Anim.Parts[0].Side != PartSide.Takes);
             spots = StandsOut(spots, made.Out, now.With, iGive ? deformer.LocalName : now.With);
-            layer.Begin(made.Cast!, who, made.Bodies, goesOn, spots: spots);
+            // With another song a dance begins again, or the two would not be in time. Two who are in something go on, and hear it from the next round on.
+            layer.Begin(made.Cast!, who, made.Bodies, goesOn && !(again && dances), at: again && dances ? 0.0 : null, spots: spots);
+            if (again && !dances)
+                layer.SoundsAnew();
             layer.Apart.Shared = false;
             layer.Meant(now.With.Length > 0 ? made.Opening : string.Empty, iGive ? deformer.LocalName : now.With, iGive ? now.With : deformer.LocalName);
             layer.Along = now.Tile.Solo;
@@ -1061,7 +1080,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         if (goesOn)
             return;
 
-        WatchApart(now.With.Length > 0 ? now.Tile : null, spots.Apart);
+        WatchApart(now.With.Length > 0 ? now.Tile : null, spots.Apart, spots.Host);
 
         // One that takes the place of another goes on from where that began: the user has not moved since.
         if (before == null)
@@ -1078,9 +1097,9 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         FileLog.Write($"animations: {Called(now.Tile)} plays{(made.Opening.Length > 0 ? $", made for the {PartTemplates.Find(made.Opening)?.Label.ToLowerInvariant()}" : string.Empty)}{WaitsWords(spots)}");
     }
 
-    /// <summary> For the log: that it stands still outside as it begins, and at which moment of it. </summary>
+    /// <summary> For the log: that it stands still as it begins, and at which moment of it. </summary>
     private static string WaitsWords(in AnimSpots spots)
-        => spots is { Held: true, Out: { } at } ? FormattableString.Invariant($"; it stands still {at:F2} s in, with {spots.Gives} outside, until a place is picked") : string.Empty;
+        => spots is { Held: true, Out: { } at } ? FormattableString.Invariant($"; it stands still {at:F2} s in, {spots.Gives} as the animation has it there, until a place is picked") : string.Empty;
 
     /// <summary> How two begin it where it can stand still outside (<see cref="OutHold"/>): held there until a place is picked, unless one is picked between them already and they only go over to
     /// another animation. Where it cannot, as it was. With the gate held. </summary>
@@ -1147,6 +1166,15 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             bodies.Length == 2 && tile.Adult ? OutMoment.Of(cast, bodies) : null);
     }
 
+    /// <summary> What was picked for the bodies it was opened for. </summary>
+    private static TileChoice ChoiceIn(AnimLibrary from, AnimTile tile, int mine, AnimBody[] bodies)
+    {
+        var (own, theirs) = (bodies[0].Bones.Model, bodies.Length > 1 ? bodies[1].Bones.Model : 0);
+        var choice = from.ChoiceOf(tile, tile.Solo ? (own, 0) : mine == 0 ? (own, theirs) : (theirs, own));
+        from.Keep(tile, choice);
+        return choice;
+    }
+
     // ---- the end of it all ----
 
     private void OnZone(uint territory) => Leave("a change of zone");
@@ -1154,7 +1182,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
     private void OnLogout(int type, int code)
     {
         Leave("you logged out");
-        picked = false;
+        (picked, last) = (false, null);
     }
 
     /// <summary> The bodies are gone, so there is no way back to show. </summary>

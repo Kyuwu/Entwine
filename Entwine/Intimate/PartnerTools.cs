@@ -153,9 +153,9 @@ internal sealed partial class PartnerTools : IDisposable
         view.LineUp.Toggle = () => Log(ToggleAdjust(Who(name)));
         view.LineUp.Nudge = (axis, direction, step) => Nudge(Who(name), axis, direction, step);
         view.LineUp.LineUp = () => Log(LineUp(Who(name), orLetGo: false));
-        view.LineUp.Reset = () => Log(ResetLineUp(Who(name)));
+        view.LineUp.Reset = () => Log(ResetLineUp(Who(name), all: false));
         view.LineUp.Place = (offset, done) => Place(Who(name), offset, done);
-        view.LineUp.Mover = self => SetMover(Who(name), self);
+        view.LineUp.Mover = who => SetMover(Who(name), who);
         return view;
     }
 
@@ -269,13 +269,13 @@ internal sealed partial class PartnerTools : IDisposable
 
             var moved = PlaceRows(partner.Name, line, offset);
             if (done)
-                FileLog.Write($"line-up: placed by hand for {partner.Name}: {LineUpMath.Describe(line.State.View)}");
+                FileLog.Write($"line-up: placed by hand for {(line.State.MoveBoth ? "both, with " : string.Empty)}{partner.Name}: {LineUpMath.Describe(line.State.MoveBoth ? line.State.Pair : line.State.View)}");
             return moved;
         }
     }
 
-    /// <summary> Who moves in the line-up with this partner: the user (true) or the partner. Both stay drawn where they are. </summary>
-    public bool SetMover(in ToolPartner partner, bool self)
+    /// <summary> Who moves in the line-up with this partner. The two stay drawn where they are. </summary>
+    public bool SetMover(in ToolPartner partner, LineUpWho who)
     {
         if (!plugin.Configuration.Works || partner.IsNobody)
             return false;
@@ -283,21 +283,22 @@ internal sealed partial class PartnerTools : IDisposable
         lock (gate)
         {
             if (ApartWith(partner.Name) is { } apart)
-                return ApartMover(partner, apart, self);
+                return ApartMover(partner, apart, who);
 
             var line = LineUpFor(partner.Name);
-            if ((partner.Companion || line.Companion) && (line.State.SentHome || self && line.State is { On: true, MoveSelf: false } && !TakesMe(partner.Name, line)))
+            if ((partner.Companion || line.Companion) && (line.State.SentHome || who != LineUpWho.Them && line.State is { On: true, MoveSelf: false } && !TakesMe(partner.Name, line)))
                 return false;
-            if (!line.State.SetMover(self))
+            if (!line.State.SetMover(who))
                 return false;
 
-            FileLog.Write($"line-up: the arrows move {(self ? "you" : partner.Name)} now, with {partner.Name}: {LineUpMath.Describe(line.State.Rows)}{(line.State.Still != LineUpOffset.Zero ? $"; the other stays {LineUpMath.Describe(line.State.Still)} from where they are" : string.Empty)}");
+            FileLog.Write($"line-up: the arrows move {(who switch { LineUpWho.Me => "you", LineUpWho.Both => "both", _ => partner.Name })} now, with {partner.Name}: {LineUpMath.Describe(line.State.MoveBoth ? line.State.Pair : line.State.Rows)}{(line.State.Still != LineUpOffset.Zero ? $"; the other stays {LineUpMath.Describe(line.State.Still)} from where they are" : string.Empty)}");
             return true;
         }
     }
 
     /// <summary> Adjust with this partner back to where both really are, or for <paramref name="exact"/> back on one spot. </summary>
-    public ToolSaid ResetLineUp(in ToolPartner partner, bool exact = false)
+    /// <param name="all"> While an animation plays: both of them, and not only whom the arrows move. </param>
+    public ToolSaid ResetLineUp(in ToolPartner partner, bool exact = false, bool all = true)
     {
         if (!plugin.Configuration.Works)
             return new ToolSaid(false, plugin.Configuration.OffWords);
@@ -305,7 +306,7 @@ internal sealed partial class PartnerTools : IDisposable
             return new ToolSaid(false, ToolsWho.NobodyWords(null));
 
         lock (gate)
-            return LineUpReset(partner, exact);
+            return LineUpReset(partner, exact, all);
     }
 
     /// <summary> "/entwine sync [name]", "/entwine adjust [name]", "/entwine adjust reset [name]", "/entwine lineup [name]" and "/entwine lineup reset [name]", as the user's own Touch card does them.

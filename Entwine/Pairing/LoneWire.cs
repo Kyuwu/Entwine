@@ -14,7 +14,8 @@ internal readonly record struct LoneSaid(ushort Number, byte Boxes, uint Mark, A
 /// <param name="Second"> The one who says this has the second of the two movements. </param>
 /// <param name="Here"> It is played where the one who says this stands. </param>
 /// <param name="Apart"> How the two are set apart by hand (<see cref="Anims.AnimApart.Kept"/>). </param>
-internal readonly record struct DuoSaid(uint Couple, bool Second, bool Here, LineUpOffset Apart);
+/// <param name="Host"> Where the one whose spot it is was put (<see cref="Anims.AnimApart.Host"/>); nothing from an Entwine from before 1.10.0. </param>
+internal readonly record struct DuoSaid(uint Couple, bool Second, bool Here, LineUpOffset Apart, LineUpOffset Host = default);
 
 /// <summary> Reads and writes that record (kind 22). Bytes 0 to 3 stay 0, so plugins from before skip it. </summary>
 internal static class LoneWire
@@ -77,8 +78,32 @@ internal static class DuoWire
         var clock = said.Beat.Where(arrives) * 1000.0;
         BinaryPrimitives.WriteInt32LittleEndian(record[16..], double.IsFinite(clock) ? (int)Math.Clamp(Math.Round(clock), Soonest, Longest) : 0);
         record[20] = (byte)MathF.Round(PaceModel.Clamp(said.Beat.Speed) * PerSpeed);
+        BinaryPrimitives.WriteUInt32LittleEndian(record[21..], Coarse(Anims.AnimApart.Within(duo.Host)));
         BinaryPrimitives.WriteUInt32LittleEndian(record[25..], (uint)(bits >> 4));
         record[29] = (byte)(bits >> 36);
+    }
+
+    /// <summary> Where the host was put, in what room there is: whole centimetres from the least there may be, ahead and to the right in 8 bits each and up in 7, and whole degrees in 9. The two go along as one piece, so
+    /// how they are to each other is as exact as ever. 0 is nothing, as an Entwine from before has it: a metre back and a metre to the left at once is further than anybody goes. </summary>
+    private static uint Coarse(in LineUpOffset host)
+    {
+        if (host == LineUpOffset.Zero)
+            return 0;
+
+        var turn = ((int)MathF.Round(host.Turn) % 360 + 360) % 360;
+        return (uint)((int)MathF.Round(host.Forward * 100f) + 100) | (uint)((int)MathF.Round(host.Right * 100f) + 100) << 8 | (uint)((int)MathF.Round(host.Up * 100f) + 50) << 16 | (uint)turn << 23;
+    }
+
+    /// <summary> False for one that nobody writes. </summary>
+    private static bool TryCoarse(uint bits, out LineUpOffset host)
+    {
+        host = default;
+        if (bits == 0)
+            return true;
+
+        var (forward, right, up, turn) = ((int)(bits & 255), (int)(bits >> 8 & 255), (int)(bits >> 16 & 127), (int)(bits >> 23));
+        host = Anims.AnimApart.Within(new LineUpOffset((forward - 100) / 100f, (right - 100) / 100f, (up - 50) / 100f, turn));
+        return forward <= 200 && right <= 200 && up <= 100 && turn < 360;
     }
 
     /// <summary> False for any other record, one of a later version, and one with a number in it that no Entwine writes. </summary>
@@ -91,11 +116,12 @@ internal static class DuoWire
         var (boxes, couple) = (record[7], BinaryPrimitives.ReadUInt32LittleEndian(record[8..]));
         var (clock, speed) = (BinaryPrimitives.ReadInt32LittleEndian(record[16..]), record[20] / PerSpeed);
         if (couple == 0 || boxes is 0 or > CoupleParcel.MostBoxes || clock is < Soonest or > Longest || speed is < PaceModel.Least or > PaceModel.Most
-            || !AnimWire.TryUnpack((uint)(record[6] >> 4) | (ulong)BinaryPrimitives.ReadUInt32LittleEndian(record[25..]) << 4 | (ulong)record[29] << 36, out var apart))
+            || !AnimWire.TryUnpack((uint)(record[6] >> 4) | (ulong)BinaryPrimitives.ReadUInt32LittleEndian(record[25..]) << 4 | (ulong)record[29] << 36, out var apart)
+            || !TryCoarse(BinaryPrimitives.ReadUInt32LittleEndian(record[21..]), out var host))
             return false;
 
         said = new LoneSaid(0, boxes, BinaryPrimitives.ReadUInt32LittleEndian(record[12..]), new AnimBeat(written, clock / 1000.0, speed),
-            new DuoSaid(couple, (record[6] & SecondBit) != 0, (record[6] & HereBit) != 0, apart), (record[6] & WalksBit) != 0);
+            new DuoSaid(couple, (record[6] & SecondBit) != 0, (record[6] & HereBit) != 0, apart, host), (record[6] & WalksBit) != 0);
         return true;
     }
 }

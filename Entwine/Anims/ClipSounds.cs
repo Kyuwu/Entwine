@@ -20,6 +20,9 @@ internal sealed record SoundCue(float At, string Path, int Index, bool Endless)
 
     /// <summary> No file is named: it is a foot that comes down, and what that sounds like is a matter of the ground it does so on (<see cref="Footsteps"/>). </summary>
     public bool Foot { get; init; }
+
+    /// <summary> Which file of the mod is meant, where its path alone does not say so (<see cref="TileChoice.Exactly(string)"/>): for a pair, who looks for it in their own mods. </summary>
+    public string? Exactly { get; init; }
 }
 
 /// <summary> The sounds an animation file asks for, out of the timeline behind its movement (see <see cref="ClipFaces"/>). </summary>

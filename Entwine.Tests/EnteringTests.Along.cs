@@ -16,6 +16,7 @@ internal static partial class EnteringTests
         HitsByHowNear(t);
         PastTheEntrance(t);
         RocksPastTheEntrance(t);
+        TheRestThrustsALittle(t);
         LooseIsNoSkin(t);
         HipsGoAlong(t);
         BackAndHeadComeAfter(t);
@@ -34,6 +35,7 @@ internal static partial class EnteringTests
         AlongOverRedraw(t);
         AlongAtAnyFrameRate(t);
         AlongPartFails(t);
+        DrawsBack(t);
         RunAlongMore(t);
     }
 
@@ -603,6 +605,155 @@ internal static partial class EnteringTests
             t.Check($"past the entrance, the hips' own rocking on a still pose, {what}: the push takes the base {most * 100f:F1} cm past, while the hips push in the depth never falls "
                     + $"({fell * 1000f:F1} mm at the most), and {rocks} rocks are told as {told} and land as {landed} hits",
                 most > 0.02f && fell < 0.001f && told == rocks && landed == rocks);
+        }
+    }
+
+    /// <summary> While the two rest after a climax the hips of the one whose plug is in draw back a little and come in again, every couple of seconds, by the round's own time. What
+    /// is in slides out by it and in again: the other one does not go along with it, and it is no stroke, so nothing lands for it. Never in one frame, at any frame rate; nothing of
+    /// it for a plug kept out, with no rest told, or through a one-off emote; and gone softly once the two go on. </summary>
+    private static void TheRestThrustsALittle(T t)
+    {
+        foreach (var (stance, how) in new[] { (Stance.BentOver, "bent over"), (Stance.OnBack, "on the back") })
+        {
+            foreach (var fps in new[] { 30f, 60f, 144f })
+            {
+                // "Body reacts" is on for both: pressed into each other like this the hips of the one who takes it go along with every stroke.
+                using var s = Taken(stance);
+                var plug = s.A.Plugs[0];
+                s.Hold(s.Skin - 0.01f, (int)(2.5f * fps), fps);
+                var (still, hipsStill) = (plug.Depth, s.Went("j_kosi"));
+                float Base() => Vector3.Dot(s.Giver.WorldNow(plug.Names[0]) - s.Entrance, s.Way);
+                var baseStill = Base();
+
+                // Each turn of it: how far the plug's own depth and the base as it is drawn go, from where to where.
+                const int Turns = 6;
+                var (depths, shows) = (new (float Low, float High)[Turns], new (float Low, float High)[Turns]);
+                Array.Fill(depths, (float.MaxValue, float.MinValue));
+                Array.Fill(shows, (float.MaxValue, float.MinValue));
+                var (told, went, fastest, was, deepest) = (0, 0f, 0f, baseStill, float.MinValue);
+                void Rest(float seconds, float from, bool spent, bool counts)
+                {
+                    for (var k = 0; k < (int)(seconds * fps); k++)
+                    {
+                        var rested = from + (k + 1) / fps;
+                        foreach (var member in new[] { s.A, s.B })
+                            (member.Spent, member.SpentTime, member.Climax) = (spent, 1f, new ClimaxBody { Gives = ReferenceEquals(member, s.A), Shown = 1f, RestFor = spent ? rested : 0f });
+                        s.Hold(s.Skin - 0.01f, 1, fps);
+                        var shown = Base();
+                        (fastest, was) = (MathF.Max(fastest, MathF.Abs(shown - was) * fps), shown);
+                        told += s.E.Hit > 0f ? 1 : 0;
+                        told += s.World.Engine.Impacts.Count;
+                        went = MathF.Max(went, MathF.Abs(s.Went("j_kosi") - hipsStill));
+                        deepest = MathF.Max(deepest, shown);
+                        if (!counts)
+                            continue;
+                        var turn = Math.Min((int)((rested - 0.5f / fps) / 2.4f), Turns - 1);
+                        (depths[turn], shows[turn]) = ((MathF.Min(depths[turn].Low, plug.Depth), MathF.Max(depths[turn].High, plug.Depth)), (MathF.Min(shows[turn].Low, shown), MathF.Max(shows[turn].High, shown)));
+                    }
+                }
+
+                // The first of the turns is the one it comes in over. A plug that is in all the way is no deeper for a base pressed on past that, so by its own depth it
+                // goes less far than its base does by what the two are pressed into each other.
+                Rest(Turns * 2.4f, 0f, true, true);
+                var (byBase, byDepth) = (shows.Skip(1).Select(v => v.High - v.Low).ToArray(), depths.Skip(1).Select(v => v.High - v.Low).ToArray());
+                t.Check($"rest, {how} at {fps:F0} fps: pressed 1 cm into each other and resting, the base goes back and in again by {byBase.Min() * 1000f:F1} to {byBase.Max() * 1000f:F1} mm each 2.4 s "
+                        + $"(of {LinkEngine.RestThrust * 1000f:F0} at the most; {byDepth.Min() * 1000f:F1} to {byDepth.Max() * 1000f:F1} by the plug's own depth, {(shows[0].High - shows[0].Low) * 1000f:F1} as it comes in), "
+                        + $"never deeper than it rests ({(deepest - baseStill) * 1000f:F2} mm), the other one's hips stay ({went * 1000f:F2} mm), nothing lands for it ({told}), and the base never goes faster than {fastest * 100f:F1} cm/s",
+                    byBase.Min() > 0.012f && byBase.Max() <= LinkEngine.RestThrust + 0.001f && byDepth.Min() > 0.004f && deepest - baseStill < 0.0015f && went < 0.0015f && told == 0 && fastest < 0.06f);
+
+                // Going on from it: back to where it was, softly.
+                (fastest, was) = (0f, Base());
+                Rest(1.5f, Turns * 2.4f, false, false);
+                t.Check($"rest, {how} at {fps:F0} fps: once the two go on it is back where it was ({(Base() - baseStill) * 1000f:F2} mm off, {(plug.Depth - still) * 1000f:F2} mm by its depth), at {fastest * 100f:F1} cm/s at the most",
+                    MathF.Abs(Base() - baseStill) < 0.0008f && MathF.Abs(plug.Depth - still) < 0.0015f && fastest < 0.085f && s.A.React.RestBack == 0f);
+            }
+        }
+
+        // Only just in, it is drawn back by less: it stays in through every turn, and counts as in all the while, so nothing is told of a coming out and a going in.
+        // At 1.8 cm the drawing back takes it under what counts as in by itself (1.5 cm, or a tenth of its length): the hips' own small movement is not counted there.
+        foreach (var aim in new[] { 0.03f, 0.018f })
+        {
+            using var s = Taken(Stance.BentOver);
+            var plug = s.A.Plugs[0];
+            s.Hold(0.10f, 150);
+            var gap = 0.10f + plug.Depth - aim;
+            s.Ease(gap);
+            s.Hold(gap, 150);
+            var (deep, least, most, kept, counts, under) = (s.E.PoseDepth, float.MaxValue, 0f, true, true, false);
+            for (var k = 0; k < 720; k++)
+            {
+                foreach (var member in new[] { s.A, s.B })
+                    (member.Spent, member.SpentTime, member.Climax) = (true, 1f, new ClimaxBody { Gives = ReferenceEquals(member, s.A), Shown = 1f, RestFor = (k + 1) / 60f });
+                s.Hold(gap, 1);
+                (least, most) = (MathF.Min(least, plug.Depth), MathF.Max(most, s.A.React.RestBack));
+                kept &= ReferenceEquals(plug.Target, s.Socket) && plug.Weight > 0.98f;
+                counts &= LinkEngine.IntimateLinkOf(s.A) is { In: true, Gives: true, Outside: false } && LinkEngine.IntimateLinkOf(s.B) is { In: true, Gives: false } && LinkEngine.GivesInto(s.A, s.B);
+                under |= !IntimateWatch.CountsAsIn(s.E.Depth, s.E.Length, s.E.Strength);
+            }
+
+            t.Check($"rest, only {aim * 100f:F1} cm in: {deep * 100f:F1} cm deep by the pose, the hips draw back by {most * 1000f:F1} mm at the most, no more than {LinkEngine.RestThrustOfDepth:F2} of that, "
+                    + $"it stays in through every turn ({least * 100f:F1} cm at the least, in all the while: {kept}) and counts as in all the while ({counts}"
+                    + $"{(under ? ", though by its depth alone it would not at the far end of each turn" : string.Empty)})",
+                MathF.Abs(deep - aim) < 0.012f && most > 0.003f && most <= LinkEngine.RestThrustOfDepth * deep + 5e-4f && least > deep * (1f - LinkEngine.RestThrustOfDepth) - 0.004f && least > 0.004f
+                && kept && counts && (aim > 0.02f || under));
+        }
+
+        // Each in the other: who gives is the deeper one, and stays so while that one's hips draw back, though its own plug is then the less deep of the two for a moment.
+        {
+            using var s = Taken(Stance.BentOver);
+            s.Hold(s.Skin - 0.01f, 150);
+            var theirs = new PlugState(s.B, new PlugSetup());
+            var own = new SocketState(s.A, new SocketSetup());
+            s.B.Plugs.Add(theirs);
+            s.A.Sockets.Add(own);
+            (theirs.Solved, theirs.Weight, theirs.Target) = (true, 1f, own);
+            (own.Enter.Plug, own.Enter.Depth, own.Enter.Length, own.Enter.Strength, own.Enter.Light) = (theirs, 0.075f, 0.15f, 1f, false);
+            bool Leads() => LinkEngine.IntimateLinkOf(s.A) is { In: true, Gives: true } && LinkEngine.IntimateLinkOf(s.B) is { In: true, Gives: false };
+            (s.E.Depth, s.E.Length, s.E.Strength) = (0.080f, 0.15f, 1f);
+            var before = Leads();
+            // Its hips have drawn back by 8 mm: its own plug is 7.2 cm deep now, the other one's 7.5.
+            (s.E.Depth, s.A.React.RestBack) = (0.072f, 0.008f);
+            var (during, record) = (Leads(), LinkEngine.IntimateLinkOf(s.A).Depth);
+            // The same depths without any drawing back: there the other one is the deeper, and gives.
+            s.A.React.RestBack = 0f;
+            var plain = LinkEngine.IntimateLinkOf(s.A) is { In: true, Gives: false } && LinkEngine.IntimateLinkOf(s.B) is { In: true, Gives: true };
+            // What is out stays out, however far the hips are back.
+            (s.E.Depth, own.Enter.Depth, s.A.React.RestBack) = (0f, 0f, 0.02f);
+            var outStays = !LinkEngine.IntimateLinkOf(s.A).In && !LinkEngine.GivesInto(s.A, s.B);
+            s.A.React.RestBack = 0f;
+            s.B.Plugs.Remove(theirs);
+            s.A.Sockets.Remove(own);
+            t.Check($"rest, each in the other: the deeper one gives ({before}) and still does while its hips are back by 8 mm and its own plug is the less deep one for that ({during}, told as {record * 100f:F1} cm deep, "
+                    + $"as it is); with no drawing back the same depths have the other one give ({plain}); and what is out stays out however far the hips are back ({outStays})",
+                before && during && MathF.Abs(record - 0.072f) < 1e-5f && plain && outStays);
+        }
+
+        // Nothing of it where no rest is told (a round from before this), for a plug that is kept out, or through a one-off emote.
+        foreach (var (what, set) in new (string, Action<AlongScene>)[]
+                 {
+                     ("with no rest told by the round", s => s.A.Climax = new ClimaxBody { Gives = true, Shown = 1f }),
+                     ("for the one who takes it", s => (s.A.Climax, s.B.Climax) = (new ClimaxBody { Shown = 1f, RestFor = 5f }, new ClimaxBody { Gives = true, Shown = 1f, RestFor = 5f })),
+                     ("for a plug kept out", s => s.A.KeepOut = s.B),
+                     ("through a one-off emote", s => s.A.Emoting = true),
+                     ("on a body that takes no part in adult content", s => s.A.NoAdult = true),
+                 })
+        {
+            using var s = Taken(Stance.BentOver);
+            s.Hold(s.Skin - 0.01f, 150);
+            var most = 0f;
+            for (var k = 0; k < 480; k++)
+            {
+                foreach (var member in new[] { s.A, s.B })
+                    (member.Spent, member.SpentTime, member.Climax) = (true, 1f, new ClimaxBody { Gives = ReferenceEquals(member, s.A), Shown = 1f, RestFor = (k + 1) / 60f });
+                set(s);
+                s.Hold(s.Skin - 0.01f, 1);
+
+                // The first second is what it takes to come out, or for the emote to take the body over.
+                if (k >= 60)
+                    most = MathF.Max(most, s.A.React.RestBack);
+            }
+
+            t.Check($"rest, {what}: the hips draw back by nothing ({most * 1000f:F2} mm)", most < 1e-4f);
         }
     }
 

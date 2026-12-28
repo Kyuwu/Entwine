@@ -34,13 +34,16 @@ internal static class ToolsWire
         /// <summary> Shows what a round of somebody else's does to their body: the pace, the climax, what is picked (RoundWire). </summary>
         Rounds = 32,
 
-        /// <summary> An animation for two stands still outside until a place is picked (since 1.9.3), and does so on the sender's screen: the switch for it, adult content and intimate mode are on
+        /// <summary> An animation for two stands still outside until a place is picked (since 1.10.0), and does so on the sender's screen: the switch for it, adult content and intimate mode are on
         /// there. Only in the live box, which is written anew all the time; the setup box never says it. </summary>
         Pauses = 64,
+
+        /// <summary> In an animation two pairs play either of the two can be moved by hand, also the one whose spot it is (HostWire, since 1.10.0). </summary>
+        Movers = 128,
     }
 
     /// <summary> What this plugin knows: all of it. </summary>
-    public const Knows ThisBuild = Knows.Sync | Knows.LineUp | Knows.Anims | Knows.Lones | Knows.Duos | Knows.Rounds | Knows.Pauses;
+    public const Knows ThisBuild = Knows.Sync | Knows.LineUp | Knows.Anims | Knows.Lones | Knows.Duos | Knows.Rounds | Knows.Pauses | Knows.Movers;
 
     /// <summary> What a press says its sender knows: these two only, in the same bits as intimate mode's record has them. </summary>
     private const Knows WithPress = Knows.Sync | Knows.LineUp;

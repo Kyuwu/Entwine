@@ -148,7 +148,7 @@ internal sealed partial class AnimLayer
         if (goesOn && play.Playing)
         {
             play.Swap(cast);
-            spots = spots with { Apart = Apart.Kept, Own = Apart.Own };
+            spots = spots with { Apart = Apart.Kept, Host = Apart.Host };
             // Whoever gave may take now: a last thrust that is on knows nothing of these parts.
             thrust.Reset();
         }
@@ -171,6 +171,9 @@ internal sealed partial class AnimLayer
         var moved = spots.IMove ? 0 : 1;
         Apart.Begin(spots, cast.Count == 2 ? cast[moved].Far * bodies[moved].Size : 0f);
     }
+
+    /// <summary> What sounds and shows of it now is over at once, and comes up anew as it goes on: other sounds and effects belong to it from here on. </summary>
+    public void SoundsAnew() => Turn++;
 
     /// <summary> Nobody else is on their way out of the places these two would have, so they can begin at once. </summary>
     public bool FreeFor(string[] who, string guest)
@@ -309,7 +312,7 @@ internal sealed partial class AnimLayer
 
         var (way, gives) = (Vector3.Zero, false);
         var depth = LastThrust.DepthOf(user, other, ref way, ref gives, out var posed);
-        if (float.IsFinite(depth) && !thrust.On && user.Editor is { Ready: true } editor)
+        if (float.IsFinite(depth) && !thrust.On && Kept() is { Editor: { Ready: true } editor })
             (inward, userGives) = (Vector3.Transform(way, Quaternion.Conjugate(editor.RootRotation)), gives);
 
         // By the pose where the engine follows the strokes, and else by the plug itself: when that becomes the other, what was learnt of the strokes is of another measure. Until it
@@ -330,18 +333,27 @@ internal sealed partial class AnimLayer
         return depth;
     }
 
-    /// <summary> How much further off this one of the two is drawn while it is pulled out, in the world: the one who is moved, or the other where that one would go into the floor
-    /// (<see cref="LastThrust.Slide(Vector3, bool, bool)"/>). Which of them does not change while anybody is drawn away, as the way in stays what it was for as long as the last
-    /// thrust is on. </summary>
-    private Vector3 Slides(int person, bool moves)
+    /// <summary> How far the hips of this one of the two have to go for it to be out while it is pulled out, in the world (<see cref="LastThrust.Draw"/>). The way in stays what it
+    /// was for as long as the last thrust is on. </summary>
+    private Vector3 Draws(int person)
     {
-        // Drawn anew the user is not there for a moment, and the other one stays where they are meanwhile.
-        if (on[0] is { Editor: { Ready: true } editor })
+        // Drawn anew that one is not there for a moment, and the way in stays what it was meanwhile.
+        if (Kept() is { Editor: { Ready: true } editor })
             userTurn = editor.RootRotation;
-        return thrust.Slide(Vector3.Transform(inward, userTurn), (person == 0) == userGives, moves);
+        return thrust.Draw(Vector3.Transform(inward, userTurn), (person == 0) == userGives);
     }
 
     private Quaternion userTurn = Quaternion.Identity;
+
+    /// <summary> Which of the two the way in is kept against, as it turns with the two: the user, unless the user is the one of a pair who is only drawn where the other one stands
+    /// (<see cref="AnimGuest"/>). That one is turned with how the other faces every frame, whatever the user's own character does, and is placed there only after this; so it is
+    /// the other one there, as the game has them. On the other one's screen, and a watcher's, it is that one anyhow. </summary>
+    private Member? Kept()
+    {
+        if (Guest.Shows && Guest.Name.Length > 0 && names[0] == Guest.Name && on[1] is { } host)
+            return host;
+        return on[0];
+    }
 
     /// <summary> Time goes on by a frame: as the last thrust has it while that is on, and else at the animation's own pace. </summary>
     private void Go(float dt, float runs)
@@ -496,7 +508,8 @@ internal sealed partial class AnimLayer
         pausesAge = Math.Min(pausesAge, ComingKeeps) + 1;
         for (var i = 0; !other && i < members.Count; i++)
         {
-            members[i].Animated = members[i].Laid = members[i].Everyday = members[i].Spent = false;
+            members[i].Animated = members[i].Laid = members[i].Everyday = members[i].Waits = members[i].Still = members[i].Spent = false;
+            members[i].NotDrawn();
             members[i].SpentTime = 1f;
         }
 
@@ -546,10 +559,15 @@ internal sealed partial class AnimLayer
             if (names[i].Length == 0 || on[i] is not { Editor: { Ready: true } editor } member)
                 continue;
 
-            var moves = play.People == 2 && Apart.Moves(user: i == 0);
-            play.Tell(i, member, play.Lay(i, editor, play.People == 2 ? Apart.ShownOf(user: i == 0) : default, play.People == 2 ? Slides(i, moves) : default));
+            // Nothing has begun while it stands still: not once a climax is coming or on, which is felt wherever the plug is. Pulled out for a climax nothing strokes either: what
+            // is kept out lies as it has to now, and is not held turned as it had to be on the way out.
+            play.Tell(i, member, play.Lay(i, editor, play.People == 2 ? Apart.ShownOf(user: i == 0) : default), still.Holds && Coming is { Coming: false, On: false }, still.Holds || thrust.Clears > 0f);
             if (!member.Animated)
                 continue;
+
+            // Pulled out, the animation often has it a little in still. Nobody is moved for that: the engine has one of the two draw the hips back, feet and hands where they are.
+            if (play.People == 2 && on[1 - i] is { } withWhom)
+                (member.DrawnWay, member.DrawnGives, member.DrawnWith) = (Draws(i), (i == 0) == userGives, withWhom);
 
             // Held still they are no statues: out of breath, both of them, for as long as time goes on for them.
             (member.Spent, member.SpentTime) = (thrust.Rests || restsOut, runs);

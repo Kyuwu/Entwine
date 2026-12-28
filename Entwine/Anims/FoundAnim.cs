@@ -138,13 +138,20 @@ internal sealed record FoundAnim
     /// The make that fits these bodies best, in the order of the parts: one made for them goes before one that does not say, and one with a file for each body itself
     /// before one with a file it would borrow. Of what fits as well, one that moves like the picture.
     /// </summary>
-    public AnimVariant For(params ReadOnlySpan<int> races)
+    public AnimVariant For(params ReadOnlySpan<int> races) => For(races, null);
+
+    /// <summary> The same, and of makes that fit as well the one that is liked most. </summary>
+    public AnimVariant For(ReadOnlySpan<int> races, Func<AnimVariant, int>? likes)
     {
-        var (best, most) = (Variants[0], int.MinValue);
+        var (best, most, liked) = (Variants[0], int.MinValue, int.MinValue);
         foreach (var variant in Variants)
         {
-            if (Points(variant, races) is var points && points > most)
-                (best, most) = (variant, points);
+            var points = Points(variant, races);
+            if (points < most || points == most && likes == null)
+                continue;
+            var likes1 = likes?.Invoke(variant) ?? 0;
+            if (points > most || likes1 > liked)
+                (best, most, liked) = (variant, points, likes1);
         }
 
         return best;

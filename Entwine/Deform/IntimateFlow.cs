@@ -284,7 +284,7 @@ internal static class Climax
 
 /// <summary> What the two share of the flow: which change it is, the pace, and the climax if one is on, as milliseconds until its build-up begins (below 0: since it began). RisingIn: the sender's longer build-up is stepping the pace up, and presses Climax in this many milliseconds; 0 for none.
 /// SaysRock: the sender says whether their own hips rock by themselves where it is they who give (since 1.9.2); Rocks: that they do. Rests: after the climax an animation of the tab rests on the
-/// sender's screen until the two go again (since 1.9.3); one that says nothing of it lets it go on. Paused: their animation stands still outside until a place is picked (since 1.9.3). </summary>
+/// sender's screen until the two go again (since 1.10.0); one that says nothing of it lets it go on. Paused: their animation stands still outside until a place is picked (since 1.10.0). </summary>
 internal readonly record struct IntimateShared(ushort Rev, byte Step, bool HasClimax, int ClimaxIn, bool Mine = false, SocketPick Socket = SocketPick.None, ushort SocketRev = 0,
     byte SyncNumber = 0, int SyncAgo = 0, bool KnowsSync = false, bool KnowsLineUp = false, bool KnowsMorePaces = false, int RisingIn = 0,
     bool KnowsFinish = false, bool PullOut = false, FinishAim Aim = FinishAim.Auto, bool SaysRock = false, bool Rocks = false, bool Rests = false,
@@ -892,7 +892,7 @@ internal static class IntimateWire
     /// <summary> Byte 29 (1.9.2): the sender's own hips, where it is they who give, stay still or rock by themselves. 0 and anything else say nothing of it. </summary>
     private const byte RockStill = 1, RockGoes = 2;
 
-    /// <summary> Byte 8 (1.9.3): after the climax an animation of the tab rests on the sender's screen. Every Entwine before wrote 0 there and read nothing from it. </summary>
+    /// <summary> Byte 8 (1.10.0): after the climax an animation of the tab rests on the sender's screen. Every Entwine before wrote 0 there and read nothing from it. </summary>
     private const byte RestsBit = 1;
 
     /// <summary> The same byte: the animation stands still outside on the sender's screen, until one of the two picks a place. </summary>

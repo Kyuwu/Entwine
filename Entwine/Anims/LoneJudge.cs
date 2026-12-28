@@ -63,6 +63,16 @@ internal static class LoneJudge
         return (adult, holds);
     }
 
+    /// <summary> A packed movement as a moving figure, on the body it was made on; null where there is nothing to show. For a worker. </summary>
+    public static PreviewClip? Preview(BoneMotion motion, Func<int, ClipBody?> bodyOf)
+    {
+        if (bodyOf(motion.Model) is not { } body)
+            return null;
+
+        var tracks = new Moves(motion, body, 0f, MathF.Max(motion.Duration, 0.1f));
+        return PreviewClip.Make(tracks.Clip, tracks, body);
+    }
+
     /// <summary> A piece of a packed movement on the body it was made on, as if it were read out of a file. </summary>
     private sealed class Moves : IClipTracks
     {

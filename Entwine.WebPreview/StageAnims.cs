@@ -34,8 +34,8 @@ internal sealed class StageAnims : IAnimStage
     public StageAnims(AnimLayer layer)
     {
         this.layer = layer;
-        // Not those for a chair: there is none on the stage.
-        given = [.. OwnAnims.Tiles.Where(tile => tile.Anim.Place != AnimPlace.Chair && tile.Name != "Couch cuddle").Select(Sorted)];
+        // Not those for a chair: there is none on the stage. Nor the rude one: this is the front page.
+        given = [.. OwnAnims.Tiles.Where(tile => tile.Anim.Place != AnimPlace.Chair && tile.Name is not ("Couch cuddle" or "Middle finger")).Select(Sorted)];
         Sort();
     }
 
@@ -135,6 +135,10 @@ internal sealed class StageAnims : IAnimStage
     public AnimTile? Now { get; private set; }
     public AnimState State { get; private set; }
     public string Words { get; private set; } = string.Empty;
+    /// <summary> There is no Penumbra here, so nothing to pick. </summary>
+    public TileChoice? Choices(AnimTile tile) => null;
+    public string Pick(AnimTile tile, AnimSetting setting, AnimOption option) => string.Empty;
+
     public bool Loved(AnimTile tile) => hearts.Contains(tile.Name);
 
     public void Pick(AnimPerson person)

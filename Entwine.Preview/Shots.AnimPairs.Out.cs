@@ -6,7 +6,8 @@ using Entwine.Deform;
 
 namespace Entwine.Preview;
 
-/// <summary> One for adults stands still just outside until one of the two picks a place (Anims.OutHold): on both screens and on a third one's, by whole plugins. </summary>
+/// <summary> One for adults stands still as it begins, with nothing kept out, until one of the two picks a place; and it waits just outside whenever Outside is picked
+/// (Anims.OutHold): on both screens and on a third one's, by whole plugins. </summary>
 internal static partial class Shots
 {
     private static IEnumerable<Wait> StandsOutside(Evening e)
@@ -27,6 +28,9 @@ internal static partial class Shots
 
         bool Third(Func<AnimLayer, bool> has) => j.Game.Deformer.Others.Any(layer => layer.Plays && has(layer));
         static bool Lit(Computer on) => on.Game.Plugin.Intimate.View is { ShowSockets: true, SocketIn: 2 };
+        static bool Unpicked(Computer on) => on.Game.Plugin.Intimate.View is { ShowSockets: true, SocketPicked: -1 } view && view.SocketIn != 2;
+        bool KeptOut() => a.Own.Member.Runtime.KeepOut != null && m.Of(a).Member.Runtime.KeepOut != null;
+        bool NotKeptOut() => a.Own.Member.Runtime.KeepOut == null && m.Of(a).Member.Runtime.KeepOut == null;
         static bool Round(Computer on) => on.Game.Plugin.Intimate.State.Active;
         static void Picks(Computer who, SocketPick place) => who.With(() => who.Game.Plugin.Intimate.View.PickSocket?.Invoke(Entwine.Intimate.IntimateBridge.IndexOf(place)));
         double Apart() => a.Layer.Round > 0.0 ? Math.IEEERemainder(e.Apart, a.Layer.Round) : e.Apart;
@@ -39,9 +43,9 @@ internal static partial class Shots
         yield return e.BothPlay();
         var play = e.Came;
         e.Check("by the time it begins each of the two has heard that the other one's screen stands still outside as well", play && Knows(a, m) && Knows(m, a));
-        yield return new Wait(() => a.Layer.Paused && m.Layer.Paused && Round(a) && Round(m) && Lit(a) && Lit(m), 8.0);
+        yield return new Wait(() => a.Layer.Paused && m.Layer.Paused && Round(a) && Round(m) && Unpicked(a) && Unpicked(m), 8.0);
         var (clockA, clockM) = (a.Layer.Clock, m.Layer.Clock);
-        e.Check(FormattableString.Invariant($"one for adults stands still outside on both screens as it begins ({clockA:F2} and {clockM:F2} s in), intimate mode is on and Outside is lit in both menus"),
+        e.Check(FormattableString.Invariant($"one for adults stands still on both screens as it begins ({clockA:F2} and {clockM:F2} s in), intimate mode is on, and in both menus nothing is picked and Outside is not lit"),
             play && e.Came && Math.Abs(clockA - clockM) < 0.1);
         yield return new Wait(() => Third(static layer => layer.Paused), 12.0);
         e.Check("and so it does on the screen of a third who watches them", e.Came);
@@ -49,9 +53,9 @@ internal static partial class Shots
         var (thenA, thenM) = (a.Layer.Clock, m.Layer.Clock);
         var (linkA, linkM) = (LinkEngine.IntimateLinkOf(a.Own.Member.Runtime), LinkEngine.IntimateLinkOf(m.Of(a).Member.Runtime));
         var (deepA, deepM) = (linkA is { In: true, Outside: false } ? linkA.Depth : 0f, linkM is { In: true, Outside: false } ? linkM.Depth : 0f);
-        e.Check(FormattableString.Invariant($"five seconds on it still does, on all three ({thenA:F2} and {thenM:F2} s in), and he is kept out on both screens ({deepA * 100f:F1} and {deepM * 100f:F1} cm in; outside: {linkA.Outside}, {linkM.Outside})"),
+        e.Check(FormattableString.Invariant($"five seconds on it still does, on all three ({thenA:F2} and {thenM:F2} s in), and he is kept out on neither screen: he is where the animation has him ({deepA * 100f:F1} and {deepM * 100f:F1} cm in; outside: {linkA.Outside}, {linkM.Outside})"),
             a.Layer.Paused && m.Layer.Paused && Third(static layer => layer.Paused) && Math.Abs(thenA - clockA) < 0.1 && Math.Abs(thenM - clockM) < 0.1 && Round(a) && Round(m)
-            && deepA < 0.01f && deepM < 0.01f);
+            && NotKeptOut() && Math.Abs(deepA - deepM) < 0.02f);
 
         // She picks a place: on from there on all three, slowly, and the two are together.
         Picks(m, SocketPick.Vagina);
@@ -67,8 +71,8 @@ internal static partial class Shots
         yield return new Wait(() => a.Layer.Paused && m.Layer.Paused && Third(static layer => layer.Paused), 10.0);
         var back = e.Came;
         yield return Evening.For(2.0);
-        e.Check(FormattableString.Invariant($"he picks Outside and it stands still again where it began, on all three ({a.Layer.Clock:F2} and {m.Layer.Clock:F2} s in)"),
-            back && a.Layer.Paused && m.Layer.Paused && Math.Abs(a.Layer.Clock - clockA) < 0.1 && Math.Abs(m.Layer.Clock - clockM) < 0.1);
+        e.Check(FormattableString.Invariant($"he picks Outside and it stands still again where it began, on all three ({a.Layer.Clock:F2} and {m.Layer.Clock:F2} s in); now he is kept out on both screens and Outside is lit in both menus"),
+            back && a.Layer.Paused && m.Layer.Paused && Math.Abs(a.Layer.Clock - clockA) < 0.1 && Math.Abs(m.Layer.Clock - clockM) < 0.1 && KeptOut() && Lit(a) && Lit(m));
         Picks(a, SocketPick.Vagina);
         yield return new Wait(() => !a.Layer.PausedOrStarts && !m.Layer.PausedOrStarts && !Third(static layer => layer.PausedOrStarts), 10.0);
         went = e.Came;

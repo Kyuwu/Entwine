@@ -168,6 +168,9 @@ if (args is ["orbiter-models", var modelsFolder])
 if (args is ["anims-facts", var factsTo])
     return AnimsFacts.Run(factsTo);
 
+if (args is ["anims-choices", var choicesTo, ..])
+    return AnimChoiceTests.Probe(choicesTo, args.Length > 2 ? args[2] : null);
+
 if (args is ["anims-library", var libraryTo, ..])
     return AnimsLibrary.Run(libraryTo, args.Length > 2 ? args[2] : "library");
 
@@ -178,6 +181,9 @@ if (args is ["anims-solo", var soloTo, ..])
 
 if (args is ["anims-makes", "facts", var factsOf])
     return AnimsMakes.Facts(factsOf);
+
+if (args is ["anims-makes", "for", var forOf])
+    return AnimsMakes.For(forOf);
 
 if (args is ["anims-makes", "send", var sendTo])
     return AnimsMakes.Send(sendTo);
@@ -233,6 +239,14 @@ if (args is ["anims-play", "open", var openOf])
 if (args is ["anims-play", "look", var lookOf, var lookTo, ..])
     return EnteringTests.AnimsLook(lookOf, lookTo, args.Length > 4 ? int.Parse(args[4]) : 3);
 
+if (args is ["anims-pullout", var pulledOf, ..])
+    return EnteringTests.AnimsPullOut(pulledOf, args[2..]);
+if (args is ["anims-look", var gazeOf, ..])
+    return EnteringTests.AnimsLook(gazeOf, args[2..]);
+
+if (args is ["anims-keptout", var keptOf, ..])
+    return EnteringTests.AnimsKeptOut(keptOf, args[2..]);
+
 if (args is ["anims-play", "out", var outOf, ..])
     return AnimsPlay.Outs(outOf, args.Length > 3 ? int.Parse(args[3]) : 40);
 
@@ -266,6 +280,7 @@ if (args.Contains("only"))
     var only = new T { ShowPasses = args.Contains("all") };
     switch (which)
     {
+        case "choices": AnimChoiceTests.Run(only); break;
         case "fold": ShoulderFoldTests.Run(only); break;
         case "acts": ActTests.Run(only); break;
         case "slap": SlapTests.Run(only); break;

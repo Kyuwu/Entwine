@@ -21,14 +21,15 @@ internal sealed partial class PartsEditor
     internal sealed class InStepRowSeen
     {
         public bool Drawn;
-        public string Status = string.Empty;
-        public Vector2 SyncAt, LineUpAt, FoldAt;
+        public string Status = string.Empty, AdjustStatus = string.Empty;
+        public Vector2 SyncAt, LineUpAt;
         public float SyncX = float.NaN, LineUpX = float.NaN;
         public bool SyncLit, LineUpLit, SyncPressable, LineUpPressable;
         public bool NudgesShown;
         public Vector2[] NudgeAt = new Vector2[8];
         public Vector2 HalfTurnAt, ExactAt, ResetAt;
-        public float MoverEnds, ExactBegins;
+        public Vector2[] WhoAt = new Vector2[3];
+        public float WhoEnds, BesideBegins;
     }
 
     /// <summary> How fast this character's looping animations play, on Body: set here for the user and their own companions, out or not. </summary>

@@ -195,7 +195,6 @@ internal sealed class ToyService : IDisposable
             var entering = 0f;
             foreach (var plug in runtime.Plugs)
                 entering = MathF.Max(entering, plug.DepthFraction * plug.Weight);
-
             var touched = 0f;
             foreach (var spot in runtime.Spots)
             {
@@ -220,7 +219,10 @@ internal sealed class ToyService : IDisposable
             var petted = Math.Clamp(MathF.Max(runtime.PetPulse, runtime.PetPeak) / LinkEngine.PetMost, 0f, 1f);
             runtime.PetPeak = 0f;
 
-            var feel = new ToyFeel(entered, (entered - lastEntered) / dt, entering, (entering - lastEntering) / dt, touched, holding,
+            // An animation that stands still with nothing begun: a toy does not run for where the plug happens to stand. What is remembered stays as it is, so the
+            // moment it begins, or stands still again, is no stroke of its own.
+            var waits = runtime.Waits;
+            var feel = new ToyFeel(waits ? 0f : entered, waits ? 0f : (entered - lastEntered) / dt, waits ? 0f : entering, waits ? 0f : (entering - lastEntering) / dt, touched, holding,
                 runtime.HugPartner != null ? runtime.HugWeight : 0f, runtime.GrabbedLevel, petted);
             lastEntered = entered;
             lastEntering = entering;

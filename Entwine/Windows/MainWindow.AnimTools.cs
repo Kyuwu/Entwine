@@ -16,7 +16,7 @@ internal sealed partial class MainWindow
         AnimEffectsTip = "What an animation shows besides the two of you, such as lights, smoke or something in a hand.",
         ShotDriftTip = "The good shot swings slowly to and fro round you. For videos.",
         FinalThrustTip = "Toward a climax an animation for two lets a stroke end in deep just as it begins, and stays there until Again. With Pull out it stays just outside.",
-        PauseOutsideTip = "An animation for two waits just outside until one of you picks a place in the intimate menu, and again whenever Outside is picked. With a pair both of you need this on.";
+        PauseOutsideTip = "An animation for two starts standing still until one of you picks a place in the intimate menu, and waits just outside whenever Outside is picked. With a pair both of you need this on.";
 
     private const string ToolsPopup = "anim-tools";
 

@@ -303,11 +303,13 @@ internal sealed class AnimPlay
     public (int Count, string Most, float Degrees) EditsOn(int person) => poses[person].Edits;
 
     /// <summary> Tells the engine what a body is shown in this frame, after it was laid or was not. </summary>
-    public void Tell(int person, Member member, bool laid)
+    /// <param name="waits"> It stands still with nothing begun yet: its faces wait with it, and begin as it does. </param>
+    /// <param name="still"> It stands still, whatever has begun. </param>
+    public void Tell(int person, Member member, bool laid, bool waits = false, bool still = false)
     {
         var motion = laid ? poses[person].Motion?.Motion : null;
-        (member.Laid, member.Animated, member.Everyday) = (laid, motion != null, laid && everyday[person]);
-        member.FaceCue = motion is { Faces.Count: > 0 } ? ClipFaces.At(motion.Faces, Now(person)) : string.Empty;
+        (member.Laid, member.Animated, member.Everyday, member.Waits, member.Still) = (laid, motion != null, laid && everyday[person], motion != null && waits, motion != null && (still || waits));
+        member.FaceCue = motion is { Faces.Count: > 0 } && !waits ? ClipFaces.At(motion.Faces, Now(person)) : string.Empty;
     }
 
     /// <summary> How long somebody takes until they begin again, on a clock on which the longest part of all takes <paramref name="longest"/> seconds. One that goes into that nearly a whole number

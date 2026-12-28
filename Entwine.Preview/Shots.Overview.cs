@@ -11,7 +11,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary> The Overview tab: the first run with no pairs, trying alone, the person cards with their rows and pills, and why nothing goes in, with the button that fixes it. </summary>
+/// <summary> The Overview tab: the first run with no pairs, trying alone, the large card and the tiles, and why nothing goes in, with the button that fixes it. What it does with an animation is in <see cref="OverviewMoments"/>. </summary>
 internal static partial class Shots
 {
     /// <summary> Returns how many of the checks failed. </summary>
@@ -40,11 +40,9 @@ internal static partial class Shots
         Shoot("overview-first-run-430", first, new Vector2(430, 760));
         Check($"no pairs yet: the Pair with a friend card, with the pairing switch, the button for the target and what they need (\"{seen.PairButton}\", \"{seen.PairLine}\")",
             seen is { PairCard: true, PairButton: "Pair with my target", PairLine: "Target a friend first." });
-        var own = seen.Cards.FirstOrDefault();
-        Check($"the user's own card comes first, short, with no X (\"{own?.Line}\")",
-            own is { Own: true, Close: false, Edit: false } && own.Name == "Aria Vale" && own.Rows.Count == 0);
-        Check($"nobody else: it says how others come in (\"{seen.EmptyLine}\"), and the header that Entwine is off (\"{MainWindow.HeaderSeen}\")",
-            seen is { Empty: true, EmptyLine: "Pairs and companions show up here when they are close." } && MainWindow.HeaderSeen == "Switched off. Nothing moves.");
+        Check($"nobody else: the card is about the user alone (\"{seen.Now.Name}\", \"{seen.Now.Line}\"), the user's own switches are under it ({string.Join(", ", seen.Chips.Select(c => c.Label))}), and the header says that Entwine is off (\"{MainWindow.HeaderSeen}\")",
+            seen is { Now: { Name: "Just you", Line: "Entwine is off.", Buttons.Count: 0 }, Own: "Aria Vale", Tiles.Count: 0 } && seen.Chips.Select(c => c.Label).SequenceEqual(["Hands", "Hug", "Kiss"])
+            && MainWindow.HeaderSeen == "Switched off. Nothing moves.");
         fresh.Config.Enabled = true;
         OverviewOf(first, new Vector2(470, 760));
         Check($"switched on with nobody close, the header says so in words (\"{MainWindow.HeaderSeen}\")", MainWindow.HeaderSeen == "Nobody close");
@@ -55,69 +53,57 @@ internal static partial class Shots
         Check($"pairing on but nobody targeted: the button waits and says why (\"{offPairing.PairLine}\")", offPairing is { PairCard: true, PairButton: "Pair with my target" } && offPairing.PairLine.Length > 0);
         fresh.Config.PairingEnabled = false;
 
-        // Nobody close: the user's own character is in all the same.
         fresh.Config.Enabled = true;
         fresh.Add("Aria Vale", FakeCharacter.WithPlug(Vector3.Zero, 0f), SetupSource.Mine);
         fresh.Play(30);
         var alone = OverviewOf(first, new Vector2(470, 760));
         Shoot("overview-alone", first, new Vector2(470, 760));
-        Check($"nobody close: the own card says nothing goes on (\"{alone.Cards.FirstOrDefault()?.Line}\")",
-            alone.Cards.FirstOrDefault() is { Own: true, Line: "Nothing going on." });
+        Check($"nobody close: the card says so (\"{alone.Now.Line}\")", alone.Now is { Name: "Just you", Line: "Nobody else is near." });
 
         // One part off after an error: said in a card of its own, and the rest of the page is there as ever.
         typeof(Deformer).GetProperty(nameof(Deformer.PartOff))!.SetValue(fresh.Deformer, "Kissing");
         var partOff = OverviewOf(first, new Vector2(470, 760));
         Shoot("overview-part-off", first, new Vector2(470, 760));
-        Check("one part off after an error: the user's own card is there all the same", partOff.Cards.FirstOrDefault() is { Own: true, Line: "Nothing going on." });
+        Check("one part off after an error: the page is there all the same", partOff.Now is { Name: "Just you", Line: "Nobody else is near." });
         typeof(Deformer).GetProperty(nameof(Deformer.PartOff))!.SetValue(fresh.Deformer, null);
 
         // A scene with a pair, one set up by hand and one not using Entwine.
         var game = Populated();
         game.Config.AdultContent = true;
         var main = new MainWindow(game.Plugin);
-        var unpicked = OverviewOf(main, new Vector2(470, 1100)).Cards.FirstOrDefault();
-        Check($"before What I do is picked, the own card says not picked, not Both, and the pill opens Body ({string.Join(", ", unpicked?.Pills ?? [])})",
-            unpicked is { Own: true, PillOpensBody: true } && unpicked.Pills.SequenceEqual(["you", MainWindow.NotPicked]));
+        var unpicked = OverviewOf(main, new Vector2(470, 760));
+        Check($"before What I do is picked, the user's own line says not picked, not Both (\"{unpicked.Role}\")", unpicked.Role == MainWindow.NotPicked);
         PlayRoles.Choose(game.Config.SetupFor("Aria Vale"), PlayRole.Both);
         game.Play(10);
-        var full = OverviewOf(main, new Vector2(470, 1100));
-        Shoot("overview-scene", main, new Vector2(470, 1100));
-        Shoot("overview-scene-430", main, new Vector2(430, 1100));
-        Shoot("overview-scene-large", main, new Vector2(470, 1100) * 1.5f, 1.5f);
-        Check($"with pairs there is no Pair with a friend card", !full.PairCard);
+        var full = OverviewOf(main, new Vector2(470, 760));
+        Shoot("overview-scene", main, new Vector2(470, 760));
+        Shoot("overview-scene-430", main, new Vector2(430, 760));
+        Shoot("overview-scene-large", main, new Vector2(470, 760) * 1.5f, 1.5f);
+        Check("with pairs there is no Pair with a friend card", !full.PairCard);
         Check($"the header says who is here in words, not a count of links (\"{MainWindow.HeaderSeen}\")",
             MainWindow.HeaderSeen.StartsWith("With ", StringComparison.Ordinal) || MainWindow.HeaderSeen.StartsWith("Holding hands with ", StringComparison.Ordinal) || MainWindow.HeaderSeen.StartsWith("Hugging ", StringComparison.Ordinal));
-        Check($"the user's own card first, with its role pill: Both on a body with only a penis says gives ({string.Join(", ", full.Cards.FirstOrDefault()?.Pills ?? [])})",
-            full.Cards.FirstOrDefault() is { Own: true, Close: false } mine && mine.Pills.SequenceEqual(["you", "giver"]));
-        var mira = full.Cards.Find(card => card.Name == "Mira Sol");
-        Check($"a pair's card: Paired and what they do, rows for holding hands, a hug and sex, no Edit ({Describe(mira)})",
-            mira is { Edit: false } && mira.Pills.Contains("Paired") && mira.Pills.Count == 2 && Labels(mira).Take(3).SequenceEqual(["Hold hands", "Hug", "Sex"]));
-        var brio = full.Cards.Find(card => card.Name == "Brio Two");
-        Check($"one set up by hand: Only on your screen, with Edit ({Describe(brio)})", brio is { Edit: true } && brio.Pills.Contains("Only on your screen") && !brio.Pills.Contains("Only on my screen"));
-        var nym = full.Cards.Find(card => card.Name == "Nym Tavi");
-        Check($"one not using Entwine says so in words ({Describe(nym)})", nym != null && nym.Pills.Contains("Not using Entwine"));
+        Check($"the user's own line says what they do: Both on a body with only a penis says giver (\"{full.Role}\")", full.Role == "giver");
+        Check($"the card is about who holds on to the user, with what goes on and no more ({Describe(full.Now)})", full.Now is { Name: "Brio Two" or "Mira Sol", On.Count: > 0 } && full.Now.Why.Length == 0);
+        Check($"everybody else who can do something has a tile, with who they are to the user ({string.Join("; ", full.Tiles.Select(Describe))})",
+            full.Tiles is [{ Name: "Mira Sol" or "Brio Two", Wrong: false, Home: false }] && full.Tiles[0].Name != full.Now.Name);
+        Check($"one without Entwine is a quiet line, not a tile ({string.Join("; ", full.Aside)})", full.Aside.SequenceEqual(["Without Entwine: Nym"]) || full.Aside.SequenceEqual(["Away: Nym"]));
         string[] numbers = ["%", " cm", "degrees"];
-        var said = full.Cards.SelectMany(card => card.Rows.Select(row => row.Status).Append(card.Why).Append(card.Free)).ToList();
-        Check($"no numbers on the cards: no %, cm or degrees ({string.Join(" | ", said.Where(s => numbers.Any(s.Contains)))})", !said.Any(s => numbers.Any(s.Contains)));
-        Check($"what is free goes on one muted line ({string.Join(" | ", full.Cards.Select(card => card.Free).Where(f => f.Length > 0))})",
-            full.Cards.Where(card => card.Free.Length > 0).All(card => card.Free.StartsWith("Free: ", StringComparison.Ordinal)));
+        var said = full.Tiles.Select(tile => tile.Words).Concat(full.Now.On).Append(full.Now.Line).ToList();
+        Check($"no numbers in what goes on: no %, cm or degrees ({string.Join(" | ", said.Where(s => numbers.Any(s.Contains)))})", !said.Any(s => numbers.Any(s.Contains)));
 
         game.Config.AdultContent = false;
-        var everyday = OverviewOf(main, new Vector2(470, 1100));
-        Shoot("overview-scene-everyday", main, new Vector2(470, 1100));
-        Check($"with adult content off: no Sex row and no role pill anywhere ({string.Join("; ", everyday.Cards.Select(Describe))})",
-            everyday.Cards.All(card => !Labels(card).Contains("Sex") && !card.Pills.Any(p => p is "giver" or "receiver" or "both" or "just touch")));
+        var everyday = OverviewOf(main, new Vector2(470, 760));
+        Shoot("overview-scene-everyday", main, new Vector2(470, 760));
+        Check($"with adult content off: no word on what anybody does in play for adults, and nothing of sex ({Describe(everyday.Now)}; \"{everyday.Role}\")",
+            everyday.Role.Length == 0 && everyday.Now.Pills.Count == 0 && !everyday.Now.On.Any(w => w.Contains(" in ", StringComparison.Ordinal)) && everyday.Now.Why.Length == 0);
         game.Config.AdultContent = true;
 
-        // Switched off: nothing can move, so no card says what goes on, what could, or why not.
+        // Switched off: nothing can move, so nothing says what goes on, or offers anything.
         game.Config.Enabled = false;
-        var off = OverviewOf(main, new Vector2(470, 1100));
-        Shoot("overview-off", main, new Vector2(470, 1100));
-        var live = off.Cards.Where(card => card.Why.Length > 0 || card.Rows.Any(row => row.Label is "Sex" or "Hold hands" or "Hug"
-            || row.Status == "now" || row.Status.StartsWith("walk side by side", StringComparison.Ordinal))).Select(Describe).ToList();
-        Check($"switched off: no card has live rows or a why-not, and the own card says Entwine is off ({string.Join("; ", live)}; \"{off.Cards.FirstOrDefault()?.Line}\")",
-            live.Count == 0 && off.Cards.FirstOrDefault() is { Own: true, Line: "Entwine is off." }
-            && off.Cards.Where(card => !card.Own && card.Name != "Nym Tavi").All(card => card.Rows.Any(row => row.Status == "Entwine is off.")));
+        var off = OverviewOf(main, new Vector2(470, 760));
+        Shoot("overview-off", main, new Vector2(470, 760));
+        Check($"switched off: the card says so and has no buttons, nothing goes on, and the tiles only say who they are ({Describe(off.Now)}; {string.Join("; ", off.Tiles.Select(Describe))})",
+            off.Now is { Line: "Entwine is off.", Buttons.Count: 0, On.Count: 0, Why: "" } && off.Tiles.All(tile => tile.Words is "paired with you" or "only on your screen"));
         game.Config.Enabled = true;
 
         // Taken out, brought back, then another taken out: the line names the one out now.
@@ -134,34 +120,39 @@ internal static partial class Shots
         party.Deformer.Remove(party.Deformer.Find("Brio Two")!, byUser: true);
         party.Play(10);
         var outBrio = OverviewOf(leftWindow, new Vector2(470, 1100)).LeftOut;
-        Check($"taken out: the line names who is out now, after Bring back too (\"{outMira}\", \"{none}\", \"{outBrio}\")",
+        Check($"taken out: the line names who is out now, after they were brought back too (\"{outMira}\", \"{none}\", \"{outBrio}\")",
             outMira.Contains("Mira Sol", StringComparison.Ordinal) && none.Length == 0
             && outBrio.Contains("Brio Two", StringComparison.Ordinal) && !outBrio.Contains("Mira Sol", StringComparison.Ordinal));
 
-        // Both only give, a step apart: the card says why, with the button that changes the user's own.
+        // Both only give, a step apart: the card says why only while one of them plays an emote, with the button that changes the user's own; the Intimate tab says it either way.
         var giving = TouchScene(mine: setup => PlayRoles.Choose(setup, PlayRole.Give), juno: setup => PlayRoles.Choose(setup, PlayRole.Give));
         giving.Config.AdultContent = true;
         giving.Config.IntimateMode = true;
         giving.Play(10);
         var why = new MainWindow(giving.Plugin);
-        var both = OverviewOf(why, new Vector2(470, 760));
+        var talk = OverviewOf(why, new Vector2(470, 760)).Now;
+        giving.Deformer.Find(Juno)!.Looping = true;
+        var both = OverviewOf(why, new Vector2(470, 760)).Now;
         Shoot("overview-why-both-give", why, new Vector2(470, 760));
-        var juno = both.Cards.Find(card => card.Name == Juno);
-        Check($"both only give: one line says so, with Change mine ({Describe(juno)})",
-            juno is { Why: "You are both Giver. One of you picks Receiver or Both.", WhyButton: "Change mine" } && juno.Pills.Contains("giver"));
+        giving.Deformer.Find(Juno)!.Looping = false;
+        Check($"both only give: nothing of it while they only stand there (\"{talk.Why}\"), and one line with Change mine once one plays an emote ({Describe(both)})",
+            talk.Why.Length == 0 && both is { Name: Juno, Why: "You are both Giver. One of you picks Receiver or Both.", WhyButton: "Change mine" } && both.Pills.Contains("giver"));
         why.Show(MainWindow.Tab.Intimate);
         RowsOf(why, new Vector2(470, 900));
         Check($"the Intimate tab says the same for the one closest (\"{IntimatePanel.StatusSeen}\")", IntimatePanel.StatusSeen == "You are both Giver. One of you picks Receiver or Both.");
         Shoot("intimate-status-why", why, new Vector2(470, 520));
 
-        var hugsOff = TouchScene(mine: setup => setup.Hugs = false, juno: setup => setup.Hugs = true);
-        var hugCard = OverviewOf(new MainWindow(hugsOff.Plugin), new Vector2(470, 760)).Cards.Find(card => card.Name == Juno);
-        Check($"hugs off for the user: the Hug row says so, with Turn on ({Describe(hugCard)})",
-            hugCard != null && hugCard.Rows.Exists(row => row is { Label: "Hug", Status: "off for you", Button: "Turn on" }));
-        var junoOff = TouchScene(mine: setup => setup.Hugs = true, juno: setup => setup.Hugs = false);
-        var theirsOff = OverviewOf(new MainWindow(junoOff.Plugin), new Vector2(470, 760)).Cards.Find(card => card.Name == Juno);
-        Check($"hugs off for them: the Hug row names them, with no button ({Describe(theirsOff)})",
-            theirsOff != null && theirsOff.Rows.Exists(row => row is { Label: "Hug", Status: "Juno has hugs off", Button: "" }));
+        var junoOff = TouchScene(mine: setup => (setup.Hugs, setup.Kiss) = (true, true), juno: setup => setup.Hugs = setup.HugBehind = setup.HugSide = setup.Kiss = false);
+        var theirsOff = OverviewOf(new MainWindow(junoOff.Plugin), new Vector2(470, 760)).Now;
+        Check($"hugs and kisses off for them: their menu says so (\"{theirsOff.Off}\")", theirsOff.Off == "Juno has hugs and kisses off.");
+        var otherWays = TouchScene(mine: setup => (setup.Hugs, setup.HugBehind, setup.Kiss) = (false, true, false), juno: setup => (setup.Hugs, setup.HugBehind, setup.HugSide) = (true, false, false));
+        var ways = OverviewOf(new MainWindow(otherWays.Plugin), new Vector2(470, 760));
+        Check($"only From behind on for the user: Hug is on for them, and that the other one has another kind is said (\"{ways.Now.Off}\")",
+            ways.Chips.Exists(c => c is { Label: "Hug", On: true }) && ways.Now.Off == "Juno has other kinds of hugs on than you.");
+
+        var (more, wrong) = OverviewMoments();
+        passed += more;
+        failed += wrong;
 
         // Setting up by hand is only in Settings, Help and fixes, behind Developer tools and its own switch.
         var settings = new SettingsWindow(game.Plugin);
@@ -181,11 +172,11 @@ internal static partial class Shots
         return failed;
     }
 
-    private static List<string> Labels(MainWindow.OverviewSeen.CardSeen? card) => card?.Rows.Select(row => row.Label).ToList() ?? [];
+    private static string Describe(MainWindow.OverviewSeen.PersonSeen card)
+        => $"{card.Name} [{string.Join(", ", card.Pills)}] \"{card.Line}\" {string.Join(", ", card.On)} ({string.Join(", ", card.Buttons.Select(b => b.May ? b.Label : $"no {b.Label}"))})"
+            + (card.Story.Length > 0 ? $" \"{card.Story}\"" : string.Empty) + (card.Why.Length > 0 ? $" why: {card.Why} [{card.WhyButton}]" : string.Empty);
 
-    private static string Describe(MainWindow.OverviewSeen.CardSeen? card)
-        => card == null ? "no card" : $"{card.Name} [{string.Join(", ", card.Pills)}] {string.Join("; ", card.Rows.Select(r => $"{r.Label}: {r.Status}{(r.Button.Length > 0 ? $" [{r.Button}]" : string.Empty)}"))}"
-                                      + (card.Why.Length > 0 ? $" why: {card.Why} [{card.WhyButton}]" : string.Empty) + (card.Free.Length > 0 ? $" {card.Free}" : string.Empty) + (card.Edit ? " Edit" : string.Empty);
+    private static string Describe(MainWindow.OverviewSeen.TileSeen tile) => $"{tile.Name}: {tile.Words}{(tile.Wrong ? " (!)" : string.Empty)}";
 
     /// <summary> Draws a window on the Overview tab a few frames, as <see cref="Shoot"/> does, and returns what the tab showed in the last. </summary>
     private static MainWindow.OverviewSeen OverviewOf(Window window, Vector2 size)

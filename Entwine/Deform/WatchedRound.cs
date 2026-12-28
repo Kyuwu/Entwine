@@ -33,7 +33,7 @@ internal static class RoundWire
         /// <summary> Sync keeps their looping animation in step with that of whoever they are with, on their own screen: by itself in a round, or since a press. </summary>
         InStep = 32,
 
-        /// <summary> Their last thrust is on, and where it ends the two rest after the climax until they go on (since 1.9.3). An Entwine from before says nothing of it: there the animation
+        /// <summary> Their last thrust is on, and where it ends the two rest after the climax until they go on (since 1.10.0). An Entwine from before says nothing of it: there the animation
         /// goes on slowly. </summary>
         Rests = 64,
 
@@ -43,7 +43,7 @@ internal static class RoundWire
         All = Gives | Out | Rocks | Thrusts | Alone | InStep | Rests | Loops,
     }
 
-    /// <summary> Byte 29 (1.9.3): their animation stands still outside until one of the two picks a place. An Entwine from before reads nothing from this number: there the animation goes on. </summary>
+    /// <summary> Byte 29 (1.10.0): their animation stands still outside until one of the two picks a place. An Entwine from before reads nothing from this number: there the animation goes on. </summary>
     private const byte PausedMark = 4;
 
     public static void Write(Span<byte> record, IntimateWire.Says says, in IntimateShared flow, Has has, uint with)
@@ -185,7 +185,8 @@ internal sealed class WatchedRound
         var times = Times = flow.Times(now);
         var pulled = (Has & RoundWire.Has.Out) != 0 && (times.Phase is IntimatePhase.Climax or IntimatePhase.After
             || ((times.Phase == IntimatePhase.Build || (times.Phase == IntimatePhase.Flow && times.Leading)) && times.StageLength - times.StageTime <= IntimateState.PullOutLead));
-        keepsOut = goes && gives && (Paused || (Pick == SocketPick.Outside && !mouth) || pulled);
+        // Standing still with nothing picked yet it is where the animation has it; kept out only while Outside is picked, or pulled out.
+        keepsOut = goes && gives && ((Pick == SocketPick.Outside && (Paused || !mouth)) || pulled);
         return true;
     }
 }

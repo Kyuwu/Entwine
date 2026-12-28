@@ -97,7 +97,7 @@ internal static partial class Shots
         Shoot("alone-only-470", Settle(AnimTab(new PretendStage(ones)), AnimSize), AnimSize);
         Shoot("alone-only-900", Settle(AnimTab(new PretendStage(ones)), new Vector2(900, 660)), new Vector2(900, 660));
         Shoot("alone-only-dances-470", Settle(AnimTab(new PretendStage(ones.Where(a => a.Tile.Kind.Folder == AnimFolder.Dances))), AnimSize), AnimSize);
-        Shoot("alone-few-470", Settle(AnimTab(new PretendStage(MadeUpAnims.Tiles().Take(7).Concat(MadeUpAnims.Solos()))), AnimSize), AnimSize);
+        Shoot("alone-few-470", Settle(AnimTab(new PretendStage(MadeUpAnims.Tiles().Take(6).Concat(MadeUpAnims.Solos()))), AnimSize), AnimSize);
         var some = new PretendStage(MadeUpAnims.Tiles().Concat(ones), "Waltz", "Robot");
         some.Played(["Twirl", "Waltz"]);
         Shoot("alone-few-couples-470", Settle(AnimTab(some), AnimSize), AnimSize);
@@ -217,7 +217,7 @@ internal static partial class Shots
         Check($"nothing but these two: two folders ({string.Join(", ", Opens(ones))})", Opens(ones).SequenceEqual(["Dances", "Solo"]));
         Check("only one of the two: no folder, but what is in it", Opens(ones.Where(a => a.Tile.Kind.Folder == AnimFolder.Dances)).Contains("Shuffle"));
         Check($"a dozen for two beside them are the cuddles ({string.Join(", ", Opens(few.Concat(ones)))})", Opens(few.Concat(ones)).SequenceEqual(["Cuddles", "Dances", "Solo"]));
-        Check("a few of each are one wall", Opens(few.Take(7).Concat(MadeUpAnims.Solos())).Contains("Slow dance"));
+        Check("a few of each are one wall", Opens(few.Take(6).Concat(MadeUpAnims.Solos())).Contains("Slow dance"));
 
         Console.WriteLine($"the Animations tab, for one person: {passed} passed, {failed} failed");
         return failed;

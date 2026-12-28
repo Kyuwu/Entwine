@@ -94,7 +94,7 @@ internal static partial class Shots
             RowsOf(main, new Vector2(470, 900));
             var tab = IntimatePanel.StatusSeen;
             main.Show(MainWindow.Tab.Overview);
-            return (tab, OverviewOf(main, new Vector2(470, 900)).Cards.Find(card => card.Name == "Juno Reed")?.Why ?? "no card");
+            return (tab, OverviewOf(main, new Vector2(470, 900)).Now is { Name: "Juno Reed" } card ? card.Why : "no card");
         }
 
         var (stands, tries, plays) = (Says(false, false), Says(true, false), Says(true, true));

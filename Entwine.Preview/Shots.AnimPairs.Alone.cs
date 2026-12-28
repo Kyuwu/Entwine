@@ -164,7 +164,7 @@ internal static partial class Shots
         m.Log.Clear();
         a.Click(AloneLate, m);
         yield return Evening.For(6.0);
-        e.Check("with it off from the start she never sees any of it", !m.Partner.Editor.Laid && a.Playing && m.Log.Exists(line => line.Contains("it is for adults, and adult content is off", StringComparison.Ordinal)));
+        e.Check("with it off from the start she never sees any of it", !m.Partner.Editor.Laid && a.Playing && m.Log.Exists(line => line.Contains("it is for adults, and that is off here", StringComparison.Ordinal)));
 
         a.Click(AloneShuffle, m);
         yield return new Wait(() => m.Partner.Editor.Laid, 12.0);

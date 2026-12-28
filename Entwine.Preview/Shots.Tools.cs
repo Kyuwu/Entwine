@@ -55,7 +55,7 @@ internal static partial class Shots
         tools.SyncTip = companion ? ToolsView.SyncWords + "\nOnly on your screen." : SyncReady;
         var line = tools.LineUp;
         (line.May, line.Both, line.Alone, line.Partner, line.WhyNot) = (true, !companion, companion, ToolsView.FirstName(partner), string.Empty);
-        (line.Place, line.Mover) = ((_, _) => { }, _ => { });
+        (line.Partner, line.Place, line.Mover) = (ToolsView.FirstName(partner), (_, _) => { }, _ => { });
     }
 
     /// <summary> On a lap, face to face: 22 cm ahead, 12 cm up, turned round. </summary>
@@ -89,7 +89,7 @@ internal static partial class Shots
             ("intimate-menu-tools-6-adjust-open", "6  Adjust, just turned on", ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.LineUp.Real, t.NudgesOpen, t.ToolNote, t.ToolNoteFresh) = (true, Lap, Lap, true, "Adjust is on.", true))),
             ("intimate-menu-tools-7-adjust-folded", "7  Adjust, rows hidden", ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, Nudged, false))),
             ("intimate-menu-tools-8-companion-your-screen-only", "8  Companion, lined up", ToolsMoment(t => (t.LineUp.On, t.LineUp.Companion, t.LineUp.Real, t.NudgesOpen) = (true, true, Lap, true), partner: "Lina Faye", paired: false)),
-            ("intimate-menu-tools-9-let-go", "9  Let go by itself", ToolsMoment(t => (t.LineUp.Ended, t.ToolNote, t.ToolNoteFresh) = ("you moved", ToolsView.NoteFor(IntimateMove.LetGo, IntimateBy.Nobody, "Mira Sol", "you moved"), false))),
+            ("intimate-menu-tools-9-let-go", "9  Let go by itself", ToolsMoment(t => (t.LineUp.Ended, t.LastMove, t.ToolNote, t.ToolNoteFresh) = ("you moved", IntimateMove.LetGo, ToolsView.NoteFor(IntimateMove.LetGo, IntimateBy.Nobody, "Mira Sol", "you moved"), false))),
             ("intimate-menu-tools-10-climax-dim", "10  During the climax", ToolsMoment(t =>
             {
                 (t.MaySync, t.SyncTip) = (false, "Not during the climax.");
@@ -243,6 +243,7 @@ internal static partial class Shots
     {
         public readonly List<string> Said = new();
         public readonly List<(LineUpAxis Axis, int Way, LineUpStep Step)> Nudges = new();
+        public readonly List<LineUpWho> Movers = new();
 
         /// <summary> Wires a view's buttons to write here, and to change the view as the plugin would. </summary>
         public void Wire(ToolsView tools)
@@ -273,6 +274,11 @@ internal static partial class Shots
             {
                 Said.Add(done ? "P" : "p");
                 tools.LineUp.Offset = offset.Clamped().Quantized();
+            };
+            tools.LineUp.Mover = who =>
+            {
+                Movers.Add(who);
+                tools.LineUp.Who = who;
             };
         }
 
@@ -584,12 +590,12 @@ internal static partial class Shots
             ("partner-lined-up", t =>
             {
                 Ready(t, Juno);
-                (t.LineUp.On, t.NudgesOpen, t.ToolNote, t.ToolNoteFresh, t.PressNumber) = (true, false, ToolsView.NoteFor(IntimateMove.LinedUp, IntimateBy.Them, Juno), true, 1);
+                (t.LineUp.On, t.NudgesOpen, t.ToolNote, t.LastMove, t.ToolNoteFresh, t.PressNumber) = (true, false, ToolsView.NoteFor(IntimateMove.LinedUp, IntimateBy.Them, Juno), IntimateMove.LinedUp, true, 1);
             }, 600f),
             ("let-go", t =>
             {
                 Ready(t, Juno);
-                (t.LineUp.Ended, t.ToolNote, t.ToolNoteFresh) = ("you moved", ToolsView.NoteFor(IntimateMove.LetGo, IntimateBy.Nobody, Juno, "you moved"), false);
+                (t.LineUp.Ended, t.LastMove, t.ToolNote, t.ToolNoteFresh) = ("you moved", IntimateMove.LetGo, ToolsView.NoteFor(IntimateMove.LetGo, IntimateBy.Nobody, Juno, "you moved"), false);
             }, 560f),
         };
 
@@ -655,8 +661,8 @@ internal static partial class Shots
         }
     }
 
-    /// <summary> Draws a window a few frames and returns Juno's card on the Overview tab and its Sync and Line up row as the last frame drew them. </summary>
-    private static (MainWindow.OverviewSeen.CardSeen? Card, PartsEditor.InStepRowSeen InStep) CardSeen(ToolsRig rig)
+    /// <summary> Draws a window a few frames and returns the large card of the Overview tab, which is about Juno, and its Sync and Adjust as the last frame drew them. </summary>
+    private static (MainWindow.OverviewSeen.PersonSeen Card, PartsEditor.InStepRowSeen InStep) CardSeen(ToolsRig rig)
     {
         var overview = new MainWindow.OverviewSeen();
         var seen = new PartsEditor.InStepRowSeen();
@@ -673,12 +679,14 @@ internal static partial class Shots
             PartsEditor.InStepSeen = null;
         }
 
-        return (overview.Cards.Find(card => card.Name == Juno), seen);
+        return (overview.Now, seen);
     }
 
-    /// <summary> The rows of a card but its Sync and Line up row, in a line, to compare. </summary>
-    private static string OtherRows(MainWindow.OverviewSeen.CardSeen? card)
-        => card == null ? "no card" : string.Join("; ", card.Rows.Where(r => r.Label != "Emotes").Select(r => $"{r.Label} \"{r.Status}\" {r.Button}"));
+    /// <summary> What the card says besides Sync and Adjust, in a line, to compare. </summary>
+    private static string OtherRows(MainWindow.OverviewSeen.PersonSeen card)
+        => string.Join("; ", card.Buttons.Select(b => b.Label).Where(label => !InStepButtons.Contains(label)).Concat(card.On).Prepend(card.Line).Prepend(card.Name));
+
+    private static readonly string[] InStepButtons = ["Sync", "Synced", "Adjust", "Done"];
 
     private static void ToolsCardChecks()
     {
@@ -695,7 +703,7 @@ internal static partial class Shots
                     var (card, nobody) = CardSeen(rig);
                     before = OtherRows(card);
                     ToolsCheck($"card at {scale * 100f:0} %: while neither loops and nothing was pressed, the card has no Sync or Line up, and no line for them ({before})",
-                        card != null && !nobody.Drawn && !card.Tools && !card.Rows.Exists(r => r.Label == "Emotes"));
+                        card.Name == Juno && !nobody.Drawn && !card.Buttons.Exists(b => InStepButtons.Contains(b.Label)));
                 }
 
                 var (_, readyMain, readyTools) = InStepScene(t => Ready(t, Juno));
@@ -704,8 +712,8 @@ internal static partial class Shots
                 {
                     var (card, ready) = CardSeen(rig);
                     var right = 20f + size.X - 14f * scale;
-                    ToolsCheck($"card at {scale * 100f:0} %: while one loops, Sync and Line up sit at the right of the card, Sync first, both inside it (Sync {ready.SyncX:F0}, Line up {ready.LineUpX:F0}, card ends {right:F0})",
-                        ready is { Drawn: true, SyncPressable: true, LineUpPressable: true } && ready.SyncX < ready.LineUpX && ready.LineUpAt.X < right && ready.SyncX > 20f + size.X * 0.5f);
+                    ToolsCheck($"card at {scale * 100f:0} %: while one loops, Sync and Adjust are in the line of buttons, Sync first, both inside the card (Sync {ready.SyncX:F0}, Line up {ready.LineUpX:F0}, card ends {right:F0})",
+                        ready is { Drawn: true, SyncPressable: true, LineUpPressable: true } && MathF.Abs(ready.LineUpAt.Y - ready.SyncAt.Y) < 1f && ready.SyncX > 20f + 8f * scale && ready.LineUpX > ready.SyncAt.X && ready.LineUpAt.X < right);
                     ToolsCheck($"card at {scale * 100f:0} %: the other rows are the same with the row there ({OtherRows(card)} | {before})", OtherRows(card) == before);
                 }
 
@@ -721,10 +729,9 @@ internal static partial class Shots
                     ToolsCheck($"card at {scale * 100f:0} %: the rows above are the same whatever the Sync and Line up row shows ({OtherRows(card)} | {before})", OtherRows(card) == before);
 
                     var right = 20f + size.X - 14f * scale;
-                    var inside = lined.NudgeAt.All(p => p.X > 20f && p.X < right) && lined.ResetAt.X < right && lined.FoldAt.X < right && lined.FoldAt.X > lined.ResetAt.X;
-                    ToolsCheck($"card at {scale * 100f:0} %: a long name fits, cut short where it must (\"{lined.Status}\"), and the nudges, Reset and the chevron sit inside the card",
-                        lined.NudgesShown && inside && lined.LineUpLit && lined.Status.StartsWith("adjusting with Maxi", StringComparison.Ordinal)
-                        && lined.ExactAt.X < lined.ResetAt.X && lined.MoverEnds < lined.ExactBegins);
+                    var inside = lined.NudgeAt.All(p => p.X > 20f && p.X < right) && lined.ResetAt.X < right && lined.WhoAt.All(p => p.X > 20f && p.X < right);
+                    ToolsCheck($"card at {scale * 100f:0} %: a long name fits, cut short where it must (\"{lined.AdjustStatus}\"), and the nudges, who moves and Reset sit inside the card",
+                        lined.NudgesShown && inside && lined.LineUpLit && lined.AdjustStatus == "Both screens" && lined.HalfTurnAt.X < lined.ExactAt.X && lined.ExactAt.X < lined.ResetAt.X && lined.WhoEnds < lined.BesideBegins);
                 }
             }
 
@@ -736,25 +743,25 @@ internal static partial class Shots
             using (var rig = new ToolsRig(main, cardSize + new Vector2(40), new Vector2(20), cardSize, 1f, Palette.Entwine))
             {
                 var (_, row) = CardSeen(rig);
-                ToolsCheck($"card: someone close is named by first name (\"{row.Status}\")", row is { Status: "with Juno", SyncPressable: true, LineUpPressable: true });
+                ToolsCheck($"card: while nothing was pressed nothing is said beside the buttons (\"{row.Status}\")", row is { Status: "", SyncPressable: true, LineUpPressable: true });
 
                 var said = new List<string>();
                 foreach (var (move, by, why) in new[] { (IntimateMove.Synced, IntimateBy.Them, ""), (IntimateMove.LinedUp, IntimateBy.Them, ""), (IntimateMove.Synced, IntimateBy.You, ""), (IntimateMove.Adjusts, IntimateBy.Them, ""), (IntimateMove.LetGo, IntimateBy.Nobody, "you moved") })
                 {
-                    tools.ToolNote = ToolsView.NoteFor(move, by, Juno, why);
+                    (tools.ToolNote, tools.LastMove) = (ToolsView.NoteFor(move, by, Juno, why), move);
                     (_, row) = CardSeen(rig);
-                    said.Add(row.Status);
+                    said.Add(move == IntimateMove.Synced ? row.Status : row.AdjustStatus);
                 }
 
-                tools.ToolNote = string.Empty;
+                (tools.ToolNote, tools.LastMove) = (string.Empty, IntimateMove.None);
                 (_, row) = CardSeen(rig);
-                ToolsCheck($"card: the row says what the menu says of a press or a let-go, then who it is with again ({string.Join(" / ", said)} / {row.Status})",
-                    said.SequenceEqual(["Juno synced the animations.", "Juno lined you up.", "Animations synced.", "Juno turned on Adjust.", "Let go: you moved."]) && row.Status == "with Juno");
+                ToolsCheck($"card: the row says what the menu says of a press or a let-go, then nothing again ({string.Join(" / ", said)} / {row.Status})",
+                    said.SequenceEqual(["Juno synced the animations.", "Juno lined you up.", "Animations synced.", "Juno turned on Adjust.", "Let go: you moved."]) && row is { Status: "", AdjustStatus: "" });
                 rig.Click(row.SyncAt);
                 ToolsCheck("card: Sync reaches what it does once", calls.Take() == "S");
                 rig.Click(row.LineUpAt);
                 (_, row) = CardSeen(rig);
-                ToolsCheck($"card: Adjust reaches what it does once; lit, with the nudges open under it (\"{row.Status}\")", calls.Take() == "T" && row is { LineUpLit: true, NudgesShown: true, Status: "lined up with Juno" });
+                ToolsCheck($"card: Adjust reaches what it does once; lit, with the nudges open under it (\"{row.AdjustStatus}\")", calls.Take() == "T" && row is { LineUpLit: true, NudgesShown: true, AdjustStatus: "Both screens" });
 
                 for (var i = 0; i < 8; i++)
                     rig.Click(row.NudgeAt[i]);
@@ -764,10 +771,11 @@ internal static partial class Shots
 
                 tools.LineUp.Real = Lap;
                 rig.Click(row.NudgeAt[1]);
+                (_, row) = CardSeen(rig);
                 rig.Click(row.ResetAt);
                 ToolsCheck("card: Reset reaches what it does once", calls.Take() == "NR" && tools.LineUp.Offset == Lap);
                 rig.Click(row.ResetAt);
-                ToolsCheck("card: Reset where they really are already is dim and does nothing", calls.Take().Length == 0);
+                ToolsCheck("card: Reset where they really are already is gone", calls.Take().Length == 0 && CardSeen(rig).InStep.ResetAt == Vector2.Zero);
                 rig.Click(row.HalfTurnAt);
                 rig.Click(row.ExactAt);
                 ToolsCheck("card: the half turn and Line up reach what they do once", calls.Take() == "PL" && tools.LineUp.Exact);
@@ -786,12 +794,21 @@ internal static partial class Shots
                 calls.Take();
                 calls.Nudges.Clear();
 
-                rig.Click(row.FoldAt);
+                // Who moves: each choice reaches it once, and the one that is picked already does nothing.
                 (_, row) = CardSeen(rig);
-                ToolsCheck("card: the chevron hides the nudges, for the menu as well, and calls nothing", !tools.NudgesOpen && !row.NudgesShown && calls.Take().Length == 0);
-                rig.Click(row.FoldAt);
+                foreach (var at in row.WhoAt)
+                    rig.Click(at);
+                ToolsCheck($"card: a click on Both and on Me picks them, and on the one that moves already nothing ({string.Join(", ", calls.Movers)})", calls.Movers.SequenceEqual([LineUpWho.Both, LineUpWho.Me]) && calls.Take().Length == 0);
+                tools.LineUp.Who = LineUpWho.Them;
+
+                tools.LineUp.Offset = Nudged;
                 (_, row) = CardSeen(rig);
-                ToolsCheck("card: ...and shows them again", tools.NudgesOpen && row.NudgesShown && calls.Take().Length == 0);
+                rig.Click(row.LineUpAt);
+                (_, row) = CardSeen(rig);
+                ToolsCheck($"card: Done shuts the arrows, for the menu as well; what was moved stays, and the row says it (\"{row.AdjustStatus}\")", !tools.NudgesOpen && !row.NudgesShown && tools.LineUp.On && calls.Take().Length == 0 && row.AdjustStatus == "Juno 3 cm ahead, 2 cm left, 14\u00B0 left");
+                rig.Click(row.LineUpAt);
+                (_, row) = CardSeen(rig);
+                ToolsCheck("card: ...and Adjust shows them again", tools.NudgesOpen && row.NudgesShown && calls.Take().Length == 0);
 
                 (tools.MaySync, tools.LineUp.May) = (false, false);
                 (_, row) = CardSeen(rig);
@@ -799,7 +816,7 @@ internal static partial class Shots
                 rig.Click(row.LineUpAt);
                 for (var i = 0; i < 8; i++)
                     rig.Click(row.NudgeAt[i]);
-                ToolsCheck("card: dim, Sync, Line up and the nudges do nothing", calls.Take().Length == 0 && tools.LineUp.On && !row.SyncPressable && !row.LineUpPressable);
+                ToolsCheck("card: dim, Sync and the nudges do nothing, and Done only shuts the arrows", calls.Take().Length == 0 && tools.LineUp.On && !row.SyncPressable && !tools.NudgesOpen);
 
                 (tools.MaySync, tools.LineUp.May) = (true, true);
                 game.Config.Enabled = false;
@@ -807,8 +824,8 @@ internal static partial class Shots
                 (_, row) = CardSeen(rig);
                 rig.Click(row.SyncAt);
                 rig.Click(row.LineUpAt);
-                ToolsCheck($"card: with Entwine off both buttons are dim and do nothing, and the row says who it is for (\"{row.Status}\")",
-                    calls.Take().Length == 0 && !row.SyncPressable && !row.LineUpPressable && row.Status == "with Juno");
+                ToolsCheck($"card: with Entwine off there are no buttons, and the card says that it is off",
+                    calls.Take().Length == 0 && !row.Drawn && !row.SyncPressable && !row.LineUpPressable && CardSeen(rig).Card is { Line: "Entwine is off.", Buttons.Count: 0 });
                 tools.ToolNote = string.Empty;
                 game.Config.Enabled = true;
             }
@@ -821,7 +838,7 @@ internal static partial class Shots
                 ToolsCheck($"card: through the plugin, with nobody looping, the row stays away (\"{still.Status}\")", !still.Drawn);
                 realGame.Deformer.Find(Juno)!.Looping = true;
                 var (_, real) = CardSeen(rig);
-                ToolsCheck($"card: through the plugin the row comes once Juno loops (\"{real.Status}\")", real is { Drawn: true, Status: "with Juno" });
+                ToolsCheck($"card: through the plugin the row comes once Juno loops (\"{real.Status}\")", real is { Drawn: true, Status: "" });
             }
         }
         finally

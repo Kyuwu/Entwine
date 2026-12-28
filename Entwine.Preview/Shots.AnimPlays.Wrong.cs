@@ -421,13 +421,13 @@ internal static partial class Shots
             scene.Each = null;
             AnimCheck($"a click while walking: the tab says what it waits for (\"{header}\"), and once the user stands the two play", walks && header == "Stand still" && scene.Until(() => scene.Layer.Plays, 300) >= 0 && scene.Service.State == AnimState.Playing);
 
-            // On Overview nobody has nothing going on then.
-            var line = typeof(MainWindow).GetMethod("OwnLine", BindingFlags.NonPublic | BindingFlags.Instance)!;
-            string Own() => (string)line.Invoke(scene.Main, [scene.Aria.Member])!;
+            // On Overview the card is about it then, also while the other one is not drawn for a moment.
+            var look = typeof(MainWindow).GetMethod("LookNow", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            string Own() => look.Invoke(scene.Main, [scene.Aria.Member])!.ToString()!;
             scene.Lina.Member.Present = false;
             var card = Own();
             scene.Lina.Member.Present = true;
-            AnimCheck($"the user's own card on Overview says it too (\"{card}\")", card == $"{AnimHug} with Lina Faye.");
+            AnimCheck($"the card on Overview is about it too ({card[..Math.Min(card.Length, 120)]})", card.Contains("Name = Lina Faye", StringComparison.Ordinal) && card.Contains("Is = Plays", StringComparison.Ordinal) && card.Contains($"Title = {AnimHug}", StringComparison.Ordinal));
 
             // Stop, with the search open and without.
             scene.Hand.Frames(2);

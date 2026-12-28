@@ -16,15 +16,6 @@ internal readonly record struct CueName(string Path, ulong Mark)
     public bool OfGame => Path is { Length: > 0 };
 
     public static ulong MarkOf(string path) => BinaryPrimitives.ReadUInt64LittleEndian(SHA256.HashData(Encoding.UTF8.GetBytes("entwine cue " + path)));
-
-    /// <summary> The fingerprints of many paths. </summary>
-    public static Dictionary<ulong, string> Marks(IEnumerable<string> paths)
-    {
-        var marks = new Dictionary<ulong, string>();
-        foreach (var path in paths)
-            marks.TryAdd(MarkOf(path), path);
-        return marks;
-    }
 }
 
 /// <param name="Foot"> A foot that comes down; it has no name. </param>
@@ -73,14 +64,14 @@ internal static class AnimExtras
                 Moment(f.f.Until);
                 body.WriteByte((byte)f.Name);
             });
-            One(sounds.Select(s => (s, Name: s.Foot ? 0 : File(s.Path))).Where(s => s.Name >= 0).ToArray(), s =>
+            One(sounds.Select(s => (s, Name: s.Foot ? 0 : File(s.Path, s.Exactly))).Where(s => s.Name >= 0).ToArray(), s =>
             {
                 Moment(s.s.At);
                 body.WriteByte((byte)s.Name);
                 body.WriteByte((byte)Math.Clamp(s.s.Index, 0, 255));
                 body.WriteByte((byte)(s.s.Foot ? 2 : s.s.Endless ? 1 : 0));
             });
-            One(effects.Select(e => (e, Name: File(e.Path))).Where(e => e.Name >= 0).ToArray(), e =>
+            One(effects.Select(e => (e, Name: File(e.Path, e.Exactly))).Where(e => e.Name >= 0).ToArray(), e =>
             {
                 Moment(e.e.At);
                 Moment(e.e.Seconds);
@@ -128,13 +119,14 @@ internal static class AnimExtras
                 write(cue);
         }
 
-        int File(string path) => Named(inGame(path) ? GameName : ModName, path);
+        // Of a file only its fingerprint goes, so there it may have any letters.
+        int File(string path, string? exactly) => exactly != null && path.Length is > 0 and <= MostText && path.All(Plain) ? Named(ModName, exactly, any: true) : Named(inGame(path) ? GameName : ModName, path);
 
         // -1 for one that has no room any more, or cannot be written.
-        int Named(byte kind, string text)
+        int Named(byte kind, string text, bool any = false)
         {
             var at = names.IndexOf((kind, text));
-            if (at >= 0 || names.Count >= MostNames || text.Length is 0 or > MostText || !text.All(Plain))
+            if (at >= 0 || names.Count >= MostNames || !any && (text.Length is 0 or > MostText || !text.All(Plain)))
                 return at;
             names.Add((kind, text));
             return names.Count - 1;

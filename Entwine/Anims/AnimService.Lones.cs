@@ -19,6 +19,7 @@ internal sealed partial class AnimService
     // ---- the user's own ----
 
     private AnimTile? loneOf;
+    private string? lonePrint;
     private Task<(LoneParcel? Parcel, string Why)>? lonePack;
     private LoneParcel? loneSent;
     private CancellationTokenSource? lonePacks;
@@ -35,10 +36,12 @@ internal sealed partial class AnimService
     {
         // Without a pair in sight nothing is packed.
         var now = pairs.AnySees && round is { Plays: true, Tile: { Solo: true } tile } ? tile : null;
-        if (!ReferenceEquals(now, loneOf))
+        // With another song it is another one for them too.
+        var print = now != null ? round?.Choice?.Print : null;
+        if (!ReferenceEquals(now, loneOf) || print != lonePrint)
         {
             lonePacks?.Cancel();
-            (loneOf, lonePack, lonePacks, loneSent, LoneNote, loneSince) = (now, null, null, null, string.Empty, Time());
+            (lonePrint, loneOf, lonePack, lonePacks, loneSent, LoneNote, loneSince) = (print, now, null, null, null, string.Empty, Time());
         }
 
         if (now != null && Time() - loneSince >= LoneStays && lonePack == null && loneSent == null && LoneNote.Length == 0 && library is { } from && me.Race != 0)
@@ -71,7 +74,7 @@ internal sealed partial class AnimService
                     // Held at the end of a last thrust this screen is not where the clock of the two is: whoever watches hears that clock, which goes on evenly, and holds the two by the round.
                     // The same while it stands still outside, or comes back to its pace from there.
                     var (at, goes) = (layer.Thrusts || layer.PausedOrStarts) && Pairs is { } both ? (both.Beat.Where(Time()), both.Beat.Speed) : (layer.Soon, layer.Speed);
-                    pairs.PlaysWith(two.Pal.Identity, two.Number, two.Parcel, two.Mine == 1, two.AtMine, layer.Apart.Kept, at, goes);
+                    pairs.PlaysWith(two.Pal.Identity, two.Number, two.Parcel, two.Mine == 1, two.AtMine, layer.Apart.Kept, at, goes, layer.Apart.Host);
                 }
                 else
                 {

@@ -62,6 +62,12 @@ internal static class Program
             return RunAnimTab(folder, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"), args.Contains("made-up"), args.Contains("alone"));
         }
 
+        if (args.Length > 0 && args[0] == "choices")
+        {
+            Directory.CreateDirectory(args[1]);
+            return RunChoices(args[1], Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
+        }
+
         if (args.Length > 0 && args[0] == "held")
             return RunHeld();
 
@@ -134,6 +140,9 @@ internal static class Program
             ? Run(output, dalamud, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"))
             : RunSideBySide(output, args.Contains("times"));
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunChoices(string folder, string fonts) => Shots.RunChoicePictures(folder, fonts);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunAround()
