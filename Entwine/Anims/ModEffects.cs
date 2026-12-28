@@ -14,10 +14,8 @@ internal sealed record ModEffect(IReadOnlyList<EffectPart> Parts, IReadOnlyList<
 /// <summary> What goes to one attach point: the game path to ask for, which is Entwine's own; which files on this computer are behind that path and the others it needs; and how long it lasts. </summary>
 internal sealed record EffectPart(string Path, IReadOnlyDictionary<string, string> Files, int Point, float Seconds);
 
-/// <summary>
-/// The effect files the animations in the mods ask for: out of the mod itself, then out of any other, then the game's own. The mods are only read: a copy goes into Entwine's own folder, under a
-/// path that nobody else uses, so nothing of the game or of a mod is replaced for anybody. Everything is read aside; the game's thread only asks.
-/// </summary>
+/// <summary> The effect files an animation asks for: from its own mod, then from any other, then from the game.
+/// Mods are only read: a copy goes into Entwine's own folder under a path of its own, so nothing is replaced for anybody. </summary>
 internal sealed class ModEffects(string mods, string folder, Func<string, byte[]?>? game)
 {
     /// <summary> The paths of Entwine's own effects and pictures begin with this. </summary>
@@ -29,7 +27,7 @@ internal sealed class ModEffects(string mods, string folder, Func<string, byte[]
     private readonly object gate = new(), writes = new();
     private readonly LinkedList<(string Key, Task<ModEffect?> Effect)> kept = new();
     private Task<Dictionary<string, List<Place>>>? list;
-    private Task<Dictionary<ulong, string>>? marks;
+    private Task<Dictionary<ulong, MarkedFile>>? marks;
 
     /// <summary> The mods changed: which file is whose is looked up anew the next time. </summary>
     public void Stale()
@@ -41,10 +39,12 @@ internal sealed class ModEffects(string mods, string folder, Func<string, byte[]
         }
     }
 
-    /// <summary> The effect with this game path, for an animation file (against the folder of its mod). </summary>
-    public Task<ModEffect?> Get(string mod, string file, string path)
+    /// <summary> The effect with this game path, for an animation file. "choice" is what is picked in that mod,
+    /// and "exactly" the very file that is meant, empty for any. </summary>
+    public Task<ModEffect?> Get(string mod, string file, string path, TileChoice? choice = null, string exactly = "")
     {
-        var key = $"{mod}|{file}|{path}";
+        // Another picture in it is another effect.
+        var key = $"{mod}|{file}|{path}|{exactly}|{choice?.Print}";
         lock (gate)
         {
             for (var node = kept.First; node != null; node = node.Next)
@@ -57,7 +57,7 @@ internal sealed class ModEffects(string mods, string folder, Func<string, byte[]
             }
 
             var files = list ??= Task.Run(List);
-            var effect = Task.Run(async () => Read(await files, mod, file, path));
+            var effect = Task.Run(async () => Read(await files, mod, file, path, one => one == path && exactly.Length > 0 ? exactly : choice?.Of(one) is (CueFrom.File, var picked) ? picked : null, choice?.Of(path).From == CueFrom.Off));
             kept.AddFirst((key, effect));
             if (kept.Count > MostKept)
                 kept.RemoveLast();
@@ -69,18 +69,18 @@ internal sealed class ModEffects(string mods, string folder, Func<string, byte[]
     public Task<ModEffect?> Named(string mod, string file, Pairing.CueName name, bool mods)
     {
         if (name.OfGame)
-            return mods ? Get(mod, file, name.Path) : Task.Run(() => Read(new Dictionary<string, List<Place>>(), mod, file, name.Path));
+            return mods ? Get(mod, file, name.Path) : Task.Run(() => Read(new Dictionary<string, List<Place>>(), mod, file, name.Path, _ => null));
         if (!mods)
             return Task.FromResult<ModEffect?>(null);
 
-        Task<Dictionary<ulong, string>> known;
+        Task<Dictionary<ulong, MarkedFile>> known;
         lock (gate)
         {
             var files = list ??= Task.Run(List);
-            known = marks ??= Task.Run(async () => Pairing.CueName.Marks((await files).Keys));
+            known = marks ??= Task.Run(async () => MarkedFile.All((await files).Select(f => (f.Key, (IReadOnlyList<(string, string)>)[.. f.Value.Select(p => (p.Mod, p.File))]))));
         }
 
-        return Task.Run(async () => (await known).TryGetValue(name.Mark, out var path) ? await Get(mod, file, path) : null);
+        return Task.Run(async () => (await known).TryGetValue(name.Mark, out var one) ? await Get(one.File.Length > 0 ? one.Mod : mod, one.File.Length > 0 ? string.Empty : file, one.Path, exactly: one.File) : null);
     }
 
     private static bool Counts(string path) => path.EndsWith(".avfx", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".atex", StringComparison.OrdinalIgnoreCase);
@@ -114,8 +114,9 @@ internal sealed class ModEffects(string mods, string folder, Func<string, byte[]
     private static string Plain(string file) => file.Replace('/', '\\').TrimStart('\\');
 
     /// <summary> Where a file lies on this computer: first from the very option the animation is from, then from its mod, then from any. </summary>
-    private string? Find(Dictionary<string, List<Place>> files, string mod, string animation, string path)
-        => !files.TryGetValue(path, out var places) ? null
+    /// <param name="picked"> The file of the mod that is picked for a path, null where nothing is said of it. </param>
+    private string? Find(Dictionary<string, List<Place>> files, string mod, string animation, string path, Func<string, string?> picked)
+        => picked(path) is { } one && Lies(mod, one) is { } there ? there : !files.TryGetValue(path, out var places) ? null
             : places.OrderBy(p => !string.Equals(p.Mod, mod, StringComparison.OrdinalIgnoreCase) ? 2 : p.Beside?.Contains(Plain(animation)) == true ? 0 : 1).Select(p => Lies(p.Mod, p.File)).FirstOrDefault(f => f != null);
 
     /// <summary> A file of a mod, never one outside of its own folder. </summary>
@@ -126,11 +127,11 @@ internal sealed class ModEffects(string mods, string folder, Func<string, byte[]
         return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && new FileInfo(full) is { Exists: true, Length: > 0 and < EffectFile.Largest } ? full : null;
     }
 
-    private ModEffect? Read(Dictionary<string, List<Place>> files, string mod, string animation, string path)
+    private ModEffect? Read(Dictionary<string, List<Place>> files, string mod, string animation, string path, Func<string, string?> picked, bool off = false)
     {
         try
         {
-            var from = Find(files, mod, animation, path);
+            var from = off ? null : Find(files, mod, animation, path, picked);
             if ((from != null ? File.ReadAllBytes(from) : game?.Invoke(path)) is not { } bytes)
                 return null;
 
@@ -142,7 +143,7 @@ internal sealed class ModEffects(string mods, string folder, Func<string, byte[]
                     continue;
 
                 // A sound is played by Entwine itself; the name is left as the game's own, or shown to be nobody's.
-                if (Find(files, mod, animation, name) is { } lies && !name.EndsWith(".scd", StringComparison.Ordinal))
+                if (Find(files, mod, animation, name, picked) is { } lies && !name.EndsWith(".scd", StringComparison.Ordinal))
                 {
                     // A name too short to take the place of stays, unless it is one of the game's: that would then be another for everybody.
                     var own = OwnPath(lies, Path.GetExtension(name), room) ?? (game?.Invoke(name) == null ? name : null);

@@ -5,10 +5,8 @@ using Entwine.Sound;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// What a step sounds like, out of the game's own files: by the ground, and by whether a man or a woman takes it. The game has them for shoes and for boots; here it is always shoes, as what somebody
-/// wears is not looked at. <paramref name="read"/> gives the file the user has under a game path, with their mods, and is asked on the caller's thread for where that is and aside for what is in it.
-/// </summary>
+/// <summary> What a step sounds like, from the game's own files: by the ground, and by whether a man or a woman takes it. Always as with shoes.
+/// "read" gives the user's own file for a game path, with their mods. </summary>
 internal sealed class Footsteps(Func<string, Func<byte[]?>> read)
 {
     /// <summary> The grounds by the number the game's maps have for them, as they are called in the names of its files. Those without a name are not heard: none, and

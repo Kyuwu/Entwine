@@ -39,6 +39,8 @@ internal sealed class Figure
     private readonly int[] on = new int[Made.Length];
     private readonly Vector3[] off = new Vector3[Made.Length];
     private readonly float[] thick = new float[Made.Length];
+    private readonly Quaternion[] untilt = new Quaternion[Made.Length];
+    private readonly float size;
 
     /// <summary> On the body the movement was made on, or on another one it is <paramref name="fitted"/> to. </summary>
     public Figure(BoneMotion motion, ClipBody body, FittedMotion? fitted = null)
@@ -69,7 +71,7 @@ internal sealed class Figure
         }
 
         hips = Array.IndexOf(all, body.IndexOf("n_hara"));
-        var size = HipsAtRest(body) / 0.9f;
+        size = HipsAtRest(body) / 0.9f;
         for (var p = 0; p < Made.Length; p++)
         {
             var (bone, add, wide) = Made[p];
@@ -78,7 +80,8 @@ internal sealed class Figure
                 continue;
             // A sole is where the floor is while the body stands at rest.
             var there = float.IsNaN(add.Y) ? new Vector3(0f, -atRest[on[p]].Y, 0f) : add * size;
-            (off[p], thick[p]) = (Vector3.Transform(there, Quaternion.Conjugate(turnAtRest[on[p]])), wide * size);
+            untilt[p] = Quaternion.Conjugate(turnAtRest[on[p]]);
+            (off[p], thick[p]) = (Vector3.Transform(there, untilt[p]), wide * size);
         }
     }
 
@@ -118,6 +121,9 @@ internal sealed class Figure
     public bool Has(int point) => on[point] >= 0;
 
     public Vector3 Place(int point) => on[point] >= 0 ? places[on[point]] + Vector3.Transform(off[point], turned[on[point]]) : Vector3.Zero;
+
+    /// <summary> Somewhere else by the bone of a place, which turns with it: so far from the bone as the body stands at rest, in metres on a body whose hips are 0.9 high. </summary>
+    public Vector3 PlaceBy(int point, Vector3 add) => on[point] >= 0 ? places[on[point]] + Vector3.Transform(Vector3.Transform(add * size, untilt[point]), turned[on[point]]) : Vector3.Zero;
 
     public float Thick(int point) => thick[point];
 

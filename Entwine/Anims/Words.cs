@@ -173,10 +173,8 @@ internal static class Words
         ["fuck", "pussy", "blowjob", "handjob", "footjob", "sexual", "masturbat", "dildo", "threesome", "cowgirl", "doggystyle", "cumshot", "creampie", "bondage", "nsfw", "slut", "whore", "futanari", "orgasm", "ahegao", "penetrat", "fck", "fuk", "smut", "lapdanc", "poledanc", "stripdanc", "coital", "insertion", "erotic", "hentai", "cockwarm",
             "facesit", "makingout", "makinglove", "lovemak", "givinghead", "gangbang", "gloryhole", "impregnat", "bdsm", "strapon", "lewd", "genital"];
 
-    /// <summary> Words that tell something only side by side: with others each of them is as ordinary as any. </summary>
-    /// <param name="Kind"> What they tell then; none for two that take away what one of them tells alone: "explicit permission". </param>
-    /// <param name="Between"> Small words that can stand between them. </param>
-    /// <param name="Unless"> Not with one of these right before or behind: "giving head pats", "sitting face to face". </param>
+    /// <summary> Two words that only mean something side by side. "Kind" is what they tell, or none when one takes away the other's meaning ("explicit permission").
+    /// "Between" may stand between them; "Unless" may not stand beside them ("giving head pats"). </summary>
     private sealed record Pair(WordKind Kind, string[] First, string[] Between, string[] Then, string[] Unless);
 
     private static readonly Dictionary<string, List<Pair>> Pairs = BuildPairs(
@@ -339,10 +337,8 @@ internal static class Words
         return made.ToString();
     }
 
-    /// <summary>
-    /// The one who does it and the one it is done to, by the word's own ending: "hugger" or "hugging" and "hugged", "eating" and "eaten".
-    /// +1 when <paramref name="a"/> does what is done to <paramref name="b"/>, -1 the other way round, 0 when they have nothing to do with each other.
-    /// </summary>
+    /// <summary> Which of two words is the doer, by their endings ("hugger" and "hugged", "eating" and "eaten"):
+    /// 1 when the first does it to the second, -1 the other way round, 0 when they have nothing to do with each other. </summary>
     public static int DoesTo(string a, string b)
     {
         var (stemA, endA) = Verb(a);

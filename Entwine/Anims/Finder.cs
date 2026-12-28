@@ -6,11 +6,8 @@ using System.Threading.Tasks;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// Finds the animations for two or more in Penumbra mods, from the mods' own lists alone: no animation file is opened. A mod says nowhere which of its files belong
-/// together, so it is read from how it is built (two emotes in one option, two options on one emote, two groups, two mods) and from its words. Every find says how
-/// sure it is and why. The same mods always give the same list, in the same order.
-/// </summary>
+/// <summary> Finds the animations for two or more in Penumbra mods, from the mods' lists alone: no animation file is opened.
+/// It goes by how a mod is built and by its words, and says how sure it is and why. The same mods always give the same list. </summary>
 internal static partial class Finder
 {
     /// <summary> What is less sure than this is no find at all. </summary>
@@ -22,10 +19,8 @@ internal static partial class Finder
     /// <summary> Every animation for two or more in <paramref name="mods"/>, the surest first, with names that are there once. What has the same name in several mods is one. </summary>
     public static List<FoundAnim> Find(IReadOnlyList<ModFiles> mods, CancellationToken stop = default, Action<string>? left = null) => Named(Together(Each(mods, stop, left)));
 
-    /// <summary>
-    /// The same, but each as its own mod has it: names alone do not say that two are one, and whoever can open their files looks at those (<see cref="Makes"/>). The names are not made
-    /// different here (<see cref="Named"/>). One mod that nobody could foresee is left out, with the kind of error to <paramref name="left"/>, and the others go on. Not which mod: its name may be for adults, and people pass logs on.
-    /// </summary>
+    /// <summary> The same, with each animation as its own mod has it: whether two are one is for whoever opens the files (Makes). Names may still be double.
+    /// A mod that fails is left out and only the kind of error is told, as its name may be for adults and people share logs. </summary>
     public static List<FoundAnim> Each(IReadOnlyList<ModFiles> mods, CancellationToken stop = default, Action<string>? left = null)
     {
         // Each mod for itself, and the finds put together in the order of the folders, whichever was done first.
@@ -123,11 +118,12 @@ internal static partial class Finder
         private (int Own, int Other)? bodies;
 
         /// <summary> The bodies it is for, and those its partner's option should be for, by its words; 0 where they do not say. </summary>
-        public (int Own, int Other) Meant => bodies ??= ReadBodies();
+        public (int Own, int Other) Meant => bodies ??= ReadBodies() is var (own, other) && own != 0 ? (own | Joined, other) : (own, other);
 
-        /// <summary>
-        /// "Tall x Standard" on the one who takes can be meant both ways: whoever gives first, as is the custom, or itself first. Null as long as nobody has settled which.
-        /// </summary>
+        /// <summary> The bodies of the options that were made one with this ("Standard F" into "Standard M"): it is for them as well. </summary>
+        public int Joined;
+
+        /// <summary> "Tall x Standard" on the taker can mean the giver first, as is usual, or itself first. Null until one of them is settled. </summary>
         public bool? SelfFirst
         {
             get => selfFirst;
@@ -174,6 +170,10 @@ internal static partial class Finder
                     return (a, b);
                 if (group != 0 && (group & b) != 0 && (group & a) == 0 || !OneSided)
                     return (b, a);
+
+                // "Standard M giver: Standard M x Standard MF": both halves have the group's bodies, but only one has no others.
+                if (group != 0 && a != 0 && b != 0 && (a & ~group) == 0 != ((b & ~group) == 0))
+                    return (a & ~group) == 0 ? (a, b) : (b, a);
                 return SelfFirst switch { true => (a, b), false => (b, a), _ => (0, 0) };
             }
         }
@@ -329,10 +329,8 @@ internal static partial class Finder
             }
         }
 
-        /// <summary>
-        /// Options that are one body each ("M Midlander", "F Midlander") are one piece with a file for each body. Not those of another size: the partner's options
-        /// ask for it ("with Tall M").
-        /// </summary>
+        /// <summary> Makes one piece of options that are one body each ("M Midlander", "F Midlander"), with a file for each body.
+        /// Not of options for another size: the partner's options ask for those ("with Tall M"). </summary>
         private void JoinBodies()
         {
             var first = new Dictionary<string, List<Piece>>(StringComparer.Ordinal);
@@ -354,6 +352,7 @@ internal static partial class Finder
                     foreach (var (race, file) in piece.Files)
                         into.Files[race] = file;
                     into.OnAtFirst |= piece.OnAtFirst;
+                    into.Joined |= Bodies.Of(into.O.Tokens, Sorted) | Bodies.Of(piece.O.Tokens, Sorted);
                     Pieces.RemoveAt(i--);
                 }
                 else
@@ -460,9 +459,7 @@ internal static partial class Finder
         return scenes;
     }
 
-    /// <summary>
-    /// A group whose options have nothing to do with each other: they are for different emotes and none is a part, or each says itself who plays what.
-    /// </summary>
+    /// <summary> A group whose options have nothing to do with each other: each is for another emote, or says itself who plays what. </summary>
     private static bool IsPack(List<Piece> pieces)
     {
         var options = pieces.GroupBy(p => p.Option).Select(o => o.ToList()).ToList();
@@ -485,10 +482,8 @@ internal static partial class Finder
         return options.TrueForAll(o => o.Count >= 2) && options.Select(o => string.Join(' ', o)).Distinct(StringComparer.Ordinal).Count() == options.Count && pieces.TrueForAll(p => p.Group >= 0 && KeyOf(p.O).Length > 0 && p.O.OneSide == null);
     }
 
-    /// <summary>
-    /// Two options of a pack that have the same name but for "(pose 1)" and "(pose 2)", or for what one does and what is done to the other ("sitting", "sat on"), at one place:
-    /// a part each. Gives both the number of the first of them. Only two: three poses are three to choose from.
-    /// </summary>
+    /// <summary> Two options of a pack that are the two parts of one animation: "(pose 1)" and "(pose 2)", or "sitting" and "sat on".
+    /// Gives both the number of the first. Only for two: three poses are three to choose from. </summary>
     private static Dictionary<int, int> InTwoOptions(List<Piece> pieces)
     {
         var made = new Dictionary<int, int>();
@@ -593,10 +588,8 @@ internal static partial class Finder
         return string.Join(' ', words);
     }
 
-    /// <summary>
-    /// What an animation is called, to know it by. Where the words that name something are one or none, those beside it count too that otherwise only tell one make from another: a "foot job"
-    /// is no "hand job", and "Giving Head" is something.
-    /// </summary>
+    /// <summary> The words an animation is known by. Where only one or none names something, those beside it count too:
+    /// a "foot job" is no "hand job", and "Giving Head" is something. </summary>
     private static string KnownAs(Phrase phrase)
     {
         var key = KeyOf(phrase);

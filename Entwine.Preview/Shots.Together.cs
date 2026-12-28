@@ -195,8 +195,8 @@ internal static partial class Shots
         }
 
         var row = Row();
-        TogetherCheck($"card before the plug: the row is for the nearest (\"{row.Status}\"), Sync and Line up can be pressed",
-            row.Drawn && row.Status == "with Mira" && row.SyncPressable && row.LineUpPressable && !intimate.State.Active);
+        TogetherCheck($"card before the plug: the card is about the nearest, with nothing said beside the buttons (\"{row.Status}\"), Sync and Line up can be pressed",
+            row.Drawn && row.Status.Length == 0 && row.SyncPressable && row.LineUpPressable && !intimate.State.Active);
         Shoot("together-1-card-before", main, cardSize);
 
         OnCard(r => r.SyncAt);
@@ -210,24 +210,24 @@ internal static partial class Shots
         Frames((int)(PartnerTools.PressShows * 60f) + 2);
         row = Row();
         view = tools.ViewOf(tools.Who());
-        TogetherCheck($"card Sync, {PartnerTools.PressShows:F0} s later: the row says who it is with again (\"{row.Status}\"), as the menu's note is gone (\"{view.ToolNote}\")",
-            row.Status == "with Mira" && view.ToolNote.Length == 0);
+        TogetherCheck($"card Sync, {PartnerTools.PressShows:F0} s later: nothing is said beside the buttons again (\"{row.Status}\"), as the menu's note is gone (\"{view.ToolNote}\")",
+            row.Status.Length == 0 && view.ToolNote.Length == 0);
 
         var standsAt = mira.Character.WorldNow("n_root");
         OnCard(r => r.LineUpAt);
         Frames(30);
         row = Row();
         var adjustedRoot = mira.Character.WorldNow("n_root");
-        TogetherCheck(FormattableString.Invariant($"card Adjust: Mira stays where she is ({Vector3.Distance(adjustedRoot, standsAt) * 1000f:F2} mm), the row says \"{row.Status}\" with its rows open under it"),
-            tools.LineUpWith("Mira Sol") is { On: true, Exact: false } && Vector3.Distance(adjustedRoot, standsAt) < 1.5e-3f && row.Status == "Adjust is on." && row.NudgesShown && row.LineUpLit);
+        TogetherCheck(FormattableString.Invariant($"card Adjust: Mira stays where she is ({Vector3.Distance(adjustedRoot, standsAt) * 1000f:F2} mm), the row says \"{row.AdjustStatus}\" with its rows open under it"),
+            tools.LineUpWith("Mira Sol") is { On: true, Exact: false } && Vector3.Distance(adjustedRoot, standsAt) < 1.5e-3f && row.AdjustStatus == "Adjust is on." && row.NudgesShown && row.LineUpLit);
         Shoot("together-2-card-adjust", main, cardSize);
 
         OnCard(r => r.ExactAt);
         Frames(30);
         row = Row();
         var drawnRoot = mira.Character.WorldNow("n_root");
-        TogetherCheck(FormattableString.Invariant($"card Line up: Mira is drawn on Aria's spot (root {drawnRoot.X:F3} {drawnRoot.Z:F3}), the row says \"{row.Status}\" with the nudges open under it"),
-            tools.LineUpWith("Mira Sol") is { On: true } && drawnRoot.Length() < 1e-3f && row.Status == "Lined up." && row.NudgesShown && row.LineUpLit);
+        TogetherCheck(FormattableString.Invariant($"card Line up: Mira is drawn on Aria's spot (root {drawnRoot.X:F3} {drawnRoot.Z:F3}), the row says \"{row.AdjustStatus}\" with the nudges open under it"),
+            tools.LineUpWith("Mira Sol") is { On: true } && drawnRoot.Length() < 1e-3f && row.AdjustStatus == "Lined up." && row.NudgesShown && row.LineUpLit);
 
         OnCard(r => r.NudgeAt[1], shift: true);
         OnCard(r => r.NudgeAt[1]);
@@ -271,8 +271,8 @@ internal static partial class Shots
         OnMenu(m => m.FoldAt);
         row = Row();
         var hiddenOnCard = !row.NudgesShown && row.Status == "Animations synced." && tools.LineUpWith("Mira Sol") is { On: true };
-        OnCard(r => r.FoldAt);
-        TogetherCheck("the menu's chevron hides the nudges on the card too, and the card's shows them in the menu again", hiddenOnCard && MenuNudgesShown());
+        OnCard(r => r.LineUpAt);
+        TogetherCheck("the menu's chevron hides the nudges on the card too, and the card's button shows them in the menu again", hiddenOnCard && MenuNudgesShown());
 
         intimate.View.Climax?.Invoke();
         Frames(2);
@@ -284,7 +284,16 @@ internal static partial class Shots
         Frames(2);
         TogetherCheck($"climax: Sync and Line up dim in the menu (\"{view.SyncTip}\", \"{view.LineUp.WhyNot}\", reach \"{view.LineUp.Reach()}\") and on the card; clicks do nothing ({loops.Bodies[miraLoop].Writes - writes} writes)",
             !view.MaySync && !view.LineUp.May && view.SyncTip == "Not during the climax." && view.LineUp.WhyNot == "Not during the climax." && view.LineUp.On && view.LineUp.Reach() == "Only your screen"
-            && !row.SyncPressable && !row.LineUpPressable && loops.Bodies[miraLoop].Writes == writes);
+            && !row.SyncPressable && loops.Bodies[miraLoop].Writes == writes);
+
+        // The arrows are open there: the button is Done, and shuts them whatever goes on. Nobody moves for it.
+        var stood = Offset("Mira Sol");
+        OnCard(r => r.NudgeAt[1]);
+        OnCard(r => r.LineUpAt);
+        var shut = !Row().NudgesShown && !MenuNudgesShown();
+        OnCard(r => r.LineUpAt);
+        TogetherCheck($"climax: the arrows on the card do nothing, and its button only shuts and opens them ({LineUpMath.Describe(Offset("Mira Sol"))})",
+            row is { LineUpPressable: true, NudgesShown: true } && shut && Row().NudgesShown && Offset("Mira Sol") == stood && tools.LineUpWith("Mira Sol") is { On: true });
         Compose("together-4-menu-climax", menuSize + new Vector2(48, 48), 1f, null, new Placed(menu, new Vector2(24, 24), Look: Palette.Intimate));
 
         var over = false;

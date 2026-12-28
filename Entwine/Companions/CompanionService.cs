@@ -835,7 +835,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
             if (companion.Member is { } member)
             {
-                member.Runtime.GazeAtLocal = there && !companion.StandIn.Active && !companion.With.On && !AskedStay(companion) && companion.Loop?.Pose != PoseKind.Sleep
+                member.Runtime.GazeAtLocal = there && !companion.StandIn.Active && !AskedStay(companion) && companion.Loop?.Pose != PoseKind.Sleep
                                              && config.LooksAtMe != CompanionGaze.Never;
             }
         }

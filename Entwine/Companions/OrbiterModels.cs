@@ -98,9 +98,8 @@ internal sealed class OrbiterModel
         pose.Used = Parts;
     }
 
-    /// <summary> Bends its shaft along its chain as the engine left it in an opening: each slice from its joint as the chain has it there, turned as the chain is and as thin as it
-    /// is left there, its swelling kept; a shaft a little bent lies along the chain, each slice turned straight. How much of the bend shows goes by how much of the chain shows:
-    /// with none it lies as it floats. Its base and balls go with the first joint. </summary>
+    /// <summary> Bends the shaft along the chain as the engine left it in an opening, slice by slice, as thin as it is there.
+    /// It bends as much as the chain shows; the base and balls go with the first joint. </summary>
     public void Bend(CumStandInPose pose, Vector3 place, Quaternion turn, float size, FriendState chain)
     {
         if (!Sliced || !(chain.Shown > 0f))

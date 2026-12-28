@@ -9,12 +9,8 @@ using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 
 namespace Entwine.Interop;
 
-/// <summary>
-/// Lets a companion be the game's target without the game's server hearing of it. The game tells its server whom its player targets, and a companion is nobody the server knows.
-/// Four of the game's functions are watched: the one that tells of a new target, the one that sends an emote or a soft target with whom it is for, the one that carries out an action,
-/// and the one that says who has a right-click menu (inviting and the like go by name, which may be a real player's).
-/// <para> All four or none: whatever is not found or cannot go in leaves companions untargetable. For anybody but a companion every one of them does just what it did. </para>
-/// </summary>
+/// <summary> Lets a companion be the game's target without the server hearing of it, as the server knows no companions.
+/// Watches four of the game's functions: new target, emote, action, and right-click menu. If one is missing, companions cannot be targeted. </summary>
 internal sealed unsafe class TargetGuard : IDisposable
 {
     /// <summary> Tells the server of a new target, from its first byte on. </summary>

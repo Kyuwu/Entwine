@@ -12,6 +12,9 @@ internal struct FootReach
     public float By;
     public int Read;
     public bool Set;
+
+    /// <summary> Where the leg has its knee, its ankle and its sole there, in the pelvis's own directions from the hip; not numbers for a point the leg was not asked about. </summary>
+    public Vector3 Knee, Ankle, Sole;
 }
 
 /// <summary> Feet that pet and hold as hands do: the leg that carries a sole to a place, and how the sole lies there. </summary>
@@ -37,6 +40,15 @@ internal sealed partial class LinkEngine
 
     /// <summary> How far the sole may stay from its place, in model units, before a leg looks for a better way than the one it is in. </summary>
     private const float LegLookAgain = 0.015f;
+
+    /// <summary> How long a leg stays with a way to stand before it takes another, in seconds. </summary>
+    private const float LegStaysLeast = 0.6f;
+
+    /// <summary> How much nearer its place another way to stand has to bring a sole for every radian a piece of the leg swings to get there, in model units. </summary>
+    private const float LegSwingGains = 0.05f;
+
+    /// <summary> But so much nearer is always worth it, in model units: a sole that hangs that far off a place its leg gets to looks more wrong than the swing there. </summary>
+    private const float LegSwingWorth = 0.06f;
 
     /// <summary> How far a leg on its way may go into the other leg, in model units, before it is turned out of it (no further than it already was). </summary>
     private const float LegInto = 0.002f;
@@ -104,7 +116,7 @@ internal sealed partial class LinkEngine
         leg.ToesRest = UnitOr(OffLine(Vector3.Transform(foot.FingersModel, Quaternion.Conjugate(leg.FootTurnWas)), Vector3.UnitY), Vector3.UnitZ);
         leg.InFoot = foot.GripModel - ankle;
         leg.Was = new LegAngles(flex, side, roll, bend, pitch, turn, tilt);
-        (leg.RollLow, leg.RollHigh) = LegSolve.RollRange(roll);
+        LegSolve.AsAnimated(ref leg);
         if (!leg.Was.IsFinite || !float.IsFinite(leg.AxisWas.X + leg.AxisWas.Y + leg.AxisWas.Z))
             return false;
 
@@ -122,12 +134,14 @@ internal sealed partial class LinkEngine
 
     /// <summary> How near the middle of a foot's sole gets to a point in the world within what its hip, knee and ankle do and clear of the other leg, in metres; 0 when its leg could not be read.
     /// Between steps, as the legs were last read. <paramref name="beside"/>: the other leg where it will be instead (as LegSolve.SetOther has it); <paramref name="alone"/>: with no other leg. </summary>
-    internal static float FootShort(HandState foot, Vector3 point, ReadOnlySpan<Vector3> beside = default, bool alone = false)
+    internal static float FootShort(HandState foot, Vector3 point, ReadOnlySpan<Vector3> beside = default, bool alone = false) => FootFinds(foot, point, beside, alone).By;
+
+    /// <summary> The same with how the leg stands there (see <see cref="FootShort"/>). </summary>
+    private static FootReach FootFinds(HandState foot, Vector3 point, ReadOnlySpan<Vector3> beside = default, bool alone = false)
     {
-        if (!foot.HasLeg)
-            return 0f;
-        if (!float.IsFinite(point.X + point.Y + point.Z))
-            return float.MaxValue;
+        var none = new Vector3(float.NaN);
+        if (!foot.HasLeg || !float.IsFinite(point.X + point.Y + point.Z))
+            return new FootReach { By = foot.HasLeg ? float.MaxValue : 0f, Knee = none, Ankle = none, Sole = none };
 
         var editor = foot.Owner.Editor;
         var space = editor?.Space ?? foot.LegSpace;
@@ -147,7 +161,7 @@ internal sealed partial class LinkEngine
         // A point the leg would not get to if it were straight needs no more thought.
         var beyond = (Vector3.Distance(model, leg.Hip) - leg.Thigh - leg.Piece - leg.Shin - leg.InFoot.Length()) * space.WorldPerModel;
         if (beyond > ReachBeyond)
-            return beyond;
+            return new FootReach { By = beyond, Knee = none, Ankle = none, Sole = none };
 
         Vector3 Own(Vector3 to) => new(Vector3.Dot(to - leg.Hip, leg.Outward), Vector3.Dot(to - leg.Hip, leg.Up), Vector3.Dot(to - leg.Hip, leg.Front));
         for (var i = 0; i < foot.Reached.Length; i++)
@@ -156,16 +170,147 @@ internal sealed partial class LinkEngine
             if (kept.Set && foot.LegReads - kept.Read <= ReachKeepReads + i % 16 && Vector3.DistanceSquared(kept.At, at) < same * same && Vector3.DistanceSquared(kept.Beside, near) < 4f * same * same
                 && MathF.Abs(kept.Was.Flex - leg.Was.Flex) < ReachTurn && MathF.Abs(kept.Was.Out - leg.Was.Out) < ReachTurn
                 && MathF.Abs(kept.Was.Roll - leg.Was.Roll) < ReachTurn && MathF.Abs(kept.Was.Bend - leg.Was.Bend) < ReachTurn)
-                return kept.By;
+                return kept;
         }
 
         var goal = new LegGoal { SoleAt = model };
         var start = LegSolve.Solve(leg, goal, foot.LegStep >= 0 && foot.Act != null ? foot.LegSolved : leg.Was, 10);
         var found = start.Short * space.WorldPerModel <= FootSlack ? start : LegSolve.Nearest(leg, goal);
-        var by = MathF.Min(start.Short, found.Short) * space.WorldPerModel;
-        foot.Reached[foot.ReachedNext] = new FootReach { At = at, Beside = near, Was = leg.Was, By = by, Read = foot.LegReads, Set = true };
+        var best = start.Short <= found.Short ? start : found;
+        Span<Vector3> stands = stackalloc Vector3[5];
+        LegSolve.Points(leg, best.Angles, stands);
+        var reached = new FootReach
+        {
+            At = at, Beside = near, Was = leg.Was, By = best.Short * space.WorldPerModel, Read = foot.LegReads, Set = true, Knee = Own(stands[1]), Ankle = Own(stands[3]), Sole = Own(stands[4]),
+        };
+        foot.Reached[foot.ReachedNext] = reached;
         foot.ReachedNext = (foot.ReachedNext + 1) % foot.Reached.Length;
-        return by;
+        return reached;
+    }
+
+    /// <summary> A place a leg found, given in the pelvis's own directions from the hip, in the world. </summary>
+    private static Vector3 LegToWorld(HandState foot, Vector3 own)
+        => (foot.Owner.Editor?.Space ?? foot.LegSpace).ToWorld(foot.Leg.Hip + foot.Leg.Outward * own.X + foot.Leg.Up * own.Y + foot.Leg.Front * own.Z);
+
+    /// <summary> The nearest to a point in the world that a foot's sole comes, in the world; null for a point the leg would not get near if it were straight. </summary>
+    internal static Vector3? FootNearest(HandState foot, Vector3 point)
+        => FootFinds(foot, point) is { Sole: var sole } && float.IsFinite(sole.X + sole.Y + sole.Z) ? LegToWorld(foot, sole) : null;
+
+    /// <summary> How near a leg may come to the middle of somebody's trunk and head, and of their legs, on its way round to the far side of them, in metres on a usual body. </summary>
+    private const float RoundTrunk = 0.11f, RoundHead = 0.08f, RoundLeg = 0.055f;
+
+    /// <summary> True when a leg does not go to a point on the far side of somebody: a hand never does, a leg goes round them, as with the legs about a waist, where knee and shin stay
+    /// out of their body. </summary>
+    internal static bool FarSideFor(HandState limb, Member target, SpotState spot, Vector3 point)
+        => FarSideOf(spot, limb) && (!limb.Foot || spot.IsShaft || LegThrough(limb, target, point));
+
+    private static bool LegThrough(HandState foot, Member target, Vector3 point)
+    {
+        var way = FootFinds(foot, point);
+        if (!float.IsFinite(way.Knee.X + way.Ankle.X) || !ThingPick.Trunk(target, out var low, out var top, out var tip, out var size))
+            return true;
+
+        // The thigh from its middle on, as its root lies against whoever one sits on; the shin but for its end, which is by the sole.
+        var (hip, knee, ankle) = (foot.ShoulderPlain, LegToWorld(foot, way.Knee), LegToWorld(foot, way.Ankle));
+        Span<Vector3> theirs = stackalloc Vector3[5];
+        for (var i = 0; i < 9; i++)
+        {
+            var at = i < 3 ? Vector3.Lerp(hip, knee, 0.6f + 0.2f * i) : Vector3.Lerp(knee, ankle, 0.14f * (i - 2));
+            if (OffPiece(at, low, top) < RoundTrunk * size || OffPiece(at, top, tip) < RoundHead * size)
+                return true;
+
+            foreach (var leg in target.Feet)
+            {
+                if (!leg.HasLeg)
+                    continue;
+
+                LegSolve.Points(leg.Leg, leg.Act != null && leg.LegStep >= 0 && leg.LegShown.IsFinite ? leg.LegShown : leg.Leg.Was, theirs);
+                var space = leg.Owner.Editor?.Space ?? leg.LegSpace;
+                for (var k = 0; k < 3; k++)
+                {
+                    if (OffPiece(at, space.ToWorld(theirs[k]), space.ToWorld(theirs[k + 1])) < RoundLeg * size)
+                        return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary> How far a point is from a piece of a line. </summary>
+    internal static float OffPiece(Vector3 point, Vector3 a, Vector3 b)
+    {
+        var ab = b - a;
+        var along = ab.LengthSquared() > 1e-10f ? Math.Clamp(Vector3.Dot(point - a, ab) / ab.LengthSquared(), 0f, 1f) : 0f;
+        return Vector3.Distance(point, a + ab * along);
+    }
+
+    /// <summary> True when a limb gets to a point of a place on somebody else, as an act there is let in by. </summary>
+    internal static bool SkinGets(HandState limb, Member target, SpotState spot, Vector3 point, float margin = 1f, bool both = false)
+        => Reaches(limb, point, margin, both) && !(limb.Foot && FarSideFor(limb, target, spot, point));
+
+    /// <summary> How far from where the mouse points on somebody a limb is put at the most for what it does not reach, in metres; and how much of its reach it uses for that, so a breath
+    /// does not take the place out of it again: a hand's as a share, a sole's as how near it has to come, in metres. </summary>
+    internal const float SkinNearerMost = 0.35f;
+    private const float NearerHand = 0.97f, NearerSole = 0.012f;
+
+    /// <summary> The point of somebody's skin nearest to one a limb does not get to where it does: who points too far along a thigh gets the foot as far along it as it goes. False where
+    /// there is none near enough. The limb and the skin by turns say what is nearest to the other's. </summary>
+    internal static bool SkinNearer(HandState limb, Member target, SkinMap map, ref int node, ref Vector2 on)
+    {
+        if (map.At(node, on) is not { } wanted)
+            return false;
+
+        const int Turns = 6, Others = 5;
+        var at = wanted.At;
+        for (var i = 0; i < Turns; i++)
+        {
+            if ((limb.Foot ? FootNearest(limb, at) : null) is not { } near)
+            {
+                var root = limb.ShoulderPlain;
+                var far = Vector3.Distance(root, at);
+                near = far > 1e-4f ? root + (at - root) * MathF.Min(limb.ReachWorld * NearerHand * 0.98f / far, 1f) : at;
+            }
+
+            if (!map.NearestTo(near, out var n, out var there) || map.At(n, there) is not { } skin || Vector3.Distance(skin.At, wanted.At) > SkinNearerMost)
+                break;
+            if (Gets(n, skin.At))
+            {
+                (node, on) = (n, there);
+                return true;
+            }
+
+            if (Vector3.Distance(skin.At, at) < 0.003f)
+                break;
+            at = skin.At;
+        }
+
+        // The middles of the places round it, the nearest first.
+        Span<int> tried = stackalloc int[Others];
+        for (var i = 0; i < Others; i++)
+        {
+            var (best, off) = (-1, SkinNearerMost);
+            for (var n = 0; n < map.Count; n++)
+            {
+                var away = Vector3.Distance(map.Nodes[n].At, wanted.At);
+                if (!map.Nodes[n].Spot.IsShaft && away < off && !tried[..i].Contains(n))
+                    (best, off) = (n, away);
+            }
+
+            if (best < 0)
+                return false;
+            if (Gets(tried[i] = best, map.Nodes[best].At))
+            {
+                (node, on) = (best, Vector2.Zero);
+                return true;
+            }
+        }
+
+        return false;
+
+        bool Gets(int n, Vector3 point)
+            => limb.Foot ? FootShort(limb, point) <= NearerSole && SkinGets(limb, target, map.Nodes[n].Spot, point)
+                : SkinGets(limb, target, map.Nodes[n].Spot, point, NearerHand) && !FarSideOf(map.Nodes[n].Spot, limb);
     }
 
     /// <summary> Keeps a foot's leg clear of the other leg: where that was shown in this step or the last when it is in an act (a step of -1 for as it is now), else as it is now. </summary>
@@ -193,6 +338,134 @@ internal sealed partial class LinkEngine
         }
 
         LegSolve.SetOther(ref foot.Leg, at);
+    }
+
+    /// <summary> How thick somebody's trunk, head, thighs and shins are to a leg that goes round them, in metres on a usual body, from their middle to their skin. </summary>
+    private const float BodyTrunk = 0.11f, BodyHead = 0.09f, BodyThigh = 0.07f, BodyShin = 0.045f;
+
+    /// <summary> Lets a foot's leg go round its own trunk, and whoever it is on or who is beside its body while it is on a thing: knee and shin swing out of them as far as the sole's place
+    /// leaves them. </summary>
+    private static void SeeBodies(HandState foot, PoseEditor editor)
+    {
+        foot.Leg.Bodies = 0;
+        var perMetre = 1f / MathF.Max(editor.WorldPerModel, 1e-4f);
+        Span<(Vector3 A, Vector3 B, float Radius)> pieces = stackalloc (Vector3, Vector3, float)[LegSolve.BodyMost];
+        var count = 0;
+        if (foot.Act == null)
+            return;
+        if (ThingPick.Trunk(foot.Owner, out var low, out var top, out _, out var size))
+            pieces[count++] = (editor.ToModel(low), editor.ToModel(top), BodyTrunk * size * perMetre);
+
+        if ((foot.Act is { World: null } act ? act.Target : foot.Owner.Beside) is { } them && !ReferenceEquals(them, foot.Owner) && ThingPick.Trunk(them, out low, out top, out var tip, out size))
+        {
+            pieces[count++] = (editor.ToModel(low), editor.ToModel(top), BodyTrunk * size * perMetre);
+            pieces[count++] = (editor.ToModel(top), editor.ToModel(tip), BodyHead * size * perMetre);
+            Span<Vector3> at = stackalloc Vector3[5];
+            foreach (var leg in them.Feet)
+            {
+                if (!leg.HasLeg || count > LegSolve.BodyMost - 2)
+                    continue;
+
+                LegSolve.Points(leg.Leg, leg.Act != null && leg.LegStep >= 0 && leg.LegShown.IsFinite ? leg.LegShown : leg.Leg.Was, at);
+                var space = leg.Owner.Editor?.Space ?? leg.LegSpace;
+                var (hip, knee, ankle) = (editor.ToModel(space.ToWorld(at[0])), editor.ToModel(space.ToWorld(at[1])), editor.ToModel(space.ToWorld(at[3])));
+                pieces[count++] = (hip, knee, BodyThigh * size * perMetre);
+                pieces[count++] = (knee, ankle, BodyShin * size * perMetre);
+            }
+        }
+
+        LegSolve.SetBodies(ref foot.Leg, pieces[..count]);
+    }
+
+    /// <summary> Where a limb gets to that is to go to a point, from how it is now: a sole as its leg bends, a hand as far as its arm. For a place that moves out of its reach for a moment,
+    /// asked every frame, so from where the leg is and not from all sides. </summary>
+    private static Vector3 GetsNow(HandState limb, PoseEditor editor, Vector3 point)
+    {
+        if (!limb.Foot)
+        {
+            var from = point - limb.ShoulderWorld;
+            var (far, most) = (from.Length(), limb.ReachWorld * 0.985f);
+            return far > most && far > 1e-4f ? limb.ShoulderWorld + from * (most / far) : point;
+        }
+
+        if (!limb.HasLeg)
+            return point;
+        var leg = limb.Leg;
+        leg.Bodies = 0;
+        var solved = LegSolve.Solve(leg, new LegGoal { SoleAt = editor.ToModel(point) }, limb.LegStep >= 0 && limb.LegSolved.IsFinite ? limb.LegSolved : leg.Was, 8);
+        Span<Vector3> at = stackalloc Vector3[5];
+        LegSolve.Points(leg, solved.Angles, at);
+        var gets = editor.ToWorld(at[4]);
+        return float.IsFinite(gets.X + gets.Y + gets.Z) ? gets : point;
+    }
+
+    /// <summary> How far a limb that is held somewhere slides along what it is on at the most while its place is out of its reach, in metres; how soon, in seconds; and how far off it may stay
+    /// without. A body that moves with an animation carries a place off and back again: a sole slides after it as far as the leg lets it, and does not hang in the air before it. </summary>
+    private const float YieldMost = 0.15f, YieldSettle = 0.09f, YieldFrom = 0.008f;
+
+    /// <summary> How long it counts for a foot that its leg gets to its place another way than it stands, or that it does not, before that is asked again, in seconds: it takes all ways a leg can stand. </summary>
+    private const float YieldAsks = 0.25f;
+
+    /// <summary> True for a foot whose place is within its leg's reach, though not from how it stands now: it is not to slide then, but to find that other way (see WriteLeg, which looks for one
+    /// only as long as the sole is seen to be off its place). </summary>
+    private static bool StandsElse(HandState limb, Vector3 at, float off, float dt)
+    {
+        limb.YieldAsk = MathF.Max(limb.YieldAsk - MathF.Max(dt, 0f), 0f);
+        // The last centimetre may be slid: with the sole flat on it a leg at its end stays a little before a wall, and touching it a little lower looks better than hanging there.
+        if (!limb.Foot || off <= LegLookAgain)
+            return false;
+
+        if (limb.YieldAsk <= 0f || Vector3.DistanceSquared(at, limb.YieldAt) > 4f * ReachSame * ReachSame)
+        {
+            // Only where that other way is so much nearer that the leg is sure to take it (LegSwingWorth): else it would hang off its place and neither slide nor change.
+            var by = FootShort(limb, at);
+            (limb.YieldGets, limb.YieldAt, limb.YieldAsk) = (by <= FootSlack && off - by > LegSwingWorth * MathF.Max(limb.Owner.Editor?.WorldPerModel ?? 1f, 1e-3f), at, YieldAsks);
+        }
+
+        return limb.YieldGets;
+    }
+
+    /// <summary> Where on the skin a limb is held for now: where it was asked to be, or as near that as it gets (see <see cref="YieldMost"/>). </summary>
+    private static void YieldOnSkin(HandState limb, ActRun act, PoseEditor editor, SkinMap map, int node, Vector3 shift, float dt)
+    {
+        var on = act.On;
+        for (var i = 0; i < 3 && map.At(node, on) is { } skin; i++)
+        {
+            var at = skin.At + shift;
+            var gets = GetsNow(limb, editor, at);
+            var off = Vector3.Distance(gets, at);
+            if (off < YieldFrom || (i == 0 && StandsElse(limb, at, off, dt)))
+                break;
+            on = map.Toward(node, on, gets - shift);
+        }
+
+        var wanted = on - act.On;
+        if (wanted.Length() is var far && !(far <= YieldMost))
+            wanted = float.IsFinite(far) ? wanted * (YieldMost / far) : Vector2.Zero;
+        act.Yield += (wanted - act.Yield) * (1f - MathF.Exp(-MathF.Max(dt, 0f) / YieldSettle));
+    }
+
+    /// <summary> The same on a thing, along its surface and only where that goes on. </summary>
+    private void YieldOnThing(HandState limb, ActRun act, PoseEditor editor, float dt)
+    {
+        var wanted = Vector3.Zero;
+        for (var i = 0; i < 3; i++)
+        {
+            var at = act.ShownAt + wanted;
+            var gets = GetsNow(limb, editor, at) - at;
+            if (i == 0 && StandsElse(limb, at, gets.Length(), dt))
+                break;
+            gets -= act.ShownOut * Vector3.Dot(gets, act.ShownOut);
+            if (gets.Length() < YieldFrom)
+                break;
+            wanted += gets;
+        }
+
+        if (wanted.Length() is var far && !(far <= YieldMost))
+            wanted = float.IsFinite(far) ? wanted * (YieldMost / far) : Vector3.Zero;
+        if (wanted != Vector3.Zero && SurfaceRay is { } ray && WorldProbe.FindNear(ray, act.ShownAt + wanted, act.ShownOut, out _) != null)
+            wanted = Vector3.Zero;
+        act.YieldWorld += (wanted - act.YieldWorld) * (1f - MathF.Exp(-MathF.Max(dt, 0f) / YieldSettle));
     }
 
     /// <summary> Where the other leg will be with the hips gone on by so much, in this leg's own space with its hip where it is: its foot stays where it stands or is put, the knee out as it is.
@@ -233,6 +506,7 @@ internal sealed partial class LinkEngine
             return 0f;
 
         SeeOtherLeg(foot, editor, step);
+        SeeBodies(foot, editor);
         var leg = foot.Leg;
         weight = Math.Clamp(weight, 0f, 1f);
         var faces = facing && foot.HasPalm && soleTarget.LengthSquared() > 1e-8f;
@@ -266,11 +540,15 @@ internal sealed partial class LinkEngine
         }
 
         var solved = LegSolve.Solve(leg, goal, going ? foot.LegSolved : leg.Was, going ? 6 : 12);
-        if (solved.Short > LegLookAgain)
+        foot.LegStays = going ? foot.LegStays + MathF.Max(dt, 0f) : LegStaysLeast;
+        if (solved.Short > LegLookAgain && foot.LegStays >= LegStaysLeast)
         {
+            // Another way to stand has to be a good deal better, and then it stays for a while: just out of reach two ways take turns at being the nearer, and the knee would swing to and fro.
+            // And the further the leg has to swing for it the more it has to gain: nobody throws a leg over for a few centimetres.
             var other = LegSolve.Nearest(leg, goal);
-            if (other.Short < solved.Short - 0.01f)
-                solved = other;
+            var gains = going ? Math.Clamp(LegSwingGains * LegSolve.Turned(leg, foot.LegShown, other.Angles), 0.01f, LegSwingWorth) : 0.01f;
+            if (other.Short < MathF.Min(solved.Short - gains, going ? 0.6f * solved.Short : float.MaxValue))
+                (solved, foot.LegStays) = (other, going ? 0f : foot.LegStays);
         }
 
         var blend = DeformMath.SmoothStep(0f, LegBlend, weight);

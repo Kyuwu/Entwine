@@ -478,7 +478,7 @@ internal sealed partial class SettingsWindow : Window
             Ui.RowLine();
             Ui.Section("Quick access");
             var bar = Config.ServerBar;
-            if (Ui.SwitchRow("Show in the server info bar", "Click: on or off. Right-click: Entwine's window. Shift-click: pet and hold without a key.", ref bar))
+            if (Ui.SwitchRow("Show in the server info bar", "With how many of your pairs are near you. Click: on or off. Right-click: Entwine's window. Shift-click: pet and hold without a key.", ref bar))
             {
                 Config.ServerBar = bar;
                 Config.Save();
@@ -696,7 +696,7 @@ internal sealed partial class SettingsWindow : Window
         {
             var byHand = Config.DebugSetups;
             if (Ui.SwitchRow("Set up other characters by hand",
-                    "For characters whose players don't run Entwine. Only you see it.\nAdd them here, then Edit on their card on Overview.",
+                    "For characters whose players don't run Entwine. Only you see it.\nAdd them here. Edit is behind the dots on their card on Overview.",
                     ref byHand, Theme.Lilac))
                 SetByHand(byHand);
 
@@ -956,11 +956,15 @@ internal sealed partial class SettingsWindow : Window
             Command("/entwine hide", "nothing of Entwine on screen, or back");
             Command("/entwine touch", "pet and hold without a key, or stop");
             Command("/entwine feet", "clicks use your hands, your feet, or whatever reaches, in turn");
+            if (Config.AdultContent)
+                Command("/entwine slap", "a click slaps or pets by the place, always pets, or always slaps, in turn");
             Command("/entwine feel gentle", "how your hands pet and stroke: gentle, natural or firm");
             Command("/entwine stay", "a hold stays when you let go, or not; /entwine lift takes every hand and foot that stays off");
             Command("/entwine part left hand", "switches one of your parts on or off");
             Command("/entwine face smile 80", "keeps a face on, that strong; face off drops it");
             Command("/entwine speed 70", "your looping animations at that speed, kept and seen by pairs; speed off ends it");
+
+            Command("/entwine shot", "a good shot of the animation you're in, or the usual camera again");
 
             Ui.RowLine();
             Ui.Section("Companions");

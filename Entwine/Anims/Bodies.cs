@@ -36,10 +36,8 @@ internal static class Bodies
     /// <summary> The bit a body has in <see cref="Of"/>, 0 for none a player can have. </summary>
     public static int Bit(int race) => Array.IndexOf(All, race) is var at and >= 0 ? 1 << at : 0;
 
-    /// <summary>
-    /// The bodies some words of a name are about ("Standard M", "Tall F (Elezen/Roe/Hroth)"), a bit each; 0 when they are about none.
-    /// <paramref name="sorted"/>: the mod speaks of "standard" bodies too, so "tall" are only those who are taller.
-    /// </summary>
+    /// <summary> The bodies some words of a name are about ("Standard M", "Tall F (Elezen/Roe/Hroth)"), a bit each; 0 for none.
+    /// "sorted": the mod also speaks of "standard" bodies, so "tall" means only the taller ones. </summary>
     public static int Of(IEnumerable<Token> words, bool sorted)
     {
         var (races, sizes, sexes) = (0, 0, WordKind.None);

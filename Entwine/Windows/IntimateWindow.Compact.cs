@@ -212,13 +212,24 @@ internal sealed partial class IntimateWindow
             x += 2f * S;
             ImGui.SetCursorScreenPos(new Vector2(x, buttonTop));
             StayAt = new Vector2(x, buttonTop) + new Vector2(frame * 0.5f);
-            if (Ui.IconButton("strip-stay", FontAwesomeIcon.Lock, StayOnTip, Theme.Pink))
+            if (Ui.IconButton("strip-stay", FontAwesomeIcon.Lock, StayWords, Theme.Pink))
             {
                 view.Stay = false;
                 view.SetStay?.Invoke(false);
                 view.KeepStay?.Invoke(false);
             }
 
+            DrawnIcon(ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+            x += frame;
+        }
+
+        // As the lock: only while it is on, for the way back.
+        ShotAt = Vector2.Zero;
+        if (view.Shot)
+        {
+            x += 2f * S;
+            ImGui.SetCursorScreenPos(new Vector2(x, buttonTop));
+            DrawShot("strip-shot");
             DrawnIcon(ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
             x += frame;
         }

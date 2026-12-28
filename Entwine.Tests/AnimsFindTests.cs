@@ -454,6 +454,21 @@ internal static partial class AnimsFindTests
         var each = Sure(M("Lift", G("Giver", O("Tall x Standard", F("loop_emot10", Man))), G("Receiver", O("Standard x Tall", F("loop_emot12", Man)))));
         t.Check($"animations: or for a standard one, where each puts itself first ({Tell(each)})", each is [{ Variants.Count: 1 } e] && (e.Parts.Single(p => p.Side == PartSide.Takes).MadeFor & Entwine.Anims.Bodies.Bit(101)) != 0 && (e.Parts.Single(p => p.Side == PartSide.Takes).MadeFor & Entwine.Anims.Bodies.Bit(501)) == 0);
 
+        // A group for each giver that names its own body again in every option, and one receiver whose options are a body each.
+        int[] men = [101, 301, 701, 1301, 1701], women = [201, 401, 801, 1401, 1801], tallMen = [501], tallWomen = [601, 1001, 1601];
+        var seated = Sure(M("Seated Hold for Standard & Tall Races",
+            Many("Receiver [Sitting Cpose 1 (s_pose01_loop)]", O("Standard M (HyurMiqAuraViera)", F("s_pose01", men)), O("Standard F (HyurMiqAuraViera)", F("s_pose01", women)), O("Tall M (Elezen)", F("s_pose01", tallMen)), O("Tall F (ElezenRoeHroth)", F("s_pose01", tallWomen))),
+            Many("Standard M Giver [Sitting Cpose 2 (s_pose02_loop)] Choose One", O("Standard M X Standard MF", F("s_pose02", men)), O("Standard M  X Tall MF", F("s_pose02", men))),
+            Many("Standard F Giver [Sitting Cpose 2 (s_pose02_loop)] Choose One", O("Standard F X Standard MF", F("s_pose02", women)), O("Standard F X Tall MF", F("s_pose02", women))),
+            Many("Tall M Giver [Sitting Cpose 2 (s_pose02_loop)] Choose One", O("Tall M X Standard MF", F("s_pose02", tallMen)), O("Tall M X Tall MF", F("s_pose02", tallMen))),
+            Many("Tall F Giver [Sitting Cpose 2 (s_pose02_loop)] Choose One", O("Tall F X Standard MF", F("s_pose02", tallWomen)), O("Tall F X Tall MF", F("s_pose02", tallWomen)))));
+        string Seated(int gives, int takes) => seated is [{ } s] && s.For(gives, takes) is var make && make.Parts.Single(p => p.Side == PartSide.Takes).FileFor(takes) is { } file
+            ? $"{make.Note.Replace("  ", " ")}{(make.Parts.Single(p => p.Side == PartSide.Takes).Files.ContainsKey(takes) ? "" : $", borrowed {file}")}" : "none";
+        t.Check($"animations: \"Standard M giver: Standard M x Standard MF\" is for a standard partner, a woman as well as a man ({Seated(101, 801)}; {Seated(101, 1401)}; {Seated(801, 201)}; {Seated(101, 101)})",
+            Seated(101, 801) == "Standard M X Standard MF" && Seated(101, 1401) == "Standard M X Standard MF" && Seated(801, 201) == "Standard F X Standard MF" && Seated(101, 101) == "Standard M X Standard MF");
+        t.Check($"animations: and \"x Tall MF\" only for a tall one ({Seated(101, 601)}; {Seated(1401, 501)}; {Seated(501, 801)}; {Seated(1001, 1601)})",
+            Seated(101, 601) == "Standard M X Tall MF" && Seated(1401, 501) == "Standard F X Tall MF" && Seated(501, 801) == "Tall M X Standard MF" && Seated(1001, 1601) == "Tall F X Tall MF");
+
         // Every race of the partner, not only the first.
         var races = Sure(M("Dance", G("Giver", O("Standard M x Standard F", F("dance04", Man)), O("Tall M x Tall F", F("dance04", Man))), G("Receiver (Miqote F)", O("Size M", F("dance03", Man)), O("Size L", F("dance03", Man))), G("Receiver (Elezen F)", O("Size M", F("dance03", Man)), O("Size L", F("dance03", Man)))));
         t.Check($"animations: each make of the partner that goes as well is a make of its own ({Tell(races)}: {string.Join("; ", races.SelectMany(f => f.Variants).Select(v => string.Join(" + ", v.Parts.Select(p => p.Option))))})", races is [{ } d] && d.Variants.Count == 4

@@ -233,20 +233,19 @@ internal static partial class AnimsPlayTests
         }
 
         var outsHeld = outs.TakeJolt();
-        var apart = outs.Thrust.Slide(new Vector3(0f, 0f, 2f), movedGives: true);
-        var down = outs.Thrust.Slide(new Vector3(0f, -1f, 0f), movedGives: false);
-        t.Check($"last thrust: pulled out it comes to rest where it is least deep ({deepest * 100f:F1} cm at the most) without going back ({outsBack / Dt:F2}) or a jolt ({outsComing:F1} a second on the way, {outsHeld:F1} in the climax), the two are drawn apart by what is still in ({clears * 100f:F1} cm), and it goes on moving ({(clockHigh - clockLow) * 1000.0:F0} ms of the animation)",
+        t.Check($"last thrust: pulled out it comes to rest where it is least deep ({deepest * 100f:F1} cm at the most) without going back ({outsBack / Dt:F2}) or a jolt ({outsComing:F1} a second on the way, {outsHeld:F1} in the climax), what is still in is told ({clears * 100f:F1} cm), and it goes on moving ({(clockHigh - clockLow) * 1000.0:F0} ms of the animation)",
             outs.Thrust.On && outs is { WaysIn: 0, Lands: 0 } && deepest < least + 0.01f && outsBack == 0.0 && outsComing < 6.0 && outsHeld < 6.0 && clears is > 0.03f and < 0.05f && clockHigh - clockLow > 0.03);
-        // Which of the two is drawn away: the one who is moved, unless that is down into the floor; then the other one, upward.
+        // What the plugin tells the engine for a pull-out: how far each one's hips would have to go. Back along the way in for the giver, on along it for the taker.
+        // Who of the two draws back, and that nobody sinks into the floor, is up to the engine (EnteringTests.DrawsBack).
         var (steep, flatWay) = (new Vector3(0f, -1f, 0f), new Vector3(0f, 0f, 1f));
-        var (movedDown, otherUp) = (outs.Thrust.Slide(steep, gives: false, moved: true), outs.Thrust.Slide(steep, gives: true, moved: false));
-        var (movedLevel, otherLevel) = (outs.Thrust.Slide(flatWay, gives: false, moved: true), outs.Thrust.Slide(flatWay, gives: true, moved: false));
-        t.Check($"last thrust: whoever is moved goes back along the way in when it is theirs that is in, and never down into the floor; where the way in is steep and they are underneath, the other one is drawn away instead, upward ({otherUp.Y * 100f:F1} cm), and on a level way only the one who is moved ({movedLevel.Z * 100f:F1} cm)",
-            outs.Thrust.Clears > 0.03f && MathF.Abs(apart.Z + outs.Thrust.Clears) < 1e-5f && apart.X == 0f && apart.Y == 0f && down == Vector3.Zero
-            && movedDown == Vector3.Zero && MathF.Abs(otherUp.Y - outs.Thrust.Clears) < 1e-5f && MathF.Abs(movedLevel.Z - outs.Thrust.Clears) < 1e-5f && otherLevel == Vector3.Zero);
+        var (givesSteep, takesSteep) = (outs.Thrust.Draw(steep, gives: true), outs.Thrust.Draw(steep, gives: false));
+        var (givesLevel, takesLevel) = (outs.Thrust.Draw(flatWay * 2f, gives: true), outs.Thrust.Draw(flatWay, gives: false));
+        t.Check($"last thrust: pulled out, each of the two is told how far its hips would go for it to be out: the one who gives back along the way in ({givesLevel.Z * 100f:F1} cm on a level way, {givesSteep.Y * 100f:F1} up on a steep one), the one who takes on along it ({takesLevel.Z * 100f:F1} and {takesSteep.Y * 100f:F1}), by as much as is still in",
+            outs.Thrust.Clears > 0.03f && MathF.Abs(givesLevel.Z + outs.Thrust.Clears) < 1e-5f && givesLevel.X == 0f && givesLevel.Y == 0f && MathF.Abs(takesLevel.Z - outs.Thrust.Clears) < 1e-5f
+            && MathF.Abs(givesSteep.Y - outs.Thrust.Clears) < 1e-5f && MathF.Abs(takesSteep.Y + outs.Thrust.Clears) < 1e-5f);
         for (var s = 0f; s < 2.5f; s += Dt)
             outs.Frame(default);
-        t.Check("last thrust: when the two go on, they are drawn together again and the animation goes on", outs.Thrust is { On: false, Clears: 0f } && outs.Thrust.Slide(Vector3.UnitZ, true) == Vector3.Zero);
+        t.Check("last thrust: when the two go on, nobody is told to draw any more and the animation goes on", outs.Thrust is { On: false, Clears: 0f } && outs.Thrust.Draw(Vector3.UnitZ, true) == Vector3.Zero);
 
         // No stroke that is clear: nothing is done, whatever comes.
         var none = 0;
@@ -875,9 +874,11 @@ internal static partial class AnimsPlayTests
         var comes = LastThrust.CueOf(new IntimateTimes(IntimatePhase.Climax, false, 1.5f, Climax.ClimaxFor, 0f, 0f), false);
         var after = LastThrust.CueOf(new IntimateTimes(IntimatePhase.After, false, 2f, 0f, 0f, 0f), false);
         var afterOut = LastThrust.CueOf(new IntimateTimes(IntimatePhase.After, false, 2f, 0f, 0f, 0f), true);
-        t.Check("last thrust: the round says how near the climax is: in the lead-up and where the pace steps up by itself, then that it is on; pulled out, until the two go on",
+        var goesOn = LastThrust.CueOf(new IntimateTimes(IntimatePhase.After, false, 2f, 0f, 0f, 0f), false, rests: false);
+        t.Check("last thrust: the round says how near the climax is: in the lead-up and where the pace steps up by itself, then that it is on, until the two go on, pulled out or not; for two whose own screens go on by themselves after it only pulled out",
             build is { Coming: true, Till: 3f, On: false, PullOut: false } && leads is { Coming: true, Till: 7f, PullOut: true } && flows is { Coming: false, On: false }
-            && comes is { Coming: false, On: true, Since: 1.5f } && after is { Coming: false, On: false } && afterOut is { On: true, PullOut: true } && afterOut.Since == Climax.ClimaxFor + 2f);
+            && comes is { Coming: false, On: true, Since: 1.5f } && after is { Coming: false, On: true, PullOut: false } && after.Since == Climax.ClimaxFor + 2f && goesOn is { Coming: false, On: false }
+            && afterOut is { On: true, PullOut: true } && afterOut.Since == Climax.ClimaxFor + 2f);
 
         // The sounds of an animation whose clock is turned back: none on the way back, none twice, and all of the way in when that is asked for.
         var body = Person();
@@ -907,6 +908,11 @@ internal static partial class AnimsPlayTests
 
         LastThrustHits(t);
         LastThrustsOnLayer(t);
+        Rests(t);
+        RestsOnLayer(t);
+        Breathes(t);
+        RestsHowever(t);
+        RestsHoweverOnLayer(t);
     }
 
     /// <summary> The hit of the last thrust: it lands, and the hips press on into the climax, so the depth goes on rising. Told as it lands all the same, and once. </summary>
@@ -1123,7 +1129,8 @@ internal static partial class AnimsPlayTests
 
         t.Check($"last thrust, layer: switched off in the middle of it the animation goes on by itself, forward and no faster than it goes, and nobody is told of a landing; over to a pair's clock it lands all the same ({string.Join("; ", letsSay)}; {onWithPair})", lets == 1 && onWithPair);
 
-        // Pulled out: the one who is moved is drawn away along the way in, by the same on a small body and a tall one. Beside one that is the same but knows no way in.
+        // Pulled out: nobody is moved as a whole. Each of the two is told how far their hips would have to go to be out, along the way in and away from each other, and the engine
+        // draws the hips of one of them there. Beside one that is the same but knows no way in.
         using var outs = new ThrustTwo(way);
         using var twin = new ThrustTwo(Vector3.Zero);
         void Both(StrokeCue? cue = null, bool isIn = true)
@@ -1132,15 +1139,20 @@ internal static partial class AnimsPlayTests
             twin.Frame(cue, isIn);
         }
 
-        Vector3 Slid() => outs.Two.Fakes[1].WorldNow("j_kosi") - twin.Two.Fakes[1].WorldNow("j_kosi");
+        Vector3 Slid() => outs.Two.Members[1].DrawnWay;
         for (var s = 0f; s < 5f; s += Dt)
             Both();
+        // Nothing is said to stand still while the two go on: that is for the pull-out, where what is kept out lies as it has to at once.
+        var calm = outs.Two.Members[0].Still || outs.Two.Members[1].Still;
         for (var till = 4f; till > 0.5f * Dt; till -= Dt)
             Both(new StrokeCue(true, till, PullOut: true), isIn: till > 0.8f);
         for (var since = 0f; since < 2f; since += Dt)
             Both(new StrokeCue(On: true, Since: since, PullOut: true), isIn: false);
         var slid = Slid();
-        var (user, whole) = (Off(outs.Two.Bones(0), twin.Two.Bones(0)), Off([.. outs.Two.Bones(1).Select(p => p - slid)], twin.Two.Bones(1)));
+        var (user, whole) = (Off(outs.Two.Bones(0), twin.Two.Bones(0)), Off(outs.Two.Bones(1), twin.Two.Bones(1)));
+        var (gives, takes) = (outs.Two.Members[0], outs.Two.Members[1]);
+        var told = gives.DrawnGives && !takes.DrawnGives && gives.DrawnWith == takes && takes.DrawnWith == gives && Vector3.Distance(gives.DrawnWay, -slid) < 1e-5f
+                   && twin.Two.Members[0].DrawnWay == Vector3.Zero && twin.Two.Members[1].DrawnWay == Vector3.Zero && !calm && gives.Still && takes.Still;
 
         // Both turn on the spot while it is out: the way in is the body's, and turns with it.
         outs.Turn(130f);
@@ -1149,8 +1161,27 @@ internal static partial class AnimsPlayTests
             Both(new StrokeCue(On: true, Since: since, PullOut: true), isIn: false);
         var turned = Slid();
         var quarter = Vector3.Transform(slid, Quaternion.CreateFromAxisAngle(Vector3.UnitY, 90f * MathF.PI / 180f));
-        t.Check($"last thrust, layer: pulled out the one who is moved is drawn {slid.Length() * 100f:F1} cm away along the way in ({Vector3.Dot(slid, way) / MathF.Max(slid.Length(), 1e-6f):F3} of it), the whole body by that ({whole * 1000f:F2} mm off) and the user not at all ({user * 1000f:F2} mm); as the two turn on the spot it turns with them ({Vector3.Distance(turned, quarter) * 1000f:F2} mm off)",
-            outs.Two.Layer.Thrusts && slid.Length() is > 0.03f and < 0.05f && Vector3.Dot(slid, way) > 0.999f * slid.Length() && whole < 1e-3f && user < 1e-4f && Vector3.Distance(turned, quarter) < 2e-3f && outs.Landed == 0);
+        t.Check($"last thrust, layer: pulled out nobody is moved as a whole (the user {user * 1000f:F2} mm, the other one {whole * 1000f:F2} mm off); the one who takes it is told their hips are out {slid.Length() * 100f:F1} cm along the way in ({Vector3.Dot(slid, way) / MathF.Max(slid.Length(), 1e-6f):F3} of it), the one who gives the same the other way, each with whom ({told}); as the two turn on the spot it turns with them ({Vector3.Distance(turned, quarter) * 1000f:F2} mm off)",
+            outs.Two.Layer.Thrusts && slid.Length() is > 0.03f and < 0.05f && Vector3.Dot(slid, way) > 0.999f * slid.Length() && whole < 1e-4f && user < 1e-4f && told && Vector3.Distance(turned, quarter) < 2e-3f && outs.Landed == 0);
+
+        // With a pair, on the screen of the one who is only drawn where the other one stands: drawn so, that one turns with how the other faces, whatever their own character
+        // does. The other one turns while it is out, and the way in turns with them as the two are drawn; their own character stays as it was.
+        using var guest = new ThrustTwo(way);
+        guest.Two.Layer.Guest.Begin("1", "0", onFeet: true);
+        guest.Two.Places = true;
+        for (var s = 0f; s < 5f; s += Dt)
+            guest.Frame();
+        for (var till = 4f; till > 0.5f * Dt; till -= Dt)
+            guest.Frame(new StrokeCue(true, till, PullOut: true), isIn: till > 0.8f);
+        for (var since = 0f; since < 2f; since += Dt)
+            guest.Frame(new StrokeCue(On: true, Since: since, PullOut: true), isIn: false);
+        var guestWas = guest.Two.Members[1].DrawnWay;
+        guest.Two.Fakes[1].Place(new Vector3(3f, 0.2f, -2f), 130f, 1.08f);
+        for (var since = 2f; since < 2.5f; since += Dt)
+            guest.Frame(new StrokeCue(On: true, Since: since, PullOut: true), isIn: false);
+        var (guestNow, guestQuarter) = (guest.Two.Members[1].DrawnWay, Vector3.Transform(guestWas, Quaternion.CreateFromAxisAngle(Vector3.UnitY, 90f * MathF.PI / 180f)));
+        t.Check($"last thrust, layer: drawn where a pair stands, the user is told the way out as the two are drawn: that one turns 90 degrees while it is out, and the way turns with them ({Vector3.Distance(guestNow, guestQuarter) * 1000f:F2} mm off a quarter turn, {guestWas.Length() * 100f:F1} cm long)",
+            guest.Two.Layer.Thrusts && guest.Two.Layer.Guest.Shows && guestWas.Length() > 0.03f && Vector3.Distance(guestNow, guestQuarter) < 2e-3f);
 
         // The parts are swapped while it is out: it knows nothing of the new ones, and the two are as they would be without it.
         outs.Two.Swap();
@@ -1162,9 +1193,11 @@ internal static partial class AnimsPlayTests
             twin.Frame(new StrokeCue(On: true, Since: since, PullOut: true), isIn: false);
         }
 
-        t.Check($"last thrust, layer: a swap of the parts ends it, and nobody stays drawn away ({Off(outs.Two.Bones(1), twin.Two.Bones(1)) * 1000f:F2} mm off)", !swapped && Off(outs.Two.Bones(1), twin.Two.Bones(1)) < 1e-3f);
+        t.Check($"last thrust, layer: a swap of the parts ends it, and nobody stays drawn away ({Off(outs.Two.Bones(1), twin.Two.Bones(1)) * 1000f:F2} mm off, told {outs.Two.Members[0].DrawnWay.Length() * 1000f:F2} and {outs.Two.Members[1].DrawnWay.Length() * 1000f:F2} mm)",
+            !swapped && Off(outs.Two.Bones(1), twin.Two.Bones(1)) < 1e-3f && outs.Two.Members[0].DrawnWay == Vector3.Zero && outs.Two.Members[1].DrawnWay == Vector3.Zero);
 
-        // The way in goes straight down, and the one who is moved lies underneath: drawn away along it they would go into the floor. So it is the user who is drawn away, upward.
+        // The way in goes straight down, and the other one lies underneath: nobody is moved here either. The user, who gives, is told upward, and the one underneath downward, which
+        // the engine never does to somebody who lies.
         using var over = new ThrustTwo(-Vector3.UnitY);
         using var overTwin = new ThrustTwo(Vector3.Zero);
         for (var s = 0f; s < 5f; s += Dt)
@@ -1185,9 +1218,9 @@ internal static partial class AnimsPlayTests
             overTwin.Frame(new StrokeCue(On: true, Since: since, PullOut: true), isIn: false);
         }
 
-        var lifted = over.Two.Fakes[0].WorldNow("j_kosi") - overTwin.Two.Fakes[0].WorldNow("j_kosi");
-        var under = Off(over.Two.Bones(1), overTwin.Two.Bones(1));
-        t.Check($"last thrust, layer: where the way in goes straight down onto the one who is moved, pulled out it is the user who is drawn away, {lifted.Y * 100f:F1} cm up ({MathF.Sqrt(lifted.X * lifted.X + lifted.Z * lifted.Z) * 1000f:F2} mm to the side), the whole body by that ({Off([.. over.Two.Bones(0).Select(p => p - lifted)], overTwin.Two.Bones(0)) * 1000f:F2} mm off), and the one underneath not at all ({under * 1000f:F2} mm)",
-            over.Two.Layer.Thrusts && lifted.Y is > 0.03f and < 0.05f && MathF.Abs(lifted.X) + MathF.Abs(lifted.Z) < 1e-3f && Off([.. over.Two.Bones(0).Select(p => p - lifted)], overTwin.Two.Bones(0)) < 1e-3f && under < 1e-4f);
+        var (lifted, lowered) = (over.Two.Members[0].DrawnWay, over.Two.Members[1].DrawnWay);
+        var (above, under) = (Off(over.Two.Bones(0), overTwin.Two.Bones(0)), Off(over.Two.Bones(1), overTwin.Two.Bones(1)));
+        t.Check($"last thrust, layer: where the way in goes straight down onto the other one, pulled out the user is told {lifted.Y * 100f:F1} cm up ({MathF.Sqrt(lifted.X * lifted.X + lifted.Z * lifted.Z) * 1000f:F2} mm to the side) and the one underneath {-lowered.Y * 100f:F1} cm down; neither is moved as a whole ({above * 1000f:F2} and {under * 1000f:F2} mm off)",
+            over.Two.Layer.Thrusts && lifted.Y is > 0.03f and < 0.05f && MathF.Abs(lifted.X) + MathF.Abs(lifted.Z) < 1e-3f && Vector3.Distance(lowered, -lifted) < 1e-5f && above < 1e-4f && under < 1e-4f);
     }
 }

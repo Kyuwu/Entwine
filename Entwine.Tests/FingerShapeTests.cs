@@ -243,7 +243,7 @@ internal static class FingerShapeTests
         ("held hands", HandShape.HoldGripDegrees, Held),
         ("a pet", HandShape.FullGrip, Pet),
         ("a hand put on a measured chest", HandShape.FullGrip, Placed),
-        ("a hold on a measured chest", HandShape.FullGrip, HoldChest),
+        ("a hold on a measured chest", HandShape.BodyGrip, HoldChest),
         ("a hold round a shaft", HandShape.ShaftGrip, HoldShaft),
         ("a hug", HandShape.FullGrip, Hug),
     ];

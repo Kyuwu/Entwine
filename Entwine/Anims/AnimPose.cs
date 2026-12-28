@@ -4,14 +4,8 @@ using Entwine.Deform;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// One body that plays a part: puts a <see cref="FittedMotion"/> on it bone by bone, over the pose the game made for this frame and before anything else moves a bone
-/// (<see cref="PoseEditor.Lay"/>).
-/// <para> Nothing snaps: whatever comes next (another movement, the same one from its beginning, the game's own pose again) is taken up at once, and what the body was shown as is kept
-/// as a difference to it, which goes to nothing over <see cref="BlendSeconds"/>. So each bone goes the short way round, chosen once, however the two move meanwhile, and a change
-/// in the middle of another one is no special case. </para>
-/// Makes nothing new in a frame. With the gate held, as all that touches a pose.
-/// </summary>
+/// <summary> Puts a movement on one body, bone by bone, before anything else moves a bone. Nothing snaps: how the body was shown is kept
+/// as a difference to the new movement, and that fades out. So a change halfway through another change needs nothing special. </summary>
 internal sealed class AnimPose
 {
     /// <summary> How long the body takes from one movement to the next, in seconds. </summary>
@@ -199,10 +193,8 @@ internal sealed class AnimPose
         return 1f - u * u * (3f - 2f * u);
     }
 
-    /// <summary> Lays the movement on the body as it is at a moment of it, in its own seconds. Right after the editor began, before anything else reads or writes the pose. False when
-    /// nothing was laid: the game's own pose is shown. <paramref name="apart"/>: how far off the user set all of the body by hand (<see cref="AnimApart"/>).
-    /// <paramref name="slide"/>: how much further off all of the body is drawn for now, in the world, in metres.
-    /// <paramref name="was"/>: where this movement would have been a frame ago, for one that goes on from another without a stop: only what the two differ by goes away then, and neither stands still for a frame. </summary>
+    /// <summary> Lays the movement on the body at a moment of it, right after the editor began. False when nothing was laid. "apart" is what the user set by hand,
+    /// "slide" how much further off it is drawn for now, and "was" the moment before, when it goes on from another movement without a stop. </summary>
     public bool Lay(PoseEditor editor, float time, in LineUpOffset apart = default, Vector3 slide = default, float was = float.NaN)
     {
         if (!Shows || !editor.Ready || !Bind(editor))

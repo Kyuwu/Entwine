@@ -127,6 +127,17 @@ internal sealed partial class PartnerTools
             return false;
 
         var state = line.State;
+        if (state.MoveBoth)
+        {
+            var (least, most) = state.BothRange(axis, RealOf(line, partner));
+            var to = state.Pair.Of(axis) + LineUpSteps.Of(axis, step) * Math.Sign(direction);
+            if (state.SentHome || !state.PlaceBoth(state.Pair.With(axis, axis == LineUpAxis.Turn ? to : Math.Clamp(to, least, most))))
+                return false;
+
+            FileLog.Write($"line-up: nudge {axis} {(direction > 0 ? "+" : "-")}{(step == LineUpStep.Small ? string.Empty : $" ({step})")} for both, with {partner.Name}: {LineUpMath.Describe(state.Pair)}");
+            return true;
+        }
+
         var rows = RowsOf(partner.Name, line);
         if (LineUpMath.AtEdge(axis, direction, rows, RealRowsOf(partner.Name, line, RealOf(line, partner))) || !PlaceRows(partner.Name, line, rows.Nudged(axis, direction, step)))
             return false;
@@ -214,6 +225,8 @@ internal sealed partial class PartnerTools
         // Sent home the user goes nowhere else meanwhile.
         if (line.State.SentHome)
             return false;
+        if (line.State.MoveBoth)
+            return line.State.PlaceBoth(rows);
 
         var me = UserFor(name, line);
         if (me == LineUpOffset.Zero || !rows.IsFinite)
@@ -251,11 +264,11 @@ internal sealed partial class PartnerTools
     }
 
     /// <summary> Reset, with the gate held, with Adjust still on: both where they really are, or for <paramref name="exact"/> on one spot again. </summary>
-    private ToolSaid LineUpReset(in ToolPartner partner, bool exact)
+    private ToolSaid LineUpReset(in ToolPartner partner, bool exact, bool all)
     {
         var first = ToolsView.FirstName(partner.Name);
         if (ApartWith(partner.Name) is { } apart)
-            return exact ? LinedUpExactly(partner, orLetGo: false) : ApartReset(partner, apart);
+            return exact ? LinedUpExactly(partner, orLetGo: false) : ApartReset(partner, apart, all);
         if (!lineUps.TryGetValue(partner.Name, out var line) || !line.State.On)
             return new ToolSaid(false, $"Adjust is not on with {first}.");
         if (exact)
@@ -286,7 +299,7 @@ internal sealed partial class PartnerTools
             return;
         }
 
-        view.InAnimation = false;
+        (view.InAnimation, view.HasRoom, view.Home) = (false, false, null);
         lineUps.TryGetValue(partner.Name, out var line);
         var state = line?.State;
         var on = state is { On: true };
@@ -303,13 +316,24 @@ internal sealed partial class PartnerTools
         view.Both = reach == Reach.Both;
         view.Alone = reach == Reach.Here;
         view.Companion = partner.Companion;
-        view.MoveMe = state is { MoveSelf: true };
+        view.Who = state?.Who ?? LineUpWho.Them;
         view.Offset = line != null ? RowsOf(partner.Name, line) : LineUpOffset.Zero;
         view.Real = line != null ? RealRowsOf(partner.Name, line, real) : real;
         view.MeElsewhere = line != null && UserFor(partner.Name, line) != LineUpOffset.Zero;
         view.MeTaken = partner.Companion && PersonOn() is { Length: > 0 } person ? ToolsView.FirstName(person) : string.Empty;
         view.BothMoved = state != null && state.Still != LineUpOffset.Zero;
         view.Ended = state is { On: false } ? state.Ended : string.Empty;
+        if (state is not { MoveBoth: true })
+        {
+            view.Faces = view.Offset.Turn;
+            return;
+        }
+
+        // The two as one: how far they went as that, and for each axis how far they may; and how they are to each other, for the words where that is all there is to say.
+        (view.Home, view.Faces, view.HasRoom) = (view.AtReal, state.Spots(real).Me.Turn, true);
+        (view.Offset, view.Real, view.Each[(int)LineUpWho.Them]) = (state.Pair, LineUpOffset.Zero, state.View);
+        foreach (var axis in LineUpView.Rows)
+            view.Room[(int)axis] = state.BothRange(axis, real);
     }
 
     /// <summary> Why not with a companion in group pose: it is made anew there and stands still for posing tools, so where Adjust puts it nobody moves it. </summary>

@@ -19,7 +19,7 @@ internal sealed partial class AnimService
     private bool apartNews;
 
     /// <summary> And as pairing was told it last, or said it. </summary>
-    private LineUpOffset apartSaid;
+    private LineUpOffset apartSaid, hostSaid;
 
     /// <summary> How the two are set apart in this one, as it was left the last time. </summary>
     private LineUpOffset ApartIn(AnimTile tile)
@@ -30,12 +30,13 @@ internal sealed partial class AnimService
         => Config.AnimApart is { Count: > 0 } kept && kept.FindLast(one => tile.Is(one.Id)) is { } last ? last.Me() : LineUpOffset.Zero;
 
     /// <summary> The bodies have this one from now on, with the two set apart so. Null for one that is not the user's own, or that they play alone: nothing is kept of it. </summary>
-    private void WatchApart(AnimTile? tile, in LineUpOffset apart)
+    private void WatchApart(AnimTile? tile, in LineUpOffset apart, in LineUpOffset host)
     {
         (apartIn, apartNews, layer.Apart.Stays) = (tile, false, tile != null);
 
         // Seen from how it was kept: a pair who had it on a moment earlier may have moved somebody already.
-        (apartSeen, ownSeen, apartSaid) = (tile != null ? ApartIn(tile) : default, tile != null ? OwnIn(tile) : default, AnimApart.Within(apart));
+        (apartSeen, ownSeen) = (tile != null ? ApartIn(tile) : default, tile != null ? OwnIn(tile) : default);
+        (apartSaid, hostSaid) = (AnimApart.Within(apart), AnimApart.Within(host));
     }
 
     /// <summary> Every frame: keeps what was set a moment ago. <paramref name="atOnce"/>: it is over, or another one takes its place. </summary>
@@ -48,8 +49,9 @@ internal sealed partial class AnimService
         lock (deformer.Gate)
         {
             set = layer.With.Length > 0 ? layer.Apart.Kept : apartSeen;
-            // With a pair nobody moves the user's own body in it: where that was with a companion stays written down.
-            own = layer.With.Length > 0 && layer.Apart.Chooses ? layer.Apart.Own : ownSeen;
+            // With a pair only how the two are to each other is kept, not where they were put as a whole: that is about the place, and the next time either may be the host. Where the user was with a companion
+            // stays written down.
+            own = layer.With.Length > 0 && duo == null ? layer.Apart.Host : ownSeen;
         }
 
         // On its way to a pair and back it is rounded, and that is no news.
@@ -86,27 +88,27 @@ internal sealed partial class AnimService
     {
         var apart = layer.Apart;
         apart.Shared = pairs.ApartShared;
-        if (apart.Kept != apartSaid)
+        if (apart.Kept != apartSaid || apart.Host != hostSaid)
         {
-            pairs.SetApart(apart.Kept);
+            pairs.SetApart(apart.Kept, apart.Host);
         }
-        else if (pairs.Apart != apartSaid)
+        else if (pairs.Apart != apartSaid || pairs.Host != hostSaid)
         {
             if (MayBeApart(on, pairs.Apart, apartSaid) is not { } may)
                 return;
             if (may)
             {
-                apart.Follow(pairs.Apart);
+                apart.Follow(pairs.Apart, pairs.Host);
             }
             else
             {
                 // Then it is as it was on their screen too.
                 FileLog.Write($"animations: {on.With.Name} set the two in {on.Called} as is not shown with adult content off, so they are back as they were");
-                pairs.SetApart(apart.Kept);
+                pairs.SetApart(apart.Kept, apart.Host);
             }
         }
 
-        apartSaid = apart.Kept;
+        (apartSaid, hostSaid) = (apart.Kept, apart.Host);
     }
 
     /// <summary> How a pair would like the two to be, being looked at on a worker. </summary>

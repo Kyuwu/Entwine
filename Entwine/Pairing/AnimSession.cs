@@ -5,12 +5,8 @@ using Entwine.Deform;
 
 namespace Entwine.Pairing;
 
-/// <summary>
-/// The user's side of an animation played with a pair: who asked whom, whether a yes covers it, which one is on and where it is, and when it is over. The rules only, by the clock it is given: what it
-/// says goes into the pair's live box (<see cref="AnimWire"/>), what it wants put or fetched is for <see cref="AnimBoxes"/>, and what is laid on the bodies is for whoever has it as
-/// <see cref="IAnimPairs"/>. With one pair at a time. On the game's main thread.
-/// <para> A question of a pair's never begins anything by itself: <see cref="Duet"/> comes about only by the user's own yes, or their own question once the pair plays it. </para>
-/// </summary>
+/// <summary> The rules of an animation played with a pair: who asked whom, whether a yes covers it, which one is on and when it is over. One pair at a time.
+/// A pair's question never begins anything by itself: that takes the user's own yes, or their own question. </summary>
 internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>? first = null) : IAnimPairs
 {
     /// <summary> From a yes to the beginning on both screens: time for the other one to hear of it. </summary>
@@ -342,12 +338,12 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
             if (asks is { SaidAt: not null } mine && mine.Number == plays)
             {
                 asks = null;
-                Begin(peer, mine.Number, mine.Parcel, true, !said.Here, mine.Parcel.Adult, said.Beat, said.Turn, false, said.Swapped, ApartOf(said) ?? mine.Apart);
+                Begin(peer, mine.Number, mine.Parcel, true, !said.Here, mine.Parcel.Adult, said.Beat, said.Turn, false, said.Swapped, ApartOf(said) ?? mine.Apart, HostOf(said) ?? default);
             }
             else if (lately.FindIndex(was => was.Question.Number == plays && (Duet != null || !was.Back)) is var at and >= 0)
             {
                 var gone = lately[at].Question;
-                Begin(peer, gone.Number, gone.Parcel, true, !said.Here, gone.Parcel.Adult, said.Beat, said.Turn, false, said.Swapped, ApartOf(said) ?? gone.Apart);
+                Begin(peer, gone.Number, gone.Parcel, true, !said.Here, gone.Parcel.Adult, said.Beat, said.Turn, false, said.Swapped, ApartOf(said) ?? gone.Apart, HostOf(said) ?? default);
             }
         }
 
@@ -397,10 +393,13 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
     /// <summary> How the two are set apart in what plays there; null when they said nothing of that: while they ask for another one it is about that one, and one from before never says it. </summary>
     private static LineUpOffset? ApartOf(in AnimShared said) => said.Asks == 0 ? said.Apart : null;
 
+    /// <summary> And where the one whose spot it is was put: the two only count together. </summary>
+    private static LineUpOffset? HostOf(in AnimShared said) => said.Asks == 0 ? said.Host : null;
+
     /// <summary> Pace, parts and clock are theirs, and how the two are set apart. </summary>
     private void Follow(AnimDuet on, in AnimShared said)
     {
-        (turn, leads, Beat, Apart) = (said.Turn, false, said.Beat, ApartOf(said) ?? Apart);
+        (turn, leads, Beat, Apart, Host) = (said.Turn, false, said.Beat, ApartOf(said) ?? Apart, HostOf(said) ?? Host);
         if (swapped != said.Swapped)
             (swapped, Duet) = (said.Swapped, on with { Mine = 1 - on.Mine });
     }
@@ -604,13 +603,11 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
         Settle();
     }
 
-    /// <summary> It begins on this screen, or goes over from the one before. </summary>
-    /// <param name="mine"> The user asked for it, and they play it already; else the user said yes, and it is this screen that says when. </param>
-    /// <param name="atMine"> Where the user stands: whoever says yes to the first one goes to the other, and it stays there for the next ones. </param>
-    /// <param name="apart"> How the two are set apart in it: as whoever asked for it has them. </param>
-    private void Begin(Peer peer, ushort number, AnimParcel parcel, bool mine, bool atMine, bool adult, AnimBeat at, byte counted, bool lead, bool other, in LineUpOffset apart)
+    /// <summary> It begins on this screen, or goes over from the one before. "mine": the user asked for it and the pair plays it already.
+    /// "atMine": at the user's spot, which stays for the next ones. "apart" and "host" are how the two are set apart. </summary>
+    private void Begin(Peer peer, ushort number, AnimParcel parcel, bool mine, bool atMine, bool adult, AnimBeat at, byte counted, bool lead, bool other, in LineUpOffset apart, in LineUpOffset host = default)
     {
-        (turn, leads, swapped, Beat, Apart) = (counted, lead, other, at, apart);
+        (turn, leads, swapped, Beat, Apart, Host) = (counted, lead, other, at, apart, host);
         (confirmed, unheard, otherSince, begun, beganAt) = (confirmed || mine, false, null, false, ticks());
         covers = Math.Max(covers, adult ? Adults : Everyday);
         fresh = Duet == null;
@@ -640,7 +637,8 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
         {
             var beat = plays != 0 ? Beat : new AnimBeat(now, 0.0, float.IsNaN(wish) ? 1f : wish);
             said = new AnimShared((ushort)plays, open?.Number ?? 0, (byte)(open?.Parcel.Boxes ?? 0), open?.Parcel.Mark ?? 0, answers ? peer.Answers : (ushort)0, answers ? peer.Reply : AnimReply.None,
-                plays != 0 ? turn : (byte)0, plays != 0 && leads, plays != 0 && swapped, beat, ours && Duet is { AtMine: true }, open?.Apart ?? (plays != 0 ? Apart : default));
+                plays != 0 ? turn : (byte)0, plays != 0 && leads, plays != 0 && swapped, beat, ours && Duet is { AtMine: true }, open?.Apart ?? (plays != 0 ? Apart : default),
+                open == null && plays != 0 ? Host : null);
         }
 
         news = said is { } next && peer.Told is { } last
@@ -651,6 +649,6 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
         return said;
 
         // How the two are set apart is news of whoever leads: the other one only says back what it heard, and with an arrow held that would be a box for each step from both.
-        static AnimShared News(in AnimShared all) => all with { Beat = default, Apart = all.Leads ? all.Apart : null };
+        static AnimShared News(in AnimShared all) => all with { Beat = default, Apart = all.Leads ? all.Apart : null, Host = all.Leads ? all.Host : null };
     }
 }

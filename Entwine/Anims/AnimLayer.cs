@@ -5,11 +5,8 @@ using Entwine.Deform;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// The animation that plays on bodies of the scene: which body has which place in it, and how fast its clock goes. The service (<c>AnimService</c>) says what is to play from the game's
-/// main thread, and the deformer has it laid in the render hook before anything else looks at the bodies. Bodies are known by their names, so one that is drawn anew, or made anew as in
-/// group pose, goes on where the others are. Every call with the deformer's gate held; nothing new is made in a frame.
-/// </summary>
+/// <summary> The animation that plays on the bodies of the scene: who has which part, and how fast its clock goes.
+/// The service says what to play, and the deformer lays it in the render hook. Bodies go by name, so one that is drawn anew goes on. </summary>
 internal sealed partial class AnimLayer
 {
     /// <summary> What Sync, Line up and the menu say while they leave the two alone. </summary>
@@ -104,6 +101,9 @@ internal sealed partial class AnimLayer
     public string Gives { get; private set; } = string.Empty;
     public string Takes { get; private set; } = string.Empty;
 
+    /// <summary> Who of the two is outside while it stands still there; empty for one that never does. </summary>
+    public string OutGives { get; private set; } = string.Empty;
+
     // ---- the bodies, before it can be made to measure ----
 
     /// <summary> It is still asked how some bodies are made. </summary>
@@ -120,9 +120,8 @@ internal sealed partial class AnimLayer
 
     // ---- playing ----
 
-    /// <summary> Plays this from now on in place of what plays: everybody goes there from how they are shown. <paramref name="who"/> has whom each part of the cast is for and <paramref name="bodies"/>
-    /// what it was made to measure for. <paramref name="goesOn"/>: the same animation with the parts or the bodies changed, so it goes on where it is; otherwise it begins
-    /// <paramref name="at"/> so many of its seconds. <paramref name="spots"/>: who of two has which part, and how they are set apart as one begins: one that goes on keeps that. </summary>
+    /// <summary> Plays this instead of what plays; everybody goes there softly from how they are shown.
+    /// "goesOn": the same animation with other parts or bodies, so it stays at its moment. Otherwise it begins "at" so many seconds. </summary>
     public void Begin(IReadOnlyList<FittedMotion> cast, string[] who, AnimBody[] bodies, bool goesOn = false, double? at = null, AnimSpots spots = default)
     {
         if (Failure != null)
@@ -145,20 +144,32 @@ internal sealed partial class AnimLayer
         if (goesOn && play.Playing)
         {
             play.Swap(cast);
-            spots = spots with { Apart = Apart.Kept, Own = Apart.Own };
+            spots = spots with { Apart = Apart.Kept, Host = Apart.Host };
             // Whoever gave may take now: a last thrust that is on knows nothing of these parts.
             thrust.Reset();
         }
         else
         {
-            play.Start(cast, at);
+            var held = spots is { Held: true, Out: not null };
+            play.Start(cast, held ? spots.Out : at);
             thrust.Reset();
+            still.Reset();
+            (came, started, unsaid) = (false, false, 0f);
+            if (held)
+                still.Begin(spots.Out!.Value);
             Turn++;
         }
+
+        // Parts changed, it stands where it stood.
+        outAt = spots.Out ?? (goesOn ? outAt : null);
+        OutGives = spots.Gives ?? (goesOn ? OutGives : string.Empty);
 
         var moved = spots.IMove ? 0 : 1;
         Apart.Begin(spots, cast.Count == 2 ? cast[moved].Far * bodies[moved].Size : 0f);
     }
+
+    /// <summary> What sounds and shows of it now is over at once, and comes up anew as it goes on: other sounds and effects belong to it from here on. </summary>
+    public void SoundsAnew() => Turn++;
 
     /// <summary> Nobody else is on their way out of the places these two would have, so they can begin at once. </summary>
     public bool FreeFor(string[] who, string guest)
@@ -188,11 +199,96 @@ internal sealed partial class AnimLayer
         set => (coming, comingAge) = (value, 0);
     }
 
+    // ---- standing still outside ----
+
+    private readonly OutHold still = new();
+    private double? outAt;
+    private bool pauses, pausesMine, started;
+    private int pausesAge = int.MaxValue;
+    private float unsaid;
+
+    /// <summary> How long it takes back to that moment from anywhere in it, and how long it stands still with nobody saying that it is to, in seconds: then it goes on by itself. </summary>
+    private const float OutFor = 0.9f, UnsaidMost = 1.5f;
+
+    /// <summary> The switch for it is on, here and on the screen of a pair it is played with: off in the middle of one, it goes on by itself. Said every frame by whoever plays it. </summary>
+    public bool Pauses { get; set; } = true;
+
+    /// <summary> It can stand still outside: between two of whom one can go into the other, and both screens do. </summary>
+    public bool MayPause => Pauses && outAt != null && play.Playing && play.People == 2 && !Along && next == null;
+
+    /// <summary> It stands still outside; and the same or on its way back to its own pace from there. </summary>
+    public bool Paused => still.Holds;
+    public bool PausedOrStarts => still.On;
+
+    /// <summary> Whether it is to stand still outside, as the round of the two has it. To be said in every frame of one. </summary>
+    /// <param name="mine"> That it goes on now is the user's own doing: then this screen says where the two go on from. </param>
+    public void Pause(bool outside, bool mine = false) => (pauses, pausesMine, pausesAge) = (outside, mine, 0);
+
+    /// <summary> True once, after it went on by the user's own doing. </summary>
+    public bool TakeStarted()
+    {
+        var was = started;
+        started = false;
+        return was;
+    }
+
+    /// <summary> Stands still, begins to, or lets go: by what was said last. </summary>
+    private void StandStill(float span)
+    {
+        var said = pausesAge <= ComingKeeps;
+        unsaid = said ? 0f : unsaid + span;
+        if (said && pauses && !still.Holds && MayPause && !play.Leads)
+        {
+            still.Begin(outAt!.Value);
+            play.Jump(outAt.Value, OutFor);
+        }
+        else if (still.Holds && (!Pauses || (said ? !pauses : unsaid > UnsaidMost)))
+        {
+            still.LetGo();
+            // Gone on with nobody saying so, it only goes after the clock of the two, as it is.
+            started = Pauses && said && pausesMine;
+        }
+
+        if (still.On)
+            thrust.Reset();
+    }
+
+    private int afterAge = int.MaxValue;
+
+    /// <summary> The climax of the two in it is over and they have not gone on, whether the animation rests then or not. To be said in every frame that is so, as <see cref="Coming"/> is. </summary>
+    public bool Afterwards
+    {
+        get => afterAge <= ComingKeeps;
+        set => afterAge = value ? 0 : int.MaxValue;
+    }
+
     /// <summary> The last thrust before a climax is the animation's to make (<see cref="LastThrust"/>): the user's switch. </summary>
     public bool LastThrusts { get; set; } = true;
 
     /// <summary> It is on its last thrust, or held at the end of that. </summary>
     public bool Thrusts => thrust.On;
+
+    /// <summary> And that is where it stays, until the two go on after the climax: for telling whoever watches them (RoundWire.Has.Rests). </summary>
+    public bool Stays => thrust.Holding;
+
+    /// <summary> The climax is over and the two rest where that ended, held still, until they go on; and the same while they slowly begin again. </summary>
+    public bool Rests => thrust.Rests;
+    public bool Rested => thrust.Rested;
+
+    /// <summary> Where the clock that two screens share is to be, for this one to be on it once it goes on out of the rest: a little behind where it is held, as it begins slowly. </summary>
+    public double GoesOnAt => Soon - (still.On ? still.Lags(Wish) : thrust.Lags(Wish));
+
+    /// <summary> Whoever plays this says that they rest: it comes to rest here too, also where this screen saw nothing of their last thrust. </summary>
+    public bool TheyRest { get; set; }
+
+    /// <summary> It is still to come to rest here: until it has, it goes at the pace of the two and hurries after no clock, nor waits for one. </summary>
+    public bool ToRest { get; private set; }
+
+    /// <summary> What plays was on during the climax the two rest from. One begun after it is another one and goes on, slowly, until they go again. </summary>
+    private bool came;
+
+    /// <summary> The climax is over and the two rest, outside. </summary>
+    private bool restsOut;
 
     /// <summary> Which way in is, as the user's body stands, and whether it is the user's own that is in: from the last step in which one was while the last thrust was not on. Kept against the body it
     /// turns with the two; and once the last thrust is on it stays what it was, as with a pull-out the plug is kept out, and another of theirs may be all that is left to see. </summary>
@@ -212,7 +308,7 @@ internal sealed partial class AnimLayer
 
         var (way, gives) = (Vector3.Zero, false);
         var depth = LastThrust.DepthOf(user, other, ref way, ref gives, out var posed);
-        if (float.IsFinite(depth) && !thrust.On && user.Editor is { Ready: true } editor)
+        if (float.IsFinite(depth) && !thrust.On && Kept() is { Editor: { Ready: true } editor })
             (inward, userGives) = (Vector3.Transform(way, Quaternion.Conjugate(editor.RootRotation)), gives);
 
         // By the pose where the engine follows the strokes, and else by the plug itself: when that becomes the other, what was learnt of the strokes is of another measure. Until it
@@ -233,18 +329,26 @@ internal sealed partial class AnimLayer
         return depth;
     }
 
-    /// <summary> How much further off this one of the two is drawn while it is pulled out, in the world: the one who is moved, or the other where that one would go into the floor
-    /// (<see cref="LastThrust.Slide(Vector3, bool, bool)"/>). Which of them does not change while anybody is drawn away, as the way in stays what it was for as long as the last
-    /// thrust is on. </summary>
-    private Vector3 Slides(int person, bool moves)
+    /// <summary> How far the hips of this one of the two have to go for it to be out while it is pulled out, in the world (<see cref="LastThrust.Draw"/>). The way in stays what it
+    /// was for as long as the last thrust is on. </summary>
+    private Vector3 Draws(int person)
     {
-        // Drawn anew the user is not there for a moment, and the other one stays where they are meanwhile.
-        if (on[0] is { Editor: { Ready: true } editor })
+        // Drawn anew that one is not there for a moment, and the way in stays what it was meanwhile.
+        if (Kept() is { Editor: { Ready: true } editor })
             userTurn = editor.RootRotation;
-        return thrust.Slide(Vector3.Transform(inward, userTurn), (person == 0) == userGives, moves);
+        return thrust.Draw(Vector3.Transform(inward, userTurn), (person == 0) == userGives);
     }
 
     private Quaternion userTurn = Quaternion.Identity;
+
+    /// <summary> Whose facing the way in is kept against: the user's, unless the user is only drawn at the pair's spot. Then it is the pair's,
+    /// as the user is turned along with them every frame. </summary>
+    private Member? Kept()
+    {
+        if (Guest.Shows && Guest.Name.Length > 0 && names[0] == Guest.Name && on[1] is { } host)
+            return host;
+        return on[0];
+    }
 
     /// <summary> Time goes on by a frame: as the last thrust has it while that is on, and else at the animation's own pace. </summary>
     private void Go(float dt, float runs)
@@ -253,10 +357,23 @@ internal sealed partial class AnimLayer
         if (play.Leads)
             thrust.Reset();
 
-        // With a pair each screen makes its own, from the same climax and the same strokes: the clock the two share goes on meanwhile, and is gone back to afterwards
-        // (AnimService.PlayDuo). Switched off in the middle of one, it lets go softly.
-        // Nor in slow motion, slower than any pace it reckons with: only a standstill is waited out.
-        var cue = LastThrusts && (runs <= 0f || Speed * runs >= PaceModel.Least) ? Coming : default;
+        // With a pair each screen makes its own last thrust, and goes back to their shared clock after it. Switched off halfway, it lets go softly.
+        // Not in slow motion. Two who rest after the climax go on resting through it.
+        var says = LastThrusts ? Coming : default;
+        var resting = says.On && says.Since >= Climax.ClimaxFor;
+        came = says.Coming || says.On && (came || !resting) || came && Afterwards;
+        thrust.MayJoin = came || TheyRest;
+        StandStill(span);
+        restsOut = resting && still.Holds;
+        if (still.On)
+        {
+            ToRest = false;
+            play.Go(still.Step(play.Clock, Speed * runs, runs > 0f ? span : 0f), span);
+            return;
+        }
+
+        ToRest = resting && thrust is { MayJoin: true, On: false };
+        var cue = resting || runs <= 0f || Speed * runs >= PaceModel.Least ? says : default;
         if (!play.Leads && (LastThrusts || thrust.On) && thrust.Step(play.Clock, SeeDepth(), cue, Speed * runs, runs > 0f ? span : 0f, play.Round) is { } moment)
         {
             if (thrust.WayInBegins)
@@ -335,8 +452,9 @@ internal sealed partial class AnimLayer
     /// <summary> Everybody goes back to what the game has them do. </summary>
     public void Stop()
     {
-        (next, Shared, Along) = (null, null, false);
+        (next, Shared, Along, outAt) = (null, null, false, null);
         play.Stop();
+        still.Reset();
         Guest.Stop();
         Meant(string.Empty, string.Empty, string.Empty);
         sight.Forget();
@@ -348,6 +466,7 @@ internal sealed partial class AnimLayer
         Stop();
         play.Drop();
         thrust.Reset();
+        still.Reset();
         Guest.Drop();
         Array.Fill(names, string.Empty);
         Array.Clear(on);
@@ -371,15 +490,21 @@ internal sealed partial class AnimLayer
             Speed = Rest + (PaceModel.Clamp(pace) - Rest) * share;
     }
 
-    /// <summary> Once a frame, right after the editors began: time goes on, and everybody it plays on is laid as they have it now. <paramref name="time"/>: how fast the game's own time goes
-    /// for the user, 0 while group pose holds everything still. </summary>
-    /// <param name="other"> This is one of a pair's, after the user's own (<see cref="Deformer.Others"/>): whoever that one has already is left to it. </param>
+    /// <summary> Once a frame, right after the editors began: moves the clock on and lays everybody as the animation has them now.
+    /// "time" is how fast the game goes, 0 in a still group pose. "other": this one is a pair's, so bodies that are taken already are left alone. </summary>
     public void Frame(IReadOnlyList<Member> members, float dt, float time = 1f, bool other = false)
     {
         step = 0.0;
         comingAge = Math.Min(comingAge, ComingKeeps) + 1;
+        afterAge = Math.Min(afterAge, ComingKeeps) + 1;
+        pausesAge = Math.Min(pausesAge, ComingKeeps) + 1;
         for (var i = 0; !other && i < members.Count; i++)
-            members[i].Animated = members[i].Laid = members[i].Everyday = false;
+        {
+            members[i].Animated = members[i].Laid = members[i].Everyday = members[i].Waits = members[i].Still = members[i].Spent = false;
+            members[i].NotDrawn();
+            members[i].SpentTime = 1f;
+        }
+
         if (Failure != null)
             return;
 
@@ -416,7 +541,8 @@ internal sealed partial class AnimLayer
         }
 
         step = -play.Clock;
-        Go(dt, float.IsFinite(time) ? Math.Clamp(time, 0f, 1f) : 1f);
+        var runs = float.IsFinite(time) ? Math.Clamp(time, 0f, 1f) : 1f;
+        Go(dt, runs);
         step += play.Clock;
         Apart.Step(dt);
         var changed = false;
@@ -425,11 +551,18 @@ internal sealed partial class AnimLayer
             if (names[i].Length == 0 || on[i] is not { Editor: { Ready: true } editor } member)
                 continue;
 
-            var moves = play.People == 2 && Apart.Moves(user: i == 0);
-            play.Tell(i, member, play.Lay(i, editor, play.People == 2 ? Apart.ShownOf(user: i == 0) : default, play.People == 2 ? Slides(i, moves) : default));
+            // Nothing has begun while it stands still: not once a climax is coming or on, which is felt wherever the plug is. Pulled out for a climax nothing strokes either: what
+            // is kept out lies as it has to now, and is not held turned as it had to be on the way out.
+            play.Tell(i, member, play.Lay(i, editor, play.People == 2 ? Apart.ShownOf(user: i == 0) : default), still.Holds && Coming is { Coming: false, On: false }, still.Holds || thrust.Clears > 0f);
             if (!member.Animated)
                 continue;
 
+            // Pulled out, the animation often has it a little in still. Nobody is moved for that: the engine has one of the two draw the hips back, feet and hands where they are.
+            if (play.People == 2 && on[1 - i] is { } withWhom)
+                (member.DrawnWay, member.DrawnGives, member.DrawnWith) = (Draws(i), (i == 0) == userGives, withWhom);
+
+            // Held still they are no statues: out of breath, both of them, for as long as time goes on for them.
+            (member.Spent, member.SpentTime) = (thrust.Rests || restsOut, runs);
             SayEdits(i);
             heardAt[i] = editor.GameRootPosition + new Vector3(0f, 0.8f, 0f);
             changed |= member.Race != fits[i].Bones.Model || editor.BonesIn(0) != fits[i].Bones.Names.Length || MathF.Abs(editor.RootScale.Y - fits[i].Size) > 0.01f;

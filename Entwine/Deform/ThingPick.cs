@@ -126,7 +126,7 @@ internal sealed class ThingPick(WorldProbe.Ray ray)
     }
 
     /// <summary> A body's trunk from its hips to its shoulders, and on along it to the top of its head; how large it is beside a usual one. </summary>
-    private static bool Trunk(Member body, out Vector3 low, out Vector3 top, out Vector3 tip, out float size)
+    internal static bool Trunk(Member body, out Vector3 low, out Vector3 top, out Vector3 tip, out float size)
     {
         var (hips, hipCount, shoulders, shoulderCount, leg) = (Vector3.Zero, 0, Vector3.Zero, 0, 0f);
         foreach (var limb in body.Limbs)
@@ -269,7 +269,7 @@ internal sealed class ThingPick(WorldProbe.Ray ray)
             // Low down with neither it is the foot that says why.
             > 0 => (Stands(spot.Point.Y, leg) && ByTheFeet(spot) && OneOn(RightFoot, LeftFoot, spot)) || !OneOn(Right, Left, spot),
             < 0 => false,
-            _ => !LinkEngine.BodyTaken(Own!) && (Why(RightFoot, spot) == null || Why(LeftFoot, spot) == null) && OnlyFar(spot) && !OneOn(Right, Left, spot),
+            _ => (Why(RightFoot, spot) == null || Why(LeftFoot, spot) == null) && OnlyFar(spot) && !OneOn(Right, Left, spot),
         };
 
         if (foot)
@@ -318,10 +318,10 @@ internal sealed class ThingPick(WorldProbe.Ray ray)
         return OwnSpot(right, ref ofRight, alone: !Feet, Vector3.Zero, null) == null || OwnSpot(left, ref ofLeft, alone: !Feet, Vector3.Zero, null) == null;
     }
 
-    /// <summary> True where no more than the distance keeps both hands off a spot: one that is busy or has something in its way is no reason for a foot. </summary>
+    /// <summary> True where no more than the distance, or how an arm goes, keeps both hands off a spot: one that is busy or has something in its way is no reason for a foot. </summary>
     private bool OnlyFar(in WorldSpot spot) => Far(Right, spot) && Far(Left, spot);
 
-    private static bool Far(HandState? hand, in WorldSpot spot) => hand == null || LinkEngine.IsTooFar(Why(hand, spot, alone: true));
+    private static bool Far(HandState? hand, in WorldSpot spot) => hand == null || Slides(Why(hand, spot, alone: true));
 
     /// <summary> Why a limb does not get to a spot on a thing, in the engine's words; null where it does. </summary>
     private static string? Why(HandState? limb, in WorldSpot spot, bool alone = false, float room = 1f)
@@ -422,7 +422,7 @@ internal sealed class ThingPick(WorldProbe.Ray ray)
     }
 
     /// <summary> True for a reason that a spot further along the same thing may not have. </summary>
-    private static bool Slides(string why) => LinkEngine.IsTooFar(why) || LinkEngine.IsArmWay(why);
+    private static bool Slides(string? why) => LinkEngine.IsTooFar(why) || LinkEngine.IsArmWay(why);
 
     /// <summary> True for a spot on the thing a limb is on already. </summary>
     private static bool Same(WorldPlace on, in WorldSpot spot)
@@ -437,6 +437,8 @@ internal sealed class ThingPick(WorldProbe.Ray ray)
         var root = limb.Foot && LinkEngine.HandOnThing(Own!) ? limb.ShownGripWorld : LinkEngine.RootStands(limb);
         var toward = root - spot.Normal * Vector3.Dot(root - spot.Point, spot.Normal) - spot.Point;
         var far = toward.Length();
+        if (limb.Foot && NearerSole(limb, ref spot, alone))
+            return true;
         if (!(far > 1e-3f) || !float.IsFinite(far))
             return false;
 
@@ -473,6 +475,40 @@ internal sealed class ThingPick(WorldProbe.Ray ray)
                 spot = there with { Wall = spot.Wall, Distance = spot.Distance };
                 return true;
             }
+        }
+
+        return false;
+    }
+
+    /// <summary> The same for a foot, whichever way that is: right under the body, or between what its joints do, the nearest place it gets to is not toward the hip. The leg and the surface by
+    /// turns say what is nearest to the other's. </summary>
+    private bool NearerSole(HandState foot, ref WorldSpot spot, bool alone)
+    {
+        const int Turns = 6;
+        var at = spot.Point;
+        for (var i = 0; i < Turns; i++)
+        {
+            if (LinkEngine.FootNearest(foot, at) is not { } near)
+                return false;
+
+            near -= spot.Normal * Vector3.Dot(near - spot.Point, spot.Normal);
+
+            // A hair past what it gets to at the very least, or a breath takes it out again.
+            var on = near - at;
+            var step = on.Length();
+            if (step > 1e-4f)
+                near += on / step * NearerPast;
+            if (Vector3.Distance(near, spot.Point) > NearerMost)
+                return false;
+            if (WorldProbe.FindNear(ray, near, spot.Normal, out var there) == null && Why(foot, there with { Wall = spot.Wall }, alone) == null)
+            {
+                spot = there with { Wall = spot.Wall, Distance = spot.Distance };
+                return true;
+            }
+
+            if (step < 0.003f)
+                return false;
+            at = near;
         }
 
         return false;
@@ -561,6 +597,10 @@ internal sealed class ThingPick(WorldProbe.Ray ray)
         foreach (var body in Bodies)
         {
             if (ReferenceEquals(body, Own) || !Trunk(body, out var low, out var top, out var tip, out var size))
+                continue;
+
+            // Who sits in somebody's lap has its hips right at their belly: every way from there begins in them, and that is no reason.
+            if (LinkEngine.OffPiece(root, low, top) < TrunkThick * size)
                 continue;
 
             if ((WorldProbe.Passes(root, way, low, top, TrunkThick * size * 0.66f, out var along) && along < far) || (WorldProbe.Passes(root, way, top, tip, HeadThick * size * 0.66f, out along) && along < far))

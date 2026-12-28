@@ -16,6 +16,7 @@ internal static partial class EnteringTests
         HitsByHowNear(t);
         PastTheEntrance(t);
         RocksPastTheEntrance(t);
+        TheRestThrustsALittle(t);
         LooseIsNoSkin(t);
         HipsGoAlong(t);
         BackAndHeadComeAfter(t);
@@ -34,6 +35,7 @@ internal static partial class EnteringTests
         AlongOverRedraw(t);
         AlongAtAnyFrameRate(t);
         AlongPartFails(t);
+        DrawsBack(t);
         RunAlongMore(t);
     }
 
@@ -270,9 +272,8 @@ internal static partial class EnteringTests
         public float Went(string bone, int partial = 0) => Vector3.Dot(SceneKit.Off(Taker, bone, partial), Way);
     }
 
-    /// <summary> How far a point of a leg is from where it is with the hips still, in metres: where the animation has it, with the thighs opened as "Body reacts" has always
-    /// done. That turns a whole leg about its hip joint, the foot with it, so how far is told by how the foot is turned; and a leg that stands opens about its hip as the
-    /// animation has that, wherever the hips have gone. </summary>
+    /// <summary> How far a point of a leg is from where it would be with the hips still, in metres.
+    /// Thighs that "Body reacts" opens turn the whole leg about its hip, so that part is taken off first. </summary>
     private static float LegOff(FakeCharacter body, string bone, string side)
     {
         var opened = Quaternion.Normalize(body.Now($"j_asi_d_{side}").Rot * Quaternion.Conjugate(body.Rest($"j_asi_d_{side}").Rot));
@@ -452,10 +453,8 @@ internal static partial class EnteringTests
             said[0].Contains("the skins came together") && said[0].Contains("guessed from the bones") && said[2].Contains("the skins came within "));
     }
 
-    /// <summary> A base that goes past the entrance is past it, and not on its way out again: the depth the pose has never falls while the base still comes in, and it goes
-    /// on rising for as long as it does, so such a stroke turns once, where the base turns, and lands once. In line with the entrance and with its way leading under it,
-    /// near and far; with frames that land just short of its level; with a plug that points up from its travel, toward the entrance; on small bodies; at another pace
-    /// of frames. </summary>
+    /// <summary> A base that goes past the entrance is past it, not on its way out again: the depth keeps rising while it comes in, and each stroke turns and lands once.
+    /// Tried near and far, with a slanted plug, on small bodies and at other frame rates. </summary>
     private static void PastTheEntrance(T t)
     {
         var cases = new (string What, float Under, float Shallow, float Deep, float Tilt, float Fps, float Size)[]
@@ -480,9 +479,8 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> Strokes that go past the entrance's level: the base is brought to where they begin, this far under the entrance, too slowly to be a stroke or to count as
-    /// the way the two go, and then goes in and out, with the plug pointing so many degrees up from its travel. What is told of them: how many strokes and hits, how far
-    /// the depth the pose has fell while the base still came in, in metres, and when the strokes were told, counted from where the base turns, in seconds. </summary>
+    /// <summary> Strokes that go on past the entrance, starting this far under it. Gives how many strokes and hits were told,
+    /// how far the depth fell while the base still came in (metres), and how long after the turn they were told (seconds). </summary>
     private static (int Told, int Landed, float Fell, float Soonest, float Latest) StrokesPastLevel(float under, float shallow, float deep, float tilt, float fps, float size, int strokes, float seconds = 0.8f)
     {
         using var s = Taken(Stance.BentOver, (_, b) => b.Setup.Reacts = false, size: size);
@@ -524,9 +522,8 @@ internal static partial class EnteringTests
         return (told, landed, fell, soonest, latest);
     }
 
-    /// <summary> "strokes-past [list]": strokes that come by the entrance's level in many ways: in line with it and up to 10 cm under it, turning before it and up to 8 cm
-    /// past it, with the plug pointing up to 20 degrees off its travel, on bodies of three sizes, at three paces of frames and two of strokes. Says of how many each
-    /// stroke is told once, a moment after the base turns, and what is wrong with the others; with "list", every one of those. </summary>
+    /// <summary> "strokes-past [list]": strokes beside and past the entrance, on three sizes of body and at several paces and frame rates.
+    /// Says how many were told once, a moment after the base turned, and what was wrong with the others; "list" names those. </summary>
     public static int StrokesPast(string[] args)
     {
         const int strokes = 5;
@@ -562,9 +559,8 @@ internal static partial class EnteringTests
         return right == runs ? 0 : 1;
     }
 
-    /// <summary> The hips' own rocking is a stroke as any other, also where it takes the base past the entrance: the pose stands still, the depth never falls while the
-    /// hips still push in, and each rock is told and lands once. With the way leading under the entrance, and in line with it on small bodies, where "close to the
-    /// entrance" is less far. What this guards is that the push is no part of the line, nor of what counts as past: with the push in either, each rock is told twice. </summary>
+    /// <summary> The hips' own rocking counts as a stroke, also where it takes the base past the entrance: each rock is told and lands once.
+    /// This guards that the push of the hips is left out of the depth: with it in, each rock would be told twice. </summary>
     private static void RocksPastTheEntrance(T t)
     {
         foreach (var (what, under, gap, size) in new[] { ("its way 3 cm under the entrance, the base 5 mm past it", 0.03f, -0.005f, 1f), ("in line with it and level, on bodies drawn at 0.7 of the usual size", 0f, 0f, 0.7f) })
@@ -603,6 +599,154 @@ internal static partial class EnteringTests
             t.Check($"past the entrance, the hips' own rocking on a still pose, {what}: the push takes the base {most * 100f:F1} cm past, while the hips push in the depth never falls "
                     + $"({fell * 1000f:F1} mm at the most), and {rocks} rocks are told as {told} and land as {landed} hits",
                 most > 0.02f && fell < 0.001f && told == rocks && landed == rocks);
+        }
+    }
+
+    /// <summary> While the two rest after a climax, the giver's hips draw back a little and come in again every couple of seconds.
+    /// It is no stroke: nothing lands and the other one does not go along. It never jumps, and ends softly once the two go on. </summary>
+    private static void TheRestThrustsALittle(T t)
+    {
+        foreach (var (stance, how) in new[] { (Stance.BentOver, "bent over"), (Stance.OnBack, "on the back") })
+        {
+            foreach (var fps in new[] { 30f, 60f, 144f })
+            {
+                // "Body reacts" is on for both: pressed into each other like this the hips of the one who takes it go along with every stroke.
+                using var s = Taken(stance);
+                var plug = s.A.Plugs[0];
+                s.Hold(s.Skin - 0.01f, (int)(2.5f * fps), fps);
+                var (still, hipsStill) = (plug.Depth, s.Went("j_kosi"));
+                float Base() => Vector3.Dot(s.Giver.WorldNow(plug.Names[0]) - s.Entrance, s.Way);
+                var baseStill = Base();
+
+                // Each turn of it: how far the plug's own depth and the base as it is drawn go, from where to where.
+                const int Turns = 6;
+                var (depths, shows) = (new (float Low, float High)[Turns], new (float Low, float High)[Turns]);
+                Array.Fill(depths, (float.MaxValue, float.MinValue));
+                Array.Fill(shows, (float.MaxValue, float.MinValue));
+                var (told, went, fastest, was, deepest) = (0, 0f, 0f, baseStill, float.MinValue);
+                void Rest(float seconds, float from, bool spent, bool counts)
+                {
+                    for (var k = 0; k < (int)(seconds * fps); k++)
+                    {
+                        var rested = from + (k + 1) / fps;
+                        foreach (var member in new[] { s.A, s.B })
+                            (member.Spent, member.SpentTime, member.Climax) = (spent, 1f, new ClimaxBody { Gives = ReferenceEquals(member, s.A), Shown = 1f, RestFor = spent ? rested : 0f });
+                        s.Hold(s.Skin - 0.01f, 1, fps);
+                        var shown = Base();
+                        (fastest, was) = (MathF.Max(fastest, MathF.Abs(shown - was) * fps), shown);
+                        told += s.E.Hit > 0f ? 1 : 0;
+                        told += s.World.Engine.Impacts.Count;
+                        went = MathF.Max(went, MathF.Abs(s.Went("j_kosi") - hipsStill));
+                        deepest = MathF.Max(deepest, shown);
+                        if (!counts)
+                            continue;
+                        var turn = Math.Min((int)((rested - 0.5f / fps) / 2.4f), Turns - 1);
+                        (depths[turn], shows[turn]) = ((MathF.Min(depths[turn].Low, plug.Depth), MathF.Max(depths[turn].High, plug.Depth)), (MathF.Min(shows[turn].Low, shown), MathF.Max(shows[turn].High, shown)));
+                    }
+                }
+
+                // The first of the turns is the one it comes in over. A plug that is in all the way is no deeper for a base pressed on past that, so by its own depth it
+                // goes less far than its base does by what the two are pressed into each other.
+                Rest(Turns * 2.4f, 0f, true, true);
+                var (byBase, byDepth) = (shows.Skip(1).Select(v => v.High - v.Low).ToArray(), depths.Skip(1).Select(v => v.High - v.Low).ToArray());
+                t.Check($"rest, {how} at {fps:F0} fps: pressed 1 cm into each other and resting, the base goes back and in again by {byBase.Min() * 1000f:F1} to {byBase.Max() * 1000f:F1} mm each 2.4 s "
+                        + $"(of {LinkEngine.RestThrust * 1000f:F0} at the most; {byDepth.Min() * 1000f:F1} to {byDepth.Max() * 1000f:F1} by the plug's own depth, {(shows[0].High - shows[0].Low) * 1000f:F1} as it comes in), "
+                        + $"never deeper than it rests ({(deepest - baseStill) * 1000f:F2} mm), the other one's hips stay ({went * 1000f:F2} mm), nothing lands for it ({told}), and the base never goes faster than {fastest * 100f:F1} cm/s",
+                    byBase.Min() > 0.012f && byBase.Max() <= LinkEngine.RestThrust + 0.001f && byDepth.Min() > 0.004f && deepest - baseStill < 0.0015f && went < 0.0015f && told == 0 && fastest < 0.06f);
+
+                // Going on from it: back to where it was, softly.
+                (fastest, was) = (0f, Base());
+                Rest(1.5f, Turns * 2.4f, false, false);
+                t.Check($"rest, {how} at {fps:F0} fps: once the two go on it is back where it was ({(Base() - baseStill) * 1000f:F2} mm off, {(plug.Depth - still) * 1000f:F2} mm by its depth), at {fastest * 100f:F1} cm/s at the most",
+                    MathF.Abs(Base() - baseStill) < 0.0008f && MathF.Abs(plug.Depth - still) < 0.0015f && fastest < 0.085f && s.A.React.RestBack == 0f);
+            }
+        }
+
+        // Only just in, it is drawn back by less: it stays in through every turn, and counts as in all the while, so nothing is told of a coming out and a going in.
+        // At 1.8 cm the drawing back takes it under what counts as in by itself (1.5 cm, or a tenth of its length): the hips' own small movement is not counted there.
+        foreach (var aim in new[] { 0.03f, 0.018f })
+        {
+            using var s = Taken(Stance.BentOver);
+            var plug = s.A.Plugs[0];
+            s.Hold(0.10f, 150);
+            var gap = 0.10f + plug.Depth - aim;
+            s.Ease(gap);
+            s.Hold(gap, 150);
+            var (deep, least, most, kept, counts, under) = (s.E.PoseDepth, float.MaxValue, 0f, true, true, false);
+            for (var k = 0; k < 720; k++)
+            {
+                foreach (var member in new[] { s.A, s.B })
+                    (member.Spent, member.SpentTime, member.Climax) = (true, 1f, new ClimaxBody { Gives = ReferenceEquals(member, s.A), Shown = 1f, RestFor = (k + 1) / 60f });
+                s.Hold(gap, 1);
+                (least, most) = (MathF.Min(least, plug.Depth), MathF.Max(most, s.A.React.RestBack));
+                kept &= ReferenceEquals(plug.Target, s.Socket) && plug.Weight > 0.98f;
+                counts &= LinkEngine.IntimateLinkOf(s.A) is { In: true, Gives: true, Outside: false } && LinkEngine.IntimateLinkOf(s.B) is { In: true, Gives: false } && LinkEngine.GivesInto(s.A, s.B);
+                under |= !IntimateWatch.CountsAsIn(s.E.Depth, s.E.Length, s.E.Strength);
+            }
+
+            t.Check($"rest, only {aim * 100f:F1} cm in: {deep * 100f:F1} cm deep by the pose, the hips draw back by {most * 1000f:F1} mm at the most, no more than {LinkEngine.RestThrustOfDepth:F2} of that, "
+                    + $"it stays in through every turn ({least * 100f:F1} cm at the least, in all the while: {kept}) and counts as in all the while ({counts}"
+                    + $"{(under ? ", though by its depth alone it would not at the far end of each turn" : string.Empty)})",
+                MathF.Abs(deep - aim) < 0.012f && most > 0.003f && most <= LinkEngine.RestThrustOfDepth * deep + 5e-4f && least > deep * (1f - LinkEngine.RestThrustOfDepth) - 0.004f && least > 0.004f
+                && kept && counts && (aim > 0.02f || under));
+        }
+
+        // Each in the other: who gives is the deeper one, and stays so while that one's hips draw back, though its own plug is then the less deep of the two for a moment.
+        {
+            using var s = Taken(Stance.BentOver);
+            s.Hold(s.Skin - 0.01f, 150);
+            var theirs = new PlugState(s.B, new PlugSetup());
+            var own = new SocketState(s.A, new SocketSetup());
+            s.B.Plugs.Add(theirs);
+            s.A.Sockets.Add(own);
+            (theirs.Solved, theirs.Weight, theirs.Target) = (true, 1f, own);
+            (own.Enter.Plug, own.Enter.Depth, own.Enter.Length, own.Enter.Strength, own.Enter.Light) = (theirs, 0.075f, 0.15f, 1f, false);
+            bool Leads() => LinkEngine.IntimateLinkOf(s.A) is { In: true, Gives: true } && LinkEngine.IntimateLinkOf(s.B) is { In: true, Gives: false };
+            (s.E.Depth, s.E.Length, s.E.Strength) = (0.080f, 0.15f, 1f);
+            var before = Leads();
+            // Its hips have drawn back by 8 mm: its own plug is 7.2 cm deep now, the other one's 7.5.
+            (s.E.Depth, s.A.React.RestBack) = (0.072f, 0.008f);
+            var (during, record) = (Leads(), LinkEngine.IntimateLinkOf(s.A).Depth);
+            // The same depths without any drawing back: there the other one is the deeper, and gives.
+            s.A.React.RestBack = 0f;
+            var plain = LinkEngine.IntimateLinkOf(s.A) is { In: true, Gives: false } && LinkEngine.IntimateLinkOf(s.B) is { In: true, Gives: true };
+            // What is out stays out, however far the hips are back.
+            (s.E.Depth, own.Enter.Depth, s.A.React.RestBack) = (0f, 0f, 0.02f);
+            var outStays = !LinkEngine.IntimateLinkOf(s.A).In && !LinkEngine.GivesInto(s.A, s.B);
+            s.A.React.RestBack = 0f;
+            s.B.Plugs.Remove(theirs);
+            s.A.Sockets.Remove(own);
+            t.Check($"rest, each in the other: the deeper one gives ({before}) and still does while its hips are back by 8 mm and its own plug is the less deep one for that ({during}, told as {record * 100f:F1} cm deep, "
+                    + $"as it is); with no drawing back the same depths have the other one give ({plain}); and what is out stays out however far the hips are back ({outStays})",
+                before && during && MathF.Abs(record - 0.072f) < 1e-5f && plain && outStays);
+        }
+
+        // Nothing of it where no rest is told (a round from before this), for a plug that is kept out, or through a one-off emote.
+        foreach (var (what, set) in new (string, Action<AlongScene>)[]
+                 {
+                     ("with no rest told by the round", s => s.A.Climax = new ClimaxBody { Gives = true, Shown = 1f }),
+                     ("for the one who takes it", s => (s.A.Climax, s.B.Climax) = (new ClimaxBody { Shown = 1f, RestFor = 5f }, new ClimaxBody { Gives = true, Shown = 1f, RestFor = 5f })),
+                     ("for a plug kept out", s => s.A.KeepOut = s.B),
+                     ("through a one-off emote", s => s.A.Emoting = true),
+                     ("on a body that takes no part in adult content", s => s.A.NoAdult = true),
+                 })
+        {
+            using var s = Taken(Stance.BentOver);
+            s.Hold(s.Skin - 0.01f, 150);
+            var most = 0f;
+            for (var k = 0; k < 480; k++)
+            {
+                foreach (var member in new[] { s.A, s.B })
+                    (member.Spent, member.SpentTime, member.Climax) = (true, 1f, new ClimaxBody { Gives = ReferenceEquals(member, s.A), Shown = 1f, RestFor = (k + 1) / 60f });
+                set(s);
+                s.Hold(s.Skin - 0.01f, 1);
+
+                // The first second is what it takes to come out, or for the emote to take the body over.
+                if (k >= 60)
+                    most = MathF.Max(most, s.A.React.RestBack);
+            }
+
+            t.Check($"rest, {what}: the hips draw back by nothing ({most * 1000f:F2} mm)", most < 1e-4f);
         }
     }
 
@@ -783,9 +927,8 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> Legs as they stand. A body that is held up, its feet in the air, takes its legs along: nothing is under them to stay on. One that stands in a stride leans into the
-    /// foot before it, the knee there giving, and the knee behind is never pulled straight for it. With both knees locked nothing gives, so the hips stay rather than a knee
-    /// snapping out. </summary>
+    /// <summary> How the legs of a body react. Feet in the air go along with it. In a stride the front knee gives, and the back one is never pulled straight.
+    /// With both knees locked the hips stay where they are. </summary>
     private static void LegsAsTheyStand(T t)
     {
         using (var held = Taken(Stance.HeldUp, (_, b) => b.Setup.Jiggles = false))
@@ -838,9 +981,8 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> Knees and arms as they are. Nobody kneels quite evenly: with one knee before the other and out to its side the hips still go along, and straight on, where
-    /// two knees that each held their hip fast would turn them aside between them. Arms that are stretched out stay so and turn about their hands, where bent ones give in
-    /// the elbow: no elbow flies out for a hand to stay. </summary>
+    /// <summary> Kneeling unevenly, the hips still go straight along with a stroke and are not turned aside between the knees.
+    /// Stretched arms stay stretched and turn about their hands; bent ones give in the elbow. </summary>
     private static void KneesAndArmsAsTheyAre(T t)
     {
         var even = 0f;

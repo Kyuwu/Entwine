@@ -63,6 +63,10 @@ internal static class SoundPackTests
         t.Check($"outside: rubbing there is a soft slide for each way, no hit and nothing else ({slides} in ten seconds of one stroke a second), and lying still there is silent",
             slides is >= 17 and <= 21 && rubs.Count == slides && ways == slides && rubs.All(layer => layer.Pool is SoundRecipes.SlideSlow or SoundRecipes.SlideFast && layer.Gain < 0.75f * inside));
 
+        var light = SoundRecipes.SlapHit(0.4f, layers);
+        var (lightPool, lightGain) = (layers[0].Pool, layers[0].Gain);
+        var hard = SoundRecipes.SlapHit(1f, layers);
+        t.Check("slap: a light one is a smack, a hard one is louder with weight under it", light == 1 && lightPool == SoundRecipes.Slap && hard == 2 && layers[0].Pool == SoundRecipes.Slap && layers[0].Gain > lightGain && layers[1].Pool == SoundRecipes.Low);
         t.Check("groups: each category goes by its own switch and volume, the gags by their own switch",
             SoundRecipes.GroupOf(SoundRecipes.Sticky) == SoundGroup.Thrust && SoundRecipes.GroupOf(SoundRecipes.Enter) == SoundGroup.Slide && SoundRecipes.GroupOf(SoundRecipes.SlideFast) == SoundGroup.Slide
             && SoundRecipes.GroupOf(SoundRecipes.MouthOut) == SoundGroup.Mouth && SoundRecipes.GroupOf(SoundRecipes.MouthGag) == SoundGroup.Gag && SoundRecipes.GroupOf(SoundRecipes.CumDrip) == SoundGroup.Climax);

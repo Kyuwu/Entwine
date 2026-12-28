@@ -63,7 +63,7 @@ internal static partial class Shots
             AnimCheck($"apart, with a pair on an Entwine from before: only on the user's screen, and Adjust says so (\"{view.Reach()}\", \"{view.ButtonTip()}\")", view is { Both: false, Alone: true, May: true } && view.Reach() == "Only your screen" && view.ButtonTip().Contains("only on your screen", StringComparison.Ordinal));
         }
 
-        // Asked by her: the user is drawn at her spot and has the second part. The arrows still move her, as the user sees it, and it is the user's own body that goes.
+        // Asked by her: the user is drawn at her spot and has the second part. Whoever is picked goes, and only that one.
         using (var scene = new PairScene(root, told: true))
         {
             scene.On.Open = false;
@@ -82,10 +82,23 @@ internal static partial class Shots
             view.Nudge!(LineUpAxis.Up, 1, LineUpStep.Small);
             scene.Run(2f);
             view = ApartView(scene);
-            var (went, stayed) = (Mine() - mine, Hers() - hers);
-            AnimCheck(FormattableString.Invariant($"apart, at her spot: three clicks to the right and one up (\"{said}\", {view.Offset}): the user goes {went.X * 100f:F1} cm to the left and {-went.Y * 100f:F1} down, she stays ({stayed.Length() * 1000f:F1} mm)"),
-                view is { On: true, MoveMe: false } && view.Offset.Near(new LineUpOffset(0f, 0.03f, 0.01f, 0f)) && MathF.Abs(went.X - 0.03f) < 2e-3f && MathF.Abs(went.Y + 0.01f) < 2e-3f && MathF.Abs(went.Z) < 0.02f && stayed.Length() < 0.02f
-                && scene.Pairs.Apart.Near(new LineUpOffset(0f, -0.03f, -0.01f, 0f)));
+            var (stayed, went) = (Mine() - mine, Hers() - hers);
+            AnimCheck(FormattableString.Invariant($"apart, at her spot: three clicks to the right and one up (\"{said}\", {view.Offset}): she goes {-went.X * 100f:F1} cm to the right and {went.Y * 100f:F1} up, the user stays ({stayed.Length() * 1000f:F1} mm)"),
+                view is { On: true, MoveMe: false } && view.Offset.Near(new LineUpOffset(0f, 0.03f, 0.01f, 0f)) && MathF.Abs(went.X + 0.03f) < 0.02f && MathF.Abs(went.Y - 0.01f) < 0.008f && stayed.Length() < 0.02f
+                && scene.Pairs.Apart.Near(new LineUpOffset(0f, -0.03f, -0.01f, 0f)) && scene.Pairs.Host.Near(new LineUpOffset(0f, 0.03f, 0.01f, 0f)));
+
+            (mine, hers) = (Mine(), Hers());
+            view.Mover!(LineUpWho.Me);
+            view = ApartView(scene);
+            for (var k = 0; k < 6; k++)
+                view.Nudge!(LineUpAxis.Up, 1, LineUpStep.Small);
+            scene.Run(2f);
+            view = ApartView(scene);
+            (went, stayed) = (Mine() - mine, Hers() - hers);
+            AnimCheck(FormattableString.Invariant($"apart, at her spot: Me picked and six clicks up (\"{view.MoverTip(LineUpWho.Me)}\", {view.Offset}): the user goes {went.Y * 100f:F1} cm up, and she stays ({stayed.Length() * 1000f:F1} mm)"),
+                view is { On: true, MoveMe: true } && view.Offset.Near(new LineUpOffset(0f, 0f, 0.06f, 0f)) && MathF.Abs(went.Y - 0.06f) < 0.008f && stayed.Length() < 0.02f
+                && scene.Pairs.Apart.Near(new LineUpOffset(0f, -0.03f, 0.05f, 0f)) && scene.Pairs.Host.Near(new LineUpOffset(0f, 0.03f, 0.01f, 0f)));
+            view.Mover!(LineUpWho.Them);
             tools.Command("adjust");
             var tips = (ApartView(scene).ButtonTip(), string.Empty);
             scene.Pairs.ApartShared = false;
@@ -139,7 +152,8 @@ internal static partial class Shots
             back && nearest > 0.9f && a.Layer.Apart.Kept.Near(fine) && m.Layer.Apart.Kept.Near(fine) && a.Playing && m.Playing && a.Game.Config.AnimApart is [{ } kept] && kept.Offset().Near(fine));
 
         // Her own arrows do what she likes with it.
-        m.With(() => m.Game.Plugin.Tools.ViewOf(m.Game.Plugin.Tools.Who(a.Name)).LineUp.Place!(close.Inverse(), true));
+        m.With(() => m.Game.Plugin.Tools.ViewOf(m.Game.Plugin.Tools.Who(a.Name)).LineUp.Mover!(LineUpWho.Me));
+        m.With(() => m.Game.Plugin.Tools.ViewOf(m.Game.Plugin.Tools.Who(a.Name)).LineUp.Place!(close, true));
         yield return new Wait(() => a.Layer.Apart.Kept.Near(close) && m.Layer.Apart.Kept.Near(close), 3.0);
         e.Check("and what she sets herself is so on both", e.Came);
 
@@ -186,15 +200,43 @@ internal static partial class Shots
         var (reach, off) = (View(a, m).Reach(), e.Differ());
         e.Check(FormattableString.Invariant($"he moves her 8 cm away (\"{reach}\"): so it is on both screens ({off * 1000f:F1} mm between them, {plain * 1000f:F1} before), and it goes on"), quick && off < SamePlace && reach == "Both screens" && a.Playing && m.Playing);
 
-        // Now she, who is drawn there: for her it is he who goes.
-        var hers = View(m, a);
+        // Now she, who is drawn there: it is he who goes, on both screens, and she stays.
+        Vector3 HerSpot() => m.Layer.Apart.ShownOf(user: true).Local;
+        var (hers, herSpot) = (View(m, a), HerSpot());
         m.With(() => hers.Nudge!(LineUpAxis.Turn, 1, LineUpStep.Big));
         yield return new Wait(() => MathF.Abs(a.Layer.Apart.Kept.Turn + 15f) < 0.06f, 1.5);
         quick = e.Came;
         yield return Evening.For(0.8);
         var (his, own) = (View(a, m).Offset, View(m, a).Offset);
-        e.Check(FormattableString.Invariant($"she turns him 15 degrees as she sees it ({own}): on both screens it is she who is moved, he sits where he sat, and the two are the same ({e.Differ() * 1000f:F1} mm between them)"),
-            quick && MathF.Abs(own.Turn - 15f) < 0.1f && his.Near(own.Inverse()) && e.Differ() < SamePlace && Vector3.Distance(m.Of(a).Character.WorldNow("n_root"), spot) < 1e-3f && !a.PlaceWritten && !m.PlaceWritten && a.Own.Editor.DrawnAtCount == 0 && m.Partner.Editor.DrawnAtCount == 0);
+        e.Check(FormattableString.Invariant($"she turns him 15 degrees as she sees it ({own}): on both screens he is turned where he sits ({a.Layer.Apart.Host}), she stays, and the two are the same ({e.Differ() * 1000f:F1} mm between them)"),
+            quick && MathF.Abs(own.Turn - 15f) < 0.1f && his.Near(set) && MathF.Abs(a.Layer.Apart.Host.Turn - 15f) < 0.1f && a.Layer.Apart.Host.Near(m.Layer.Apart.Host) && Vector3.Distance(HerSpot(), herSpot) < 1e-3f && e.Differ() < SamePlace
+            && Vector3.Distance(m.Of(a).Character.WorldNow("n_root"), spot) < 1e-3f && !a.PlaceWritten && !m.PlaceWritten && a.Own.Editor.DrawnAtCount == 0 && m.Partner.Editor.DrawnAtCount == 0);
+
+        // He picks himself, and goes up a bit; then she herself.
+        a.With(() => View(a, m).Mover!(LineUpWho.Me));
+        a.With(() => View(a, m).Nudge!(LineUpAxis.Up, 1, LineUpStep.Big));
+        yield return new Wait(() => MathF.Abs(m.Layer.Apart.Host.Up - 0.05f) < 1e-3f, 1.5);
+        quick = e.Came;
+        yield return Evening.For(0.8);
+        var (up, stays) = (e.Differ(), Vector3.Distance(HerSpot(), herSpot));
+        m.With(() => View(m, a).Mover!(LineUpWho.Me));
+        m.With(() => View(m, a).Nudge!(LineUpAxis.Up, 1, LineUpStep.Big));
+        yield return new Wait(() => a.Layer.Apart.Kept.Near(m.Layer.Apart.Kept) && MathF.Abs(m.Layer.Apart.Kept.Up) < 1e-3f, 1.5);
+        quick &= e.Came;
+        yield return Evening.For(0.8);
+        e.Check(FormattableString.Invariant($"each picks Me and goes 5 cm up: he is up on both screens while she stays ({stays * 1000f:F1} mm; {up * 1000f:F1} mm between them), and then she is ({HerSpot().Y * 100f:F1} cm; {e.Differ() * 1000f:F1} mm)"),
+            quick && View(a, m).MoveMe && View(m, a).MoveMe && stays < 2e-3f && up < SamePlace && e.Differ() < SamePlace && MathF.Abs(HerSpot().Y - 0.05f) < 1e-3f);
+
+        // And both as one, by her: on both screens they go up and are to each other as they were.
+        var (between, hostUp) = (m.Layer.Apart.Kept, m.Layer.Apart.Host.Up);
+        m.With(() => View(m, a).Mover!(LineUpWho.Both));
+        m.With(() => View(m, a).Nudge!(LineUpAxis.Up, 1, LineUpStep.Big));
+        m.With(() => View(m, a).Nudge!(LineUpAxis.Turn, 1, LineUpStep.Big));
+        yield return new Wait(() => MathF.Abs(a.Layer.Apart.Host.Up - hostUp - 0.05f) < 1e-3f, 1.5);
+        quick = e.Came;
+        yield return Evening.For(0.8);
+        e.Check(FormattableString.Invariant($"she moves both 5 cm up and 15 degrees round: so it is on both screens, the two as they were to each other ({e.Differ() * 1000f:F1} mm between them; \"{View(m, a).Story()}\", and on his \"{View(a, m).Story()}\")"),
+            quick && e.Differ() < SamePlace && a.Layer.Apart.Kept.Near(between) && m.Layer.Apart.Kept == between && View(m, a).Story().Contains("both 5 cm up", StringComparison.Ordinal) && View(a, m).Story().Contains("both 5 cm up", StringComparison.Ordinal));
 
         a.With(a.Service.Swap);
         yield return Evening.For(1.5);

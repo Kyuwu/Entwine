@@ -225,10 +225,8 @@ internal sealed unsafe partial class PoseEditor
     /// <summary> How long it takes to follow a body that turns on its place, in seconds: about as long as the game takes to go from one animation to another. </summary>
     private const float FacesTime = 0.3f;
 
-    /// <summary> An animation may turn a body right round on the place of its character: its chest is then where the character has its back, a quarter of those in mods are so. From here until the
-    /// frame ends model space is that of the body and not of its character: it has the body face along +Z, as one that stands as its character does, and no bone moves in the world by it. So all that
-    /// goes by a body's front, back and sides, or keeps something against its model space, need not ask how it is turned. Nothing changes for a body that stands as its character does.
-    /// Says how that space has turned against the character since the last frame, the other way round: so turned, what was kept in it is where it was. Not at all, but for the moment it follows. </summary>
+    /// <summary> From here until the frame ends, model space follows the body when an animation turned it round on its character's spot, so front and back mean the body's own.
+    /// No bone moves by it. Gives how that space turned since the last frame, for what is kept in it. </summary>
     public Quaternion FaceAsBody(float dt)
     {
         if (skel == null || facesAsBody || MathF.Abs(RootScale.X - RootScale.Z) > 1e-4f * WorldPerModel)
@@ -404,9 +402,8 @@ internal sealed unsafe partial class PoseEditor
         ClearLedger();
     }
 
-    /// <summary> True while a posing tool holds the pose that an animation was laid on. Then all of it goes back, also what the tool moved since: the game's pose is somewhere else altogether, and
-    /// a hand that stayed would be metres from its arm. Told by how the bones are turned against those they hang on, for a tool that moves the chest moves all that hangs on it: the pose is held
-    /// when most that the animation has otherwise than the game are as the animation has them. </summary>
+    /// <summary> True while a posing tool holds the pose an animation was laid on; then all of it goes back, with what the tool moved since.
+    /// Told by how the bones are turned against each other: held when most are still as the animation has them. </summary>
     private bool LaidIsHeld()
     {
         if (laidCount == 0 || poses[0] == null || TreeOf(0) is not { } tree)
@@ -864,9 +861,8 @@ internal sealed unsafe partial class PoseEditor
     private Quaternion[] carryTurn = [];
     private Vector3[] carryFrom = [], carryTo = [];
 
-    /// <summary> Lays an animation of Entwine's own on the body, before anything else is written in this frame: the bones given take the turn and the place they are given against the bone
-    /// they hang on, and all that hangs on them goes along as it hung in the game's pose: the other bones of the main skeleton, the face, hair and gear. From then on the laid pose
-    /// is what the animation has (<see cref="TryGetUnwritten"/>); the ledger puts the game's own back. False, with nothing changed, when the body cannot take it now. </summary>
+    /// <summary> Lays an animation on the body before anything else is written: the given bones take their turn and place, and all that hangs on them goes along.
+    /// From then on that counts as the animation's pose. False, with nothing changed, when the body cannot take it now. </summary>
     public bool Lay(ReadOnlySpan<LaidBone> bones)
     {
         if (skel == null || ledgerCount > 0 || bones.IsEmpty || poses[0] == null || TreeOf(0) is not { } tree)

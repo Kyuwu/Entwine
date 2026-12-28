@@ -5,9 +5,8 @@ using System.Threading.Tasks;
 
 namespace Entwine.Pairing;
 
-/// <summary> A player near the user, as pair requests and being found need to know them. </summary>
-/// <param name="Id"> The number the game's server knows them by, the same on every screen they are on; only pairing with everyone needs it. </param>
-/// <param name="Ended"> They are a pair of the user's still, and ended it on their side; only for pairing with everyone too. </param>
+/// <summary> A player near the user, for pair requests and for being found. "Id" is the number the game's server knows them by, only needed for pairing with everyone.
+/// "Ended": they are still a pair of the user's, but ended it on their side. </summary>
 internal readonly record struct NearbyPlayer(string Identity, string Name, string WorldName, ulong Id = 0, bool Ended = false);
 
 /// <summary> Somebody nearby who asked to pair: their promise waits at the place the two of you meet. </summary>

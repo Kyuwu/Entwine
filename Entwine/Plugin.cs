@@ -119,6 +119,29 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Keeps the user's own character in place while the intimate menu's lock is on. </summary>
     internal MoveLock MoveLock { get; }
 
+    /// <summary> A good shot of the two: whoever draws it, and whatever switches it on and off. </summary>
+    internal ShotCamera ShotCamera { get; }
+    internal ShotControl Shots { get; }
+
+    private ShotSpeeds cameraSettings = ShotSpeeds.Usual;
+    private long cameraSettingsAt = long.MinValue / 2;
+
+    /// <summary> What the user set in the game for its camera, looked at once a second; group pose goes by it as well. </summary>
+    private ShotSpeeds CameraSettings()
+    {
+        var now = Environment.TickCount64;
+        if (now - cameraSettingsAt < 1000)
+            return cameraSettings;
+
+        cameraSettingsAt = now;
+        return cameraSettings = new ShotSpeeds(Speed(Dalamud.Game.Config.UiControlOption.KeyboardSpeed), Set(Dalamud.Game.Config.UiControlOption.MouseTpsXReverse),
+            Set(Dalamud.Game.Config.UiControlOption.MouseTpsYReverse), Speed(Dalamud.Game.Config.UiControlOption.PadSpeed), Set(Dalamud.Game.Config.UiControlOption.PadTpsXReverse),
+            Set(Dalamud.Game.Config.UiControlOption.PadTpsYReverse));
+
+        static float Speed(Dalamud.Game.Config.UiControlOption option) => GameConfig.TryGet(option, out float speed) ? speed : 0.5f;
+        static bool Set(Dalamud.Game.Config.UiControlOption option) => GameConfig.TryGet(option, out bool on) && on;
+    }
+
     private readonly WindowSystem windowSystem = new("Entwine");
     private readonly MainWindow mainWindow;
     private readonly SettingsWindow settingsWindow;
@@ -210,8 +233,19 @@ public sealed class Plugin : IDalamudPlugin
 
         AnimSpeed = new AnimSpeed(() => Configuration.Works && ((Configuration.AdultContent && Configuration.IntimateMode) || Tools is { SpeedAsked: true }));
         Intimate.Pace = AnimSpeed;
-        MoveLock = new MoveLock(() => Configuration.Works && Configuration.AdultContent && Configuration.IntimateMode);
+        // For the round, or for a shot of any animation.
+        Shots = new ShotControl(this);
+        MoveLock = new MoveLock(() => Configuration.Works && (Configuration.AdultContent && Configuration.IntimateMode || Shots.On));
         Intimate.StayPut = MoveLock;
+        ShotCamera = new ShotCamera
+        {
+            Room = (from, way, wants) => Acts.Surface(from, way, wants + 0.2f) is { } wall ? MathF.Min(wants, System.Numerics.Vector3.Distance(from, wall.Point) - 0.2f) : wants,
+            Steered = () => MoveLock.Steered,
+            Speed = CameraSettings,
+            Drifts = () => Configuration.ShotDrifts,
+            Of = () => Deformer.ShotOf,
+        };
+        Shots.Camera = ShotCamera;
 
         Animations = animations = new Anims.AnimService(this, System.IO.Path.Combine(PluginInterface.GetPluginConfigDirectory(), "animations")) { SoundOut = Sounds, EffectOut = effectsOut = new GameEffects(Vfx) };
 
@@ -249,6 +283,7 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} keeps - A hand you moved to and fro on a penis strokes on by itself (18+)\n"
                           + $"    {CommandName} part <name> - Turns one of your parts on or off\n"
                           + $"    {CommandName} role give|receive|both|touch - What you do (18+)\n"
+                          + $"    {CommandName} shot - A good shot of the animation you're in (again for the usual camera)\n"
                           + $"    {CommandName} wheel - Opens the companions' emote wheel\n"
                           + $"    {CommandName} sync [name] - Puts their animation in step with yours\n"
                           + $"    {CommandName} adjust [name] - Moves and turns one of you from where you both are, or lets go\n"
@@ -340,6 +375,7 @@ public sealed class Plugin : IDalamudPlugin
         Pairing.Dispose();
 
         Framework.Update -= OnFrameworkUpdate;
+        ShotCamera.Dispose();
         posingHook.Dispose();
         RenderHook.Dispose();
 
@@ -475,6 +511,15 @@ public sealed class Plugin : IDalamudPlugin
             animations.Fail();
         }
 
+        try
+        {
+            Shots.Tick();
+        }
+        catch (Exception e)
+        {
+            Failed("shot", "Entwine could not go on with the shot.", e);
+        }
+
         if (!Configuration.GuideShown && ClientState.IsLoggedIn && ObjectTable.LocalPlayer != null)
             guideWindow.Start();
 
@@ -540,6 +585,7 @@ public sealed class Plugin : IDalamudPlugin
         if (!Configuration.WriteEarly)
             Deformer.Run();
 
+        ShotCamera?.Frame(Deformer.Shown, (float)Framework.UpdateDelta.TotalSeconds);
         Orbiters.Frame();
         Tracker.OnAfterPoseEdits();
     }
@@ -658,6 +704,13 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
+        if (first == "shot")
+        {
+            var asked = words.Length > 1 ? words[1].Trim().ToLowerInvariant() : string.Empty;
+            Chat.Print($"[Entwine] {asked switch { "" => FlipShot(), _ => $"Unknown: /entwine {args.Trim()}. Try /entwine shot." }}");
+            return;
+        }
+
         if (first is "cum" or "clean" && Configuration.AdultContent)
         {
             var rest = words.Length > 1 ? words[1].Trim().ToLowerInvariant() : string.Empty;
@@ -730,6 +783,10 @@ public sealed class Plugin : IDalamudPlugin
             case "foot":
                 FlipFeet(inChat: true);
                 break;
+            case "slap":
+            case "pet":
+                FlipSlap(inChat: true);
+                break;
             case "stay":
                 Configuration.HandsStay = !Configuration.HandsStay;
                 Configuration.Save();
@@ -773,7 +830,7 @@ public sealed class Plugin : IDalamudPlugin
 
                 break;
             case "intimate off" when Configuration.AdultContent && Configuration.IntimateMode:
-                Chat.Print(Intimate.Leave() ? "[Entwine] Left intimate mode." : "[Entwine] Intimate mode isn't going on right now.");
+                Chat.Print(Intimate.EndRound(says: false) ? "[Entwine] Left intimate mode." : "[Entwine] Intimate mode isn't going on right now.");
                 break;
 
             case "intimate" or "intimate off" or "climax" or "faster" or "slower" or "again" when Configuration.AdultContent:
@@ -978,6 +1035,32 @@ public sealed class Plugin : IDalamudPlugin
             Chat.Print($"[Entwine] {title}: {words}");
         else
             Toasts.Say(title, words, ToastKind.Info, TimeSpan.FromSeconds(3));
+    }
+
+    /// <summary> What a quick click does, in turn by the place, a pet and a slap: from /entwine slap and its key. </summary>
+    internal void FlipSlap(bool inChat)
+    {
+        var (title, words) = ("Pet", "A click pets. Slapping needs adult content on.");
+        if (Configuration.AdultContent)
+        {
+            Configuration.ClickDoes = (Deform.ClickDoes)(((int)Configuration.ClickDoes + 1) % 3);
+            Configuration.Save();
+            var now = PartsEditor.ClickChoices[(int)Configuration.ClickDoes];
+            (title, words) = (now.Name, now.Words);
+            FileLog.Write($"a click does: {title.ToLowerInvariant()}, by key or command");
+        }
+
+        if (inChat)
+            Chat.Print($"[Entwine] {title}: {words}");
+        else
+            Toasts.Say(title, words, ToastKind.Info, TimeSpan.FromSeconds(3));
+    }
+
+    /// <summary> The good shot on or off, from /entwine shot: what came of it. </summary>
+    private string FlipShot()
+    {
+        var on = !Shots.On;
+        return Shots.Set(on, "a command") is { Length: > 0 } why ? $"{ShotControl.Name}: {why}" : $"{ShotControl.Name}: {(on ? "on. /entwine shot again for the usual camera." : "off.")}";
     }
 
     /// <summary> Takes every hand and foot of the user's own character that stays off, from /entwine lift. </summary>

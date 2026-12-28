@@ -4,19 +4,15 @@ using System.Linq;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// Lets the clips say what a mod's names cannot: whether these files are people of one animation, how many, who gives, and whether it is for adults. Names come first where they are plain.
-/// </summary>
+/// <summary> Lets the clips say what a mod's names cannot: who belongs together, how many, who gives, and whether it is for adults.
+/// Names come first where they are plain. </summary>
 internal static class Settle
 {
     /// <summary> A find whose names are as plain as this is only doubted by its clips, not thrown out: "Top" and "Bottom", "Dom" and "Sub". </summary>
     private const float Plain = 0.88f;
 
-    /// <summary>
-    /// Whether it is for adults, by every file of every make there is of it: one that moves what an everyday animation leaves alone is enough, and so is one that moves a bone nobody can name
-    /// here, as on a body without a skeleton mod: that can be anything, whatever its name says. The other way it goes only for a name that is an everyday one but for a word that is not known:
-    /// when nothing in any of its files moves a bone that could be for adults, and every bone they move is known.
-    /// </summary>
+    /// <summary> Whether it is for adults, by every file of every make: one that moves a bone for adults, or one nobody knows, is enough.
+    /// It only becomes everyday when an unknown word was the sole doubt and all of its files are harmless. </summary>
     public static FoundAnim Adults(FoundAnim found, IReadOnlyCollection<ClipFacts> clips)
     {
         if (clips.Any(c => c.Lewd))
@@ -26,10 +22,8 @@ internal static class Settle
         return found is { Adult: true, Doubt: true } && clips.Count > 0 && clips.All(c => c is { Why: null, Seen: true }) ? found with { Adult = false, Doubt = false, AdultWhy = "its name is an everyday one, and its clips leave alone what one for adults moves" } : found;
     }
 
-    /// <summary>
-    /// What a find is once its clips were looked at. <paramref name="clips"/> are those of the make that is shown, one for each part, and <paramref name="fit"/> tells how two of them are to
-    /// each other. In every make the same person has to stand at the same place (<see cref="Makes.Order"/>).
-    /// </summary>
+    /// <summary> What a find is once its clips were looked at. "clips" are those of the make that is shown, one for each part,
+    /// and "fit" tells how two of them are to each other. Every make then has the same person at the same place. </summary>
     public static FoundAnim With(FoundAnim found, IReadOnlyList<ClipFacts> clips, Func<int, int, PairFit> fit)
     {
         var count = clips.Count;

@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 
 namespace Entwine.Deform;
 
@@ -57,6 +58,44 @@ internal sealed partial class Member
 
     /// <summary> That one is an everyday one: none of this body's plugs goes into a socket by itself, only into one that is picked. </summary>
     public bool Everyday;
+
+    /// <summary> That one stands still (Anims.OutHold) and no climax is coming or on: nothing has begun, so what is in is not felt yet. No face for it, no reaction, no toy.
+    /// A touch is felt as ever. </summary>
+    public bool Waits;
+
+    /// <summary> That one stands still (Anims.OutHold), whatever has begun: nothing strokes now. </summary>
+    public bool Still;
+
+    /// <summary> How far this body's hips would have to go for a pull-out where the animation is still in, in the world, in metres: back for the giver, on along the way for the taker.
+    /// Told every frame while it lasts. Only one of the two draws back (see DrawBack). </summary>
+    public Vector3 DrawnWay;
+
+    /// <summary> In that: this one is the one who gives. And the other of the two. </summary>
+    public bool DrawnGives;
+    public Member? DrawnWith;
+
+    /// <summary> Kept on the one who gives, for as long as it lasts: who of the two draws back. 0 not chosen yet, 1 this one, 2 the other one, 3 neither, 4 the other one by
+    /// leaning the head back, out of whose mouth it is. And whether that one's hips may go down for it, as those of somebody who stands or kneels upright may: the knees bend. </summary>
+    public byte DrawnBy;
+    public bool DrawnDown;
+
+    /// <summary> And by how much of the way that one's hips draw, 0 to 1: as much as its legs carry it. One that hardly stands on them draws next to nothing, not all of it. </summary>
+    public float DrawnShare = 1f;
+
+    /// <summary> By how much this body's hips are drawn in this step, in the world, in metres. </summary>
+    public Vector3 DrawNow;
+
+    /// <summary> By how much this body's head goes back in this step for a pull-out from its mouth, in the world, in metres: the back leans for it, the hips stay. </summary>
+    public Vector3 LeanNow;
+
+    /// <summary> Kept on the one who gives: the pull-out as it was said last, and for how long nobody has said it while this body is not drawn, in seconds. While the game makes
+    /// a body anew nobody says it, and it holds as it was for that moment. </summary>
+    public Vector3 DrawnKept;
+    public Member? DrawnKeptWith;
+    public float DrawnAway;
+
+    /// <summary> No pull-out is on for this body. </summary>
+    public void NotDrawn() => (DrawnWay, DrawnGives, DrawnWith) = (default, false, null);
 }
 
 internal sealed partial class PlugState
@@ -235,18 +274,7 @@ internal sealed partial class LinkEngine
         if (giver == null || taker == null || giver.NoAdult || taker.NoAdult)
             return default;
 
-        SocketState? vagina = null, anus = null;
-        foreach (var socket in taker.Sockets)
-        {
-            if (!socket.Setup.Enabled || !(socket.Found || socket.Kept))
-                continue;
-
-            var which = PickOf(socket);
-            if (which == SocketPick.Vagina)
-                vagina ??= socket;
-            else if (which == SocketPick.Anus)
-                anus ??= socket;
-        }
+        var (vagina, anus) = TwoOf(taker);
 
         // The plug that is with that body: in one of its sockets, or kept out of them and lying along it.
         PlugState? plug = null;
@@ -283,6 +311,59 @@ internal sealed partial class LinkEngine
         return new PickSockets(vaginaName, anusName, into, vagina != null && InReach(plug, vagina), anus != null && InReach(plug, anus),
             mouth || (!outside && into == SocketPick.None), side, mouth, plug.Setup.Template is PartTemplates.Plug or PartTemplates.SoftPlug);
     }
+
+    /// <summary> The two sockets of a body that are on and there. </summary>
+    private static (SocketState? Vagina, SocketState? Anus) TwoOf(Member taker)
+    {
+        SocketState? vagina = null, anus = null;
+        foreach (var socket in taker.Sockets)
+        {
+            if (!socket.Setup.Enabled || !(socket.Found || socket.Kept))
+                continue;
+
+            var which = PickOf(socket);
+            if (which == SocketPick.Vagina)
+                vagina ??= socket;
+            else if (which == SocketPick.Anus)
+                anus ??= socket;
+        }
+
+        return (vagina, anus);
+    }
+
+    /// <summary> The same while an animation stands still: both places can be picked, and whether it gets there shows with the first stroke.
+    /// Unless it is kept out, no place is lit, as the menu would take a lit one for chosen and not let it be clicked. </summary>
+    public static PickSockets SocketsToPick(Member? giver, Member? taker)
+    {
+        if (giver == null || taker == null || giver.NoAdult || taker.NoAdult || PlugToPick(giver) is not { } plug)
+            return default;
+
+        var (vagina, anus) = TwoOf(taker);
+        if (vagina == null && anus == null)
+            return default;
+
+        var side = plug.OutSide != 0 ? plug.OutSide : taker.Editor is { } body ? SideFacing(giver, body) : 0;
+        var into = ReferenceEquals(giver.KeepOut, taker) ? SocketPick.Outside : SocketPick.None;
+        return new PickSockets(vagina != null ? NameOf(vagina, "Vagina") : string.Empty, anus != null ? NameOf(anus, "Anus") : string.Empty, into, vagina != null, anus != null,
+            Side: side, Finishes: plug.Setup.Template is PartTemplates.Plug or PartTemplates.SoftPlug);
+    }
+
+    /// <summary> The plug a place is picked for: one that is on and shown, no tongue. </summary>
+    private static PlugState? PlugToPick(Member giver)
+    {
+        foreach (var plug in giver.Plugs)
+        {
+            if (plug.Setup.Enabled && plug.Found && !IsTongue(plug) && !(plug.Setup.Template == PartTemplates.Plug && giver.Surface is { ShaftHidden: true }))
+                return plug;
+        }
+
+        return null;
+    }
+
+    /// <summary> True for two of whom this one can go into the other, somewhere that can be picked. It asks for nobody's pose, as SocketsToPick does for the side they are
+    /// seen from: the Animations tab asks this from the game's update, where no pose may be read. </summary>
+    public static bool MayPick(Member giver, Member taker)
+        => giver.Setup.Adult && taker.Setup.Adult && !giver.NoAdult && !taker.NoAdult && PlugToPick(giver) != null && TwoOf(taker) is not (null, null);
 
     /// <summary> The socket's name as the windows show it, or the ready-made part's for one without. </summary>
     private static string NameOf(SocketState socket, string ready) => socket.Setup.Name is { Length: > 0 } name ? name : ready;

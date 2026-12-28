@@ -1459,14 +1459,17 @@ internal static class Ui
     /// <summary> Where a part of a choice bar begins: the parts lie inside the bar's edge. </summary>
     public static Vector2 ChoiceAt(in TileRow row, int place) => row.At(place) + new Vector2(PillInset * S, 0f);
 
-    /// <summary> One part of a choice bar: its icon and name, lit in its colour when it is the picked one; true when clicked. End the bar with <see cref="EndTiles"/>. </summary>
-    public static bool Choice(in TileRow row, int place, FontAwesomeIcon icon, string name, int picked, Vector4 colour)
+    /// <summary> One part of a choice bar: icon and name, lit when it is the picked one; true when clicked. End the bar with EndTiles.
+    /// "may": it can be picked, else it is dim. "sign" is the size of the icon against usual. </summary>
+    public static bool Choice(in TileRow row, int place, FontAwesomeIcon icon, string name, int picked, Vector4 colour, bool may = true, float sign = 1f)
     {
         var inset = PillInset * S;
         var from = ChoiceAt(row, place);
         ImGui.SetCursorScreenPos(from);
+        ImGui.BeginDisabled(!may);
         var clicked = ImGui.InvisibleButton(name, row.Size);
-        var hovered = ImGui.IsItemHovered();
+        ImGui.EndDisabled();
+        var (hovered, strength) = (may && ImGui.IsItemHovered(), may ? 1f : 0.45f);
         Search.Named(name);
         if (hovered)
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -1478,9 +1481,9 @@ internal static class Ui
         var rounding = (partMax.Y - partMin.Y) * 0.5f;
         if (on)
         {
-            list.AddRectFilled(partMin, partMax, Theme.U32(colour, hovered ? 0.42f : 0.3f), rounding);
-            list.AddRect(partMin, partMax, Theme.U32(colour, 0.75f), rounding, ImDrawFlags.None, S);
-            Glow(list, partMin, partMax, rounding, colour, 0.4f, 2);
+            list.AddRectFilled(partMin, partMax, Theme.U32(colour, (hovered ? 0.42f : 0.3f) * strength), rounding);
+            list.AddRect(partMin, partMax, Theme.U32(colour, 0.75f * strength), rounding, ImDrawFlags.None, S);
+            Glow(list, partMin, partMax, rounding, colour, 0.4f * strength, 2);
         }
         else if (hovered)
         {
@@ -1491,10 +1494,11 @@ internal static class Ui
         if (place > 0 && !on && place - 1 != picked)
             list.AddLine(new Vector2(from.X, partMin.Y + 4f * S), new Vector2(from.X, partMax.Y - 4f * S), Theme.U32(Theme.Line), S);
 
-        var iconWidth = IconSize(icon).X + 7f * S;
+        var gap = 7f * sign * S;
+        var iconWidth = IconSize(icon).X * sign + gap;
         var left = from.X + (row.Size.X - iconWidth - ImGui.CalcTextSize(name).X) * 0.5f;
-        IconAt(list, icon, new Vector2(left + (iconWidth - 7f * S) * 0.5f, from.Y + row.Size.Y * 0.5f), Theme.U32(on ? colour : hovered ? Theme.Muted : Theme.Faint));
-        list.AddText(new Vector2(MathF.Round(left + iconWidth), MathF.Round(from.Y + (row.Size.Y - ImGui.GetTextLineHeight()) * 0.5f)), Theme.U32(on || hovered ? Theme.Text : Theme.Muted), name);
+        IconAt(list, icon, new Vector2(left + (iconWidth - gap) * 0.5f, from.Y + row.Size.Y * 0.5f), Theme.U32(on ? colour : hovered ? Theme.Muted : Theme.Faint, strength), sign);
+        list.AddText(new Vector2(MathF.Round(left + iconWidth), MathF.Round(from.Y + (row.Size.Y - ImGui.GetTextLineHeight()) * 0.5f)), Theme.U32(on || hovered ? Theme.Text : Theme.Muted, strength), name);
         return clicked;
     }
 
@@ -1649,6 +1653,25 @@ internal static class Ui
             ref var corner = ref list.VtxBuffer.Data[i];
             var share = Math.Clamp((corner.Pos.X - from) / MathF.Max(to - from, 1f), 0f, 1f);
             var (colour, solid) = (Vector4.Lerp(left, right, share), corner.Col >> 24);
+            corner.Col = ImGui.ColorConvertFloat4ToU32(colour with { W = 0f }) & 0x00FFFFFF | (uint)(solid * colour.W) << 24;
+        }
+    }
+
+    /// <summary> A field that goes from one colour at its left to another at its right, with round corners at its top, and at its bottom where <paramref name="low"/>. </summary>
+    public static unsafe void GradientFill(ImDrawListPtr list, Vector2 min, Vector2 max, float rounding, Vector4 left, Vector4 right, bool low = true)
+    {
+        var first = list.VtxBuffer.Size;
+        var under = low ? rounding : 0f;
+        list.PathArcToFast(min + new Vector2(rounding), rounding, 6, 9);
+        list.PathArcToFast(new Vector2(max.X - rounding, min.Y + rounding), rounding, 9, 12);
+        list.PathArcToFast(max - new Vector2(under), under, 0, 3);
+        list.PathArcToFast(new Vector2(min.X + under, max.Y - under), under, 3, 6);
+        list.PathFillConvex(Theme.U32(Vector4.One));
+        var width = MathF.Max(max.X - min.X, 1f);
+        for (var i = first; i < list.VtxBuffer.Size; i++)
+        {
+            ref var corner = ref list.VtxBuffer.Data[i];
+            var (colour, solid) = (Vector4.Lerp(left, right, Math.Clamp((corner.Pos.X - min.X) / width, 0f, 1f)), corner.Col >> 24);
             corner.Col = ImGui.ColorConvertFloat4ToU32(colour with { W = 0f }) & 0x00FFFFFF | (uint)(solid * colour.W) << 24;
         }
     }

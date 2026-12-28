@@ -8,6 +8,9 @@ internal sealed partial class HandState
     /// <summary> Why the last act this limb was in ended, in the log's words, and that act's serial: so whoever keeps asking for it knows whether to try again. </summary>
     public string? Ended;
     public int EndedSerial = int.MinValue;
+
+    /// <summary> The serial of the last hold on somebody else that was pulled out of this limb's reach: it snapped, and is over for good. </summary>
+    public int SnappedSerial = int.MinValue;
 }
 
 /// <summary> A hand or foot held on a thing in the world (furniture, a wall, the ground) as it is held on skin: the place a point and a facing instead of a body. </summary>
@@ -111,11 +114,17 @@ internal sealed partial class LinkEngine
     public static bool AtThing(HandState hand)
         => hand.Act is { World: not null, Phase: ActPhase.Held, FromShare: <= 0f } && hand.Gap - (hand.Foot ? 0f : MathF.Max(hand.LieLift, 0f)) <= ThingWithin;
 
-    /// <summary> Why the hold on a thing with this serial is over for good (walked off, turned away, another zone), or null while it may still come back. </summary>
+    /// <summary> Why the hold with this serial is over for good, or null while it may still come back: on a thing its body walked off, turned away or is in another zone; on somebody
+    /// else it was pulled out of reach. </summary>
     public static string? GoneForGood(HandState hand, int serial)
-        => hand.EndedSerial == serial && WorldPlace.Final(hand.Ended) ? hand.Ended
+        => hand.EndedSerial == serial && (WorldPlace.Final(hand.Ended) || hand.SnappedSerial == serial) ? hand.Ended
             : hand.RefusedSerial == serial && WorldPlace.Final(hand.Refused) ? hand.Refused
             : null;
+
+    /// <summary> Why the limb does not get back to what this serial asks for: out of its reach, or where its arm or leg does not go. Null where it is there, where something else keeps it
+    /// (an emote, one not here), and while a hug or a kiss has its body, as that lets go of it again. </summary>
+    public static string? CannotReach(HandState hand, int serial)
+        => hand.ActSerial != serial && hand.RefusedSerial == serial && !InArms(hand.Owner) && (IsTooFar(hand.Refused) || IsArmWay(hand.Refused) || hand.Refused == OnFarSide) ? hand.Refused : null;
 
     /// <summary> How far a surface may lie past a limb's root and still be taken, in metres: the top of a shelf a hand still lies on from below. </summary>
     private static float BehindFor(HandState limb, Vector3 normal)
@@ -130,7 +139,7 @@ internal sealed partial class LinkEngine
     {
         var top = !limb.Foot && normal.Y > 0.6f;
         var root = RootStands(limb) + (top ? Vector3.UnitY * MathF.Max(limb.Owner.ReachStands.Room.Up, 0f) : Vector3.Zero);
-        return Vector3.Dot(normal, root - point) >= -BehindFor(limb, normal) ? null : top ? OutOfReach : "on the far side";
+        return Vector3.Dot(normal, root - point) >= -BehindFor(limb, normal) ? null : top ? OutOfReach : OnFarSide;
     }
 
     /// <summary> A place on a thing taken from where a body stood at the last step, for a hold that is to go on without the mouse; null before the body's first step. </summary>
@@ -160,18 +169,14 @@ internal sealed partial class LinkEngine
     private static string TooFar(HandState limb, Vector3 point, Vector3 normal, float margin, (Vector3 Point, Vector3 Normal, WallBehind Wall)? beside = null)
         => limb.Foot && !ThingGets(limb, point, normal, margin, beside) && ThingGets(limb, point, normal, margin, beside, alone: true) ? LegInWay : TooFar(limb);
 
-    /// <summary> True when a hug, a kiss or joined hips have the body: it does not go after a hand or a foot then. </summary>
-    internal static bool BodyTaken(Member member) => InArms(member) || HipsJoined(member) > 0f;
-
     /// <summary> Where a limb goes out from, asked of the body as it stands with nothing done for its hands: the shoulder, or the hip of a leg. </summary>
     internal static Vector3 RootStands(HandState limb) => limb.Foot || !(limb.Owner.ReachStands.Spine.Count > 0) ? limb.ShoulderPlain : limb.ShoulderStands;
 
     /// <summary> True for a body that stands on its own legs and may go after its limbs. </summary>
     internal static bool StandsFree(Member member) => member.StanceRead && member.StanceMay > 0f;
 
-    /// <summary> True when a limb gets to a point on a thing: a hand leaning over, its hips, knees and toes helping; a foot with the hips going after it (see ThingShort).
-    /// A hand being put there may not take the body away from what the other hand is on, or is put on with it (<paramref name="beside"/>); not asked with <paramref name="alone"/>,
-    /// nor of one that stays. </summary>
+    /// <summary> True when a limb gets to a point on a thing: a hand with the body leaning over, a foot with the hips following (ThingShort).
+    /// A new hand may not pull the body away from what the other one is on ("beside"), unless asked with "alone". </summary>
     internal static bool ThingReaches(HandState limb, Vector3 point, Vector3 normal, float margin, bool body = true, bool alone = false, (Vector3 Point, Vector3 Normal, WallBehind Wall)? beside = null,
         bool strict = false, WallBehind wall = default)
     {
@@ -352,6 +357,8 @@ internal sealed partial class LinkEngine
             act.FromJointSet = hand.WristStep == stepCount - 1;
             (act.FromShare, act.OutTime, act.Time) = (1f, 0f, 1e-4f);
             act.ThingWas = hand.Thing;
+            // How far it had slid was along the one before.
+            act.YieldWorld = Vector3.Zero;
         }
 
         (act.ShownAt, act.ShownOut, act.ShownVelocity, act.ShownSet) = (place.Point, place.Normal, Vector3.Zero, true);
@@ -410,7 +417,9 @@ internal sealed partial class LinkEngine
 
         var editor = hand.Owner.Editor!;
         ShowOnThing(hand, act, place, dt);
-        var (point, normal) = (act.ShownAt, act.ShownOut);
+        if (hand.Foot || (act.FromShare <= 0f && act.Time > act.OutTime + YieldAfter))
+            YieldOnThing(hand, act, editor, dt);
+        var (point, normal) = (act.ShownAt + act.YieldWorld, act.ShownOut);
         var palmOut = hand.Foot ? SoleOff(hand) : HandShape.HalfThickness * hand.PalmLength;
         var desired = point + normal * palmOut;
         var from = editor.ToWorld(act.FromModel);
@@ -436,7 +445,7 @@ internal sealed partial class LinkEngine
         var lie = default(SkinLie);
         if (!hand.Foot && hand.HasPalm)
         {
-            lie.On = lie.Spring = lie.Lift = true;
+            lie.On = lie.Spring = lie.Lift = lie.OnThing = true;
             lie.TurnOver = act.FromShare > 0f;
             lie.Normal = editor.DirectionToModel(normal);
             lie.Wanted = fingers;
@@ -482,7 +491,7 @@ internal sealed partial class LinkEngine
                 softReach: true, lie: lie, room: RoomFor(hand, null, null, thing: ArmOff(hand, place, point, normal, editor)));
             if (lie.On)
             {
-                (act.EndJoint, act.EndJointSet, act.EndForearm) = (hand.WristJoint, true, hand.LieForearm);
+                (act.EndJoint, act.EndJointSet, act.EndForearm, act.EndHinge) = (hand.WristJoint, true, hand.LieForearm, hand.HingeTurned);
                 (act.GoalPalm, act.GoalFingers) = (hand.LiePalm, hand.LieFingers);
                 act.GoalModel += lie.Normal * (hand.LieLift / MathF.Max(editor.WorldPerModel, 1e-4f));
                 FingersOn(hand, lie.Surface, 0f, HandShape.BodyGrip, hand.Weight, dt);

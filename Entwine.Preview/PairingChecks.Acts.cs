@@ -547,10 +547,10 @@ internal static partial class PairingChecks
 
         (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
         asked = aria.Deformer.AskAct(two.AriaHers.Member, true, two.AriaMira.Member, "Left shoulder", ActKind.Slap, two.Next(), Vector2.Zero, 0.6f, new Vector2(1f, 0f), Vector3.Zero);
-        here = two.Until(() => Count(aria.Notes, "\"Right hand\" pets Mira Sol \"Left shoulder\"", ariaNotes) > 0, 2500);
-        there = two.Until(() => Count(mira.Notes, "Aria Vale \"Right hand\" pets Mira Sol \"Left shoulder\"", miraNotes) > 0, 2500);
-        Check("acts: a slap asked for is a pet, in the plugin of whoever does it and in the other's, and nothing anywhere slaps",
-            asked && here && there && !aria.Notes.Concat(mira.Notes).Any(n => n.Contains("slaps", StringComparison.Ordinal)));
+        var slapping = aria.Config.AdultContent && mira.Config.AdultContent;
+        here = two.Until(() => Count(aria.Notes, $"\"Right hand\" {(slapping ? "slaps" : "pets")} Mira Sol \"Left shoulder\"", ariaNotes) > 0, 2500);
+        there = two.Until(() => Count(mira.Notes, $"Aria Vale \"Right hand\" {(slapping ? "slaps" : "pats")} Mira Sol \"Left shoulder\"", miraNotes) > 0, 2500);
+        Check($"acts: a slap is one in the plugin of whoever does it and in the other's with adult content on in both, else a pet (adult {(slapping ? "on" : "off")}, {here}, {there})", asked && here && there);
         two.Live(2500);
 
         (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);

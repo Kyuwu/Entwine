@@ -5,13 +5,8 @@ using Entwine.Deform;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// An animation that plays: who does what, and the one clock they all go by. Nobody can drift from the others, however fast or slowly it is let run, because there is nothing else that
-/// says how far anybody is.
-/// <para> Each frame: <see cref="Step"/> once, then <see cref="Lay"/> for every body right after its editor began. What a body plays then is what the animation has it do for all
-/// that comes after, as if the game had played it as a loop. </para>
-/// With the gate held; makes nothing new in a frame.
-/// </summary>
+/// <summary> An animation that plays: who does what, and the one clock they all go by, so nobody can drift from the others.
+/// Each frame call Step once, then Lay for every body right after its editor began. </summary>
 internal sealed class AnimPlay
 {
     /// <summary> The most people one animation is for. </summary>
@@ -101,6 +96,21 @@ internal sealed class AnimPlay
         dueEffects.Clear();
         Array.Fill(heard, float.NaN);
         heardTill = double.NegativeInfinity;
+    }
+
+    /// <summary> To another moment of it, at once on its clock and softly on the bodies, which take <paramref name="blend"/> seconds to get there. What sounds from there on is heard. </summary>
+    public void Jump(double to, float blend)
+    {
+        if (people == 0 || !double.IsFinite(to))
+            return;
+
+        clock = heardTill = to;
+        for (var i = 0; i < people; i++)
+        {
+            poses[i].Play(Wanted(i), blend);
+            (before[i], heard[i]) = (null, Now(i));
+            rounds[i] = mains[i] is { } main ? Math.Floor(clock / RoundOf(main.Motion, seconds, out _)) : 0;
+        }
     }
 
     /// <summary> What comes up from this moment on is heard and shown, also where the clock was there before: for whoever let it go back and now has it go that way once more (the last thrust, where a pull-out is taken back: <see cref="LastThrust.WayInBegins"/>). </summary>
@@ -287,12 +297,13 @@ internal sealed class AnimPlay
     /// <summary> What a posing tool has otherwise on somebody's body (<see cref="AnimPose.Edits"/>). </summary>
     public (int Count, string Most, float Degrees) EditsOn(int person) => poses[person].Edits;
 
-    /// <summary> Tells the engine what a body is shown in this frame, after it was laid or was not. </summary>
-    public void Tell(int person, Member member, bool laid)
+    /// <summary> Tells the engine what a body is shown in this frame. "waits": it stands still and nothing has begun, so its faces wait too.
+    /// "still": it stands still, whatever has begun. </summary>
+    public void Tell(int person, Member member, bool laid, bool waits = false, bool still = false)
     {
         var motion = laid ? poses[person].Motion?.Motion : null;
-        (member.Laid, member.Animated, member.Everyday) = (laid, motion != null, laid && everyday[person]);
-        member.FaceCue = motion is { Faces.Count: > 0 } ? ClipFaces.At(motion.Faces, Now(person)) : string.Empty;
+        (member.Laid, member.Animated, member.Everyday, member.Waits, member.Still) = (laid, motion != null, laid && everyday[person], motion != null && waits, motion != null && (still || waits));
+        member.FaceCue = motion is { Faces.Count: > 0 } && !waits ? ClipFaces.At(motion.Faces, Now(person)) : string.Empty;
     }
 
     /// <summary> How long somebody takes until they begin again, on a clock on which the longest part of all takes <paramref name="longest"/> seconds. One that goes into that nearly a whole number

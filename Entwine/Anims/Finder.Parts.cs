@@ -124,9 +124,7 @@ internal static partial class Finder
         Strangers,
     }
 
-    /// <summary>
-    /// The people of an animation, as one set of slots for each place it can be played at; the first is the main one. Empty when there are not two.
-    /// </summary>
+    /// <summary> The people of an animation, as a set of slots for each place it can be played at, the main one first. Empty when there are not two. </summary>
     private static List<List<Slot>> Slots(Scene scene, SceneWords words, out Built built, out string why)
     {
         built = Built.Named;

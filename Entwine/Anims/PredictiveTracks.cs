@@ -6,15 +6,8 @@ using Entwine.Cum;
 
 namespace Entwine.Anims;
 
-/// <summary> hkaPredictiveCompressedAnimation: every bone has nine numbers a frame (place, turn, size), each a whole number of 14 bits, and only how far each is from what
-/// the three before it foretell is written, in as few bits as that takes.
-/// <para> The clip is cut into blocks of 16 frames that begin 15 apart, so the last frame of one is the first of the next. A block begins from nothing: its frames before the
-/// first count as 0. The numbers of a block come in groups of 16: a byte for each that says how long its two halves are (high four bits for frames 0 to 7, low four for
-/// 8 to 15, each one less than the bytes), then the halves one after another. A half is one long number, highest byte first, and is read from its low end: four bits that
-/// say how wide the next two values are, those two values, and so on. </para>
-/// <para> A turn is kept as x, y and z of the quaternion shrunk until its four parts add up to 1; w is what is left, and is never below 0. </para>
-/// <para> No description of this format was found; it was worked out from clips that mods have in this format and in a plain one as well. What was never seen there is refused,
-/// not guessed. The last block that was needed is kept worked out, so one of these is for one thread. </para> </summary>
+/// <summary> Reads hkaPredictiveCompressedAnimation: each number is kept as how far it is from what the three before it predict, in blocks of 16 frames.
+/// No description of the format exists; it was worked out from clips that are also there in a plain one. Unknown data is refused. For one thread. </summary>
 internal sealed class PredictiveTracks : IClipTracks
 {
     private const int BlockFrames = 16, BlockStep = 15, GroupSize = 16, Numbers = 9;

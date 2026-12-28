@@ -79,6 +79,11 @@ internal static partial class Shots
             if (Environment.GetEnvironmentVariable("ENTWINE_EVENING") is { Length: > 0 } only)
                 evenings.RemoveAll(e => !e.Called.Contains(only, StringComparison.OrdinalIgnoreCase));
             GoOn(evenings);
+
+            // After the others and not among them: they all go on at once and by the clock on the wall, and three more plugins at the same time are what "the game hangs" then sees as a hitch.
+            const string Outside = "it stands still outside";
+            if (Environment.GetEnvironmentVariable("ENTWINE_EVENING") is not { Length: > 0 } those || Outside.Contains(those, StringComparison.OrdinalIgnoreCase))
+                GoOn([new(Outside, root, [60, 90, 60], [60, 45, 60], StandsOutside)]);
             if (Environment.GetEnvironmentVariable("ENTWINE_MODS") is "1" or "2")
                 RealOnTwo(root, Environment.GetEnvironmentVariable("ENTWINE_MODS") == "2");
         }

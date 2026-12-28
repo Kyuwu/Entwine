@@ -208,7 +208,7 @@ internal static unsafe partial class MixChecks
         public string Last = string.Empty;
         public static bool Log;
         private readonly Dictionary<string, (nint Of, Vector3 Place, Vector3[] At)> were = new();
-        private float adultOff, lastDt, dances;
+        private float adultOff, lastDt, dances, stoodOff, stoodPicked, saidOnly;
         private readonly Dictionary<string, int> pairs = new();
         private int quiet;
 
@@ -391,6 +391,25 @@ internal static unsafe partial class MixChecks
             // One for adults is over in the same frame its being for adults may not be any more.
             if (!config.AdultContent && (g.Pair == null ? layer.Shows && g.Anims.Now is { Adult: true } : g.Game.Deformer.Scene.Any(m => m.Runtime is { Animated: true, Everyday: false })))
                 Say($"one for adults is laid with adult content off, after {Last}");
+            // Standing still outside: only while all it needs is on, and never with a place picked between the two.
+            var round = g.Game.Plugin.Intimate.State;
+            var stands = layer is { Shows: true, Paused: true };
+            var with = g.Game.Deformer.Find(layer.With)?.Runtime;
+            stoodOff = stands && !(config is { Enabled: true, AdultContent: true, IntimateMode: true, AnimPauses: true }) ? stoodOff + dt : 0f;
+            stoodPicked = stands && round is { Active: true, Socket.Pick: SocketPick.Vagina or SocketPick.Anus } && with != null && ReferenceEquals(round.Partner, with) ? stoodPicked + dt : 0f;
+            if (stoodOff > 2.5f)
+                Say($"an animation stands still outside for {stoodOff:F1} s with what it needs switched off, after {Last}");
+            if (stoodPicked > 2.5f)
+                Say($"an animation stands still outside for {stoodPicked:F1} s with a place picked, after {Last}");
+            // The round says so a frame before the animation does, and all through the way into one.
+            saidOnly = round.Paused && !layer.Paused ? saidOnly + dt : 0f;
+            if (saidOnly > 4f)
+                Say($"the round says for {saidOnly:F1} s that the animation stands still outside and it does not, after {Last}");
+            Count("stands outside", stands);
+            Count("stands outside, in a round", stands && round is { Active: true, Paused: true });
+            Count("stands still, nothing picked", stands && g.Game.Plugin.Intimate.View is { ShowSockets: true, SocketPicked: -1 });
+            Count("stands outside, Outside lit", stands && g.Game.Plugin.Intimate.View is { ShowSockets: true, SocketIn: 2 });
+            Count("goes on from outside", layer is { Shows: true, Paused: false, PausedOrStarts: true });
             Count("friend held", g.Flight.Held);
             Count("friend in", g.Me != null && g.Game.Deformer.FriendIn(g.Me, out _, out _, out _));
             Count("laid", layer.Shows);
@@ -442,7 +461,7 @@ internal static unsafe partial class MixChecks
                 tools.Nudge(tools.Who(null, Who()), (LineUpAxis)random.Next(4), random.Next(2) * 2 - 1, (LineUpStep)random.Next(3));
                 return "nudge";
             case 12:
-                return random.Next(2) == 0 ? $"mover {tools.SetMover(tools.Who(null, MixGame.Mira), random.Next(2) == 0)}" : $"reset {tools.ResetLineUp(tools.Who(null, Who()), random.Next(2) == 0).Words}";
+                return random.Next(2) == 0 ? $"mover {tools.SetMover(tools.Who(null, MixGame.Mira), (LineUpWho)random.Next(3))}" : $"reset {tools.ResetLineUp(tools.Who(null, Who()), random.Next(2) == 0).Words}";
             case 13:
                 if (random.Next(2) == 0)
                     g.Theirs.Toggle();
@@ -716,7 +735,7 @@ internal static unsafe partial class MixChecks
         var (wrong, leaps, seen) = (0, new List<(float, string)>(), new Dictionary<string, int>());
         for (var seed = from; seed < from + runs; seed++)
         {
-            var random = new Random(seed);
+            var (random, outside) = (new Random(seed), new Random(7919 * seed + 1));
             using var g = make();
             g.Fails = seed % 5 == 0;
             g.Game.Config.ActsOnSelf = seed % 2 == 0;
@@ -754,6 +773,10 @@ internal static unsafe partial class MixChecks
                         Say(back);
                     }
 
+                    // By a lot of its own, so that all else is drawn as it was before this was looked at: a place in the menu's row, the switch, or one for two that stands still.
+                    if (outside.Next(fine ? 500 : 150) == 0)
+                        Say(Outside(g, outside));
+
                     g.Frame(dt);
                     watch.After(dt);
                     if (g.Anims.State == AnimState.Waiting && f % 3 == 0)
@@ -779,6 +802,27 @@ internal static unsafe partial class MixChecks
         }
 
         return (wrong, leaps, seen);
+    }
+
+    /// <summary> What has to do with standing still outside: a press on the menu's row of places, the switch for it, or an animation for two that does. </summary>
+    private static string Outside(MixGame g, Random random)
+    {
+        switch (random.Next(8))
+        {
+            case 0 or 1 or 2 or 3:
+                var place = random.Next(3);
+                g.Game.Plugin.Intimate.View.PickSocket?.Invoke(place);
+                return $"picks place {place}";
+            case 4:
+                g.Game.Config.AnimPauses = !g.Game.Config.AnimPauses;
+                return $"pause on Outside {g.Game.Config.AnimPauses}";
+            default:
+                if (g.Anims.Tiles.Where(t => t is { Adult: true, Solo: false }).ToArray() is not { Length: > 0 } two)
+                    return "none for two";
+                var tile = two[random.Next(two.Length)];
+                g.Anims.Play(tile);
+                return $"play {tile.Name}";
+        }
     }
 
     /// <summary> A bone goes no further than this in 5 ms, in metres: the quickest way there is, of an arm and of one drawn somewhere else, takes it 14 cm. </summary>

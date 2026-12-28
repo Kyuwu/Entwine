@@ -20,6 +20,14 @@ internal enum LineUpAxis : byte
     Turn,
 }
 
+/// <summary> Whom the arrows of Adjust move: the partner, the two of them as one, or the user. </summary>
+internal enum LineUpWho : byte
+{
+    Them,
+    Both,
+    Me,
+}
+
 /// <summary> How far one nudge goes: a click with Ctrl held, a click, or a click with Shift held. </summary>
 internal enum LineUpStep : byte
 {
@@ -262,7 +270,7 @@ internal static class LineUpMath
 }
 
 /// <summary> What the line-up shares with a paired partner: one record (see <see cref="LineUpWire"/>). </summary>
-internal readonly record struct LineUpShared(ushort Rev, bool On, LineUpOffset Offset, bool InSenderFrame, uint Heard = 0, uint From = 0, bool HeardYou = false, bool SenderMoves = false, LineUpOffset? Still = null);
+internal readonly record struct LineUpShared(ushort Rev, bool On, LineUpOffset Offset, bool InSenderFrame, uint Heard = 0, uint From = 0, bool HeardYou = false, bool SenderMoves = false, LineUpOffset? Still = null, bool? Both = null);
 
 /// <summary> What the line-up saw this frame, for its rules of when it ends by itself. </summary>
 internal readonly record struct LineUpSeen(bool Drawn, Vector3 UserPlace, Vector3 PartnerPlace, bool PartnerMoves = true, bool Gone = false);
@@ -306,11 +314,29 @@ internal sealed class LineUpState
     /// <summary> True when the user's own character is the one who moves; false when the partner is. Both screens move the same one. </summary>
     public bool MoveSelf { get; private set; }
 
+    /// <summary> The arrows move the two of them as one: whoever does not move goes, and the one who moves stays as they are to them. On both screens, where the partner's knows of it (since 1.10.0). </summary>
+    public bool MoveBoth { get; private set; }
+
+    public LineUpWho Who => MoveBoth ? LineUpWho.Both : MoveSelf ? LineUpWho.Me : LineUpWho.Them;
+
     /// <summary> Where the one who does not move is drawn against where the game has them, in their own frame: nothing, until who moves was swapped with that one moved already. </summary>
     public LineUpOffset Still { get; private set; }
 
     /// <summary> <see cref="Still"/> as the drawing shows it right now. </summary>
     public LineUpOffset StillShown { get; private set; }
+
+    /// <summary> How far the arrows moved the two of them as one since this was turned on: round the middle between where both really are, ahead and to the right as the user really faces. Where one of them was moved
+    /// alone is not in it, so it says the same whoever was picked before. </summary>
+    public LineUpOffset Pair { get; private set; }
+
+    /// <summary> The middle that <see cref="Pair"/> turns them round, against the user. It stays where it is while they are turned. </summary>
+    private Vector3 middle;
+
+    /// <summary> Where the one who does not move is without <see cref="Pair"/>, and what that goes with: kept as it is, so the many small steps of a drag never add up to a drift. </summary>
+    private (LineUpOffset Pair, LineUpOffset Still, bool Self, LineUpOffset Own)? alone;
+
+    /// <summary> What the last change of who moves came to: changed back with nothing else in between, everybody is where they were to the last digit, however often. </summary>
+    private (LineUpOffset Offset, bool Mine, bool Self, LineUpOffset Real, LineUpOffset Was, LineUpOffset Is)? swapped;
 
     /// <summary> Where the game has the partner against the user, as last seen; null before both were drawn. </summary>
     private LineUpOffset? real;
@@ -326,6 +352,11 @@ internal sealed class LineUpState
     public (LineUpOffset Me, LineUpOffset Them) Spots(in LineUpOffset partnerAgainstUser, bool shown = false)
     {
         var (still, rows) = shown ? (StillShown, Shown) : (Still, Rows);
+        return Spots(partnerAgainstUser, still, rows);
+    }
+
+    private (LineUpOffset Me, LineUpOffset Them) Spots(in LineUpOffset partnerAgainstUser, in LineUpOffset still, in LineUpOffset rows)
+    {
         if (!MoveSelf)
             return (still, still.Then(rows));
 
@@ -347,7 +378,7 @@ internal sealed class LineUpState
     public void TakeOver(in LineUpOffset home, in LineUpOffset me, in LineUpOffset meShown)
     {
         var (them, shown) = (Spots(home).Them, Spots(home, shown: true).Them);
-        (MoveSelf, Still, StillShown) = (false, me.Clamped().Quantized(), meShown);
+        (MoveSelf, MoveBoth, Pair, Still, StillShown) = (false, false, LineUpOffset.Zero, me.Clamped().Quantized(), meShown);
         (Offset, Mine) = (Still.Inverse().Then(them).Clamped().Quantized(), true);
         Shown = meShown.Inverse().Then(shown);
         SentHome = false;
@@ -374,6 +405,7 @@ internal sealed class LineUpState
             return;
 
         See(home);
+        (MoveBoth, Pair) = (false, LineUpOffset.Zero);
         if (!MoveSelf)
             Swap();
         Place(Spots(home).Them.Inverse());
@@ -460,7 +492,7 @@ internal sealed class LineUpState
         On = on;
         SentHome = false;
         if (on)
-            (Still, Lined) = (LineUpOffset.Zero, false);
+            (Still, Pair, Lined) = (LineUpOffset.Zero, LineUpOffset.Zero, false);
         placed = false;
         goneFor = 0f;
         Ended = string.Empty;
@@ -486,15 +518,104 @@ internal sealed class LineUpState
         return true;
     }
 
-    /// <summary> Who moves: the user's own character, or the partner. Both stay drawn where they are. </summary>
-    public bool SetMover(bool self)
+    /// <summary> Who moves: the user's own character, the partner, or both as one. The two stay drawn where they are. </summary>
+    public bool SetMover(LineUpWho who)
     {
-        if (self == MoveSelf)
+        if (who == Who)
             return false;
 
-        Swap();
+        MoveBoth = who == LineUpWho.Both;
+        if (!MoveBoth && MoveSelf != (who == LineUpWho.Me))
+            Swap();
         Changed();
         return true;
+    }
+
+    /// <summary> The two as one this far from where they were before they went as one (<see cref="Pair"/>). </summary>
+    public bool PlaceBoth(in LineUpOffset pair)
+    {
+        if (!pair.IsFinite)
+            return false;
+
+        var next = pair.Clamped().Quantized();
+        if (next == Pair)
+            return false;
+
+        Centre();
+        var (home, own) = (HomeOfStill, WithoutPair());
+        var still = home.Inverse().Then(Whole(next)).Then(home).Then(own).Clamped().Quantized();
+        if (still.Near(LineUpOffset.Zero))
+            still = LineUpOffset.Zero;
+
+        // Turned as one somebody may go a long way round: not to where they could not be drawn any more.
+        if (real is { } seen)
+        {
+            var (was, to) = (Spots(seen), Spots(seen, still, Rows));
+            if (TooFar(was.Me, to.Me, LineUpOffset.Zero) || TooFar(was.Them, to.Them, seen))
+                return false;
+        }
+
+        (Pair, Still) = (next, still);
+        alone = (Pair, Still, MoveSelf, own);
+        Changed();
+        return true;
+    }
+
+    private static bool TooFar(in LineUpOffset was, in LineUpOffset to, in LineUpOffset home)
+        => Vector3.Distance(to.Local, home.Local) > MathF.Max(LineUpMath.MostAway + 0.001f, Vector3.Distance(was.Local, home.Local));
+
+    /// <summary> Not turned yet, the two would turn round the middle between where both really are now. </summary>
+    private void Centre()
+    {
+        if (Pair.Turn == 0f)
+            middle = real is { } seen ? seen.Local * 0.5f : Vector3.Zero;
+    }
+
+    /// <summary> The two moved as one, as what it does to a place that is counted from where the user really is. </summary>
+    private LineUpOffset Whole(in LineUpOffset pair) => LineUpOffset.FromLocal(middle + pair.Local - Vector3.Transform(middle, pair.Turning), pair.Turn);
+
+    /// <summary> Where the one who does not move really is, against the user: what <see cref="Still"/> is counted from. </summary>
+    private LineUpOffset HomeOfStill => MoveSelf && real is { } seen ? seen : LineUpOffset.Zero;
+
+    /// <inheritdoc cref="alone"/>
+    private LineUpOffset WithoutPair()
+    {
+        if (alone is { } kept && kept.Pair == Pair && kept.Still == Still && kept.Self == MoveSelf)
+            return kept.Own;
+
+        var home = HomeOfStill;
+        return home.Inverse().Then(Whole(Pair).Inverse()).Then(home).Then(Still);
+    }
+
+    /// <summary> The partner's screen moved the two as one, and says only where the one who does not move is now: how far that was. <paramref name="own"/>: where that one was without it. </summary>
+    private void FollowPair(in LineUpOffset own)
+    {
+        Centre();
+        var home = HomeOfStill;
+        var whole = home.Then(Still).Then(own.Inverse()).Then(home.Inverse());
+        var pair = LineUpOffset.FromLocal(whole.Local - middle + Vector3.Transform(middle, whole.Turning), whole.Turn).Clamped().Quantized();
+        Pair = pair.Near(LineUpOffset.Zero) ? LineUpOffset.Zero : pair;
+        alone = (Pair, Still, MoveSelf, own);
+    }
+
+    /// <summary> The least and the most one axis of <see cref="Pair"/> may say: neither of the two further from where they really are than they can be drawn. </summary>
+    public (float Least, float Most) BothRange(LineUpAxis axis, in LineUpOffset partnerAgainstUser)
+    {
+        var (least, most) = (float.NegativeInfinity, float.PositiveInfinity);
+        if (axis == LineUpAxis.Turn)
+            return (least, most);
+
+        var way = axis switch { LineUpAxis.Forward => Vector3.UnitZ, LineUpAxis.Right => -Vector3.UnitX, _ => Vector3.UnitY };
+        var now = Pair.Of(axis);
+        var (me, them) = Spots(partnerAgainstUser);
+        foreach (var off in (ReadOnlySpan<Vector3>)[me.Local - way * now, them.Local - partnerAgainstUser.Local - way * now])
+        {
+            var along = Vector3.Dot(off, way);
+            var room = MathF.Sqrt(MathF.Max(LineUpMath.MostAway * LineUpMath.MostAway - (off.LengthSquared() - along * along), 0f));
+            (least, most) = (MathF.Max(least, -along - room), MathF.Min(most, room - along));
+        }
+
+        return (MathF.Min(now, least), MathF.Max(now, most));
     }
 
     /// <summary> The other one moves from now on. The one who moved until now keeps the spot they were moved to, so nobody is drawn anywhere else than before. </summary>
@@ -504,7 +625,12 @@ internal sealed class LineUpState
         {
             var home = (MoveSelf ? seen.Inverse() : seen).Inverse();
             var still = home.Then(Still).Then(Rows).Clamped().Quantized();
-            Still = still.Near(LineUpOffset.Zero) ? LineUpOffset.Zero : still;
+            if (swapped is { } last && last.Is == Still && last.Offset == Offset && last.Mine == Mine && last.Self == MoveSelf && last.Real.Near(seen))
+                still = last.Was;
+            else if (still.Near(LineUpOffset.Zero))
+                still = LineUpOffset.Zero;
+            swapped = (Offset, Mine, !MoveSelf, seen, Still, still);
+            Still = still;
             StillShown = home.Then(StillShown).Then(Shown);
         }
         else
@@ -525,7 +651,7 @@ internal sealed class LineUpState
         if (!rows.IsFinite || (Still == LineUpOffset.Zero && Rows.Near(rows)))
             return false;
 
-        (Still, Lined, SentHome) = (LineUpOffset.Zero, false, false);
+        (Still, Pair, Lined, SentHome) = (LineUpOffset.Zero, LineUpOffset.Zero, false, false);
         if (!Place(rows))
             Changed();
         Glide();
@@ -557,7 +683,7 @@ internal sealed class LineUpState
     }
 
     /// <summary> What to tell the partner right now. </summary>
-    public LineUpShared Share() => new(Rev, On, Offset, Mine, Heard, SenderMoves: MoveSelf, Still: Still);
+    public LineUpShared Share() => new(Rev, On, Offset, Mine, Heard, SenderMoves: MoveSelf, Still: Still, Both: MoveBoth);
 
     /// <summary> True when the partner's number was counted apart from this screen's, so it says nothing of which change came later. </summary>
     public bool CountedApart(in LineUpShared theirs) => theirs.From != 0 && theirs.From != Heard && !theirs.HeardYou;
@@ -582,7 +708,7 @@ internal sealed class LineUpState
 
         var mine = !theirs.InSenderFrame;
         var self = !theirs.SenderMoves;
-        var same = theirs.On == On && theirs.Offset == Offset && mine == Mine && self == MoveSelf && (theirs.Still ?? Still) == Still;
+        var same = theirs.On == On && theirs.Offset == Offset && mine == Mine && self == MoveSelf && (theirs.Still ?? Still) == Still && (theirs.Both ?? MoveBoth) == MoveBoth;
         var rev = theirs.Rev;
         if (apart && Touched)
         {
@@ -612,12 +738,18 @@ internal sealed class LineUpState
             Lined = false;
         }
 
+        // One from before 1.10.0 knows no two as one: what it changes is about one of them.
+        MoveBoth = theirs.Both ?? (MoveBoth && self == MoveSelf);
+
         // An Entwine from before says nothing of the one who does not move: swapped there, both stay where they are on this screen all the same.
-        if (self != MoveSelf)
+        var (begins, swaps) = (theirs.On && !On, self != MoveSelf);
+        if (swaps)
             Swap();
-        else if (theirs.On && !On)
+        else if (begins)
             Still = LineUpOffset.Zero;
-        var (rowsWere, stillWas) = (Rows, Still);
+        if (begins)
+            Pair = LineUpOffset.Zero;
+        var (rowsWere, stillWas, viewWas, ownWas) = (Rows, Still, View, WithoutPair());
         Still = theirs.Still?.Clamped() ?? Still;
 
         Rev = rev;
@@ -626,6 +758,13 @@ internal sealed class LineUpState
         Mine = mine;
         Touched = true;
         Lined |= On && Exact;
+
+        // The record has no room for how far the two went as one. They did where the one who does not move went and the other stayed as they were to them; and with both back where they really are nothing is left of it.
+        if (Still == LineUpOffset.Zero && (!swaps && stillWas != Still && !View.Near(viewWas) || real is { } seen && Rows.Near(RealRows(seen))))
+            Pair = LineUpOffset.Zero;
+        else if (!begins && !swaps && Still != stillWas && View.Near(viewWas))
+            FollowPair(ownWas);
+
         if (Leaps(rowsWere, Rows) || Leaps(stillWas, Still))
             Glide();
         return !same;
@@ -753,7 +892,7 @@ internal static class LineUpWire
 
     public const int Bytes = 30;
 
-    private const byte OnFlag = 1, SenderFrameFlag = 2, SenderMovesFlag = 4, StillFlag = 8;
+    private const byte OnFlag = 1, SenderFrameFlag = 2, SenderMovesFlag = 4, StillFlag = 8, KnowsBothFlag = 16, BothFlag = 32;
 
     /// <summary> The furthest an Entwine before 1.8.1 reads, ahead or to a side and up or down, in the record's steps. It leaves a record with more in it unread, the "off" in it too. </summary>
     private const int OlderReach = 1500, OlderUp = 500;
@@ -779,7 +918,8 @@ internal static class LineUpWire
     {
         record[..Bytes].Clear();
         record[4] = Kind;
-        record[5] = (byte)((shared.On ? OnFlag : 0) | (shared.InSenderFrame ? SenderFrameFlag : 0) | (shared.SenderMoves ? SenderMovesFlag : 0));
+        record[5] = (byte)((shared.On ? OnFlag : 0) | (shared.InSenderFrame ? SenderFrameFlag : 0) | (shared.SenderMoves ? SenderMovesFlag : 0)
+            | (shared.Both is { } both ? KnowsBothFlag | (both ? BothFlag : 0) : 0));
         BinaryPrimitives.WriteUInt16LittleEndian(record[6..], shared.Rev);
         var offset = shared.Offset.Clamped();
         BinaryPrimitives.WriteInt16LittleEndian(record[8..], Short(offset.Forward, LineUpOffset.PerMetre));
@@ -820,7 +960,7 @@ internal static class LineUpWire
         }
 
         shared = new LineUpShared(BinaryPrimitives.ReadUInt16LittleEndian(record[6..]), (flags & OnFlag) != 0, offset, (flags & SenderFrameFlag) != 0,
-            BinaryPrimitives.ReadUInt32LittleEndian(record[16..]), SenderMoves: (flags & SenderMovesFlag) != 0, Still: still);
+            BinaryPrimitives.ReadUInt32LittleEndian(record[16..]), SenderMoves: (flags & SenderMovesFlag) != 0, Still: still, Both: (flags & KnowsBothFlag) != 0 ? (flags & BothFlag) != 0 : null);
         return true;
     }
 

@@ -10,11 +10,8 @@ using Entwine.Windows;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// The Animations tab with a pair: a click asks them, their question comes up as a toast here, and once somebody said yes both screens lay the same two movements at the same moment, where the one who
-/// asked stands. The other one is only drawn there (<see cref="AnimGuest"/>): nobody's place, facing or emote is touched. Who may ask what and when it is over for both is up to
-/// <see cref="IAnimPairs"/>; what a body may play, and everything that is seen, is up to this.
-/// </summary>
+/// <summary> The Animations tab with a pair: a click asks them, and after a yes both screens lay the same movements at the same moment.
+/// The other one is only drawn at the spot; nobody's real place, facing or emote is touched. </summary>
 internal sealed partial class AnimService
 {
     private const string TooFar = "Too far away. Stand closer.", NotDrawn = "Not while they are not drawn.", NotThere = "They are not on your Overview.", NotTheirs = "Not for their body.", OtherBody = "One of you has another body now.",
@@ -52,12 +49,14 @@ internal sealed partial class AnimService
         public required string Waits;
 
         public AnimBody[]? Bodies;
-        public Task<FittedMotion[]?>? Work;
+        public Task<(FittedMotion[]? Cast, double? Out)>? Work;
         public int WorkFor;
 
-        /// <summary> The two made to measure, for the user having this part; -1 while there is nothing yet. </summary>
+        /// <summary> The two made to measure, for the user having this part; -1 while there is nothing yet. And the moment of it at which the one who gives is just out, null for none
+        /// (<see cref="OutMoment"/>). </summary>
         public FittedMotion[]? Cast;
         public int CastFor = -1;
+        public double? Out;
 
         /// <summary> Its sounds and effects may be out of the user's own mods, though a pair chose it. </summary>
         public bool TheirMods;
@@ -285,6 +284,7 @@ internal sealed partial class AnimService
             var (from, tile, mine, bodies) = (library!, asks.Tile, asks.Mine, asks.Bodies);
             int[] races = mine == 0 ? [bodies[0].Bones.Model, bodies[1].Bones.Model] : [bodies[1].Bones.Model, bodies[0].Bones.Model];
             var calls = asks.Packs = packs = new CancellationTokenSource();
+            LearnPicks(from, tile, now: true);
             asks.Pack = Task.Run(() => (AnimCast.Pack(from, tile, races, mine, BodyOf, out var no, calls.Token), no), calls.Token);
         }
 
@@ -480,6 +480,8 @@ internal sealed partial class AnimService
         var toast = plugin.Toasts.Show(PairPrompts.ToPlay(ToastId, question.Pal.Name, question.Parcel.Title, shownAdult, yes => Answer(question, yes), not));
         if (shown != null)
             toast.CreatedAt = shownAt;
+        else
+            askNot = string.Empty;
         (shown, shownAt) = (question, toast.CreatedAt);
     }
 
@@ -501,6 +503,7 @@ internal sealed partial class AnimService
         if (yes == true && (shownAdult && !Config.AdultContent ? AdultOff : WhyNotYet(question.Pal)) is { Length: > 0 } not)
         {
             // Something is in the way right now: the question stays, and the next press may work.
+            askNot = not;
             ShowToast(question, not);
             return;
         }
@@ -637,7 +640,13 @@ internal sealed partial class AnimService
         if (asked != null)
             round = null;
         if (played && (coming ?? duo) != null)
+        {
+            var wasLast = last;
             EndDuo("the pair", tell: false);
+            if (last != null && !ReferenceEquals(last, wasLast))
+                last = last with { Why = words.TrimEnd('.') };
+        }
+
         sorry = (tile, words, now);
     }
 
@@ -669,7 +678,7 @@ internal sealed partial class AnimService
         if (next.Work is { IsCompleted: true } done)
         {
             next.Work = null;
-            if (!done.IsCompletedSuccessfully || done.Result is not { } fitted)
+            if (!done.IsCompletedSuccessfully || done.Result is not { Cast: { } fitted })
             {
                 FileLog.Write($"animations: {next.Called} cannot be made to measure{(done.Exception is { } wrong ? $": {Kind(wrong)}" : string.Empty)}");
                 EndDuo("it cannot be played");
@@ -677,7 +686,7 @@ internal sealed partial class AnimService
                 return;
             }
 
-            (next.Cast, next.CastFor) = (fitted, next.WorkFor);
+            (next.Cast, next.CastFor, next.Out) = (fitted, next.WorkFor, done.Result.Out);
             next.TheirMods = next.Tile == null && OfMods(next.Duet.Parcel);
             if (Config.AnimSounds)
                 ReadAhead(next.Duet.Parcel);
@@ -699,7 +708,11 @@ internal sealed partial class AnimService
                 return from.FilesFor(tile, races).Files is { Length: 2 } files ? files[part] : null;
             }
 
-            next.Work = Task.Run(() => AnimTogether.Fit(duet.Parcel, duet.Mine, duet.AtMine, bodies[0], bodies[1], BodyOf, from != null ? (motion, part) => from.Equip(motion, Own(motion, part), mods, duet.Parcel.Adult) : null));
+            next.Work = Task.Run(() =>
+            {
+                var cast = AnimTogether.Fit(duet.Parcel, duet.Mine, duet.AtMine, bodies[0], bodies[1], BodyOf, from != null ? (motion, part) => from.Equip(motion, Own(motion, part), mods, duet.Parcel.Adult) : null);
+                return (cast, cast != null && duet.Parcel.Adult ? OutMoment.Of(cast, bodies) : null);
+            });
         }
 
         var where = pairs.Beat.Where(now);
@@ -737,22 +750,28 @@ internal sealed partial class AnimService
 
         lock (deformer.Gate)
         {
-            // Held still in group pose it is where it is, on this screen alone; the other one goes on.
-            // On its last thrust toward a climax, which each screen makes by itself, the clock of the two goes on as it went, at the round's pace: where this screen stays meanwhile is
-            // nothing the other one is to follow. And for a moment after it, in which this screen comes back to that clock, faster than else.
-            var thrusts = layer.Thrusts;
+            // A screen that is held in group pose, or is busy with its own last thrust, stays at its moment while the shared clock goes on; it catches up after.
+            // But where the two rested or stood still, the clock is set to where they go on from, so nobody hurries.
+            var (thrusts, rested, stands) = (layer.Thrusts, layer.Rested, layer.PausedOrStarts);
             if (thrusts)
-                thrustAt = now;
+                thrustAt = rested ? long.MinValue / 2 : now;
             var back = !thrusts && now - thrustAt < ThrustBack;
+            if (layer.TakeStarted())
+                pairs.GoesFrom(layer.GoesOnAt);
             if (!(Plugin.ClientState.IsGPosing && deformer.Find(deformer.LocalName) is { GameTime: <= 0f }))
-                pairs.Goes(thrusts || back ? where : layer.Soon, layer.Wish);
+                pairs.Goes(rested || stands ? layer.GoesOnAt : thrusts || back ? where : layer.Soon, layer.Wish);
             var beat = pairs.Beat;
             // On the way in both go as it was made; the pace is for the movement.
-            layer.Shared = where < 0.0 ? MathF.Max(0f, 1f + beat.Catch(layer.Soon, now))
-                : MathF.Max(0f, thrusts ? beat.Speed : beat.Toward(layer.Soon, now, layer.Round, back));
+            layer.Shared = where < 0.0 && !stands ? MathF.Max(0f, 1f + beat.Catch(layer.Soon, now))
+                : MathF.Max(0f, thrusts || layer.ToRest || stands ? beat.Speed : beat.Toward(layer.Soon, now, layer.Round, back));
             ShareApart(pairs, next);
         }
     }
+
+    /// <summary> Whether this pair's screen stands still outside as well; null asks pairing (PairService.Pauses), and a preview with no pairing says so itself. </summary>
+    public Func<string, bool>? PairPauses { get; set; }
+
+    private bool Pauses(AnimPal pal) => PairPauses?.Invoke(pal.Identity) ?? plugin.Pairing?.Pauses(pal.Identity) == true;
 
     /// <summary> When this screen was last on a last thrust; for how long after it comes back to the clock of the two, in milliseconds. </summary>
     private long thrustAt = long.MinValue / 2;
@@ -802,33 +821,35 @@ internal sealed partial class AnimService
             return;
 
         // A frame's time goes by before anybody sees it, and this is where it is to be then.
-        var spots = new AnimSpots(next.CastFor, !next.Duet.AtMine, next.Apart);
+        var spots = new AnimSpots(next.CastFor, !next.Duet.AtMine, next.Apart, Either: true);
         if (!next.Plays)
         {
             KeepApart(now, atOnce: true);
 
             // They may have moved somebody since the yes.
             if (Pairs is { } pairs && MayBeApart(next, pairs.Apart, next.Apart) == true)
-                spots = spots with { Apart = pairs.Apart };
+                spots = spots with { Apart = pairs.Apart, Host = pairs.Host };
         }
 
+        // Held outside until one of the two picks a place, where their screen does that as well: else the two would be apart from the first moment on.
+        var iGive = (next.CastFor == 0) == next.Duet.Parcel.FirstGives;
+        spots = StandsOut(spots, next.Out, them.Name, who[iGive ? 0 : 1], Pauses(next.Duet.Pal));
         layer.Begin(cast, who, bodies, goesOn: next.Plays, at: where - dt, spots: spots);
         layer.Apart.Shared = Pairs is { ApartShared: true };
         layer.Guest.Begin(host, guest, layer.OnFeet(guest));
-        var iGive = (next.CastFor == 0) == next.Duet.Parcel.FirstGives;
         layer.Meant(next.Duet.Parcel.Adult ? next.Duet.Parcel.Opening : string.Empty, who[iGive ? 0 : 1], who[iGive ? 1 : 0]);
         playing = next.CastFor;
         if (next.Plays)
             return;
 
         next.Plays = true;
-        WatchApart(next.Tile, spots.Apart);
+        WatchApart(next.Tile, spots.Apart, spots.Host);
         if (duo == null)
             duoEnds.Begin(SeesDuo());
         (duo, coming) = (next, null);
         if (next.Tile is { } tile && KeepLately(tile))
             Config.Save();
-        FileLog.Write(FormattableString.Invariant($"animations: {next.Called} plays with {them.Name}, a pair; {(next.Duet.AtMine ? "they are" : "you are")} drawn {Vector3.Distance(own.Place, them.Place):F2} m away, and it is {where:F2} s in"));
+        FileLog.Write(FormattableString.Invariant($"animations: {next.Called} plays with {them.Name}, a pair; {(next.Duet.AtMine ? "they are" : "you are")} drawn {Vector3.Distance(own.Place, them.Place):F2} m away, and it is {where:F2} s in") + WaitsWords(spots));
     }
 
     /// <summary> It is over between the user and the pair, on this screen: both go back softly, or <paramref name="atOnce"/>. <paramref name="tell"/>: the pair is told; not when they said so. </summary>
@@ -838,6 +859,8 @@ internal sealed partial class AnimService
             return;
 
         FileLog.Write($"animations: {was.Called} with {was.With.Name} is over: {why}");
+        if (duo is { Plays: true } played)
+            KeepLast(played, why);
         KeepApart(Time(), atOnce: true);
         (duo, coming, left) = (null, null, Pairs?.Duet);
         if (tell)

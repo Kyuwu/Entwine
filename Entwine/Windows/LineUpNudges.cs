@@ -18,20 +18,19 @@ internal sealed class LineUpNudges
     /// <inheritdoc/>
     public Vector2 HalfTurnAt, ExactAt, ResetAt;
 
-    /// <summary> For the offline preview's checks: where the last chip of Moves ends and where Line up begins, from left to right. </summary>
-    public float MoverEnds, ExactBegins;
+    /// <summary> For the offline preview's checks: where the middle of each choice of who moves was drawn, where their bar ends and where the first button beside it begins, from left to right. </summary>
+    public readonly Vector2[] WhoAt = new Vector2[3];
+    public float WhoEnds, BesideBegins;
 
-    /// <summary> Where the last row was drawn: its top left corner and its height, for something drawn at its right end. </summary>
-    public Vector2 LastRowAt { get; private set; }
-
-    public float RowHeight => 26f * S;
+    private static float RowHeight => 26f * S;
 
     private int held = -1;
     private float heldFor, nextAt;
 
     /// <summary> The row being dragged or typed in, -1 for none; where the drag has the value; the number being typed. </summary>
     private int dragging = -1, typing = -1;
-    private bool typingBegun, dragMoved, movesMe;
+    private bool typingBegun, dragMoved;
+    private LineUpWho moves;
     private float dragValue, dragMouseX, typed;
 
     /// <summary> For the offline preview's checks: where the middle of each row's value was drawn last. </summary>
@@ -39,55 +38,58 @@ internal sealed class LineUpNudges
 
     private static float S => Theme.Scale;
 
-    /// <summary> Draws the rows at the cursor, <paramref name="width"/> wide, and leaves the cursor under them. </summary>
-    public void Draw(LineUpView line, float width)
+    /// <summary> Draws who moves and the rows at the cursor, <paramref name="width"/> wide, and leaves the cursor under them. </summary>
+    /// <param name="wide"> Where there is more room, as on an Overview card: the rows two by two, and words on the buttons beside who moves. </param>
+    public void Draw(LineUpView line, float width, bool wide = false)
     {
         var list = ImGui.GetWindowDrawList();
-        var rowHeight = RowHeight;
-        var button = 22f * S;
-        var valueWidth = 112f * S;
+        var (rowHeight, button, apart) = (RowHeight, 22f * S, 14f * S);
         var step = LineUpView.StepFor(ImGui.GetIO().KeyCtrl, ImGui.GetIO().KeyShift);
         var origin = ImGui.GetCursorScreenPos();
         var anyHeld = false;
 
-        // The arrows move the other one all of a sudden, as the partner's screen can have it: what was held or dragged was about the one before, and ends there.
-        if (movesMe != line.MoveMe)
-            (movesMe, held, dragging, typing) = (line.MoveMe, -1, -1, -1);
+        // The arrows move somebody else all of a sudden, as the partner's screen can have it: what was held or dragged was about the one before, and ends there.
+        if (moves != line.Who)
+            (moves, held, dragging, typing) = (line.Who, -1, -1, -1);
+
+        var top = DrawWho(line, origin, width, wide) + 5f * S;
+        var names = 0f;
+        foreach (var axis in LineUpView.Rows)
+            names = MathF.Max(names, ImGui.CalcTextSize(LineUpView.Label(axis)).X);
+        var two = wide && (width - apart) * 0.5f >= names + button * 2f + 90f * S;
+        var each = two ? MathF.Floor((width - apart) * 0.5f) : width;
+        var valueWidth = two ? MathF.Min(each - names - button * 2f - 6f * S, 112f * S) : 112f * S;
 
         for (var i = 0; i < LineUpView.Rows.Length; i++)
         {
             var axis = LineUpView.Rows[i];
-            var row = origin + new Vector2(0f, i * rowHeight);
+            var row = origin + (two ? new Vector2(i / 2 * (each + apart), top + i % 2 * rowHeight) : new Vector2(0f, top + i * rowHeight));
             var middle = row.Y + rowHeight * 0.5f;
             var label = LineUpView.Label(axis);
             var labelSize = ImGui.CalcTextSize(label);
             list.AddText(new Vector2(row.X, MathF.Round(middle - labelSize.Y * 0.5f)), Theme.U32(Theme.Faint), label);
 
             var leftWay = axis == LineUpAxis.Turn ? 1 : -1;
-            var value = line.Offset.Of(axis);
-            var leftAt = new Vector2(row.X + width - button * 2f - valueWidth, middle - button * 0.5f);
-            var rightAt = new Vector2(row.X + width - button, middle - button * 0.5f);
+            var value = line.RowValue(axis);
+            var leftAt = new Vector2(row.X + each - button * 2f - valueWidth, middle - button * 0.5f);
+            var rightAt = new Vector2(row.X + each - button, middle - button * 0.5f);
             for (var side = 0; side < 2; side++)
             {
                 var way = side == 0 ? leftWay : -leftWay;
                 var at = side == 0 ? leftAt : rightAt;
                 var id = i * 2 + side;
                 NudgeAt[id] = at + new Vector2(button * 0.5f);
-                var limit = line.AtEdge(axis, way);
-                var tip = !line.May ? line.ButtonTip() : limit ? line.InAnimation ? LineUpView.AsFar : "As far as the game can draw it." : LineUpView.NudgeTip(axis, way, line.Partner, line.MoveMe);
+                var limit = line.RowAtEdge(axis, way);
+                var tip = !line.May ? line.ButtonTip() : limit ? line.InAnimation ? LineUpView.AsFar : "As far as the game can draw it." : LineUpView.NudgeTip(axis, way, line.Partner, line.Who);
                 ImGui.SetCursorScreenPos(at);
                 if (Button(id, side == 0 ? LeftIcon(axis) : RightIcon(axis), button, line.May && !limit, tip, ref anyHeld))
-                    line.Nudge?.Invoke(axis, way, step);
+                    line.NudgeRow(axis, way, step);
             }
 
-            if (axis == LineUpAxis.Turn)
+            if (axis == LineUpAxis.Turn && !wide)
             {
-                const string half = "180\u00B0";
-                var size = new Vector2(ImGui.CalcTextSize(half).X + 12f * S, button);
-                var at = new Vector2(leftAt.X - 3f * S - size.X, leftAt.Y);
-                HalfTurnAt = at + size * 0.5f;
-                if (Chip("half-turn", null, half, at, size, line.MayHalfTurn && line.Place != null, line.HalfTurnTip()))
-                    line.Place!(line.Offset.With(axis, value + 180f), true);
+                var size = HalfTurnSize(button);
+                HalfTurn(line, new Vector2(leftAt.X - 3f * S - size.X, leftAt.Y), size);
             }
 
             DrawValue(line, i, axis, value, new Vector2(leftAt.X + button + 3f * S, middle - button * 0.5f), new Vector2(valueWidth - 6f * S, button), step);
@@ -96,55 +98,129 @@ internal sealed class LineUpNudges
         if (!anyHeld)
             held = -1;
 
-        var rows = LineUpView.Rows.Length;
-        var last = origin + new Vector2(0f, rows * rowHeight + 4f * S);
-        LastRowAt = last;
+        ImGui.SetCursorScreenPos(origin);
+        ImGui.Dummy(new Vector2(width, top + rowHeight * (two ? 2 : LineUpView.Rows.Length)));
+    }
 
+    private static Vector2 HalfTurnSize(float height) => new(ImGui.CalcTextSize(Half).X + 12f * S, height);
+
+    private const string Half = "180\u00B0";
+
+    private void HalfTurn(LineUpView line, Vector2 at, Vector2 size)
+    {
+        HalfTurnAt = at + size * 0.5f;
+        if (Chip("half-turn", null, Half, at, size, line.MayHalfTurn && line.Place != null, line.HalfTurnTip()))
+            line.Place!(line.WithRow(LineUpAxis.Turn, line.RowValue(LineUpAxis.Turn) + 180f), true);
+    }
+
+    private const float SmallSign = 0.8f;
+
+    private static readonly FontAwesomeIcon[] WhoIcons = [FontAwesomeIcon.User, FontAwesomeIcon.UserFriends, FontAwesomeIcon.User];
+
+    /// <summary> The first row: who moves, as one bar like every choice of one in Entwine, and beside it what is done with whoever that is. Reset only shows while there is something to take back, and Line up where it
+    /// does anything; the bar is as wide either way, so nothing moves under the mouse. Says how high the row is. </summary>
+    private float DrawWho(LineUpView line, Vector2 origin, float width, bool wide)
+    {
         const string resetLabel = "Reset", exactLabel = "Line up";
-        var top = last.Y + (rowHeight - button) * 0.5f;
-        var resetSize = new Vector2(ImGui.CalcTextSize(resetLabel).X + 35f * S, button);
-        var resetMin = new Vector2(last.X + width - resetSize.X, top);
-        var exactSize = new Vector2(ImGui.CalcTextSize(exactLabel).X + 35f * S, button);
-        var exactMin = new Vector2(resetMin.X - 4f * S - exactSize.X, top);
-        (ExactAt, ResetAt, ExactBegins) = (exactMin + exactSize * 0.5f, resetMin + resetSize * 0.5f, exactMin.X);
-
-        var room = exactMin.X - 6f * S - last.X;
-        if (!line.On || line is { InAnimation: true, Chooses: false })
-        {
-            var reach = Ui.Fit(line.Reach(), room);
-            MoverEnds = last.X + ImGui.CalcTextSize(reach).X;
-            var reachSize = ImGui.CalcTextSize(reach);
-            list.AddText(new Vector2(last.X, MathF.Round(last.Y + (rowHeight - reachSize.Y) * 0.5f)), Theme.U32(Theme.Muted), reach);
-        }
-        else
-        {
-            DrawMover(line, last, rowHeight, button, room);
-        }
-
-        // On and off: exactly on the other's spot, and back to where the one who moves was before that, or else to where both really are.
-        var undoes = before is { } was && was.With == line.Partner && was.Me == line.MoveMe && was.At != LineUpOffset.Zero ? was.At : (LineUpOffset?)null;
-        if (Chip("line-up-exact", FontAwesomeIcon.Crosshairs, exactLabel, exactMin, exactSize, line.May && !line.InAnimation && (!line.Exact || undoes != null || !line.AtReal), line.LineUpTip(undoes != null), line.Exact && !line.AtReal))
-        {
-            if (!line.Exact)
-            {
-                before = (line.Partner, line.MoveMe, line.Offset);
-                line.LineUp?.Invoke();
-            }
-            else
-            {
-                before = null;
-                if (undoes is { } back)
-                    line.Place?.Invoke(back, true);
-                else
-                    line.Reset?.Invoke();
-            }
-        }
-
-        if (Chip("nudge-reset", FontAwesomeIcon.UndoAlt, resetLabel, resetMin, resetSize, line.May && !line.AtReal, line.ResetTip()))
-            line.Reset?.Invoke();
+        var (button, gap) = (22f * S, (wide ? 4f : 6f) * S);
+        var high = MathF.Round(ImGui.GetFrameHeight() + 4f * S);
+        var round = new Vector2(high);
+        var (reset, exact, half) = wide
+            ? (new Vector2(ImGui.CalcTextSize(resetLabel).X + 35f * S, button), new Vector2(ImGui.CalcTextSize(exactLabel).X + 35f * S, button), HalfTurnSize(button))
+            : (round, round, Vector2.Zero);
+        var beside = reset.X + gap + (line.InAnimation ? 0f : exact.X + gap) + (wide ? half.X + gap : 0f);
+        var bar = wide ? MathF.Min(width - beside - 4f * S, 262f * S) : width - beside;
 
         ImGui.SetCursorScreenPos(origin);
-        ImGui.Dummy(new Vector2(width, rows * rowHeight + 4f * S + rowHeight));
+        var row = Ui.BeginChoice(3, bar);
+        for (var i = 0; i < 3; i++)
+        {
+            var who = (LineUpWho)i;
+            var may = line.MayMove(who);
+            var room = row.Size.X - 28f * S;
+            var name = who switch { LineUpWho.Me => "Me", LineUpWho.Both => "Both", _ => Ui.Fit(line.Partner.Length > 0 ? ToolsView.FirstName(line.Partner) : "Them", room) };
+            ImGui.PushID(200 + i);
+            var clicked = Ui.Choice(row, i, WhoIcons[i], name, (int)line.Who, who switch { LineUpWho.Me => Theme.Pink, LineUpWho.Both => Theme.Blend(0.5f), _ => Theme.Blue }, may, SmallSign);
+            ImGui.PopID();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                Ui.Tooltip(!line.May ? line.ButtonTip() : line.MoverTip(who));
+            WhoAt[i] = Ui.ChoiceAt(row, i) + row.Size * 0.5f;
+            if (clicked && may && line.Who != who)
+                line.Mover!(who);
+        }
+
+        WhoEnds = origin.X + bar;
+        var at = new Vector2(origin.X + width, origin.Y);
+        Vector2 Next(Vector2 size)
+        {
+            at.X -= size.X;
+            var min = new Vector2(at.X, origin.Y + (high - size.Y) * 0.5f);
+            at.X -= gap;
+            BesideBegins = min.X;
+            return min;
+        }
+
+        (ExactAt, ResetAt) = (Vector2.Zero, Vector2.Zero);
+        var resetMin = Next(reset);
+        if (line.MayReset)
+        {
+            ResetAt = resetMin + reset * 0.5f;
+            if (wide ? Chip("nudge-reset", FontAwesomeIcon.UndoAlt, resetLabel, resetMin, reset, true, line.ResetTip()) : Round("nudge-reset", FontAwesomeIcon.UndoAlt, resetMin, reset, true, line.ResetTip()))
+                line.Reset?.Invoke();
+        }
+
+        if (!line.InAnimation)
+        {
+            var exactMin = Next(exact);
+            if (line.LinesUp)
+                LineUpButton(line, wide ? exactLabel : null, exactMin, exact);
+        }
+
+        if (wide)
+            HalfTurn(line, Next(half), half);
+        return high;
+    }
+
+    /// <summary> On and off: exactly on the other's spot, and back to where the one who moves was before that, or else to where both really are. </summary>
+    private void LineUpButton(LineUpView line, string? label, Vector2 min, Vector2 size)
+    {
+        ExactAt = min + size * 0.5f;
+        var undoes = before is { } was && was.With == line.Partner && was.Me == line.MoveMe && was.At != LineUpOffset.Zero ? was.At : (LineUpOffset?)null;
+        var (can, tip, lit) = (line.May && (!line.Exact || undoes != null || !line.AtReal), line.LineUpTip(undoes != null), line.Exact && !line.AtReal);
+        if (!(label != null ? Chip("line-up-exact", FontAwesomeIcon.Crosshairs, label, min, size, can, tip, lit) : Round("line-up-exact", FontAwesomeIcon.Crosshairs, min, size, can, tip, lit)))
+            return;
+
+        if (!line.Exact)
+        {
+            before = (line.Partner, line.MoveMe, line.Offset);
+            line.LineUp?.Invoke();
+            return;
+        }
+
+        before = null;
+        if (undoes is { } back)
+            line.Place?.Invoke(back, true);
+        else
+            line.Reset?.Invoke();
+    }
+
+    /// <summary> A round button with a sign alone, as high as the bar it stands beside. </summary>
+    private static bool Round(string id, FontAwesomeIcon icon, Vector2 min, Vector2 size, bool can, string tooltip, bool lit = false)
+    {
+        var list = ImGui.GetWindowDrawList();
+        ImGui.SetCursorScreenPos(min);
+        ImGui.BeginDisabled(!can);
+        var clicked = ImGui.InvisibleButton(id, size);
+        ImGui.EndDisabled();
+        var (hovered, down) = (can && ImGui.IsItemHovered(), can && ImGui.IsItemActive());
+        var strength = can ? 1f : 0.45f;
+        list.AddRectFilled(min, min + size, Theme.U32(down ? Theme.PinkDeep : hovered ? Theme.RaisedHover : Theme.Raised, strength), size.Y * 0.5f);
+        if (lit)
+            list.AddRect(min, min + size, Theme.U32(Theme.Pink, 0.85f * strength), size.Y * 0.5f, ImDrawFlags.None, 1.2f * S);
+        Ui.IconAt(list, icon, min + size * 0.5f, Theme.U32(down ? Theme.OnAccent : lit ? Theme.Pink : hovered ? Theme.Text : Theme.Muted, strength), 0.9f);
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            Ui.Tooltip(tooltip);
+        return clicked && can;
     }
 
     /// <summary> Where the one who moves was before Line up put them exactly on the other's spot: with whom, whether that was the user, and where. </summary>
@@ -178,51 +254,6 @@ internal sealed class LineUpNudges
         return clicked && can;
     }
 
-    /// <summary> The row that says who moves: the partner, or the user; <paramref name="room"/> wide at most, a long name cut short. </summary>
-    private void DrawMover(LineUpView line, Vector2 row, float rowHeight, float button, float room)
-    {
-        var list = ImGui.GetWindowDrawList();
-        var middle = row.Y + rowHeight * 0.5f;
-        const string label = "Moves";
-        var labelSize = ImGui.CalcTextSize(label);
-        list.AddText(new Vector2(row.X, MathF.Round(middle - labelSize.Y * 0.5f)), Theme.U32(Theme.Faint), label);
-
-        var pad = 8f * S;
-        var rest = labelSize.X + 8f * S + ImGui.CalcTextSize("Me").X + pad * 4f + 4f * S;
-        var them = Ui.Fit(line.Partner.Length > 0 ? ToolsView.FirstName(line.Partner) : "Them", MathF.Min(70f * S, room - rest));
-        var words = new[] { them, "Me" };
-        var sizes = new[] { ImGui.CalcTextSize(words[0]).X + pad * 2f, ImGui.CalcTextSize(words[1]).X + pad * 2f };
-        var x = row.X + labelSize.X + 8f * S;
-        var can = line.May && line.Mover != null;
-        for (var i = 0; i < 2; i++)
-        {
-            var me = i == 1;
-            var on = line.MoveMe == me;
-            var may = can && !(me && line.MeTaken.Length > 0);
-            var min = new Vector2(x, middle - button * 0.5f);
-            var size = new Vector2(sizes[i], button);
-            ImGui.SetCursorScreenPos(min);
-            ImGui.PushID(200 + i);
-            ImGui.BeginDisabled(!may);
-            var clicked = ImGui.InvisibleButton("mover", size);
-            ImGui.EndDisabled();
-            ImGui.PopID();
-            var hovered = may && ImGui.IsItemHovered();
-            var strength = may ? 1f : 0.45f;
-            list.AddRectFilled(min, min + size, Theme.U32(on ? Theme.PinkDeep : hovered ? Theme.RaisedHover : Theme.Raised, strength), 6f * S);
-            // The side picked stays readable when it can't be changed: only its fill is dimmed.
-            var text = ImGui.CalcTextSize(words[i]);
-            list.AddText(new Vector2(MathF.Round(min.X + (size.X - text.X) * 0.5f), MathF.Round(min.Y + (size.Y - text.Y) * 0.5f)), Theme.U32(on ? Theme.OnAccent : hovered ? Theme.Text : Theme.Muted, on ? 1f : strength), words[i]);
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                Ui.Tooltip(!line.May ? line.ButtonTip() : line.MoverTip(me));
-            if (clicked && may && !on)
-                line.Mover!(me);
-            x += size.X + 4f * S;
-        }
-
-        MoverEnds = x - 4f * S;
-    }
-
     /// <summary> A row's value: its words in a field that drags left and right, takes a typed number on a double-click, and goes to zero on a right-click. </summary>
     private void DrawValue(LineUpView line, int row, LineUpAxis axis, float value, Vector2 min, Vector2 size, LineUpStep step)
     {
@@ -244,7 +275,7 @@ internal sealed class LineUpNudges
             var entered = ImGui.InputFloat("##typed", ref typed, 0f, 0f, "%.1f", ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.AutoSelectAll);
             if (entered || ImGui.IsItemDeactivatedAfterEdit())
             {
-                line.Place!(line.Offset.With(axis, Within(line, axis, LineUpView.FromShown(axis, typed))), true);
+                line.Place!(line.WithRow(axis, Within(line, axis, LineUpView.FromShown(axis, typed))), true);
                 typing = -1;
             }
             else if (ImGui.IsItemDeactivated())
@@ -278,14 +309,14 @@ internal sealed class LineUpNudges
             {
                 dragValue = Within(line, axis, dragValue + dx * LineUpView.PerPixel(axis, step));
                 dragMoved = true;
-                line.Place!(line.Offset.With(axis, dragValue), false);
+                line.Place!(line.WithRow(axis, dragValue), false);
             }
         }
 
         if (dragging == row && ImGui.IsItemDeactivated())
         {
             if (dragMoved)
-                line.Place?.Invoke(line.Offset.With(axis, dragValue), true);
+                line.Place?.Invoke(line.WithRow(axis, dragValue), true);
             dragging = -1;
         }
 
@@ -296,7 +327,7 @@ internal sealed class LineUpNudges
         }
 
         if (hovered && ImGui.IsItemClicked(ImGuiMouseButton.Right))
-            line.Place!(line.Offset.With(axis, Within(line, axis, 0f)), true);
+            line.Place!(line.WithRow(axis, Within(line, axis, 0f)), true);
 
         if (hovered || active)
             ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeEw);
@@ -320,22 +351,8 @@ internal sealed class LineUpNudges
         if (axis == LineUpAxis.Turn)
             return LineUpOffset.Wrap(value);
 
-        var (least, most) = line.Range(axis);
-        return float.IsFinite(value) ? Math.Clamp(value, least, most) : line.Offset.Of(axis);
-    }
-
-    /// <summary> Where the one who moves is, in a few words, for a line while the rows are hidden: "3 cm ahead, 14 degrees left", or "on your spot, facing your way". </summary>
-    public static string Summary(LineUpOffset offset, bool me = false, bool inAnimation = false, bool bothMoved = false)
-    {
-        var parts = new System.Collections.Generic.List<string>(4);
-        foreach (var axis in LineUpView.Rows)
-        {
-            var value = offset.Of(axis);
-            if (!LineUpView.Still(axis, value))
-                parts.Add(LineUpView.Words(axis, value));
-        }
-
-        return parts.Count == 0 ? inAnimation ? bothMoved ? "both moved together" : "as the animation has you" : me ? "on their spot, facing their way" : "on your spot, facing your way" : string.Join(", ", parts);
+        var (least, most) = line.RowRange(axis);
+        return float.IsFinite(value) ? Math.Clamp(value, least, most) : line.RowValue(axis);
     }
 
     /// <summary> A small square button with an icon. </summary>

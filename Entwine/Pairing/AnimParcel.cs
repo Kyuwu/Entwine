@@ -10,13 +10,8 @@ using Entwine.Deform;
 
 namespace Entwine.Pairing;
 
-/// <summary>
-/// An animation for two as a pair gets it: its title, the two movements, and what it takes to lay them out. Not which mod it is from, who made it or where it lies.
-/// Whoever sends one plays what comes out of its bytes too (<see cref="Make"/> reads them back), so both screens have the very same movements.
-/// <para> Bytes: 0 version; 1 bits: 1 for adults, 2 the asker plays the second, 4 the second one gives, 8 no name says who gives; 2 which opening it is made for; 3 and 4 how far apart the two stand opposite each other, in
-/// millimetres, 0 for on one spot; 5 how many bytes the title has; the title; two bytes, how many the first movement has, and two for the second; the first movement; the second; then the same of the two
-/// ways in, with 0 for one that has none; and what comes with all of these (<see cref="AnimExtras"/>), or nothing. </para>
-/// </summary>
+/// <summary> An animation for two as a pair gets it: its title, both movements and how to place them, but never which mod it is from. The sender plays the same bytes.
+/// Bytes: version, bits, opening, distance (2, mm), title length, title, two lengths, two movements, the same for the ways in, then AnimExtras. </summary>
 internal sealed class AnimParcel
 {
     private const byte Version = 2;

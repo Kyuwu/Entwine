@@ -443,6 +443,22 @@
      "path": "Cum/External & Multipurpose/Drippy Soft Cum (SquishSuccubus)"
     }
    ]
+  },
+  {
+   "id": "slap",
+   "group": "Slap",
+   "says": "A hand on skin",
+   "keep": 8,
+   "seconds": [
+    0.08,
+    0.6
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Slaps & Impacts/Spanks & Slaps/Spanks (SquishSuccubus)"
+    }
+   ]
   }
  ]
 }

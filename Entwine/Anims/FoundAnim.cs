@@ -16,10 +16,8 @@ internal enum PartSide
     Takes,
 }
 
-/// <summary>
-/// What one person plays in one make of an animation: the emote it stands in for, and the file for each body, as a path in the folder of <paramref name="Mod"/>.
-/// <paramref name="Side"/> is a hint from names alone, <paramref name="SideSure"/> how much it is worth (0 to 1), and <paramref name="Label"/> the word it comes from.
-/// </summary>
+/// <summary> What one person plays in one make of an animation: the emote it stands in for, and the file for each body.
+/// "Side" is a guess from the names, "SideSure" how much it is worth (0 to 1), and "Label" the word it comes from. </summary>
 internal sealed record AnimPart(string Mod, string Option, EmoteId Emote, IReadOnlyDictionary<int, string> Files, PartSide Side, float SideSure, string Label)
 {
     /// <summary> The bodies its option says it is made for, a bit each (<see cref="Bodies.Bit"/>); 0 when it does not say. Many emotes have one file for everybody, and then only this tells them apart. </summary>
@@ -45,10 +43,7 @@ internal sealed record AnimPart(string Mod, string Option, EmoteId Emote, IReadO
     /// <summary> The file its picture is drawn from, once somebody looked which are there. </summary>
     public string? Shown { get; init; }
 
-    /// <summary>
-    /// The file a body plays, or null when there is none for it, and for a body that has no part in this (<see cref="Bodies.TakesNoPart"/>).
-    /// Without one of its own it plays that of the nearest body that has one.
-    /// </summary>
+    /// <summary> The file a body plays; that of the nearest body when it has none of its own. Null when there is none, or the body takes no part. </summary>
     public string? FileFor(int race)
     {
         if (Bodies.TakesNoPart(race))
@@ -134,17 +129,22 @@ internal sealed record FoundAnim
     /// <summary> Sure enough to stand among the others; what is less sure goes last, or is left out. </summary>
     public const float SureEnough = 0.5f;
 
-    /// <summary>
-    /// The make that fits these bodies best, in the order of the parts: one made for them goes before one that does not say, and one with a file for each body itself
-    /// before one with a file it would borrow. Of what fits as well, one that moves like the picture.
-    /// </summary>
-    public AnimVariant For(params ReadOnlySpan<int> races)
+    /// <summary> The make that fits these bodies best, in the order of the parts: one made for them goes first, then one with a file for each of them.
+    /// Of those that fit as well, the one that moves like the picture. </summary>
+    public AnimVariant For(params ReadOnlySpan<int> races) => For(races, null);
+
+    /// <summary> The same, and of makes that fit as well the one that is liked most. </summary>
+    public AnimVariant For(ReadOnlySpan<int> races, Func<AnimVariant, int>? likes)
     {
-        var (best, most) = (Variants[0], int.MinValue);
+        var (best, most, liked) = (Variants[0], int.MinValue, int.MinValue);
         foreach (var variant in Variants)
         {
-            if (Points(variant, races) is var points && points > most)
-                (best, most) = (variant, points);
+            var points = Points(variant, races);
+            if (points < most || points == most && likes == null)
+                continue;
+            var likes1 = likes?.Invoke(variant) ?? 0;
+            if (points > most || likes1 > liked)
+                (best, most, liked) = (variant, points, likes1);
         }
 
         return best;

@@ -7,10 +7,8 @@ using Entwine.Pairing;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// What somebody plays alone, for those they are paired with: the user's own dance or pose goes to the pairs near them, and what a pair plays is laid on that pair's body here. Nobody is asked, as it
-/// moves nobody but whoever plays it; and it is only there while they say that it is. Their body stays where the game has it.
-/// </summary>
+/// <summary> What somebody plays alone, shown to those they are paired with. Nobody is asked, as it only moves the body of who plays it,
+/// and it ends as soon as they stop saying that it is on. </summary>
 internal sealed partial class AnimService
 {
     /// <summary> What goes on between the user and their pairs of this; null where there is no pairing. </summary>
@@ -19,6 +17,7 @@ internal sealed partial class AnimService
     // ---- the user's own ----
 
     private AnimTile? loneOf;
+    private string? lonePrint;
     private Task<(LoneParcel? Parcel, string Why)>? lonePack;
     private LoneParcel? loneSent;
     private CancellationTokenSource? lonePacks;
@@ -35,10 +34,12 @@ internal sealed partial class AnimService
     {
         // Without a pair in sight nothing is packed.
         var now = pairs.AnySees && round is { Plays: true, Tile: { Solo: true } tile } ? tile : null;
-        if (!ReferenceEquals(now, loneOf))
+        // With another song it is another one for them too.
+        var print = now != null ? round?.Choice?.Print : null;
+        if (!ReferenceEquals(now, loneOf) || print != lonePrint)
         {
             lonePacks?.Cancel();
-            (loneOf, lonePack, lonePacks, loneSent, LoneNote, loneSince) = (now, null, null, null, string.Empty, Time());
+            (lonePrint, loneOf, lonePack, lonePacks, loneSent, LoneNote, loneSince) = (print, now, null, null, null, string.Empty, Time());
         }
 
         if (now != null && Time() - loneSince >= LoneStays && lonePack == null && loneSent == null && LoneNote.Length == 0 && library is { } from && me.Race != 0)
@@ -67,9 +68,16 @@ internal sealed partial class AnimService
             if (!held || !ReferenceEquals(shares, loneShared))
             {
                 if (two != null)
-                    pairs.PlaysWith(two.Pal.Identity, two.Number, two.Parcel, two.Mine == 1, two.AtMine, layer.Apart.Kept, layer.Soon, layer.Speed);
+                {
+                    // Held at the end of a last thrust this screen is not where the clock of the two is: whoever watches hears that clock, which goes on evenly, and holds the two by the round.
+                    // The same while it stands still outside, or comes back to its pace from there.
+                    var (at, goes) = (layer.Thrusts || layer.PausedOrStarts) && Pairs is { } both ? (both.Beat.Where(Time()), both.Beat.Speed) : (layer.Soon, layer.Speed);
+                    pairs.PlaysWith(two.Pal.Identity, two.Number, two.Parcel, two.Mine == 1, two.AtMine, layer.Apart.Kept, at, goes, layer.Apart.Host);
+                }
                 else
+                {
                     pairs.Plays(shares as LoneParcel, layer.Soon, layer.Speed);
+                }
             }
 
             if (two != null && !ReferenceEquals(shares, loneShared))

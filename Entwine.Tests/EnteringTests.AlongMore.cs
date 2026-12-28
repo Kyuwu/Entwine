@@ -7,9 +7,8 @@ using Entwine.Sound;
 
 namespace Entwine.Tests;
 
-/// <summary> More of the body's answer to strokes: the hips go no further than they are pushed, straight legs with one foot before the other do not send them aside, a knee
-/// on the ground stays under a stroke from a side, what comes after never comes before, the stroke heard is the one that lands, all of it at any size, and the bounce
-/// off a hit whose skins only come near. </summary>
+/// <summary> More of how a body answers strokes: the hips go no further than they are pushed, the stroke one hears is the one that lands,
+/// it works at any size, and a body bounces off a hit whose skins only come near. </summary>
 internal static partial class EnteringTests
 {
     private static void RunAlongMore(T t)
@@ -36,9 +35,8 @@ internal static partial class EnteringTests
         StrokesAtTheReachsEnd(t);
     }
 
-    /// <summary> The hips go no further than they are pushed. Where the animation has the two skins well into each other they still meet on screen with the hips gone along
-    /// and the other's pushed back; the little the hips go by how much of the plug is in is all that can be between two who only just touch. And nothing jumps where the
-    /// push takes over from that little. </summary>
+    /// <summary> The hips go no further than they are pushed. Where the animation presses the two skins into each other, they still meet on screen.
+    /// Nothing jumps where the push takes over from the small movement before it. </summary>
     private static void NeverFurtherThanPushed(T t)
     {
         (float Left, float Hips, float Own) Pressed(float into, float strength)
@@ -220,9 +218,8 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> The stroke one hears is the one that lands: the sounds ask the engine which stroke to tell, and where the body is told of its strokes that is the same one,
-    /// as hard, in the same frame. Where it is not, the strokes are told from the plug's depth as ever. Asked as the plugin asks: intimate mode's own link for the body, once
-    /// a frame after the engine's step, with the sounds' own director playing from its pack. </summary>
+    /// <summary> The stroke one hears is the one that lands: as hard, and in the same frame. Where the body does not answer strokes, the sound goes by the plug's depth.
+    /// Asked as the plugin asks: once a frame after the engine's step, with the real sound director. </summary>
     private static void HeardAsItLands(T t)
     {
         (int Landed, int Heard, int Apart, float Differs, int Told, int Hits, float Hardest, int Plaps, int Doors, int Lost) Listen(bool thrusts, bool wavers = false)
@@ -397,9 +394,8 @@ internal static partial class EnteringTests
             were > 0.015f && kept && letGo && said && !stillIn && MathF.Abs(gone) < 0.0005f && again && s.Went("j_kosi") > were * 0.9f);
     }
 
-    /// <summary> All of it at once, as it runs in the game: hits and hips, jiggle and reactions. Nothing of the body's own frame jolts: head, shoulders, hands, knees, feet.
-    /// The hands hang at the end of the arms, where the small wave a hit sends up the back and the shiver of a plug that goes deep both come out largest, and here the two
-    /// come at the same moment: they are let change their pace by a little more than what is nearer the hips. </summary>
+    /// <summary> Hits, hips, jiggle and reactions all at once, as in the game: nothing of the body may jolt.
+    /// The hands may change pace a little more than the rest, as every wave of the back comes out largest there. </summary>
     private static void AllOfItTogether(T t)
     {
         foreach (var stance in new[] { Stance.BentOver, Stance.AllFours, Stance.Standing })
@@ -512,10 +508,8 @@ internal static partial class EnteringTests
 
     // ---- off a hit the body bounces ---------------------------------------------------------------------------------------------------------------------------
 
-    /// <summary> What strokes whose skins come no nearer than so far leave in the hips: the hits told; once the first three strokes are over, the most a hit kicked with
-    /// (0 to 1), how far the hips rise after a hit, how many frames of a sixtieth of a second after it they are furthest, how far they get past where the pose alone asks
-    /// them, and how far from that they are as each hit is told; how far the one who gives went, the hardest change of pace of hips, shoulders and head from one frame
-    /// to the next, and all the hips went at the most. Lengths in metres. </summary>
+    /// <summary> What strokes leave in the hips when the two skins come no nearer than a given distance, once the first three strokes are over:
+    /// how many hits, how hard, how far and how late the hips rise, and the hardest change of pace. In metres, and frames of 1/60 second. </summary>
     private readonly record struct Hop(int Hits, float Kick, float Rise, float TopAfter, float Lift, float AtHit, float Own, float Jolt, float Hips);
 
     /// <summary> Strokes of so many seconds each, the two skins <paramref name="apart"/> from each other at their nearest (below zero: pressed that far into each other). </summary>
@@ -559,9 +553,8 @@ internal static partial class EnteringTests
         return new Hop(hits, kick, told > 0 ? rise / told : 0f, told > 0 ? topAfter / told : 0f, lift, atHit, own, watch.MostKick, hips);
     }
 
-    /// <summary> Off a hit the body bounces, also where the other's skin only comes near and never presses into it: there nothing pushes the hips, and the hit kicks them on
-    /// for a moment. Softly on and softly off, back where the pose has them by the next hit, and nothing of it for the one who gives. Where the two skins never come near,
-    /// nothing. </summary>
+    /// <summary> A body bounces off a hit also where the other's skin only comes near, and is back in its pose by the next one.
+    /// The giver gets nothing of it, and neither does a body whose skin never comes near. </summary>
     private static void BouncesOffANearMiss(T t)
     {
         var (near, far) = (Hopped(0.015f, 0.435f), Hopped(0.06f, 0.435f));

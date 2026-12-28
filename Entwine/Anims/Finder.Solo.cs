@@ -13,14 +13,8 @@ internal enum DanceBy : byte { Nothing, Emote, Name }
 
 internal static partial class Finder
 {
-    /// <summary>
-    /// What one person can play by themselves, by names alone: the files of one option for one emote. <paramref name="Anim"/> has that one part and no name yet, for what it is called hangs on what else of
-    /// its mod there is (<see cref="TitleOf(Lone, bool, bool, bool)"/>). Whether it really is for one, and something to look at, its clip has to say (<see cref="LoneLook"/>).
-    /// </summary>
-    /// <param name="Option"> The option it is out of: what else is in there is the same thing on another emote, or another one. </param>
-    /// <param name="Set"> What it is a make or a pose of: its option in a pack, its group in a mod of many things, otherwise its mod. </param>
-    /// <param name="Told"> Its words say that it is for one. </param>
-    /// <param name="Good"> How good it is to be the one that is shown. </param>
+    /// <summary> What one person can play alone, by names only: the files of one option for one emote. "Set" is what it is a make or pose of.
+    /// Whether it really is for one is up to its clip (LoneLook). "Good" says how fit it is to be the one shown. </summary>
     internal sealed record Lone(FoundAnim Anim, string Option, string Set, bool Told, DanceBy Dance, float Good)
     {
         /// <summary> What its option, its group and its mod are called; empty for the group and the name of a pack, where these say nothing about any one of them. And everything that has that name. </summary>
@@ -32,10 +26,7 @@ internal static partial class Finder
         public AnimPart Part => Anim.Parts[0];
     }
 
-    /// <summary>
-    /// Everything in the mods that may be for one person: what no animation for two has (<paramref name="taken"/>, by a mod's folder and a file in it), and what is no half of one by its words. Every mod
-    /// is looked through once more for it, and the animations for two are none of its business.
-    /// </summary>
+    /// <summary> Everything in the mods that may be for one person: whatever no animation for two uses, and that is no half of one by its words. </summary>
     public static List<Lone> Alone(IReadOnlyList<ModFiles> mods, Func<string, string, bool> taken, CancellationToken stop = default, Action<string>? left = null)
     {
         var sorted = mods.OrderBy(m => m.Folder, StringComparer.OrdinalIgnoreCase).ThenBy(m => m.Folder, StringComparer.Ordinal).ToArray();
@@ -160,10 +151,8 @@ internal static partial class Finder
     private static bool IsOfEmote(Phrase name, int token)
         => name.Tokens[token].Depth == 1 && !name.IsLabel(token) && token + 1 < name.Tokens.Count && name.IsLabel(token + 1) && name.Text.AsSpan(name.Tokens[token].End, name.Tokens[token + 1].Start - name.Tokens[token].End).Trim() is "-" or ":";
 
-    /// <summary>
-    /// What makes one for adults that has an everyday name, over what is asked of one for two: a word in any of its names that is not known, as that can be anything ("Slow Dance" with "Bare"), and a lap
-    /// or a pole anywhere in them. Null for nothing.
-    /// </summary>
+    /// <summary> Why something with an everyday name may still be for adults, stricter than for two: any unknown word in its names, or a lap or a pole.
+    /// Null when nothing does. </summary>
     private static string? DoubtIn(Phrase[] names)
     {
         foreach (var word in names.SelectMany(n => n.Tokens.Where((t, i) => t.Depth < 2 && !n.IsLabel(i))))
@@ -255,10 +244,8 @@ internal static partial class Finder
         return made;
     }
 
-    /// <summary>
-    /// What one is called: like its mod, or its group in a mod of many things, or its option in a pack. Where that has <paramref name="several"/>, the words of its option or its group set it apart, if
-    /// no other of them has these (<paramref name="option"/>, <paramref name="group"/>).
-    /// </summary>
+    /// <summary> What one is called: after its mod, its group or its option, depending on how the mod is built.
+    /// With several of them the words of the option or the group tell them apart, where no other has the same. </summary>
     internal static string TitleOf(Lone lone, bool several, bool option, bool group)
     {
         var whole = lone.OfMod.Length > 0 ? lone.OfMod : lone.OfGroup.Length > 0 ? lone.OfGroup : lone.OfOption;
@@ -289,9 +276,7 @@ internal static partial class Finder
         return IsBare(said) && lone.Anim.Maker.Length > 1 && lone.Anim.Maker.Length + said.Length < NameLength ? $"{lone.Anim.Maker} {said}" : said;
     }
 
-    /// <summary>
-    /// Gives every one a name that is there once, also among the <paramref name="taken"/> ones of those for two: several of one mod are counted, as its makes are not. And one that says nothing.
-    /// </summary>
+    /// <summary> Gives every one a name that is there only once, also among those for two. Several of one mod are numbered, and so is one without a name. </summary>
     internal static List<FoundAnim> NamedAlone(IEnumerable<(FoundAnim Anim, bool Dance)> anims, HashSet<string> taken)
     {
         var (made, dances, others) = (new List<FoundAnim>(), 0, 0);

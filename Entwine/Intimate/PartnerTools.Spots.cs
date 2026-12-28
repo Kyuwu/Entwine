@@ -22,9 +22,8 @@ internal sealed partial class PartnerTools
         }
     }
 
-    /// <summary> For pairing, on the game's main thread, every frame: where Adjust draws the user's own body with somebody, for the pairs near who are not in it, and who that somebody is by their place
-    /// in the game's object table. False while the user's own body is drawn where the game has it: whoever only stays has nothing to say, and nobody speaks for the other one. With a companion there is no
-    /// such somebody (<paramref name="companion"/>): pairs have that one against where the game has the user (SharedCompanion.LineUp), and so the user's own body is said against that as well. </summary>
+    /// <summary> Where Adjust draws the user's own body with somebody, for the pairs near who are not in it, and who that somebody is. Every frame, on the main thread.
+    /// False when the body is where the game has it. "companion": there is no such player, so it is told against the user's real place. </summary>
     public bool TryShareSpot(out int withIndex, out ulong withId, out bool companion, out SpotSaid said)
     {
         (withIndex, withId, companion, said) = (-1, 0UL, false, default);

@@ -181,7 +181,7 @@ internal static partial class PairingChecks
             LiveAll(all, 1200, Asks);
             var ended = mira.Config.Links is [var left] && mira.Pairing.StatusOf(left).Received is { Length: 0 };
             Check($"everyone: one ends a real pair, the other one still has it on the list: without a request the two go on through Everyone, on both screens ({goes}), and it stays so; on that list it reads as ended ({ended})",
-                goes && !requested && ended && mira.Pairing.LightsHere is [_] && aria.Pairing.LightsHere is [_] && Got(mira, AriaAt) != null && Got(aria, MiraAt) != null);
+                goes && !requested && ended && mira.Pairing.NamesHere is ["Aria Vale"] && mira.Pairing.LightsHere is [_] && aria.Pairing.LightsHere is [_] && Got(mira, AriaAt) != null && Got(aria, MiraAt) != null);
 
             // A new real pair between the two takes its place again.
             secret = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));

@@ -19,10 +19,8 @@ internal static partial class EnteringTests
         ("iv_koumon", "the anus"), ("iv_omanko", "the vulva"), ("j_sebo_a", "the lower back"), ("j_asi_b_l", "the left knee"), ("j_asi_b_r", "the right knee"),
     ];
 
-    /// <summary> "clip-saved FOLDER [seconds=8] [every=6] [pick=vagina|anus]": a saved scene with a penis in an opening, measured for how far the penis's own skin goes under the
-    /// other body's real skin before it gets to the opening (a buttock, a thigh): as the game showed it when the scene was saved, as this replay has it, and as this replay has
-    /// it with no hand put on a thing. The hands the scene shows on a thing are put back on it, so the body leans as it did there. A scene keeps no word of what was picked in
-    /// intimate mode's menu: "pick" hands it to the replays, as the menu does, and measures at that opening. No name is printed. </summary>
+    /// <summary> "clip-saved FOLDER [seconds=8] [every=6] [pick=vagina, anus]": how far a penis goes under the other body's skin before the opening, in a saved scene:
+    /// as saved, as replayed, and replayed with no hand on a thing. "pick" is the place picked in the menu, which a scene does not keep. </summary>
     public static void ClipOnSaved(string folder, float seconds, int every, SocketPick pick = SocketPick.None, WayIn? way = null, float left = 0f)
     {
         var onThings = ThingsSeen(folder);

@@ -31,9 +31,8 @@ namespace Entwine.Preview;
 /// <summary> How somebody looks to the made-up game: a character with its bones, and how the game itself has them stand at a moment. </summary>
 internal sealed record MixLook(Func<FakeCharacter> Make, Action<FakeCharacter, float> Stand, ushort Race, float Size, Func<CharacterSetup>? Setup = null);
 
-/// <summary> The whole plugin as the game runs it, with everything it has at once: the user, a companion and a pair as characters in made-up memory, the render hook's own code over them from its
-/// start to its end, the Animations tab on mods on the disk, the floating friend on a made-up game, the companion service's own steps that put a companion somewhere, group pose with its copies,
-/// another plugin that plays an animation, and the pair's own screen for the line-up. </summary>
+/// <summary> The whole plugin as the game runs it, with everything at once: the user, a companion, a pair, the Animations tab, the floating friend,
+/// group pose and another plugin that plays an animation. Bodies lie in made-up memory and go through the render hook's own code. </summary>
 internal sealed unsafe class MixGame : IDisposable
 {
     private const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
@@ -506,6 +505,7 @@ internal sealed unsafe class MixGame : IDisposable
         }
 
         Anims.Tick();
+        Game.Plugin.Shots.Tick();
         if (TabOpen)
             _ = Anims.Tiles;
         TellEachOther(dt);

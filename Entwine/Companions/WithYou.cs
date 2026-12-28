@@ -31,11 +31,8 @@ internal sealed class WithYou
     public Vector3 Home { get; private set; }
     public float HomeFacing { get; private set; }
 
-    /// <summary> How high it has to be put for the two to meet as the animation has them: that is laid on both as they are drawn, and shoes may raise the user above their place, or a seat. One
-    /// that stands on its own feet by the animation stays on the ground all the same, for there it would float. Asked once a frame before <see cref="Step"/>; from the one to the other it goes
-    /// softly. </summary>
-    /// <param name="ground"> How high the user's place is, and <paramref name="drawn"/> how high the user is drawn. </param>
-    /// <param name="own"> How far above its own place the companion is drawn. More than shoes do, or below it, and one on its own feet is not on the ground: that is made good as well. </param>
+    /// <summary> How high the companion has to be put for the two to meet as the animation has them, as shoes or a seat may raise the user. In metres, eased.
+    /// One that stands on its own feet stays on the ground. "own" is how far above its own place the companion is drawn. </summary>
     public float Height(float ground, float drawn, float own, bool onFeet, float dt)
     {
         var step = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) / GoesIn : 0f;
@@ -90,10 +87,8 @@ internal sealed class WithYou
 
     private void Leave(Steering steer) => (from, fromFacing) = (steer.Position, steer.Facing);
 
-    /// <summary> The same in group pose, where posing tools may move it: it is put there once, at once. After that only its height goes on with what is played, for one may stand in this
-    /// animation and lie in the next, and not where a tool has <paramref name="moved"/> it. True when it was put somewhere. </summary>
-    /// <param name="user"> Where the user's copy is drawn, wherever a tool has put it, and <paramref name="shoes"/> how far above the ground under it that is. </param>
-    /// <param name="own"> How far above its own place the companion is drawn. </param>
+    /// <summary> The same in group pose: it is put there once, and after that only its height follows what plays, unless a posing tool "moved" it.
+    /// "user" is where the user's copy is drawn, and "shoes" how high above the ground. True when it was put somewhere. </summary>
     public bool Pose(Steering steer, Vector3 user, float userFacing, float shoes, float own, bool onFeet, bool moved, float dt)
     {
         if (On && (moved || raise == (onFeet ? 0f : 1f)))

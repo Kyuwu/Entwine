@@ -15,7 +15,7 @@ internal static class OrderChecks
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
     /// <summary> The ones that may: each goes by what the last step left where there is no editor. </summary>
-    private static readonly string[] KnowWithout = ["LinkEngine.LeanMostFor", "LinkEngine.OwnFrame", "LinkEngine.FootShort", "LinkEngine.LegsWith", "LinkEngine.FeetAim", "LinkEngine.HandWidth"];
+    private static readonly string[] KnowWithout = ["LinkEngine.LeanMostFor", "LinkEngine.OwnFrame", "LinkEngine.FootFinds", "LinkEngine.LegThrough", "LinkEngine.LegToWorld", "LinkEngine.LegsWith", "LinkEngine.FeetAim", "LinkEngine.HandWidth"];
 
     /// <summary> Returns the methods that ask for an editor and can be come to without the deformer's frame, each with who calls it; and how many ask at all. </summary>
     public static (string[] Outside, int All) Asks()

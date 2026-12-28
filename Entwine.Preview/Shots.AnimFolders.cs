@@ -14,6 +14,27 @@ internal static partial class Shots
     private static readonly Vector2 AnimNarrow = new(430, 620);
     private static readonly string[] Nine = ["Loved", "Last played", "Cuddles", "Standing", "Sitting", "One lying down", "Both lying down", "Chair or bench", "In bed"];
 
+    /// <summary> The shot's button on the line of what plays, off and on: nothing lies on anything else, whatever stands there, and nothing moves when it is switched. </summary>
+    private static void ShotFits(Hand line, PretendStage stage, Vector2 size, Action<string, bool> check)
+    {
+        if (stage.State != AnimState.Playing)
+        {
+            check($"at {size.X} no shot of nothing", line.Seen.Shot == default);
+            return;
+        }
+
+        // An icon button is 27 wide: so far apart their middles are at the least.
+        const float apart = 26.5f;
+        var (shot, end, tools, swap) = (line.Seen.Shot, line.Seen.End, line.Seen.Tools, line.Seen.Swap);
+        check($"at {size.X} the shot is between the tools and what is beside it ({line.Seen.BackEnd.X:F0}, {tools.X:F0}, {shot.X:F0}, {swap.X:F0}, {end.X:F0})", shot != default && tools.X - apart * 0.5f > line.Seen.BackEnd.X && shot.X - tools.X >= apart && (swap == default || swap.X - shot.X >= apart) && end.X - shot.X >= apart && line.Seen.Search.X - end.X >= apart);
+        line.Click(shot);
+        line.Frames(2);
+        check($"at {size.X} switched on nothing moves", line.Seen.Shot == shot && line.Seen.End == end && line.Seen.Tools == tools && line.Seen.Swap == swap);
+        line.Click(line.Seen.Shot);
+        line.Frames(2);
+        check($"at {size.X} and off again", line.Seen.Shot == shot);
+    }
+
     private static Vector2 TileIn(MainWindow.AnimsSeen seen, string name) => seen.Tiles.Where(t => t.Name == name).Select(t => (t.Min + t.Max) * 0.5f).First();
     private static Vector2 WayIn(MainWindow.AnimsSeen seen, string name) => seen.Narrows.First(n => n.Name == name).Middle;
 
@@ -205,6 +226,8 @@ internal static partial class Shots
                 still.Play(still.Tiles.First(t => t.Kind.Folder == AnimFolder.BothLie));
                 line.Frames(2);
                 places.Add(line.Seen.Back);
+                ShotFits(line, still, size, Check);
+                places.Add(line.Seen.Back);
                 Check($"at {size.X} the way back ends before {still.State} ({line.Seen.BackEnd.X:F0} of {line.Seen.End.X:F0})", line.Seen.BackEnd.X < line.Seen.End.X - 20f && line.Seen.BackStart.X > line.Seen.WhoEnd.X + 3f);
             }
 
@@ -216,6 +239,8 @@ internal static partial class Shots
             line.Frames(2);
             Check($"at {size.X} there is room for the arrows beside Stop as well ({line.Seen.BackEnd.X:F0}, {line.Seen.Swap.X:F0}, {line.Seen.End.X:F0} of {stop.X:F0})", line.Seen.Swap != default && line.Seen.BackEnd.X <= line.Seen.Swap.X - 12f && line.Seen.Swap.X < line.Seen.End.X - 20f
                 && line.Seen.BackStart.X > line.Seen.WhoEnd.X + 3f && MathF.Abs(line.Seen.End.X - stop.X) < 0.5f);
+            ShotFits(line, still, size, Check);
+            Check($"at {size.X} the arrows and Stop are where they were with the shot on", MathF.Abs(line.Seen.End.X - stop.X) < 0.5f);
             Shoot($"animtab-theirs-{size.X}", Settle(tab, size), size);
             line.Click(line.Seen.BackEnd - new Vector2(8f, 10f));
             line.Frames(2);

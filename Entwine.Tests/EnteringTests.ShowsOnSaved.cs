@@ -13,9 +13,8 @@ internal static partial class EnteringTests
     /// furthest of those is from its skin, in metres; how thin the engine left it at its thinnest, how thin where it passes the opening, and what it was. </summary>
     private readonly record struct ShownTry(string Socket, string What, int Points, int Seen, float Far, float Thin, float AtOpening, float Jump = 0f, float Outside = 1f);
 
-    /// <summary> "shows-everywhere SCENE.. [thick=1.0,1.35] [angles=0,30,55] [frames=1] [old] [socket=mouth|vagina|anus] [list=N]": every real penis of the saved scenes in every
-    /// real mouth, vagina and anus of them, held in at several angles all the way round and as thick as asked: how much of it shows through the other body, by the models' own
-    /// triangles. "old": without the check against the real skin. No name is printed. </summary>
+    /// <summary> "shows-everywhere SCENE.. [thick=] [angles=] [frames=] [old] [socket=] [list=N]": every real penis of the saved scenes in every opening, at several angles.
+    /// Says how much of it shows through the other body, by the models' own triangles. "old" leaves out the check against the real skin. </summary>
     public static void ShowsEverywhere(string[] folders, float[] thicks, float[] angles, int frames, bool old, string? only, int list, bool moving, float longer)
     {
         var scenes = folders.Select(ReadScene).Where(s => s.Frames.Count > 1).ToList();

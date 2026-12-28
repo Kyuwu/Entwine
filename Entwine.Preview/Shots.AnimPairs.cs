@@ -669,6 +669,17 @@ internal static partial class Shots
             var up = scene.Asked(PairParcel("Soft Hug"));
             var toast = scene.Toast;
             AnimCheck($"a pair asks: one toast, \"{toast?.Message}\"", up && toast is { Title: "Play together", Message: "Mira Sol wants to play Soft Hug with you." } && toast.Actions.Select(a => a.Label).SequenceEqual(["Accept", "Decline"]) && toast.Duration == TimeSpan.FromSeconds(30));
+            var asks = scene.Service.Asks;
+            var clips = 0;
+            for (var k = 0; k < 400 && clips == 0 && asks != null; k++)
+            {
+                clips = scene.Service.Preview(asks.Picture)?.Count ?? 0;
+                scene.On.Frame();
+                Thread.Sleep(1);
+            }
+
+            AnimCheck($"Overview asks the same ({asks?.Picture.Title}, {asks?.Who.Name}, {scene.Service.AskLeft:F0} s left), with the two moving in it ({clips})",
+                asks is { Picture: { Title: "Soft Hug", Tile: null, Adult: false }, Who: { Name: "Mira Sol", Pair: MiraIs }, Not: "" } && scene.Service.AskLeft is > 15f and <= 30f && clips == 2 && ReferenceEquals(scene.Service.Asks, asks));
             scene.Run(2f);
             AnimCheck("until the yes nothing is laid, and there is only the one toast", scene.Home && scene.Toasts.All.Count(t => t.Kind == ToastKind.Request) == 1 && pairs.Did.SequenceEqual(["judge yes"]));
 
@@ -683,6 +694,10 @@ internal static partial class Shots
             AnimCheck(FormattableString.Invariant($"yes: both play it where she stands (hips at {a.Z:F3} and {b.Z:F3} m from her spot); the user has the other part and is only drawn there, {scene.Layer.Guest.Away:F2} m away"),
                 pairs.Did[^1] == "answer yes" && MathF.Abs(a.Z - 0.15f) < 0.04f && MathF.Abs(b.Z + 0.15f) < 0.04f && MathF.Abs(a.X) + MathF.Abs(b.X) < 0.02f && GamePlace(scene.Aria) == user && GamePlace(scene.Mira) == hers && scene.Mira.Editor.DrawnAtCount == 0);
             AnimCheck(FormattableString.Invariant($"nobody snaps ({most * 1000f:F0} mm in a frame)"), most < 0.2f);
+
+            var shown = scene.Service.Shown;
+            AnimCheck($"Overview shows what she chose, moving, though there is no tile for it here ({shown?.Title})", shown is { Title: "Soft Hug", Tile: null } && scene.Service.Preview(shown) is { Count: 2 } && scene.Service.Asks == null
+                && ReferenceEquals(scene.Service.Shown, shown) && scene.Service.PartIn(shown).Mine == 1);
 
             // The tab of somebody who has no such tile: with whom, and Stop.
             scene.On.Open = true;
@@ -731,9 +746,45 @@ internal static partial class Shots
                 up && goesOn && scene.Playing && scene.On.Lina.Character.PoseIsUntouched(out _) && scene.On.Game.Companions.WithYouNow.Length == 0 && MathF.Abs(scene.Off(scene.Aria, scene.MiraAt, scene.MiraYaw).Z - 0.15f) < 0.04f && most < 0.25f);
         }
 
+        using (var scene = new PairScene(root, told: true))
+        {
+            // The answer given on Overview: the toast goes with it. And what is over because of her cannot be asked for from here, as it was hers.
+            var up = scene.Asked(PairParcel("Soft Hug"));
+            scene.Service.Answer(true);
+            scene.Run(0.3f);
+            var gone = scene.Toast == null;
+            var plays = scene.Begins();
+            scene.Run(1f);
+            scene.Pairs.Ends(AnimEnding.Over, MiraIs);
+            scene.Run(1f);
+            var last = scene.Service.Last;
+            AnimCheck($"Accept on Overview: the toast is gone, it plays, and over because of her it says so (\"{last?.Why}\", \"{scene.Service.WhyNotAgain}\")",
+                up && gone && plays && scene.Pairs.Did.Contains("answer yes") && last is { Why: "Mira stopped", Picture: { Title: "Soft Hug", Tile: null }, With.Pair: MiraIs } && scene.Service.WhyNotAgain.Length > 0 && scene.Service.Refused.Length == 0);
+            scene.Service.Again();
+            scene.Run(0.3f);
+            AnimCheck("...and playing it again does nothing", scene.Service.State == AnimState.Nothing && !scene.Pairs.Did.Contains("ask"));
+        }
+
+        using (var scene = new PairScene(root))
+        {
+            // One of the user's own: again asks her again.
+            var plays = scene.Plays(AnimHug);
+            scene.Run(1f);
+            scene.On.At += new Vector3(0f, 0f, 0.5f);
+            scene.On.Until(() => scene.Service.State == AnimState.Nothing, 330);
+            scene.Run(2f);
+            var (last, asked) = (scene.Service.Last, scene.Pairs.Did.Count(d => d == "ask"));
+            var not = scene.Service.WhyNotAgain;
+            scene.Service.Again();
+            scene.On.Until(() => scene.Pairs.Did.Count(d => d == "ask") > asked, 600);
+            AnimCheck($"again with a pair: she is asked once more (\"{last?.Why}\", \"{not}\", \"{scene.Service.Words}\")",
+                plays && last is { Why: "you moved", With.Pair: MiraIs } && not.Length == 0 && scene.Pairs.Did.Count(d => d == "ask") == asked + 1 && scene.Service is { State: AnimState.Waiting, With.Pair: MiraIs });
+        }
+
         foreach (var (what, does, answers) in new (string, Action<PairScene>, string)[]
         {
             ("Decline", s => s.Press("Decline"), "answer no"),
+            ("Decline on Overview", s => s.Service.Answer(false), "answer no"),
             ("the toast runs out", s => { var toast = s.Toast!; toast.Leaving = true; toast.RanOut!(); }, "answer none"),
             ("adult content goes off while one for adults is asked", s => s.On.Game.Config.AdultContent = false, "judge no adult"),
             ("her body takes no part by now", s => s.Mira.Member.Runtime.NoAdult = true, "judge no adult"),

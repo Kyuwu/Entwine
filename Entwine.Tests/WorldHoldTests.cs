@@ -23,6 +23,7 @@ internal static class WorldHoldTests
         ToldWhileWalkingUp(t);
         Eases(t);
         SaidOnce(t);
+        LiesStillTests.Check(t);
     }
 
     /// <summary> What the log hears of a hold on a thing: once as it begins, once as it lies there, once as it ends, each with where it is as seen from the body. </summary>
@@ -81,9 +82,8 @@ internal static class WorldHoldTests
             && MathF.Abs(round - 20f) < 0.05f && put.Own() == put.From(put.Stood, put.Turn));
     }
 
-    /// <summary> A pair's foot told to stand on the floor on this screen, their body off the middle of the world and turned: it gets there and their hips
-    /// follow; it stays on the floor as their body turns here before their next word (their own screen judges walking off), and goes where that word puts
-    /// it; and no limb but a pair's takes a told place. </summary>
+    /// <summary> A pair's foot that is told to stand on the floor gets there on this screen too, and their hips follow.
+    /// It stays there as their body turns, and goes where their next word puts it. Only a pair's limbs take a told place. </summary>
     private static void ForAPair(T t)
     {
         var (root, yaw) = (new Vector3(1.2f, 0f, -0.8f), 70f);

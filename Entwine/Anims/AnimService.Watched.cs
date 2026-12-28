@@ -6,10 +6,8 @@ using Entwine.Pairing;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// What two of the user's pairs play together, shown on both of their bodies here. Each of the two says it of themself, so nobody's body moves by what somebody else says; and whoever is paired with one of
-/// them alone sees nothing of it. As on their own screens the one is only drawn where the other stands.
-/// </summary>
+/// <summary> What two of the user's pairs play together, shown here on both of their bodies. Each of the two has to say it themself,
+/// and only somebody paired with both can see it. </summary>
 internal sealed partial class AnimService
 {
     /// <summary> What two pairs play together, on this screen. </summary>
@@ -39,9 +37,9 @@ internal sealed partial class AnimService
         public void Forget() => (Bodies, Made, Work, Plays) = (null, null, null, -1);
     }
 
-    /// <param name="Cast"> Null where it cannot be laid on these two. </param>
-    /// <param name="Apart"> How they were set apart when it was looked at. </param>
-    private sealed record WatchedMade(FittedMotion[]? Cast, int HostPart, bool Adult, LineUpOffset Apart);
+    /// <summary> One made ready for two who are watched: null where it cannot be laid on them, how they were set apart when it was looked at,
+    /// and the moment it stands still at while the giver is outside (null for none). </summary>
+    private sealed record WatchedMade(FittedMotion[]? Cast, int HostPart, bool Adult, LineUpOffset Apart, double? Out = null);
 
     private readonly Dictionary<(uint Couple, string Host, string Guest), Watched> watched = new();
 
@@ -134,17 +132,17 @@ internal sealed partial class AnimService
 
             if (one.Plays >= 0)
             {
-                // As for the two themselves: on the last thrust this screen makes its own, and comes back to their clock after it.
+                // As for the two themselves: on the last thrust this screen makes its own, and comes back to their clock after it; softly, where they rested.
                 var beat = heard.Beat;
                 if (layer.Thrusts)
-                    one.ThrustAt = now;
+                    one.ThrustAt = layer.Rested ? long.MinValue / 2 : now;
                 var back = !layer.Thrusts && now - one.ThrustAt < ThrustBack;
                 layer.Shared = beat.Where(now) < 0.0 ? MathF.Max(0f, 1f + beat.Catch(layer.Soon, now))
-                    : MathF.Max(0f, layer.Thrusts ? beat.Speed : beat.Toward(layer.Soon, now, layer.Round, back));
+                    : MathF.Max(0f, layer.Thrusts || layer.ToRest || layer.PausedOrStarts ? beat.Speed : beat.Toward(layer.Soon, now, layer.Round, back));
 
                 // With adult content off only once it was looked at, so set apart (Watches).
-                if (layer.Apart.Kept != heard.Apart && (Config.AdultContent || one.Made is { } seen && heard.Apart.Near(seen.Apart)))
-                    layer.Apart.Follow(heard.Apart);
+                if ((layer.Apart.Kept != heard.Apart || layer.Apart.Host != heard.Off) && (Config.AdultContent || one.Made is { } seen && heard.Apart.Near(seen.Apart)))
+                    layer.Apart.Follow(heard.Apart, heard.Off);
             }
         }
 
@@ -197,7 +195,7 @@ internal sealed partial class AnimService
 
         // As it was just looked at, if they are further along already: that is looked at next.
         if (one.Plays >= 0 && !Config.AdultContent && !layer.Apart.Kept.Near(ready.Apart))
-            layer.Apart.Follow(ready.Apart);
+            layer.Apart.Follow(ready.Apart, heard.Off);
         if (one.Plays == ready.HostPart)
             return;
 
@@ -208,9 +206,10 @@ internal sealed partial class AnimService
 
         // Where the pair has them is where it is looked at; set apart another way since, they go there from here.
         var goesOn = one.Plays >= 0;
-        layer.Begin(cast, who, one.Bodies, goesOn, at: where - dt, spots: new AnimSpots(ready.HostPart, false, Config.AdultContent ? heard.Apart : ready.Apart));
-        layer.Guest.Begin(host.Name, guest.Name, layer.OnFeet(guest.Name));
+        // Where theirs stands still outside it does here, once both say so (Deformer.WatchRounds): never by itself, so it is not held as it begins.
         var hostGives = (ready.HostPart == 0) == heard.Parcel.FirstGives;
+        layer.Begin(cast, who, one.Bodies, goesOn, at: where - dt, spots: new AnimSpots(ready.HostPart, false, Config.AdultContent ? heard.Apart : ready.Apart, Host: heard.Off, Out: ready.Out, Gives: who[hostGives ? 0 : 1]));
+        layer.Guest.Begin(host.Name, guest.Name, layer.OnFeet(guest.Name));
         layer.Meant(ready.Adult ? heard.Parcel.Opening : string.Empty, who[hostGives ? 0 : 1], who[hostGives ? 1 : 0]);
         (one.Plays, one.ShowsAdult, one.ShowsMods) = (ready.HostPart, ready.Adult, OfMods(heard.Parcel));
         if (!goesOn)
@@ -242,7 +241,7 @@ internal sealed partial class AnimService
 
         var looked = AnimTogether.Look(parcel, host, guest, BodyOf, apart);
         var cast = looked.Holds ? AnimTogether.Fit(parcel, hostPart, true, host, guest, BodyOf, from != null ? (motion, _) => from.Equip(motion, null, mods, looked.Adult) : null) : null;
-        return new WatchedMade(cast, hostPart, looked.Adult, apart);
+        return new WatchedMade(cast, hostPart, looked.Adult, apart, cast != null && looked.Adult ? OutMoment.Of(cast, [host, guest]) : null);
     }
 
     private void LetGo(Watched one)

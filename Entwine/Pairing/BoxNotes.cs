@@ -37,10 +37,8 @@ internal enum BoxWhy : byte
     NotInSight,
 }
 
-/// <summary> What was in one box. </summary>
-/// <param name="Held"> Of the hands in it, those that hold; the others only petted. </param>
-/// <param name="Adult"> Of the hands in it, those at a place for adults, as far as the writer knows. </param>
-/// <param name="Left"> What was to be in it and is not: written, there was no room; read, it was not taken up, and <paramref name="Why"/>. </param>
+/// <summary> What was in one box. "Held": the hands that hold; the others only pet. "Adult": those at a place for adults.
+/// "Left" is what should have been in it but is not, and "Why". </summary>
 internal readonly record struct BoxNote(BoxParts In, BoxParts Held = 0, BoxParts Adult = 0, BoxParts Left = 0, BoxWhy Why = BoxWhy.None);
 
 /// <summary> What is remembered of one pair's live boxes, one way: the newest one, and when each thing was in one last. Written as a box gets there or is opened, and never anywhere else. </summary>

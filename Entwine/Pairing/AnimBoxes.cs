@@ -5,10 +5,8 @@ using System.Threading.Tasks;
 
 namespace Entwine.Pairing;
 
-/// <summary>
-/// The boxes an animation lies in for a pair (<see cref="AnimParcel"/>, cut into up to three): puts the user's there and empties them again, and fetches a pair's. As <see cref="LookSync"/> does it for
-/// looks, on the same sort of box; one pair at a time each way, and nothing is ever put anywhere before the user asked for it. Called from the game's thread, but for the two rounds with the mailbox.
-/// </summary>
+/// <summary> The mailbox boxes an animation for a pair lies in: puts the user's there, empties them again, and fetches a pair's, one at a time each way.
+/// Nothing is put there before the user asked for it. </summary>
 internal sealed class AnimBoxes(IMailbox mailbox, Func<long>? ticks = null)
 {
     /// <summary> The least time between two sets of boxes: who clicks on one after another sends the last one only. </summary>

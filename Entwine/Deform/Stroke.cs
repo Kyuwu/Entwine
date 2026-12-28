@@ -284,6 +284,98 @@ internal sealed partial class LinkEngine
         return null;
     }
 
+    /// <summary> How thick the very end of a shaft is, against how thick it is just before it: it comes to a round end there and does not go on past its skin. </summary>
+    private const float ShaftEndShare = 0.25f;
+
+    /// <summary> How far before its end a shaft begins to round off where only its thickness there was measured, against that thickness. </summary>
+    private const float ShaftEndRound = 0.4f;
+
+    /// <summary> How far the middle line may go to a side at the most from one point to the next, against how far on that is: skin that ends right past the last bone is measured at places a hair apart, and
+    /// each of those off to its own side would have the line go sideways there, and a hand turn over and back at every stroke. </summary>
+    private const float ShaftLineSlope = 0.6f;
+
+    /// <summary> Puts the middle line of a shaft in the middle of its skin, with the thickness there, as skin does not lie evenly round the bones.
+    /// "model" has the chain's points first and those of its end after them. "round" stays 0 where nothing was measured. Gives how many points there are. </summary>
+    private static int OnItsSkin(PlugState plug, BodySurface skin, ReadOnlySpan<Quaternion> turned, Vector3 last, float end, Span<Vector3> model, Span<float> girth, Span<float> round)
+    {
+        var n = turned.Length;
+        Span<Vector3> off = stackalloc Vector3[SpotState.ShaftMost];
+        off.Clear();
+        var (over, under, half, up) = (0f, 0f, 0f, Vector3.Zero);
+        for (var i = 0; i < n; i++)
+        {
+            up = Vector3.Zero;
+            if (i >= plug.Names.Length || !skin.TryShaftTall(plug.Names[i], out over, out under, out var local) || !skin.TryShaftAcross(plug.Names[i], out half) || !(half > 1e-3f) || !(over + under > 2e-3f))
+                continue;
+
+            var along = SafeNormal(i + 1 < n ? model[i + 1] - model[i] : last);
+            up = Vector3.Transform(local, turned[i]);
+            up = SafeNormal(up - along * Vector3.Dot(up, along));
+            if (up == Vector3.Zero)
+                continue;
+
+            off[i] = up * (0.5f * (over - under) * girth[i]);
+            round[i] = 0.5f * (0.5f * (over + under) + half);
+        }
+
+        var count = n;
+        if (end > 1e-3f && last.LengthSquared() > 1e-10f)
+        {
+            var (from, onward, thick) = (model[n - 1], Vector3.Normalize(last), girth[n - 1]);
+            var pieces = skin.ShaftTipShape;
+            var end0 = skin.ShaftTipRound > 0f ? skin.ShaftTipRound : skin.TryShaft(plug.Names[n - 1], out var about) ? about : 0f;
+            if (up != Vector3.Zero && pieces.Length > 0 && n + pieces.Length < SpotState.ShaftMost)
+            {
+                var so = 0f;
+                for (var k = 0; k < pieces.Length; k++)
+                {
+                    // A round as thick as the skin is there goes on past its own middle by as much: none is put so near the end that it would stand out of it.
+                    var piece = pieces[k];
+                    round[count] = end0 = MathF.Max(0.5f * (0.5f * (piece.Over + piece.Under) + piece.Half), 1e-3f);
+                    so = MathF.Max(MathF.Min(end * (k + 0.5f) / pieces.Length, end - end0 * thick), so + 0.02f * end);
+                    (model[count], girth[count]) = (from + onward * so, thick);
+                    off[count] = up * (0.5f * (piece.Over - piece.Under) * thick);
+                    count++;
+                }
+            }
+            else if (end0 > 0f && end > 1.2f * end0 * thick && n + 1 < SpotState.ShaftMost)
+            {
+                (model[count], girth[count], off[count], round[count]) = (from + onward * (end - ShaftEndRound * end0 * thick), thick, off[n - 1], end0);
+                count++;
+            }
+
+            (model[count], girth[count], off[count], round[count]) = (from + onward * end, thick, off[count - 1], ShaftEndShare * end0);
+            count++;
+        }
+
+        // Evened out along it, so the line does not go in steps from one measure to the next.
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var before = off[0];
+            for (var i = 1; i + 1 < count; i++)
+            {
+                var here = off[i];
+                off[i] = 0.25f * before + 0.5f * here + 0.25f * off[i + 1];
+                before = here;
+            }
+        }
+
+        for (var i = 1; i < count; i++)
+        {
+            var (aside, most) = (off[i] - off[i - 1], ShaftLineSlope * Vector3.Distance(model[i], model[i - 1]));
+            if (aside.Length() is var far && far > most)
+                off[i] = off[i - 1] + aside * (most / far);
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            if (float.IsFinite(off[i].X + off[i].Y + off[i].Z))
+                model[i] += off[i];
+        }
+
+        return count;
+    }
+
     private static void ReadShaft(SpotState spot, PoseEditor editor, bool afterPlugs)
     {
         spot.LineWorld = Vector3.Zero;
@@ -342,11 +434,13 @@ internal sealed partial class LinkEngine
         var last = model[n - 1] - model[n - 2];
         var skinEnd = measured != null && plug.Names.Length == n && plug.Names[n - 1] == SurfaceRules.ShaftChain[^1] && float.IsFinite(lengthwise)
             ? measured.ShaftTip * Math.Clamp(lengthwise, 0.2f, 5f) : 0f;
+        Span<float> round = stackalloc float[SpotState.ShaftMost];
+        round.Clear();
+        if (measured != null)
+            count = OnItsSkin(plug, measured, turned[..n], last, skinEnd, model, girth, round);
         if (skinEnd > 1e-3f && last.LengthSquared() > 1e-10f)
         {
-            model[n] = model[n - 1] + Vector3.Normalize(last) * skinEnd;
-            girth[n] = girth[n - 1];
-            count = n + 1;
+            // Its end was put on with its skin.
         }
         else if (tip > 1e-3f)
         {
@@ -376,8 +470,8 @@ internal sealed partial class LinkEngine
         for (var i = 0; i < count; i++)
         {
             var name = i < plug.Names.Length ? plug.Names[i] : plug.Names.Length > 0 ? plug.Names[^1] : string.Empty;
-            spot.ShaftRadius[i] = measured != null && name.Length > 0 && measured.TryShaft(name, out var round)
-                ? Math.Clamp((i == n && skinEnd > 1e-3f && measured.ShaftTipRound > 0f ? measured.ShaftTipRound : round) * world * girth[i], 0.004f, 0.1f)
+            spot.ShaftRadius[i] = round[i] > 0f ? Math.Clamp(round[i] * world * girth[i], 0.002f, 0.1f)
+                : measured != null && name.Length > 0 && measured.TryShaft(name, out var about) ? Math.Clamp(about * world * girth[i], 0.004f, 0.1f)
                 : Math.Clamp(usual * girth[i], 0.004f, 0.08f);
         }
 

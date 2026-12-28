@@ -27,9 +27,8 @@ internal sealed partial class PartnerTools
     /// <summary> For the checks: how often an animation of somebody else's was put in step for a round of theirs since the plugin started. </summary>
     internal int WatchedWrites { get; private set; }
 
-    /// <summary> What the user's Entwine says to the pairs who watch their round (RoundWire.Has.InStep): Sync keeps this partner's looping animation and the user's together on this
-    /// screen. Since a press; or by itself in a round (<paramref name="bySelf"/>: the menu that has Sync on from the start), until the user switches it off. Never while Sync
-    /// cannot work here at all. </summary>
+    /// <summary> Whether Sync keeps this partner's animation and the user's in step on this screen, as told to the pairs who watch.
+    /// After a press, or by itself in a round ("bySelf"), until the user switches it off. </summary>
     internal bool KeepsInStep(string name, bool bySelf)
     {
         if (name.Length == 0)

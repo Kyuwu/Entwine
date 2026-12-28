@@ -92,9 +92,8 @@ internal sealed class Strangers
 
     private bool On => on && me.Length > 0;
 
-    /// <summary> Tells it how things are right now. </summary>
-    /// <param name="playersNearby"> Whoever may be paired with, the nearest first: without the user, their real pairs and those kept away. </param>
-    /// <param name="id"> The number the game knows the user's own character by. </param>
+    /// <summary> Tells it how things are now. "playersNearby" are those who may be paired with, the nearest first, without real pairs and those kept away.
+    /// "id" is the number the game knows the user by. </summary>
     public void Update(string identity, byte[] deviceSecret, IReadOnlyList<NearbyPlayer> playersNearby, bool switchedOn, ulong id)
     {
         lock (gate)

@@ -9,17 +9,39 @@ internal enum ActKind
     /// <summary> A pet: the palm settles on the skin, strokes back and forth a few times and lifts off. </summary>
     Tap = 0,
 
-    /// <summary> What plugins before slapping was taken out sent for a slap. </summary>
+    /// <summary> A slap: the palm winds up off the skin, swings down onto it and comes off again. Only between adults (<see cref="LinkEngine.MaySlap"/>), a pet anywhere else.
+    /// Plugins from 0.16 up to this play one as a short pat. </summary>
     Slap = 1,
 
     /// <summary> The hand on the skin for as long as it is asked for: it takes hold where it was put. </summary>
     Hold = 2,
 }
 
-/// <summary> What the engine makes of an act asked for: a hold stays a hold, anything else is a pet. </summary>
+/// <summary> What an act asked for is: a hold or a slap as it says, anything else a pet. </summary>
 internal static class ActKinds
 {
-    public static ActKind Played(ActKind kind) => kind == ActKind.Hold ? ActKind.Hold : ActKind.Tap;
+    public static ActKind Played(ActKind kind) => kind is ActKind.Hold or ActKind.Slap ? kind : ActKind.Tap;
+}
+
+/// <summary> What a quick click with a hand does. The settings keep the numbers. </summary>
+public enum ClickDoes
+{
+    /// <summary> By the place: a slap where there is something to slap, a pet everywhere else. </summary>
+    Auto = 0,
+    Pet = 1,
+    Slap = 2,
+}
+
+/// <summary> Where a click slaps and where it pets. Whether two may slap at all is for <see cref="LinkEngine.MaySlap"/>. </summary>
+internal static class Clicks
+{
+    /// <summary> True for a place, by its ready-made one, where a click slaps: butt, hips, chest and thighs by themselves, not between the legs; never a penis. </summary>
+    public static bool Slaps(ClickDoes does, string? template) => does switch
+    {
+        ClickDoes.Pet => false,
+        ClickDoes.Slap => template != PartTemplates.Shaft,
+        _ => template is PartTemplates.Butt or PartTemplates.Hips or PartTemplates.Chest or PartTemplates.Thighs,
+    };
 }
 
 /// <summary> What a hand is asked to do, by the user's mouse or by what a pair's plugin sent. </summary>
@@ -76,16 +98,16 @@ internal sealed class ActAsk
 /// <summary> Where an act is on its way. </summary>
 internal enum ActPhase
 {
-    /// <summary> A pet: out to just above the skin where its first stroke begins. </summary>
+    /// <summary> A pet: out to just above the skin where its first stroke begins. A slap: out to where it winds up. </summary>
     Out,
 
-    /// <summary> A pet: down onto the skin, softly. </summary>
+    /// <summary> A pet: down onto the skin, softly. A slap: the swing, faster and faster. </summary>
     Down,
 
     /// <summary> A pet's palm going back and forth on the skin. </summary>
     Stroke,
 
-    /// <summary> A pet lifting off the skin. </summary>
+    /// <summary> A pet lifting off the skin; a slap going on along it a little and coming off. </summary>
     Lift,
 
     /// <summary> Holding. </summary>
@@ -110,7 +132,10 @@ internal sealed partial class ActRun
     public int Strokes;
     public float StrokeFor, StrokeReach;
 
-    /// <summary> Which way a pet strokes along the skin, once that is settled; and whether it is. </summary>
+    /// <summary> A slap right after another of the same hand: it winds up again from the skin, with its body already leaning for it. </summary>
+    public bool Again;
+
+    /// <summary> Which way a pet strokes along the skin, or a slap swings, once that is settled; and whether it is. </summary>
     public Vector2 Line;
     public bool LineSet;
 
@@ -158,6 +183,9 @@ internal sealed partial class ActRun
     public bool EndJointSet;
     public float EndForearm;
 
+    /// <summary> How far its upper arm was turned about itself for the elbow then, in radians: the way back takes longer for it. </summary>
+    public float EndHinge;
+
     /// <summary> The place as it was last seen, in the world: for while its owner is not drawn for a moment. </summary>
     public Vector3 Point, Normal;
 
@@ -166,6 +194,10 @@ internal sealed partial class ActRun
 
     /// <summary> How far the palm is slid along the skin, in the place's own directions, to keep off skin standing up beside it (see LinkEngine.RoomOnRealSkin), eased. </summary>
     public Vector2 Room;
+
+    /// <summary> How far a held limb is slid along what it is on while its place is out of its reach, eased: in the place's own directions, and in the world on a thing (see LinkEngine.YieldOnSkin). </summary>
+    public Vector2 Yield;
+    public Vector3 YieldWorld;
 
     /// <summary> The point of the act nearest the hand's own shoulder: for a pet, the nearer end of its strokes. </summary>
     public Vector3 Nearest;
@@ -213,6 +245,9 @@ internal sealed class GiveState
 
     /// <summary> Grown by this share: 0.1 is a tenth bigger, below zero is squeezed. </summary>
     public float Bulge, BulgeVelocity;
+
+    /// <summary> How much of a slap it still wobbles from, 0 to 1: while it does it swings on for longer and may go further than by a pet or a stroke. </summary>
+    public float Wobble;
 
     /// <summary> Where a hold wants the three, and the step it last said so. </summary>
     public Vector3 OffTarget, TurnTarget;

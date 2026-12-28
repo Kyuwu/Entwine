@@ -26,6 +26,9 @@ internal sealed record EffectCue(float At, string Path, float Seconds, int Point
 
     /// <summary> The animation is an everyday one, and nobody looked at what a mod's effect in it shows: only with adult content on. </summary>
     public bool Unseen { get; set; }
+
+    /// <summary> As <see cref="SoundCue.Exactly"/>. </summary>
+    public string? Exactly { get; set; }
 }
 
 /// <summary> The effects an animation file asks for, out of the timeline behind its movement (see <see cref="ClipFaces"/>). </summary>

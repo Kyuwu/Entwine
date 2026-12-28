@@ -96,15 +96,15 @@ internal static partial class LoopSyncTests
             RoundWire.Write(record, IntimateWire.Says.On, flow, RoundWire.Has.Gives | RoundWire.Has.InStep | RoundWire.Has.Thrusts, 0x01020304);
             var read = RoundWire.TryRead(record, out var says, out var heard, out var has, out var with);
             record[8] = 64;
-            var later = RoundWire.TryRead(record, out _, out _, out var unknown, out _) && unknown == RoundWire.Has.None;
+            var rests = RoundWire.TryRead(record, out _, out _, out var held, out _) && held == RoundWire.Has.Rests;
             record[9] = 2;
             var refused = !RoundWire.TryRead(record, out _, out _, out _, out _);
             record[9] = RoundWire.Version;
             record[8] = (byte)RoundWire.Has.All;
             var all = RoundWire.TryRead(record, out _, out _, out var every, out _);
-            t.Check($"the round record: in step, the final thrust and who gives read back as written ({has}, with {with:X8}, step {heard.Step}), every flag at once is read ({every}), a flag from a later build is left out ({later}), and a record of a later version is refused ({refused})",
+            t.Check($"the round record: in step, the final thrust and who gives read back as written ({has}, with {with:X8}, step {heard.Step}), that they rest after the climax is one flag of its own ({rests}), every flag at once is read ({every}), and a record of a later version is refused ({refused})",
                 read && says == IntimateWire.Says.On && has == (RoundWire.Has.Gives | RoundWire.Has.InStep | RoundWire.Has.Thrusts) && with == 0x01020304 && heard is { Step: 2, Rev: 7 }
-                && all && every == RoundWire.Has.All && later && refused);
+                && all && every == RoundWire.Has.All && rests && refused);
 
             RoundWire.Write(record, IntimateWire.Says.On, flow, RoundWire.Has.Alone, 0);
             var alone = RoundWire.TryRead(record, out _, out _, out var lone, out var nobody);

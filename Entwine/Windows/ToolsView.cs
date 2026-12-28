@@ -61,6 +61,15 @@ internal sealed class ToolsView
 
     public IntimateMove LastMove { get; set; }
 
+    /// <summary> Opens the arrows of Adjust, and shuts them again. Shut with nothing moved it is off again; moved, the two stay as they are and it stays on. </summary>
+    public void OpenAdjust()
+    {
+        var open = LineUp.On && NudgesOpen;
+        NudgesOpen = !open;
+        if (open ? LineUp.InAnimation || LineUp.AtReal : !LineUp.On)
+            LineUp.Toggle?.Invoke();
+    }
+
     /// <summary> The Touch card's short status: "with Mira", "synced with Mira", "adjusting with Mira", "lined up with Mira", "nobody close". </summary>
     public string Status()
     {

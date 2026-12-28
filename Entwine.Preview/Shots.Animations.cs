@@ -42,6 +42,7 @@ internal static partial class Shots
         var many = new ManyAnims();
         FolderPictures(many);
         AlonePictures(many);
+        ChoicePictures();
         var failed = AnimChecks() + FolderChecks(many) + AloneChecks(many);
         AnimTimes(anims);
         FolderTimes(many);
@@ -282,6 +283,18 @@ internal static partial class Shots
             }
         }
 
+        public void RightClick(Vector2 at)
+        {
+            screen.MoveMouse(at);
+            Frames(2);
+            ImGui.GetIO().AddMouseButtonEvent(1, true);
+            Frames(2);
+            ImGui.GetIO().AddMouseButtonEvent(1, false);
+            Frames(2);
+        }
+
+        public void Save(string file) => screen.Save(file);
+
         public void Rest(Vector2 at)
         {
             screen.MoveMouse(at);
@@ -381,7 +394,11 @@ internal static partial class Shots
         hand.Rest(new Vector2(-1000f));
         stage.Looked.Clear();
         hand.Frames(3);
-        Check("on another tab nothing at all is asked for", stage.Looked.Count == 0);
+        Check($"on Overview only the one that plays is asked for ({string.Join(", ", stage.Looked)})", stage.Looked.SequenceEqual(["Lap pillow"]));
+        main.Show(MainWindow.Tab.Touch);
+        stage.Looked.Clear();
+        hand.Frames(3);
+        Check("on any other tab nothing at all is asked for", stage.Looked.Count == 0);
         main.Show(MainWindow.Tab.Animations);
         hand.Frames(3);
         Check($"...and when the tab is opened again it comes first with the others ({string.Join(", ", Shown().Take(3))})", Shown().Take(2).Order().SequenceEqual(["Couch cuddle", "Waltz"]));

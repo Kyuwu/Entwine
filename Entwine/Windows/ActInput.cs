@@ -7,7 +7,7 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary> Petting and holding with the mouse. </summary>
+/// <summary> Petting, slapping and holding with the mouse. </summary>
 internal sealed partial class ActInput
 {
     /// <summary> The keys that can switch it on, in the order the settings keep them by. </summary>
@@ -280,6 +280,12 @@ internal sealed partial class ActInput
         public bool Running;
         public double RetryAt;
 
+        /// <summary> Of a companion's setup and not held since either of the two came: it waits for them to be near, however long that takes. </summary>
+        public bool Waits;
+
+        /// <summary> On somebody else: since when it does not get back to them after something else had the hand, on the computer's clock; 0 while it does. </summary>
+        public double LostAt;
+
         /// <summary> On a thing: when it is next looked for, on the computer's clock, and how often in a row it was not there. </summary>
         public double LookAt;
         public int Missing;
@@ -320,12 +326,18 @@ internal sealed partial class ActInput
         {
             if (Holder(hold.Of) is { } me)
                 deformer.LetGo(me, hold.Right, hold.Serial, hold.Feet);
-            if (hold.Pinned && HandSetupOf(hold.Of, hold.Right) is { PinTo.Length: > 0 } hand)
-            {
-                Unpin(hand);
-                plugin.Configuration.Save();
-            }
+            ForgetPin(hold);
         }
+    }
+
+    /// <summary> A companion's hand that is over for good: its setup no longer has it there either. </summary>
+    private void ForgetPin(KeptHold hold)
+    {
+        if (!hold.Pinned || HandSetupOf(hold.Of, hold.Right) is not { PinTo.Length: > 0 } hand)
+            return;
+
+        Unpin(hand);
+        plugin.Configuration.Save();
     }
 
     /// <summary> Takes every hand and foot of the user's own that stays off. </summary>
@@ -373,7 +385,7 @@ internal sealed partial class ActInput
         lock (plugin.Deformer.Gate)
         {
             mine ??= Holder(playAs);
-            if (mine == null || !Stays())
+            if (mine == null || !(press is { Picked: true, Back: null } || Stays()))
                 return false;
 
             Keep();
@@ -411,8 +423,8 @@ internal sealed partial class ActInput
             plugin.Configuration.Save();
     }
 
-    /// <summary> Asks for every hold that stays once more, with the scene's gate held. One the engine ended, as out of reach, is tried again until it can be;
-    /// one on a thing the character walked away from comes off for good. </summary>
+    /// <summary> Asks for every hold that stays once more, with the scene's gate held. One that something else ended, as an emote, is tried again until it can be;
+    /// one pulled off somebody else, or on a thing the character walked away from, comes off for good. </summary>
     private void KeepUp()
     {
         var deformer = plugin.Deformer;
@@ -442,7 +454,12 @@ internal sealed partial class ActInput
 
         // Sent away or left behind: where it had its hands on things or on itself is over with it. What its setup says waits for it.
         if (of.Length > 0 && me == null)
+        {
             kept.RemoveAll(static hold => !hold.Pinned);
+            foreach (var hold in kept)
+                hold.Waits = true;
+        }
+
         RoundsOver(me, kept);
         if (HandsOff(of))
         {
@@ -464,23 +481,29 @@ internal sealed partial class ActInput
             if (hand == null)
                 continue;
 
-            // The character walked off, turned or went elsewhere: a limb on a thing comes off for good.
-            if (hold.World != null && LinkEngine.GoneForGood(hand, hold.Serial) is { } gone)
+            // The character walked off, turned or went elsewhere, or was pulled off somebody: it comes off for good.
+            if ((LinkEngine.GoneForGood(hand, hold.Serial) ?? LostSince(hold, hand, now)) is { } gone)
             {
                 FileLog.Write($"{KeptWords(hold)} came off by itself: {gone}");
+                deformer.LetGo(me, hold.Right, hold.Serial, hold.Feet);
                 kept.RemoveAt(i);
+                ForgetPin(hold);
                 continue;
             }
 
             var owner = hold.World != null ? me : deformer.Find(hold.Owner);
             if (owner == null)
+            {
+                hold.Waits |= hold.Pinned;
                 continue;
+            }
 
             // A pet with the same hand in between: the hold waits for it, and goes on after.
             if ((hand.Act is { } other && other.Serial != hold.Serial && other.Phase != ActPhase.Return) || (hand.Asked is { } asked && asked.Serial != hold.Serial))
                 continue;
 
             hold.Running = hand.Act is { Phase: not ActPhase.Return } act && act.Serial == hold.Serial;
+            hold.Waits &= !hold.Running;
             if (!hold.Running && hand.ActSerial == hold.Serial)
             {
                 if (hand.Act != null || now < hold.RetryAt)
@@ -510,6 +533,23 @@ internal sealed partial class ActInput
             }
         }
     }
+
+    /// <summary> Why a hold on somebody else is over that something else had the hand from, as an emote: they are out of its reach by now, and have been for a moment. Null while it may come back. </summary>
+    private static string? LostSince(KeptHold hold, HandState hand, double now)
+    {
+        if (hold.Own || hold.World != null || hold.Waits || LinkEngine.CannotReach(hand, hold.Serial) is not { } why)
+        {
+            hold.LostAt = 0;
+            return null;
+        }
+
+        if (hold.LostAt <= 0)
+            hold.LostAt = now;
+        return now - hold.LostAt > LostFor ? why : null;
+    }
+
+    /// <summary> How long that moment is, in seconds: a body coming out of an emote is not where it stands yet. </summary>
+    private const double LostFor = 2.0;
 
     /// <summary> A hold that was there for a round alone goes with it, as does one on the user's own body that only the round let be: neither waits for the next. </summary>
     private void RoundsOver(SceneMember? me, List<KeptHold> kept)
@@ -608,10 +648,11 @@ internal sealed partial class ActInput
                             overPat = default;
                     }
 
-                    // What stands before the skin under the mouse hides it.
-                    if (ThingBeforeSkin(mouse))
+                    // What stands before the skin under the mouse hides it, and so does the user's own foot.
+                    if (ThingBeforeSkin(mouse, overPat.Found ? overPat : overHold) || LimbBeforeSkin(mouse))
                         (overPat, overHold) = (default, default);
                     PickLimbs();
+                    NearerOnSkin();
 
                     // Skin first; then a limb of the user's own under the mouse, then a thing: those only with the touch key itself held.
                     ProbeThing(mode, mouse);
@@ -913,13 +954,13 @@ internal sealed partial class ActInput
     private bool OwnPlace(SpotState spot)
         => (rightHand != null && LinkEngine.SelfWhyNot(rightHand, spot, keep: false) == null) || (leftHand != null && LinkEngine.SelfWhyNot(leftHand, spot, keep: false) == null);
 
-    /// <summary> True when this hand gets to a point of a place on a body: on somebody else's as <see cref="LinkEngine.Reaches"/> has it, and a foot to the place's middle too, as the act is let in by. </summary>
+    /// <summary> True when this hand or foot gets to a point of a place on a body: on somebody else's as the act is let in by (<see cref="LinkEngine.SkinGets"/>). </summary>
     private static bool Gets(HandState hand, Body body, SpotState spot, Vector3 world, float margin, bool both = false)
-        => body.Own ? LinkEngine.ReachesOwn(hand, spot, world, margin)
-            : LinkEngine.Reaches(hand, world, margin, both) && (!hand.Foot || LinkEngine.Reaches(hand, spot.WorldPos, margin, both));
+        => body.Own ? LinkEngine.ReachesOwn(hand, spot, world, margin) : LinkEngine.SkinGets(hand, body.Owner.Runtime, spot, world, margin, both);
 
-    /// <summary> True when a place on somebody else is on the far side of their body from a hand, where it is not let go to. </summary>
-    private static bool FarSide(HandState hand, Body body, SpotState spot) => !body.Own && spot.Found && hand.Found && LinkEngine.FarSideOf(spot, hand);
+    /// <summary> True when a point of a place on somebody else is on the far side of their body from a hand, where it is not let go to. </summary>
+    private static bool FarSide(HandState hand, Body body, SpotState spot, Vector3 world)
+        => !body.Own && spot.Found && hand.Found && LinkEngine.FarSideFor(hand, body.Owner.Runtime, spot, world);
 
     private Body? BodyOf(SceneMember owner)
     {
@@ -1033,7 +1074,7 @@ internal sealed partial class ActInput
 
             // The other hand where the one asked for does not get there, or gets there only by folding its arm too far (too near its own shoulder):
             // then its body leans away instead, if the other does not fit either (LinkEngine.TooNear).
-            bool GetsThere(HandState hand) => Gets(hand, body, spot, world, 1f) && !FarSide(hand, body, spot);
+            bool GetsThere(HandState hand) => Gets(hand, body, spot, world, 1f) && !FarSide(hand, body, spot, world);
             bool Fits(HandState hand) => GetsThere(hand) && (body.Own || !LinkEngine.TooNear(hand, world));
             if (wanted == null || (other != null && ((!GetsThere(wanted) && GetsThere(other)) || (!Fits(wanted) && Fits(other)))))
                 right = !right;
@@ -1121,6 +1162,10 @@ internal sealed partial class ActInput
             }
             else if (press.Holding)
             {
+                // One that was picked up is not bound to the body it is on: it goes on to somebody else, or to a thing.
+                if (press is { Picked: true, Hands.Count: 1 } && OffSkin(mouse))
+                    return;
+
                 if (!MoveHold(mouse))
                 {
                     if (!PutBack())
@@ -1155,17 +1200,24 @@ internal sealed partial class ActInput
 
         if (press.HasPat)
         {
-            var (kind, strength, strokes) = Gesture.Quick((float)held);
+            var pet = Gesture.Quick((float)held);
             var way = moved.Length() >= Gesture.WayFrom ? Gesture.OnSkin(press.PatAt, press.PatAcrossAt, press.PatAlongAt, Small, moved) : Vector2.Zero;
             foreach (var hand in press.Hands)
             {
                 var place = hand.Mirrored ? press.PatTwin! : press.PatSpot;
-                deformer.AskAct(mine, hand.Right, press.Owner, place.Setup.Name, kind, hand.Serial, Mirror(press.PatOn, hand.Mirrored) + new Vector2(hand.Aside, 0f), strength, Mirror(way, hand.Mirrored), Vector3.Zero, strokes, press.Feet);
+                var slaps = Slaps(press.Owner, place, press.Feet);
+                var (kind, strength, strokes) = slaps ? (ActKind.Slap, Gesture.SlapOf(plugin.Configuration.TouchFeel), 1) : pet;
+                var goes = slaps && moved.Length() < Gesture.SwingFrom ? Vector2.Zero : Mirror(way, hand.Mirrored);
+                deformer.AskAct(mine, hand.Right, press.Owner, place.Setup.Name, kind, hand.Serial, Mirror(press.PatOn, hand.Mirrored) + new Vector2(hand.Aside, 0f), strength, goes, Vector3.Zero, strokes, press.Feet);
             }
         }
 
         press = null;
     }
+
+    /// <summary> True when a quick click on this place is a slap rather than a pet: as the user has it (<see cref="Configuration.ClickDoes"/>), and only where a slap may be. </summary>
+    private bool Slaps(SceneMember on, SpotState place, bool feet)
+        => mine != null && Clicks.Slaps(plugin.Configuration.ClickDoes, place.Setup.Template) && plugin.Deformer.MaySlap(mine, on, place, feet);
 
     /// <summary> Moves the held hand to where the mouse is on the skin, for as far as the allowed skin and the arm go. </summary>
     private bool MoveHold(Vector2 mouse)
@@ -1199,8 +1251,14 @@ internal sealed partial class ActInput
                 hands = arranged;
             }
 
+            // Dragged past what it reaches it goes on along the skin, as near the mouse as it gets.
             var hand = hands[0].Right ? rightHand : leftHand;
-            if (hand == null || Gets(hand, body, map.Nodes[node].Spot, there.At, 1.05f, both: hands.Count > 1))
+            // Nor onto the far side of somebody: a hand does not go there, and would be said to be where it is not.
+            bool Far(HandState of, Vector3 at) => hands.Count == 1 && !of.Foot && FarSide(of, body, map.Nodes[node].Spot, at);
+            if (hand != null && hands.Count == 1 && !body.Own && !map.Nodes[node].Spot.IsShaft && (!Gets(hand, body, map.Nodes[node].Spot, there.At, 1.05f) || Far(hand, there.At))
+                && NearestOn(hand, body, map, ref node, ref on) && map.At(node, on) is { } near)
+                (there, beyond) = (near, Vector3.Zero);
+            if (hand == null || (Gets(hand, body, map.Nodes[node].Spot, there.At, 1.05f, both: hands.Count > 1) && !Far(hand, there.At)))
             {
                 if (!ReferenceEquals(hands, press.Hands))
                 {
@@ -1404,6 +1462,9 @@ internal sealed partial class ActInput
     /// <summary> How many points of the outline go to each part of a shaft between two of its bones, and round its tip. </summary>
     private const int ShaftSteps = 6, TipSteps = 10;
 
+    /// <summary> How far off a shaft's skin the line round it is drawn, in pixels. </summary>
+    private const float ShaftLineOff = 2f;
+
     /// <summary> A soft line along both sides of a shaft and round its tip, as thick as it shows and curved as it is; open at the base, where it fades out. </summary>
     private static void DrawShaftLine(ImDrawListPtr list, in Ring ring, Vector4 tone, float alpha, bool dashed = false)
     {
@@ -1420,7 +1481,7 @@ internal sealed partial class ActInput
             if (!Shows(spot.ShaftWorld[i], out middle[i]))
                 return;
 
-            wide[i] = spot.ShaftRadius[i] * scale + 3f;
+            wide[i] = spot.ShaftRadius[i] * scale + ShaftLineOff;
         }
 
         const int most = (SpotState.ShaftMost - 1) * ShaftSteps + 1;
@@ -1434,7 +1495,8 @@ internal sealed partial class ActInput
             {
                 var t = k / (float)ShaftSteps;
                 curve[m] = 0.5f * (2f * from + (to - before) * t + (2f * before - 5f * from + 4f * to - after) * (t * t) + (3f * from - before - 3f * to + after) * (t * t * t));
-                half[m++] = wide[i] + (wide[i + 1] - wide[i]) * t;
+                // The last part narrows as a round end does, not as a cone.
+                half[m++] = wide[i] + (wide[i + 1] - wide[i]) * (i == n - 2 && wide[i + 1] < wide[i] ? 1f - MathF.Sqrt(1f - t * t) : t);
             }
         }
 

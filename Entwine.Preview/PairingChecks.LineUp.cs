@@ -29,18 +29,37 @@ internal static unsafe partial class PairingChecks
         Theme.Snap(true);
         try
         {
-            LineUpAlone();
-            LineUpByKey();
-            LineUpOlderPair();
-            LineUpThroughTheMode();
-            LineUpMovedAway();
-            LineUpCompanion();
-            LineUpTwoCompanions();
-            LineUpCompanionNudges();
-            LineUpTwoScreens();
-            LineUpRestart();
-            LineUpSwitchedOff();
-            LineUpRestartWhileOn();
+            // Four parts that know nothing of each other, to run side by side: ENTWINE_ONLY says which, and any other word is all of it.
+            var only = Environment.GetEnvironmentVariable("ENTWINE_ONLY") ?? string.Empty;
+            var all = only is not ("picks" or "modes" or "screens" or "restarts");
+            if (all || only == "picks")
+            {
+                LineUpAlone();
+                LineUpPicks();
+                LineUpByKey();
+            }
+
+            if (all || only == "modes")
+            {
+                LineUpOlderPair();
+                LineUpThroughTheMode();
+                LineUpMovedAway();
+                LineUpCompanion();
+                LineUpTwoCompanions();
+                LineUpCompanionNudges();
+            }
+
+            if (all || only == "screens")
+            {
+                LineUpTwoScreens();
+            }
+
+            if (all || only == "restarts")
+            {
+                LineUpRestart();
+                LineUpSwitchedOff();
+                LineUpRestartWhileOn();
+            }
         }
         finally
         {
@@ -187,7 +206,7 @@ internal static unsafe partial class PairingChecks
         for (var k = 0; k < 40; k++)
         {
             if (k % 8 == 0)
-                card.LineUp.Mover!(k % 16 == 0);
+                card.LineUp.Mover!(k % 16 == 0 ? LineUpWho.Me : LineUpWho.Them);
             scene.Frames(1);
             swapJump = MathF.Max(swapJump, MathF.Max(Vector3.Distance(scene.Mine.WorldNow("n_root"), ariaWas), Vector3.Distance(scene.Hers.WorldNow("n_root"), miraWas)));
         }
@@ -209,7 +228,7 @@ internal static unsafe partial class PairingChecks
         Check(FormattableString.Invariant($"line up, \"Who moves: Me\": Aria is drawn on Mira's spot ({Vector3.Distance(ariaAt, LineUpScene.MiraAt) * 100f:F1} cm from where the game has Mira) and Mira stands where the game has her ({Vector3.Distance(miraAt, LineUpScene.MiraAt) * 100f:F1} cm; drawn elsewhere {scene.Mira.Editor.DrawnAtCount - miraThen} times since)"),
             card.LineUp is { MoveMe: true, Exact: true } && scene.Aria.Editor.DrawnAtCount > ariaThen && scene.Mira.Editor.DrawnAtCount == miraThen && Vector3.Distance(ariaAt, LineUpScene.MiraAt) < 0.002f && Vector3.Distance(miraAt, LineUpScene.MiraAt) < 0.002f);
         card.LineUp.Reset!();
-        card.LineUp.Mover!(false);
+        card.LineUp.Mover!(LineUpWho.Them);
         card.LineUp.LineUp!();
         scene.Frames(30);
 
@@ -333,10 +352,10 @@ internal static unsafe partial class PairingChecks
         // Begun with Adjust, or gone back with its Reset, the two are not lined up: the first press does that, the next lets go.
         var home = Say("adjust reset") == "You and Mira are where you really are again." && scene.AtHome(out _);
         var from = Say("lineup");
-        scene.Card().LineUp.Mover!(true);
+        scene.Card().LineUp.Mover!(LineUpWho.Me);
         Nudge();
         var swapped = Say("lineup");
-        scene.Card().LineUp.Mover!(false);
+        scene.Card().LineUp.Mover!(LineUpWho.Them);
         Say("adjust");
         Nudge();
         var fromAdjust = Say("lineup");
@@ -629,7 +648,7 @@ internal static unsafe partial class PairingChecks
         var told = scene.Tools.TryShareSpot(out _, out _, out _, out _);
         var stood = Asked().Spot;
         card = scene.Card();
-        card.LineUp.Mover!(true);
+        card.LineUp.Mover!(LineUpWho.Me);
         for (var k = 0; k < 5; k++)
             card.LineUp.Nudge!(LineUpAxis.Up, 1, LineUpStep.Small);
         scene.Frames(60);
@@ -638,7 +657,7 @@ internal static unsafe partial class PairingChecks
         var shares = scene.Tools.TryShareSpot(out var withIndex, out _, out var companion, out var said);
         Check(FormattableString.Invariant($"adjust with a companion, the arrows move Aria: she is drawn 5 cm up ({mine.Y * 100f:F1}), it stays where it stood ({Vector3.Distance(Asked().Spot, stood) * 1000f:F2} mm), none of its bones written; pairs are told where she is, with nobody, and nothing before she moved ({LineUpMath.Describe(said.Offset)})"),
             card.LineUp is { MoveMe: true, On: true, AtReal: false } && MathF.Abs(mine.Y - 0.05f) < 2e-3f && MathF.Abs(mine.X) + MathF.Abs(mine.Z) < 2e-3f && Vector3.Distance(Asked().Spot, stood) < 1e-3f && scene.Hers.PoseIsUntouched(out _)
-            && !told && shares && companion && withIndex == -1 && said is { On: true, Moves: false } && MathF.Abs(said.Offset.Up - 0.05f) < 1.5e-3f && card.LineUp.MoverTip(true).EndsWith(" Your pairs see it too.", StringComparison.Ordinal));
+            && !told && shares && companion && withIndex == -1 && said is { On: true, Moves: false } && MathF.Abs(said.Offset.Up - 0.05f) < 1.5e-3f && card.LineUp.MoverTip(LineUpWho.Me).EndsWith(" Your pairs see it too.", StringComparison.Ordinal));
         card.LineUp.Reset!();
         scene.Frames(60);
         mine = scene.Mine.WorldNow("n_root");
@@ -683,7 +702,7 @@ internal static unsafe partial class PairingChecks
         Frames(30);
         Card("Lina").Toggle!();
         Frames(30);
-        Card("Lina").Mover!(true);
+        Card("Lina").Mover!(LineUpWho.Me);
         Card("Lina").LineUp!();
         Frames(60);
         var onLina = Vector3.Distance(Me(), LineUpScene.MiraAt) < 2e-3f;
@@ -720,7 +739,7 @@ internal static unsafe partial class PairingChecks
             words == "Tali did not move." && Vector3.Distance(Asked("Tali"), new Vector3(-1f, 0f, 0.8f)) < 2e-3f && Card("Tali").AtReal);
         var (lina, taliAt) = (Asked("Lina"), Asked("Tali"));
         most = 0f;
-        Card("Tali").Mover!(true);
+        Card("Tali").Mover!(LineUpWho.Me);
         Frames(30);
         var leap = most;
         var (was, over) = (Me(), Card("Tali").MoveMe && !Card("Lina").MoveMe);
@@ -737,12 +756,12 @@ internal static unsafe partial class PairingChecks
         Card("Mira Sol").Toggle!();
         Frames(60);
         var tali2 = Card("Tali");
-        var refused = !scene.Tools.SetMover(scene.Tools.Who("Tali"), true);
-        Check(FormattableString.Invariant($"adjust with a person on top: the user goes home softly ({most * 1000f:F0} mm in a frame, {Me().Length() * 1000f:F2} mm off), both companions stay, and who moves with them is not to choose meanwhile (\"{tali2.MoverTip(true)}\")"),
+        var refused = !scene.Tools.SetMover(scene.Tools.Who("Tali"), LineUpWho.Me) && !scene.Tools.SetMover(scene.Tools.Who("Tali"), LineUpWho.Both);
+        Check(FormattableString.Invariant($"adjust with a person on top: the user goes home softly ({most * 1000f:F0} mm in a frame, {Me().Length() * 1000f:F2} mm off), both companions stay, and who moves with them is not to choose meanwhile (\"{tali2.MoverTip(LineUpWho.Me)}\")"),
             Card("Mira Sol").On && most is > 1e-3f and < 0.2f && Me().Length() < 2e-3f && Vector3.Distance(Asked("Lina"), lina) < 3e-3f && Vector3.Distance(Asked("Tali"), taliAt) < 3e-3f
-            && tali2 is { MoveMe: false, MeTaken: "Mira" } && refused && tali2.MoverTip(true) == "Adjust is on with Mira too. Move yourself there.");
+            && tali2 is { MoveMe: false, MeTaken: "Mira" } && refused && tali2.MoverTip(LineUpWho.Me) == "Adjust is on with Mira too. Move yourself there.");
 
-        Card("Mira Sol").Mover!(true);
+        Card("Mira Sol").Mover!(LineUpWho.Me);
         Card("Mira Sol").LineUp!();
         Frames(60);
         var onMira = Vector3.Distance(Me(), new Vector3(0.9f, 0f, -0.8f)) < 2e-3f;
@@ -754,7 +773,7 @@ internal static unsafe partial class PairingChecks
         // On and off again right away, while the user is still on the way back: they get there, and then the arrows do what they did.
         Card("Mira Sol").Toggle!();
         Frames(60);
-        Card("Lina").Mover!(true);
+        Card("Lina").Mover!(LineUpWho.Me);
         Card("Lina").Nudge!(LineUpAxis.Up, 1, LineUpStep.Big);
         Frames(60);
         var up = Me().Y;
@@ -765,7 +784,7 @@ internal static unsafe partial class PairingChecks
         most = 0f;
         Frames(60);
         var there = Me().Length();
-        Card("Lina").Mover!(true);
+        Card("Lina").Mover!(LineUpWho.Me);
         Card("Lina").Nudge!(LineUpAxis.Up, 1, LineUpStep.Big);
         Frames(60);
         Check(FormattableString.Invariant($"adjust with a person on and off again at once: the user gets home ({up * 100f:F0} cm up before, {there * 1000f:F2} mm after, {most * 1000f:F0} mm in a frame at the most; \"{busy}\"), and the arrows with Lina move them again ({Me().Y * 100f:F1} cm)"),
@@ -848,7 +867,7 @@ internal static unsafe partial class PairingChecks
             nudged && MathF.Abs(onAria.Z - 0.1f) < 1e-3f && seenAfter.Contains(LineUpWire.Kind) && !seenAfter.Contains(IntimateWire.Kind));
 
         var (ariaHere, miraHere) = (two.AriaHers.Character.WorldNow("n_root"), two.AriaMira.Character.WorldNow("n_root"));
-        aria.Plugin.Tools.ViewOf(aria.Plugin.Tools.Who()).LineUp.Mover!(true);
+        aria.Plugin.Tools.ViewOf(aria.Plugin.Tools.Who()).LineUp.Mover!(LineUpWho.Me);
         var swapped = two.Until(() => mira.Plugin.Tools.LineUpWith("Aria Vale") is { MoveSelf: false }, 6000);
         two.Live(300);
         var (ariaMoved, miraMoved) = (Vector3.Distance(two.AriaHers.Character.WorldNow("n_root"), ariaHere), Vector3.Distance(two.AriaMira.Character.WorldNow("n_root"), miraHere));
@@ -856,7 +875,7 @@ internal static unsafe partial class PairingChecks
         var ariaOnMirasNow = Vector3.Distance(two.MiraAria.Character.WorldNow("n_root"), ariaHere);
         Check(FormattableString.Invariant($"adjust, two screens: Aria picks Me; on her screen nobody moves ({ariaMoved * 1000f:F2} and {miraMoved * 1000f:F2} mm), and on Mira's neither ({ariaOnMirasNow * 1000f:F2} and {miraOnMiras * 1000f:F2} mm)"),
             swapped && ariaMoved < 0.002f && miraMoved < 0.002f && miraOnMiras < 0.002f && ariaOnMirasNow < 0.002f);
-        aria.Plugin.Tools.ViewOf(aria.Plugin.Tools.Who()).LineUp.Mover!(false);
+        aria.Plugin.Tools.ViewOf(aria.Plugin.Tools.Who()).LineUp.Mover!(LineUpWho.Them);
         two.Until(() => mira.Plugin.Tools.LineUpWith("Aria Vale") is { MoveSelf: true }, 6000);
 
         miraCard.LineUp.Toggle!();

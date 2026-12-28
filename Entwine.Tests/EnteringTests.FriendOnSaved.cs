@@ -11,9 +11,8 @@ namespace Entwine.Tests;
 
 internal static partial class EnteringTests
 {
-    /// <summary> What came of the floating friend in one opening of a saved real body: the room its chain had there as the plug solver found it, how deep it went, how much of its part well inside the body
-    /// shows from outside from the side it shows most from (0 to 1), how far any of it went under the skin outside the opening (a thigh, a buttock), how far the opening opened and
-    /// the belly bulged, and in how many of the frames the step had it in. </summary>
+    /// <summary> What came of the floating friend in one opening of a saved real body: the room it had and how deep it went, how much of it shows from outside,
+    /// how far it went under the skin beside the opening, how far that opened, how much the belly bulged, and for how many frames it was in. </summary>
     private sealed record Plugged(string What, float Room, float Deepest, float Shows, float Sunk, float Opened, float Bulged, float In, float Slope = 0f, float SlopeMost = 0f, float Head = 0f, float Up = 0f, float UpMost = 0f);
 
     /// <summary> "friend-saved FOLDER... [obj=PATH] [each=N] [seconds=S]": a toy of the user's own (or, without one, a plain one 20 cm long) in the vagina and the anus of every saved
@@ -111,10 +110,8 @@ internal static partial class EnteringTests
         return 0;
     }
 
-    /// <summary> How much of these points shows from outside a body, from the side they show most from: in front of the nearest of its skin, and of the toy's own part outside it,
-    /// as seen from there, on a grid of about a centimetre (a cell and the ones round it, so gaps between the skin's points do not count). From eight sides square to the toy's line:
-    /// the skin is taken within 40 cm of the opening, which covers the hips and thighs round it, but not the body above, so it is not looked at along the line. At a mouth, where
-    /// the toy turns down the throat, from eight sides round the body as one looks at it ("line" its up), its whole skin in the way: from below, along the trunk, nothing shows. </summary>
+    /// <summary> How much of these points shows from outside a body, looked at from the side that shows most (0 to 1).
+    /// From eight sides square to the toy's line; at a mouth from eight sides round the upright body. On a grid of about a centimetre. </summary>
     private static float ShowsFromOutside(WholeSkin skin, Vector3 near, Vector3 line, List<Vector3> points, List<Vector3> cover, float within = 0.4f)
     {
         if (points.Count == 0)

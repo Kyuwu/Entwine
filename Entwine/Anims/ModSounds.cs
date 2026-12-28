@@ -7,6 +7,24 @@ using Entwine.Sound;
 
 namespace Entwine.Anims;
 
+/// <summary> What a fingerprint that a pair sent stands for in the user's own mods: a path, or one file with that path where a mod has several of them (<see cref="TileChoice.Exactly(string, string)"/>). </summary>
+internal readonly record struct MarkedFile(string Path, string Mod, string File)
+{
+    public static Dictionary<ulong, MarkedFile> All(IEnumerable<(string Path, IReadOnlyList<(string Mod, string File)> Places)> files)
+    {
+        var marks = new Dictionary<ulong, MarkedFile>();
+        foreach (var (path, places) in files)
+        {
+            marks.TryAdd(Pairing.CueName.MarkOf(path), new MarkedFile(path, string.Empty, string.Empty));
+            if (places.Count > 1)
+                foreach (var (mod, file) in places)
+                    marks.TryAdd(Pairing.CueName.MarkOf(TileChoice.Exactly(path, file)), new MarkedFile(path, mod, file));
+        }
+
+        return marks;
+    }
+}
+
 /// <summary> The sound files the animations in the mods ask for: first out of the mod itself, then out of any other, as many use the sounds of one mod together, and then the game's own.
 /// Reads the mods and writes nothing. Everything is read aside; the game's thread only asks. </summary>
 internal sealed class ModSounds(string mods, Func<string, byte[]?>? game)
@@ -17,7 +35,7 @@ internal sealed class ModSounds(string mods, Func<string, byte[]?>? game)
     private readonly object gate = new();
     private readonly LinkedList<(string Key, Task<ModSound?> Sound)> kept = new();
     private Task<Dictionary<string, List<(string Mod, string File)>>>? list;
-    private Task<Dictionary<ulong, string>>? marks;
+    private Task<Dictionary<ulong, MarkedFile>>? marks;
 
     /// <summary> The mods changed: which file is whose is looked up anew the next time. </summary>
     public void Stale()
@@ -34,15 +52,18 @@ internal sealed class ModSounds(string mods, Func<string, byte[]?>? game)
         if (!mods)
             return Task.FromResult<ModSound?>(null);
 
-        Task<Dictionary<ulong, string>> known;
+        Task<Dictionary<ulong, MarkedFile>> known;
         lock (gate)
         {
             var files = list ??= Task.Run(List);
-            known = marks ??= Task.Run(async () => Pairing.CueName.Marks((await files).Keys));
+            known = marks ??= Task.Run(async () => MarkedFile.All((await files).Select(f => (f.Key, (IReadOnlyList<(string, string)>)f.Value))));
         }
 
-        return Task.Run(async () => (await known).TryGetValue(name.Mark, out var path) ? await Get(mod, path) : null);
+        return Task.Run(async () => (await known).TryGetValue(name.Mark, out var one) ? await (one.File.Length > 0 ? Of(one.Mod, one.File) : Get(mod, one.Path)) : null);
     }
+
+    /// <summary> This very file of a mod. </summary>
+    public Task<ModSound?> Of(string mod, string file) => Kept($"file|{mod}|{file}", () => Task.Run(() => Safe(() => Bytes(mod, file) is { } bytes ? ModSound.Read(bytes, []) : null)));
 
     /// <summary> The game's own file with this path, whatever a mod has in its place. </summary>
     public Task<ModSound?> OfGame(string path)
@@ -87,7 +108,7 @@ internal sealed class ModSounds(string mods, Func<string, byte[]?>? game)
         {
             return read();
         }
-        catch (Exception e) when (e is InvalidDataException or ArgumentException or IndexOutOfRangeException or OutOfMemoryException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or IndexOutOfRangeException or OutOfMemoryException)
         {
             return null;
         }

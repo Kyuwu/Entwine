@@ -5,11 +5,8 @@ using Entwine.Deform;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// Draws one of two who play an animation together where the other one stands, as Adjust does it (<see cref="PoseEditor.DrawAt"/>): a pair on the user's spot, or the user on the pair's. Only the
-/// drawing, on this screen: where the game has the two is never written, and nobody else sees it. They go there and back softly, as a companion does (<see cref="WithYou"/>).
-/// Bodies are known by their names. With the deformer's gate held; nothing new is made in a frame.
-/// </summary>
+/// <summary> Draws one of the two where the other one stands: a pair on the user's spot, or the user on the pair's. They go there and back softly.
+/// Only the drawing on this screen: their real place is never written, and nobody else sees it. </summary>
 internal sealed class AnimGuest
 {
     /// <summary> With the host, or on the way there; and on the way back. </summary>

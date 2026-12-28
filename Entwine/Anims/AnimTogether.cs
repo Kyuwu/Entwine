@@ -10,10 +10,8 @@ internal static partial class AnimTogether
     /// <summary> Why one cannot be played with a pair though it could be with a companion: not even its coarsest shape fits into what may be sent. </summary>
     public const string TooLong = "Too long to send.";
 
-    /// <summary>
-    /// Whether one that was sent is for adults by the user's own rules, whatever the sender says of it: also when a movement has a bone that only bodies for adult things have, when it is made for an
-    /// opening, and when its title is not an everyday one. One that cannot be judged is. Only what is written on it: how the two move in it says <see cref="Look"/>.
-    /// </summary>
+    /// <summary> Whether an animation that was sent is for adults by this Entwine's own rules, whatever the sender says: by its bones, its opening and its title.
+    /// When in doubt it is. How the two move in it is judged by Look. </summary>
     private static bool ForAdults(AnimParcel parcel)
     {
         if (parcel.Adult || parcel.Opening.Length > 0 || Moves(parcel.First) || Moves(parcel.Second))
@@ -40,12 +38,8 @@ internal static partial class AnimTogether
         }
     }
 
-    /// <summary> What the user does and what the pair does, in this order, made to measure for the two as they are drawn on this screen. Null where one of them has no part in animations. Goes through whole
-    /// movements: for a worker. </summary>
-    /// <param name="mine"> Which of the two movements the user has, 0 or 1. </param>
-    /// <param name="atMine"> It is played where the user stands: that one stays where the movement has them and the other comes to them, so both screens have the two the same way. </param>
-    /// <param name="bodyOf"> The bones of a body by its model, as this screen has them. </param>
-    /// <param name="equip"> Finds the sounds and effects that came with a movement by name, with which of the two it is; null for none. </param>
+    /// <summary> What the user and the pair do, in this order, made to measure for the two as they are drawn here. Null where one takes no part. For a worker.
+    /// "atMine": it is played at the user's spot, so the pair comes to them. "equip" finds its sounds and effects by name. </summary>
     public static FittedMotion[]? Fit(AnimParcel parcel, int mine, bool atMine, AnimBody me, AnimBody them, Func<int, ClipBody?> bodyOf, Action<BoneMotion, int>? equip = null)
     {
         if (!me.TakesPart || !them.TakesPart)

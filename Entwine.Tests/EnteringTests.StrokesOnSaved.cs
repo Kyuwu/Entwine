@@ -128,9 +128,8 @@ internal static partial class EnteringTests
     /// all through the scene, and no body's own frame is nearer it than this: a hand on somebody, or on oneself, is none. </summary>
     private const float ThingOff = 0.06f, ThingStill = 0.025f, ThingNobody = 0.15f;
 
-    /// <summary> The hands a saved scene shows on a thing in the world, told from its poses alone: far from where the animation has them, still in one place, nobody there. And the
-    /// place each was on, as the engine keeps one: read by the engine itself from the body posed as it was seen, the palm's own point and facing, and the surface that much
-    /// behind the palm. </summary>
+    /// <summary> The hands a saved scene shows on a thing: far from where the animation has them, still, and with nobody there.
+    /// With the place each was on, as the engine itself reads it from the saved pose. </summary>
     private static unsafe List<(int Body, bool Right, WorldPlace Place, Vector3 Seen, float Off, float Still)> ThingsSeen(string folder, List<string>? looked = null)
     {
         // Its own reading of the scene: the setups are changed below.
@@ -447,12 +446,8 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> "strokes-saved FOLDER [fps=60] [seconds=12] [reacts] [lined] [closer=CM]": a saved scene played as it was saved, and what the body's answer to strokes makes of it:
-    /// each stroke the pose has, what lands of it, how far the hips of the two go along, and what stays where it is. With "reacts" everybody's "Body reacts" and jiggles are on,
-    /// whatever was saved, and a "Body reacts" that was off is at its usual strength. With "lined" the body whose plug it is stands so that its base travels through the entrance,
-    /// where the scene has it pass beside; with "closer" it stands so many centimetres nearer along the way its base travels. So the two skins meet where they did not.
-    /// With "draw=INTO" a stretch of the run is drawn as well, see <see cref="StrokesDrawn"/>. A hand the scene shows on a thing in the world is put back on it, so the body
-    /// leans and holds on as it did in the game, unless "nothings" is said: a scene keeps only the poses such a hand left. </summary>
+    /// <summary> "strokes-saved FOLDER [fps=60] [seconds=12] [reacts] [lined] [closer=CM] [nothings]": plays a saved scene and says what comes of each stroke:
+    /// what lands, how far the hips go along, what stays put. "reacts" switches reactions on; "lined" and "closer" put the giver so that the skins meet. </summary>
     public static void StrokesOnSaved(string folder, float seconds, float fps = 60f, bool reacts = false, float closer = 0f, bool lined = false,
         string? draw = null, float drawFrom = 6f, float drawFor = 2.4f, int drawEvery = 2, bool things = true, bool trace = false)
     {

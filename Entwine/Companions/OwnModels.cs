@@ -285,15 +285,12 @@ internal static class OwnModels
         };
     }
 
-    /// <summary> A slice of the shaft is measured with at least this many points in it; the curve is fitted through at least this many slices, and bent only with this many.
-    /// A slice is shaft as wide as this share of the usual, and no wider: a narrowing head, a flaring base or balls are left out. A .json's own radius is kept while it is
-    /// within this share of what is measured. The shaft bends from a straight line by at most this share of its radius. </summary>
+    /// <summary> The least points in a slice of the shaft, the least slices to fit a curve, and the least to bend it. </summary>
     private const int SliceLeast = 8, SlicesLeast = 4, SlicesBent = 6;
     private const float SliceNarrowest = 0.8f, SliceWidest = 1.3f, RadiusNear = 0.15f, BowMost = 0.5f;
 
-    /// <summary> Where its shaft really lies, from the points of each slice it is cut into now (their bones, the balls' left out): the middle of each across the way, a gentle
-    /// curve fitted through those middles, the joints of its chain on that curve with its tip past the last (Slices + 1 points), and its line from its first joint to its tip
-    /// with how thick it is round (the .json's own where that is near). Null for one with too little of a shaft to measure. </summary>
+    /// <summary> Where the shaft of a model really lies: a gentle curve through the middle of each slice, with its joints on that curve, and how thick it is.
+    /// Null for one with too little shaft to measure. </summary>
     internal static (OrbiterFit? Fit, Vector3[]? Joints) ShaftOf(CumModelWriter.Vertex[] vertices, OrbiterFit fit, int ballsBone, float? givenRadius)
     {
         const int n = OrbiterModel.Slices;

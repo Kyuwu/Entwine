@@ -79,7 +79,7 @@ internal static class ReachBodyTests
     private static void AnyTwoPlaces(T t)
     {
         var random = new Random(8);
-        var (tried, both, worst, where) = (0, 0, 0f, string.Empty);
+        var (tried, both, worst, slid, where) = (0, 0, 0f, 0f, string.Empty);
         for (var n = 0; n < 60; n++)
         {
             using var body = FakeCharacter.Soft(Root, Yaw);
@@ -110,12 +110,17 @@ internal static class ReachBodyTests
             both += me.Hands.Count(h => h.Act is { World: not null, Phase: ActPhase.Held }) == 2 ? 1 : 0;
             foreach (var hand in me.Hands)
             {
-                if (hand.Act is { World: { } on, Phase: ActPhase.Held } && Off(hand, on.Point, on.Normal) is var off && off > worst)
+                if (hand.Act is not { World: { } on, Phase: ActPhase.Held } act)
+                    continue;
+
+                // One that does not quite get there slides along the thing toward itself and lies on it there, rather than hang in the air before its place.
+                slid = MathF.Max(slid, act.YieldWorld.Length());
+                if (Off(hand, on.Point + act.YieldWorld, on.Normal) is var off && off > worst)
                     (worst, where) = (off, string.Join(" and ", said));
             }
         }
 
-        t.Check($"reach, any two places: of {tried} pairs of places taken one after the other {both} have both hands on, no palm more than {worst * 100f:F1} cm off its place ({where})", both > tried / 3 && worst < 0.04f);
+        t.Check($"reach, any two places: of {tried} pairs of places taken one after the other {both} have both hands on, no palm more than {worst * 100f:F1} cm off its place ({where}) or slid more than {slid * 100f:F1} cm along the thing", both > tried / 3 && worst < 0.04f && slid < 0.04f);
     }
 
     /// <summary> The furthest and lowest a hand gets with its whole body, told to a pair's body of the same build: it is shown there too. </summary>

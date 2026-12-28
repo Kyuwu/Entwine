@@ -11,10 +11,8 @@ using Entwine.Anims;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// "anims-makes FOLDER": for every tile for two and every two bodies, is what would be played the movement that is shown, and with the same person as who gives? Measured on the skeleton itself with sums of its
-/// own, not with the ones the list is made by. Writes tiles.json and makes.json into the folder. Reads the mods only.
-/// </summary>
+/// <summary> "anims-makes FOLDER": checks for every tile for two, and every two bodies, that what would play is what the picture shows, with the same giver.
+/// Measures by its own sums. Reads the mods, and writes tiles.json and makes.json into the folder. </summary>
 internal static class AnimsMakes
 {
     private static readonly string[] Bones = ["j_kosi", "j_sebo_b", "j_kubi", "j_kao", "j_ude_a_l", "j_ude_b_l", "j_te_l", "j_ude_a_r", "j_ude_b_r", "j_te_r", "j_asi_a_l", "j_asi_b_l", "j_asi_d_l", "j_asi_a_r", "j_asi_b_r", "j_asi_d_r"];
@@ -84,6 +82,43 @@ internal static class AnimsMakes
             foreach (var file in Directory.EnumerateFiles(mod, "*.pap", SearchOption.AllDirectories))
                 if (ClipFacts.Read(reader, file, AnimsClipWord.Dressed, cache, out _) is var facts)
                     Console.WriteLine($"{Path.GetRelativePath(mod, file)} | {facts.Why ?? "fine"} | c{facts.Asked:D4} {facts.Seconds:F2} s shaft {facts.Shaft:F0} moves {facts.ShaftMoves:F0} open {facts.Open:F2} seen {facts.Seen}");
+        return 0;
+    }
+
+    /// <summary> "anims-makes for TEXT": the makes the finder has of the mods whose folder has this in its name, and which of them plays for some bodies, who gives first. Reads only. </summary>
+    public static int For(string text)
+    {
+        foreach (var folder in Directory.GetDirectories(AnimsFind.Mods).Where(m => Path.GetFileName(m).Contains(text, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (ModFiles.Read(folder) is not { } mod)
+                continue;
+            foreach (var found in Finder.Find([mod]))
+            {
+                Console.WriteLine($"{found.Name} | {found.People} people | sure {found.Sure:F2} | {found.Variants.Count} makes");
+                foreach (var make in found.Variants)
+                    Console.WriteLine($"  {make.Note} || {string.Join(" || ", make.Parts.Select(p => $"{p.Side} \"{p.Option}\" for {Convert.ToString(p.MadeFor, 2)}: {string.Join(' ', p.Files.Select(f => $"c{f.Key:D4}={f.Value}"))}"))}");
+                int[][] bodies = [[101, 801], [101, 201], [101, 1401], [801, 801], [201, 201], [1401, 1401], [801, 201], [101, 601], [501, 201], [101, 101]];
+                foreach (var races in bodies.Where(b => found.People == 2))
+                {
+                    var make = found.For(races);
+                    Console.WriteLine($"    c{races[0]:D4} with c{races[1]:D4}: {make.Note} -> {make.Parts[0].FileFor(races[0])} + {make.Parts[1].FileFor(races[1])}");
+                }
+
+                // Every two bodies there are: who gets a make that is not for them, or a file that is another body's.
+                var (pairs, wrong) = (0, new List<string>());
+                foreach (var first in Bodies.All.Where(b => !Bodies.TakesNoPart(b) && found.People == 2))
+                    foreach (var second in Bodies.All.Where(b => !Bodies.TakesNoPart(b)))
+                    {
+                        pairs++;
+                        var make = found.For(first, second);
+                        int[] races = [first, second];
+                        if (Enumerable.Range(0, 2).Any(i => make.Parts[i].MadeFor != 0 && (make.Parts[i].MadeFor & Bodies.Bit(races[i])) == 0 || !make.Parts[i].Files.ContainsKey(races[i])))
+                            wrong.Add($"c{first:D4}+c{second:D4} {make.Note}");
+                    }
+                Console.WriteLine($"    all bodies: {pairs - wrong.Count} of {pairs} pairs get a make and files of their own{(wrong.Count > 0 ? ": not " + string.Join("; ", wrong.Take(12)) : "")}");
+            }
+        }
+
         return 0;
     }
 

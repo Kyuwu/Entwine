@@ -54,9 +54,8 @@ internal sealed class SoundDirector
         return true;
     }
 
-    /// <summary> Once a frame. Says how hard a stroke hit this frame (0 for none), and adds the sounds for the frame to the list. Share is how deep the plug is, as a share of its length.
-    /// <paramref name="told"/>: how hard a stroke landed on the body this frame, 0 for none, where the bodies' own answer to strokes tells them: then that is the stroke heard, the
-    /// same one, as hard, at the same moment. Null where nothing tells them: the strokes are told here, from the depth. </summary>
+    /// <summary> Once a frame: adds the sounds of this frame, and says how hard a stroke hit (0 for none). "share" is the depth against the plug's length.
+    /// "told" is how hard a stroke landed on the body; null when nothing tells it, and then the strokes are found from the depth. </summary>
     public float Step(bool inside, bool mouth, float depth, float share, bool pulse, float dt, List<SoundLayer> into, float? told = null)
     {
         var entry = entries.Step(inside, dt);

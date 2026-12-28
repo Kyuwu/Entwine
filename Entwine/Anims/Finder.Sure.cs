@@ -86,11 +86,8 @@ internal static partial class Finder
         return IsLapDance(phrase.Tokens) ? "a dance on a lap or a pole" : null;
     }
 
-    /// <summary>
-    /// The first word for adults in what a mod says in sentences, or null. There "wet" and "rough" are of every day as often as not (<see cref="WordKind.InNames"/>): one such word alone tells
-    /// nothing, two different ones do. "Dom" and "sub" are one, for that is how the parts of a hug are told as well; and so are the parts of a body, which only clip most of the time.
-    /// </summary>
-    /// <param name="places"> The places of files and no sentences: the same words, but their numbers only count them. </param>
+    /// <summary> The first word for adults in what a mod says in sentences, or null. Common words such as "wet" or "rough" only count when there are two.
+    /// "places": these are file paths, where numbers only count the files. </summary>
     private static string? LewdIn(IEnumerable<string> texts, bool places = false)
     {
         string? hint = null;
@@ -213,10 +210,8 @@ internal static partial class Finder
         return (sure, why);
     }
 
-    /// <summary>
-    /// For adults unless its own name is plainly an everyday one, and nothing round it says otherwise. Doubt: only because beside a plain "cuddle" stands a word that is not known, which can be
-    /// somebody's name as well as anything else. What an animation shows can settle that.
-    /// </summary>
+    /// <summary> For adults, unless its own name is plainly an everyday one and nothing round it says otherwise.
+    /// "Doubt": only an unknown word stands in the way, so what the animation shows can settle it. </summary>
     private static (bool Adult, string Why, bool Doubt) ForAdults(Scene scene, SceneWords words)
     {
         // One out of a pack stands for itself, also when it is a group of its own there; otherwise everything the mod has is about this one animation. Where its files lie often says what they were called first.

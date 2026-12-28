@@ -16,9 +16,6 @@ internal static partial class EnteringTests
     /// <summary> Nearer than this the shaft's own skin is in the other's, in metres: a usual shaft's thickness from its middle line. </summary>
     private const float ShaftThickWarn = 0.015f;
 
-    /// <summary> "outside-saved FOLDER [seconds=8] [every=4] [aim=face]": a saved scene played with the penis kept out of the other body, as Outside and Pull out have it.
-    /// Frame by frame: which opening it lies beside, how much of the lie shows, whether the lie held, where it meets the line, and how deep the shaft goes into the other
-    /// body (a few round shapes about its bones), against how deep the animation alone has it. No name is printed. </summary>
     /// <summary> Where a made-up body stands in the world now, as its skeleton has it. </summary>
     private static unsafe Xform RootNowOf(FakeCharacter body)
     {
@@ -26,6 +23,8 @@ internal static partial class EnteringTests
         return new Xform(new Vector3(t.Position.X, t.Position.Y, t.Position.Z), new Quaternion(t.Rotation.X, t.Rotation.Y, t.Rotation.Z, t.Rotation.W), new Vector3(t.Scale.X, t.Scale.Y, t.Scale.Z));
     }
 
+    /// <summary> "outside-saved FOLDER [seconds=8] [every=4] [aim=face]": a saved scene played with the penis kept out, as Outside and Pull out have it.
+    /// Says per frame which opening it lies beside, whether that held, and how deep the shaft goes into the other body against the animation alone. </summary>
     public static void OutsideOnSaved(string folder, float seconds, int every, FinishAim aim, string? draw = null)
     {
         using var stage = new SavedTogether(folder);

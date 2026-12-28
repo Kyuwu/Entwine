@@ -23,6 +23,7 @@ internal static class ActTests
         AHold(t);
         LeansOverForALowPlace(t);
         OutOfReach(t);
+        OverForGood(t);
         NotBehindTheBack(t);
         NotAcrossTheBody(t);
         EmotesComeFirst(t);
@@ -189,7 +190,10 @@ internal static class ActTests
         t.Check($"limit: a pet is light however hard it was asked for ({strength:F2})", strength is > 0f and <= LinkEngine.PetMost);
         Finish(world, hand);
 
-        hand.Asked = Ask(b, "Left side of the chest", ActKind.Slap, 1f);
+        // Where no slap may be, one asked for is a pet (SlapTests has the rest).
+        a.Stranger = true;
+        Allow(world, b, PartTemplates.Shoulders);
+        hand.Asked = Ask(b, "Left shoulder", ActKind.Slap, 1f);
         world.Frame();
         var began = world.Engine.Began.Select(x => x.Act.Kind).ToList();
         var asPet = hand.Act is { Kind: ActKind.Tap, Strokes: LinkEngine.PetStrokes } && began.Count == 1 && began[0] == ActKind.Tap;
@@ -201,7 +205,7 @@ internal static class ActTests
             asPet &= hand.Act is null or { Kind: ActKind.Tap };
         }
 
-        t.Check("old slap: one asked for plays as a pet of the usual strokes, and lands as one, no firmer",
+        t.Check("no slap: a stranger's plays as a pet of the usual strokes, and lands as one, no firmer",
             asPet && landed.Count == 1 && landed[0].Kind == ActKind.Tap && landed[0].Strength <= LinkEngine.PetMost + 1e-6f);
     }
 
@@ -374,6 +378,46 @@ internal static class ActTests
         }
 
         t.Check("reach: a hold lets go when the other walks off", held && hand.Act is null or { Phase: ActPhase.Return });
+        t.Check($"reach: and that is for good, as on a thing ({LinkEngine.GoneForGood(hand, ask.Serial) ?? "it may come back"})", LinkEngine.GoneForGood(hand, ask.Serial) == "out of reach");
+    }
+
+    /// <summary> A hold on somebody an emote took the hand from may come back; not once they are out of its reach by then, and one on the body itself always may. </summary>
+    private static void OverForGood(T t)
+    {
+        using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
+        var (world, a, b) = Facing(one, two);
+        Allow(world, b, PartTemplates.Chest);
+        var hand = a.Hands[Right];
+
+        void Hold(ActAsk ask, int frames)
+        {
+            hand.Asked = ask;
+            for (var frame = 0; frame < frames; frame++)
+            {
+                ask.Quiet = 0f;
+                world.Frame();
+            }
+        }
+
+        var first = Ask(b, "Left side of the chest", ActKind.Hold);
+        Hold(first, 60);
+        var held = hand.Act is { Phase: ActPhase.Held };
+        a.Emoting = true;
+        Hold(first, 120);
+        t.Check($"over: a hold an emote ended may come back ({hand.Ended})", held && hand.Act == null && hand.EndedSerial == first.Serial && LinkEngine.GoneForGood(hand, first.Serial) == null);
+
+        var second = Ask(b, "Left side of the chest", ActKind.Hold);
+        Hold(second, 5);
+        var busy = (hand.Refused, LinkEngine.CannotReach(hand, second.Serial));
+        two.Place(new Vector3(0f, 0f, 1.6f), 180f, 1f);
+        a.Emoting = false;
+        Hold(second, 30);
+        var far = LinkEngine.CannotReach(hand, second.Serial);
+        two.Place(new Vector3(0f, 0f, 0.45f), 180f, 1f);
+        Hold(second, 60);
+        t.Check($"over: while the emote goes on nothing is said of reach ({busy.Item1}); it over and the other gone, it is out of reach ({far ?? "nothing"}); near again it holds and is not",
+            busy.Item2 == null && far == "out of reach" && hand.Act is { Phase: ActPhase.Held } && LinkEngine.CannotReach(hand, second.Serial) == null);
     }
 
     /// <summary> Seen in the game: a pet on somebody standing behind, the arm bent back over its own shoulder. </summary>

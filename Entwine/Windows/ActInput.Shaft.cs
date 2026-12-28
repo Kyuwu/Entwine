@@ -75,16 +75,17 @@ internal sealed partial class ActInput
         if (!Shows(here.At, out var middle) || !Shows(world, out var at))
             return null;
 
-        var pixels = Vector2.Distance(at, middle);
-        var miss = Vector2.Distance(mouse, middle);
-        if (!anywhere && miss > pixels + ShaftCatch)
-            return null;
-
         var across = Vector3.Cross(here.Way, side);
         if (!Plugin.GameGui.WorldToScreen(world + across * Small, out var acrossAt, out _) || !Plugin.GameGui.WorldToScreen(world + here.Way * Small, out var alongAt, out _))
             return null;
 
+        // As thick as it shows from here, which is what its outline is drawn by: the side the palm goes to may face the camera, and is no measure of that.
         var scale = MathF.Max(Vector2.Distance(acrossAt, at), Vector2.Distance(alongAt, at)) / Small;
+        var pixels = here.Radius * scale;
+        var miss = Vector2.Distance(mouse, middle);
+        if (!anywhere && miss > pixels + ShaftCatch)
+            return null;
+
         return new ShaftHit(s, miss, pixels, world, at, acrossAt, alongAt, scale);
     }
 

@@ -451,9 +451,8 @@ internal sealed partial class LinkEngine
             (plug.Target, plug.RoomIn, plug.RoomSkin) = (null, null, 0f);
     }
 
-    /// <summary> Where the friend goes in at a socket, in the world: its opening, and the way in along the start of the way on inside (or the way into the body, or up the body);
-    /// at a mouth through the middle of the lips and straight in, square to the face, its face's up with it. It goes on from there as the solver bends it, as far as the body
-    /// has room; "aimAt" is what its chain is aimed for. </summary>
+    /// <summary> Where the friend goes in at a socket, in the world: the opening, and the way in. At a mouth through the middle of the lips and straight in.
+    /// From there the solver bends it. "aimAt" is what its chain is aimed for. </summary>
     private static bool FriendWay(SocketState socket, PoseEditor editor, out Vector3 open, out Vector3 into, out Vector3 up, out Vector3 aimAt)
     {
         open = aimAt = socket.WorldPos;
@@ -477,9 +476,8 @@ internal sealed partial class LinkEngine
 
             up = Vector3.Normalize(up);
 
-            // Through the mouth's own way in where it passes the lips, as the mouth face measures where a plug should go, lifted as far as the mouth lifts it
-            // for the lips to close round it evenly (MouthAim, which a person's plug is aimed by too): the tongue's tip, which the way in starts from, lies
-            // higher behind the lips with the jaw down, and a line straight in through it would run along the upper lip and teeth.
+            // Goes through the lips where the mouth's face measures that a plug should go, so they close round it evenly.
+            // A straight line from the tongue's tip would run along the upper lip and teeth when the jaw is down.
             if (LipsAt(editor, face, out var plane) && PlugAtLips(socket, editor, face, plane, socket.Enter.MouthAim, Vector3.Zero, out _, out _, out var wayIn))
                 open = editor.ToWorld(wayIn);
             else

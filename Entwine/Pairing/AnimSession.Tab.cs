@@ -162,6 +162,17 @@ internal sealed partial class AnimSession
         (Beat, pacedAt) = (new AnimBeat(now, here, speed), now);
     }
 
+    public void GoesFrom(double clock)
+    {
+        if (Duet == null || !double.IsFinite(clock))
+            return;
+
+        // Another turn also where this screen led already: so it is news, and theirs follows it whatever it had.
+        var now = ticks();
+        (turn, leads, begun) = ((byte)(turn + 1), true, true);
+        (Beat, pacedAt) = (new AnimBeat(now, Math.Max(clock, 0.0), Beat.Speed), now);
+    }
+
     public void Swap()
     {
         if (Duet is not { } on)
@@ -174,15 +185,17 @@ internal sealed partial class AnimSession
 
     public LineUpOffset Apart { get; private set; }
 
+    public LineUpOffset Host { get; private set; }
+
     public bool ApartShared => with is { KnowsApart: true };
 
-    public void SetApart(in LineUpOffset apart)
+    public void SetApart(in LineUpOffset apart, in LineUpOffset host = default)
     {
-        if (Duet == null || apart == Apart)
+        if (Duet == null || apart == Apart && host == Host)
             return;
 
         Take();
-        Apart = apart;
+        (Apart, Host) = (apart, host);
     }
 
     /// <summary> The user changed something, so the other screen goes by this one from now on. </summary>

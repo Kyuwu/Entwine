@@ -8,15 +8,12 @@ namespace Entwine.Pairing;
 /// as two can have one name. </summary>
 internal readonly record struct AnimPal(string Identity, string Name, int ObjectIndex, ulong GameObjectId);
 
-/// <summary> An animation a pair would like to play with the user: all of it is here and was read. A new object for each question. </summary>
-/// <param name="Show"> The user is to be asked now. Before that it only waits for <see cref="IAnimPairs.Judge"/>. </param>
-/// <param name="Apart"> How the two would be set apart in it as it begins (<see cref="IAnimPairs.Apart"/>). </param>
+/// <summary> An animation a pair would like to play with the user, fetched and read. A new object for each question.
+/// "Show": ask the user now; before that it waits for Judge. "Apart" is how the two would be set apart as it begins. </summary>
 internal sealed record AnimQuestion(AnimPal Pal, ushort Number, AnimParcel Parcel, bool Show, LineUpOffset Apart = default);
 
-/// <summary> What the user and a pair play. A new object whenever that changes: another <paramref name="Number"/> is another animation, begun as <see cref="IAnimPairs.Beat"/> says; the same one with
-/// another <paramref name="Mine"/> has the parts swapped and goes on where it is. </summary>
-/// <param name="Mine"> Which of the two movements the user has, 0 or 1. </param>
-/// <param name="AtMine"> It is played where the user stands and faces; false: where the pair does. The same for as long as a yes lasts. </param>
+/// <summary> What the user and a pair play. Another "Number" is another animation; the same one with another "Mine" has its parts swapped and goes on.
+/// "Mine" is the user's movement, 0 or 1. "AtMine": it is played where the user stands, for as long as a yes lasts. </summary>
 internal sealed record AnimDuet(AnimPal Pal, ushort Number, AnimParcel Parcel, int Mine, bool AtMine);
 
 /// <summary> What became of a question of the user's, or of what the two played, when the user did not end it themself. </summary>
@@ -69,9 +66,8 @@ internal readonly record struct AnimBeat(long At, double Clock, float Speed)
         return past < -Clock ? Clock + past : (past + Clock) * Speed;
     }
 
-    /// <summary> What is added to the speed this frame on a screen that has it at <paramref name="clock"/>, so that the two come together: never a jump. </summary>
-    /// <param name="round"> After how many seconds everybody in it begins again together: so many of those the two are apart are nothing to take up. 0 when they never do. </param>
-    /// <param name="most"> How much at the most: more than usual for a screen that left the clock of the two for a while, as for a last thrust, and is to be back soon. </param>
+    /// <summary> What is added to the speed this frame so that the two screens come together without a jump.
+    /// "round" is after how many seconds it repeats, so whole rounds apart do not count (0 for never). "most" is the limit. </summary>
     public float Catch(double clock, long now, double round = 0.0, float most = CatchUp)
     {
         var off = Where(now) - clock;
@@ -86,10 +82,8 @@ internal readonly record struct AnimBeat(long At, double Clock, float Speed)
         => MathF.Max(0.5f * Speed, Speed + Catch(clock, now, round, back ? Math.Clamp(Speed, CatchUp, 1f) : CatchUp));
 }
 
-/// <summary>
-/// Playing an animation together with a pair, as the Animations tab needs it: the seam between what goes over the mailbox (Pairing) and what is laid on the bodies (Anims).
-/// On the game's main thread. Nothing here is about the bodies, and nothing is believed of a pair beyond what <see cref="AnimParcel.Read"/> lets through.
-/// </summary>
+/// <summary> Playing an animation with a pair, as the Animations tab needs it: the seam between the mailbox and what is laid on the bodies.
+/// On the game's main thread. Of a pair only what AnimParcel.Read lets through is believed. </summary>
 internal interface IAnimPairs
 {
     /// <summary> Every pair in sight, also those who cannot. The same list object until it changes. </summary>
@@ -99,9 +93,8 @@ internal interface IAnimPairs
     /// text each time. </summary>
     string WhyNot(in AnimPal pal);
 
-    /// <summary> The user would like to play this with them. In place of a question of the user's that is still open. Where the two play together already and their yes covers it, nobody is asked.
-    /// False, and nothing is sent, when there is a <see cref="WhyNot"/>. </summary>
-    /// <param name="apart"> How the two are set apart in it as it begins, on both screens (<see cref="Apart"/>). </param>
+    /// <summary> Asks a pair to play this; it replaces an open question. Nobody is asked when they play already and the yes covers it.
+    /// False, with nothing sent, when there is a WhyNot. "apart" is how the two are set apart as it begins, on both screens. </summary>
     bool Ask(in AnimPal pal, AnimParcel parcel, in LineUpOffset apart = default);
 
     /// <summary> A question of the user's is out and not answered yet. </summary>
@@ -113,9 +106,8 @@ internal interface IAnimPairs
     /// <summary> What a pair asks; null for nothing. One at a time. </summary>
     AnimQuestion? Question { get; }
 
-    /// <summary> Says of a question that is not to be shown yet whether this Entwine would play it at all (the bodies, adult content, what the user does), and whether it is for adults by its own rules.
-    /// Without a yes that covers it the user is asked then (<see cref="AnimQuestion.Show"/>). Said again of one that is shown, a no takes it away: something is another way now, and nobody answered. </summary>
-    /// <param name="each"> No yes from before covers it, so the user is asked for every single one: with adult content off, for what moves as little as a cuddle cannot be told from one. </param>
+    /// <summary> Says whether this Entwine would play what a pair asks, and whether it is for adults by its own rules. Without a yes that covers it, the user is asked.
+    /// A later no takes the question away. "each": ask for every single one, as with adult content off. </summary>
     void Judge(AnimQuestion question, bool may, bool adult, bool each = false);
 
     /// <summary> The user's own answer; null when the question ran out. For one that is no longer asked it does nothing. </summary>
@@ -131,17 +123,25 @@ internal interface IAnimPairs
     /// When that changes the user changed it, and it is the pace of both from then on. </summary>
     void Goes(double clock, float wish);
 
+    /// <summary> The user had the two go on from this moment of it, as with a place picked while it stood still outside (<see cref="Anims.OutHold"/>): it is where both screens are from now on, at the
+    /// pace they had. Told at once. </summary>
+    void GoesFrom(double clock);
+
     /// <summary> The two change parts, on both screens. </summary>
     void Swap();
 
     /// <summary> How the two are set apart by hand on both screens, the second movement against the first (<see cref="Anims.AnimApart.Kept"/>). </summary>
     LineUpOffset Apart { get; }
 
-    /// <summary> Their screen shows that. False for an Entwine from before: what the user sets is on this screen alone then. </summary>
+    /// <summary> And where the one whose spot it is was put, against where the animation has them (<see cref="Anims.AnimApart.Host"/>): nothing as each begins. An Entwine from before 1.10.0 shows the two just as they
+    /// are to each other, but that one where they stand. </summary>
+    LineUpOffset Host { get; }
+
+    /// <summary> Their screen shows how the two are set apart. False for an Entwine from before: what the user sets is on this screen alone then. </summary>
     bool ApartShared { get; }
 
     /// <summary> The user set the two apart another way, and it is so on both screens from then on. </summary>
-    void SetApart(in LineUpOffset apart);
+    void SetApart(in LineUpOffset apart, in LineUpOffset host = default);
 
     /// <summary> The user's side is over, whatever the reason: the question, what plays, and the yes with it. </summary>
     void Stop();

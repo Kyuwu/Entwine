@@ -12,10 +12,8 @@ using Entwine.Cum;
 
 namespace Entwine.Tests;
 
-/// <summary> "anims-formats [count] [seed]": the readers of quantized and predictive clips on the owner's mods, read only. Takes that many clips of the two formats at random, and as many plain
-/// ones beside them, and prints for each kind what a movement that is read rightly has: turns that are turns, frames that follow each other, limbs as long as the body's, loops that close.
-/// "anims-formats twins [count] [seed]" looks for clips that are in one of the two formats and in another one as well, and says how far apart the two are.
-/// "anims-formats pairs FILE" does the same for pairs of paths, one pair a line, a tab in between; "anims-formats speed" says how long reading takes. </summary>
+/// <summary> "anims-formats [count] [seed]": tries the readers of quantized and predictive clips on random clips of the user's mods. Reads only.
+/// "twins" and "pairs FILE" compare the same movement in two formats, "speed" times the reading. </summary>
 internal static class AnimsFormatsWord
 {
     private const string Mods = "E:/DAWNTRAILMODS";

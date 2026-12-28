@@ -203,6 +203,7 @@ internal sealed unsafe class FriendGame : IDisposable
 
         Group.Tick();
         Game.Plugin.Intimate.Tick();
+        Game.Plugin.Shots.Tick();
         Between?.Invoke();
         foreach (var body in Game.Bodies)
             body.Character.ResetPose();
@@ -721,8 +722,11 @@ internal static class FriendChecks
     }
 
     /// <summary> What holds the character, without the game. </summary>
-    private sealed class PretendStay : IStayPut
+    private sealed class PretendStay : IStayPut, ISteers
     {
+        public bool Steers { get; set; }
+        public ShotKeys Steered => default;
+        public bool MaySteer { get; set; } = true;
         public string? Failure { get; set; }
         public bool Holding { get; private set; }
         public StayEnd Ended { get; set; }
@@ -784,6 +788,72 @@ internal static class FriendChecks
         Press();
         g.Run(0.5f);
         Check($"stay: switched off on the menu it stays off in the next round, until it is pressed again ({off}, {stays}, {stay.Holding})", off && stays && view.Stay && stay.Holding && config.IntimateStay);
+        Over();
+
+        // The shot: the keys are for it as long as it is on, whatever the lock says, and it is over with the round.
+        var shot = g.Game.Shot;
+        void PressShot()
+        {
+            view.Shot = !view.Shot;
+            view.SetShot?.Invoke(view.Shot);
+        }
+
+        PressShot();
+        g.Run(0.2f);
+        Check("shot: with nothing going on it does not come on", !shot.On && !view.Shot && !stay.Steers);
+
+        Begins();
+        if (view.Stay)
+            Press();
+        stay.Ended = StayEnd.KeptMoving;
+        g.Run(0.5f);
+        var loose = !view.Stay && !stay.Holding && !stay.Steers;
+        PressShot();
+        g.Run(3f);
+        var steers = shot.On && view.Shot && stay.Holding && stay.Steers;
+        PressShot();
+        stay.LetGo("the test");
+        g.Run(0.5f);
+        var given = !shot.On && !stay.Holding && !stay.Steers;
+        PressShot();
+        g.Run(0.5f);
+        Over();
+        stay.LetGo("the test");
+        g.Run(0.2f);
+        Check($"shot: the keys are for it while it is on, and the user's again after ({loose}, {steers}, {given})", loose && steers && given);
+        Check("shot: it is over with the round", !shot.On && !view.Shot && !stay.Holding && !stay.Steers);
+        Begins();
+        PressShot();
+        g.Run(0.3f);
+        shot.Lost = true;
+        g.Run(0.3f);
+        Check("shot: and where there is nobody to show", !shot.On && !view.Shot && intimate.State.Active);
+        shot.Lost = false;
+
+        // In group pose the game has its own camera go by the keys: they are not held back there, and are again after it.
+        PressShot();
+        g.Run(0.3f);
+        var held = stay.Holding;
+        (stay.MaySteer, stay.Ended) = (false, StayEnd.GameNeedsIt);
+        stay.LetGo("group pose");
+        stay.Ended = StayEnd.GameNeedsIt;
+        g.Run(1f);
+        var posing = shot.On && !stay.Holding;
+        stay.MaySteer = true;
+        g.Run(0.3f);
+        Check($"shot: the keys are left to group pose, and the shot has them again after it ({held}, {posing}, {stay.Holding})", held && posing && shot.On && stay.Holding && stay.Ended == StayEnd.None);
+        // In a round a click on an animation that never begins, or a short emote, is no end of it; only the round is.
+        g.Me.Member.EmoteTimeline = 0;
+        g.Run(3f);
+        Check("shot: a round with no animation in it keeps it", shot.On && intimate.State.Active);
+        g.Game.Config.Enabled = false;
+        g.Run(0.2f);
+        Check("shot: with Entwine off it is off", !shot.On);
+        g.Game.Config.Enabled = true;
+        g.Run(0.5f);
+        if (!intimate.State.Active)
+            Begins();
+        Press();
         Over();
 
         stay.Failure = "the game is not known";

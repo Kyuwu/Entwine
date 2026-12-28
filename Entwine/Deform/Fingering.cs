@@ -116,14 +116,17 @@ internal sealed partial class LinkEngine
     private const float FingerRideIn = 0.25f;
 
     /// <summary> Whether two fingers are locked in, by how high the hold is asked for: in once it is low for a moment, out only once it is well above. </summary>
-    internal static bool FingerLatch(bool locked, ref float kept, ref float since, float height, float dt)
+    internal static bool FingerLatch(bool locked, ref float kept, ref float since, float height, float dt) => FingerLatch(locked, ref kept, ref since, height, dt, FingerLockAt, FingerFreeAt);
+
+    /// <summary> The same between any two heights: in at the first or below it, out at the second or above it. </summary>
+    internal static bool FingerLatch(bool locked, ref float kept, ref float since, float height, float dt, float lockAt, float freeAt)
     {
         if (!float.IsFinite(height))
             return locked;
 
         // The height with a little play in it: a hold that trembles does not move the fingers.
         kept = float.IsFinite(kept) ? Math.Clamp(kept, height - FingerSlack, height + FingerSlack) : height;
-        var turns = locked ? kept >= FingerFreeAt : kept <= FingerLockAt;
+        var turns = locked ? kept >= freeAt : kept <= lockAt;
         since = turns && float.IsFinite(since) ? since + (dt > 0f ? dt : 0f) : 0f;
         if (since < (locked ? FingerFreeAfter : FingerLockAfter))
             return locked;
@@ -163,6 +166,9 @@ internal sealed partial class LinkEngine
 
     /// <summary> How near where they are meant to be the fingertips have to get for the body to feel them, and how far beside the way in they may be and still count as in, in metres; fingers that are in, that many times as far. </summary>
     private const float FingerReach = 0.02f, FingerAside = 0.02f, FingerAsideKeeps = 2f;
+
+    /// <summary> How far out of the lips the line goes that a mouth takes fingers in it to lie on, in metres; and how long a hand takes to go by a new slant of its fingers, in seconds. </summary>
+    private const float MouthLineOut = 0.04f, FingerDipTime = 0.2f;
 
     /// <summary> How far the hand is moved on at the most to bring its fingertips where they are meant to be, in metres, and how quickly, a second. </summary>
     private const float FingerFixMost = 0.03f, FingerFixRate = 5f;
@@ -389,10 +395,8 @@ internal sealed partial class LinkEngine
         var slantMost = FingerSlantMost * DeformMath.RadiansPerDegree;
         var slant = Math.Clamp(MathF.Atan2(Vector3.Dot(comes, across), MathF.Max(Vector3.Dot(comes, fingers), 1e-4f)), -slantMost, slantMost);
 
-        // No further that way than the wrist lets the hand turn. A hand's fingers go on from its forearm, and a wrist bends little to a side: with the elbow out, as it
-        // is for a hand between its own legs, the forearm comes from the side, the fingers do not point the way they are asked, and their tips end centimetres from
-        // where they are meant to be: on a real body the rub was not felt at all. So once the hand is there it is asked to lie as its fingers were shown to point on
-        // the last step and a little further toward the way its arm comes: as near that as the wrist gives, with the fingertips where they belong.
+        // A wrist bends little to the side, so with the elbow out the fingertips would end centimetres from where they should be, and the rub was not felt.
+        // So once there, the hand lies as its fingers really pointed on the last step, as near to what was asked as the wrist gives.
         var lies = !fresh && act.FromShare <= 0f && hand.ShownStep == stepCount - 1 && hand.ShownFingersModel != Vector3.Zero && float.IsFinite(act.FingerSlant)
             ? editor.DirectionToWorld(hand.ShownFingersModel)
             : Vector3.Zero;
@@ -434,9 +438,8 @@ internal sealed partial class LinkEngine
         if (!float.IsFinite(at.X + at.Y + at.Z))
             return false;
 
-        // Fingers that rub go with the body as fingers that are in do: with the clitoris itself, once they have played there for a moment. Left to the hold's own
-        // lag, they were one to two centimetres off a real body that moves, and over three at the most: past where it feels them. The moment counts from when the
-        // hand is at its place (see where the ride is taken), so a hold that comes over from elsewhere is not pulled the last of its way in a frame or two.
+        // Fingers that rub ride along with the body like fingers that are in, once they have played there for a moment.
+        // With the usual lag they were one to three centimetres off a real body that moves, too far to be felt.
         var rides = DeformMath.SmoothStep(0f, FingerRideIn, act.FingerRides);
         play = new FingerPlay(at, palm, fingers, tip + OnBody(curled), most, gripAsked, rides, into * (full - depth));
         return true;
@@ -483,7 +486,7 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> Where an opening fingers play at is, and which way is in, in the world: the vagina's own, or a mouth's between its lips. </summary>
-    private static bool FingerOpening(SocketState socket, PoseEditor theirs, out Vector3 open, out Vector3 into)
+    private bool FingerOpening(SocketState socket, PoseEditor theirs, out Vector3 open, out Vector3 into)
         => socket.Setup.Template == PartTemplates.Mouth ? MouthWay(socket, theirs, out open, out into, out _, out _) : FingerFrame(socket, theirs, out _, out open, out into, out _);
 
     /// <summary> Once the hand is shown: where its fingertips got to, what the body feels of them, and how far they are in for the opening to open by. </summary>
@@ -502,7 +505,7 @@ internal sealed partial class LinkEngine
         {
             act.FingerSaid = true;
             Note?.Invoke(mouth
-                ? $"{Who()} puts two fingers to {Where()}: they rest on the lower lip where it is held low, on the chin, and go in as it is held up at the mouth (held {-act.FingerHeld * 100f:F1} cm below the mouth now; all the way in at the mouth itself)"
+                ? $"{Who()} puts two fingers to {Where()}: they {(act.FingerLocked ? "go in and stay there" : "rest on the lower lip")}; in once it is held {MouthLockBelow * 100f:F1} cm below the mouth or higher, out onto the lip below {MouthFreeBelow * 100f:F1} cm (held {-act.FingerHeld * 100f:F1} cm below the mouth now)"
                 : $"{Who()} plays at {Where()} with two fingers: {(act.FingerLocked ? "they lock in" : "it rubs in front, held high up")}; the fingers go in once it is held {-FingerLockAt * 100f:F1} cm below the clitoris and stay in until it is held {FingerFreeAt * 100f:F1} cm above it (held {act.FingerHeld * 100f:F1} cm above the clitoris now)");
         }
 
@@ -532,20 +535,35 @@ internal sealed partial class LinkEngine
         if (mouth)
         {
             // A mouth is wide inside: fingers are in it where they pass between the lips, however they slant behind them.
-            var before = Vector3.Dot(knuckle - open, into);
-            if (depth > 0f && before < 0f)
-                beside = Vector3.Distance(knuckle + (tip - knuckle) * (before / (before - depth)), open);
+            if (depth > 0f && FingersPass(hand, editor, open, into, out var passes))
+            {
+                beside = Vector3.Distance(passes, open);
+                if (Vector3.Distance(passes, tip) > 1e-3f)
+                    knuckle = passes + Vector3.Normalize(passes - tip) * MouthLineOut;
+            }
+
+            if (MouthWay(socket, theirs, out _, out _, out var up, out var side) && FingersPass(hand, editor, tip - into * play.Most, into, out var there))
+            {
+                var dip = Vector2.Clamp(new Vector2(Vector3.Dot(tip - there, side), Vector3.Dot(tip - there, up)), new Vector2(-FingerDipMost), new Vector2(FingerDipMost));
+                if (!act.FingerDipSet || !(dt > 0f))
+                    (act.FingerDip, act.FingerDipVelocity, act.FingerDipSet) = (dip, Vector2.Zero, true);
+                else
+                    act.FingerDip = new Vector2(SpringTo(act.FingerDip.X, dip.X, ref act.FingerDipVelocity.X, dt, FingerDipTime), SpringTo(act.FingerDip.Y, dip.Y, ref act.FingerDipVelocity.Y, dt, FingerDipTime));
+            }
         }
 
         // Only fingers that were put in are in: tips that pass the opening while they rub are not. In from a little way in, out only at the opening itself.
         var aside = act.FingerInSaid ? FingerAside * FingerAsideKeeps : FingerAside;
+        // In a mouth they stay in as long as they are held there, though a body that moves draws them back a little.
         var inside = mouth
-            ? depth > 0f && beside < aside
+            ? act.FingerLocked && depth > (act.FingerInSaid ? -MouthInKeeps : FingerInFrom) * size && beside < aside
             : (act.FingerLocked || act.FingerInSaid) && depth > (act.FingerInSaid ? 0f : FingerInFrom * size) && beside < aside;
         var was = act.FingerDepth;
+        if (mouth && inside)
+            depth = MathF.Max(depth, MouthInFull);
         act.FingerDepth = inside ? depth : 0f;
 
-        var reaches = settled && act.FingerMiss < FingerReach;
+        var reaches = settled && act.FingerMiss < (mouth && act.FingerInSaid ? 2f * FingerReach : FingerReach);
         act.FingerShortFor = reaches || !settled ? 0f : act.FingerShortFor + dt;
         if (reaches)
         {
@@ -592,7 +610,7 @@ internal sealed partial class LinkEngine
         {
             act.FingerInSaid = true;
             Note?.Invoke(mouth
-                ? $"{Who()}: two fingers go into {Where()}, {2f * half * 100f:F1} cm across together; the mouth closes round them and sucks as they draw back"
+                ? $"{Who()}: two fingers go into {Where()}, {2f * half * 100f:F1} cm across together; the mouth opens a little for them and holds still"
                 : $"{Who()}: two fingers go into {Where()}, {2f * half * 100f:F1} cm across together, {(act.FingerHeld <= 0f ? $"held {-act.FingerHeld * 100f:F1} cm below" : $"held {act.FingerHeld * 100f:F1} cm above")} the clitoris; it opens for them as for a thin plug");
         }
     }

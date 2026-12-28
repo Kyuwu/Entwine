@@ -7,11 +7,8 @@ using System.Text;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// What is known of the animation files, kept on disk so that each is opened once: by its place, size and date and the bones it was looked at with, and how two of them fit by their
-/// content, and which folder they are in. A file that is new or changed is simply not found, and neither is one that was seen on another skeleton than the player has now. Whatever is wrong
-/// with the kept file, it is as if there was none.
-/// </summary>
+/// <summary> What is known of the animation files, kept on disk so that each is opened once. A file that is new, changed,
+/// or was looked at with another skeleton counts as unknown, and so does everything in a damaged list. </summary>
 internal sealed class AnimIndex(string path)
 {
     /// <summary> At the front of the file. It changes when the numbers are made another way. </summary>

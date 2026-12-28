@@ -338,9 +338,8 @@ internal sealed partial class LinkEngine
     /// <summary> How fast a hand goes along a shaft to count as stroking it, in metres a second. </summary>
     private const float SoloStrokes = 0.02f;
 
-    /// <summary> What a hand between the legs does whose fingers play there: they play, rubbing in front as much as in. A hold asked for above the clitoris rubs it and has
-    /// no finger in at all, and that is the hand at it, going by itself and by the pace, as much as two fingers in are. It only rests where its fingertips have not got
-    /// there for a while, so the body does not feel them. </summary>
+    /// <summary> What a hand between the user's own legs does when its fingers play there: they play, also when they only rub the clitoris.
+    /// It only rests when the fingertips have not reached it for a while. </summary>
     internal static SoloHand FingersPlay(ActRun act) => act.FingerShortSaid ? SoloHand.Rests : SoloHand.Fingers;
 
     /// <summary> What one body's hands do at another's private places (or its own) after the last step: the one that does the most. Fingers in a mouth are none of it. </summary>

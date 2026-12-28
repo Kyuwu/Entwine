@@ -18,7 +18,7 @@ internal enum SoundGroup
 /// <summary> Which sounds make up a moment: a hit is a body sound with weight under it when hard, a slide goes with each way of a stroke, a mouth has its own, and so has each pulse of a climax by where it lands. </summary>
 internal static class SoundRecipes
 {
-    public const string Soft = "thrust.soft", Wet = "thrust.wet", Hard = "thrust.hard", Dry = "thrust.dry", Sticky = "thrust.sticky", Low = "thrust.low";
+    public const string Soft = "thrust.soft", Wet = "thrust.wet", Hard = "thrust.hard", Dry = "thrust.dry", Sticky = "thrust.sticky", Low = "thrust.low", Slap = "slap";
     public const string SlideSlow = "slide.slow", SlideFast = "slide.fast", Enter = "enter";
     public const string MouthSoft = "mouth.soft", MouthWet = "mouth.wet", MouthHard = "mouth.hard", MouthDeep = "mouth.deep", MouthGag = "mouth.gag";
     public const string MouthIn = "mouth.in", MouthOut = "mouth.out", MouthSwallow = "mouth.swallow";
@@ -27,7 +27,7 @@ internal static class SoundRecipes
     /// <summary> Every category a recipe can name. </summary>
     public static readonly string[] All =
     [
-        Soft, Wet, Hard, Dry, Sticky, Low, SlideSlow, SlideFast, Enter,
+        Soft, Wet, Hard, Dry, Sticky, Low, Slap, SlideSlow, SlideFast, Enter,
         MouthSoft, MouthWet, MouthHard, MouthDeep, MouthGag, MouthIn, MouthOut, MouthSwallow,
         CumInside, CumFirst, CumLow, CumOutside, CumThroat, CumDrip,
     ];
@@ -35,7 +35,7 @@ internal static class SoundRecipes
     /// <summary> Which of the user's switches and volumes a category goes by. </summary>
     public static SoundGroup GroupOf(string pool)
         => pool == MouthGag ? SoundGroup.Gag
-            : pool.StartsWith("thrust", StringComparison.Ordinal) ? SoundGroup.Thrust
+            : pool == Slap || pool.StartsWith("thrust", StringComparison.Ordinal) ? SoundGroup.Thrust
             : pool.StartsWith("mouth", StringComparison.Ordinal) ? SoundGroup.Mouth
             : pool.StartsWith("cum", StringComparison.Ordinal) ? SoundGroup.Climax
             : SoundGroup.Slide;
@@ -145,6 +145,17 @@ internal static class SoundRecipes
             into[count++] = new SoundLayer(Low, 0.45f + 0.45f * weight, 1f, 1f);
         }
 
+        return count;
+    }
+
+    /// <summary> A hand that slaps: hard from 0 to 1. A hard one has weight under it. Says how many layers. </summary>
+    public static int SlapHit(float hard, Span<SoundLayer> into)
+    {
+        hard = float.IsFinite(hard) ? Math.Clamp(hard, 0f, 1f) : 0f;
+        var count = 0;
+        into[count++] = new SoundLayer(Slap, 0.5f + 0.5f * hard, hard, 1f);
+        if (hard >= HardFrom && into.Length > count)
+            into[count++] = new SoundLayer(Low, 0.4f * (hard - HardFrom) / (1f - HardFrom) + 0.15f, 1f, 1f);
         return count;
     }
 

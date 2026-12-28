@@ -1,6 +1,128 @@
 {
   "versions": [
     {
+      "number": "1.10.0.0",
+      "date": "December 28th 2026",
+      "tagline": "Lights, camera, action",
+      "sections": [
+        {
+          "title": "The good shot",
+          "picture": "1.10-shot",
+          "items": [
+            "New: a camera button beside Stop in the Animations tab. It shows what you play from where it shows best, not from behind your own back.",
+            "Every animation gets its own angle once you are in it.",
+            "Drag turns it, scroll goes nearer or further. Your movement keys do what they do in group pose, and draw weapon puts it back. You stay where you are meanwhile.",
+            "It goes on into group pose and out of it again.",
+            "It stops by itself: a moment after the animation, and in a fight, a cutscene or first person. Your own camera then has its zoom and tilt back.",
+            "You can give it a key on the Keys page of the settings, or type /entwine shot.",
+            "For videos: Shot drifts slowly, in the menu beside the search. Off from the start."
+          ]
+        },
+        {
+          "title": "Overview",
+          "picture": "1.10-overview",
+          "items": [
+            "New look: a big moving picture of what you play, with whom, and what goes on between you two.",
+            "You moved and it ended? It says so, and Play again starts the same one with the same person.",
+            "A pair who wants to play something with you shows up there too, with a small picture of it. Accept or Decline right there, or on the pop-up as before. Pair requests as well.",
+            "Everyone else near you is a small tile that says what they are doing. Two who play together share one. Click a tile for Animation, Sync, Adjust and more.",
+            "Your own Hands, Hug and Kiss are switches in one line.",
+            "Yellow words only when something doesn't get through, such as a pair with an older Entwine.",
+            "Nobody near? Call a companion from there with one click."
+          ]
+        },
+        {
+          "title": "Songs and lights",
+          "picture": "1.10-songs",
+          "items": [
+            "New: right-click an animation in the Animations tab, or click the small sign on its tile, to pick its song, lights or version. The sign is only there when there is something to pick.",
+            "It is the same setting as in Penumbra. Change it in one, and the other has it too. Only what matters for that animation is shown.",
+            "Entwine now plays what you picked. Until now it always took the first song and lights in the mod.",
+            "While a dance is on it begins again with the new song. What you play with a pair has it from the next time you two play it.",
+            "Pairs need the mod and this version to hear and see what you picked."
+          ]
+        },
+        {
+          "title": "Adjust",
+          "picture": "1.10-adjust",
+          "items": [
+            "New: pick who Adjust moves: them, you, or both of you as one. Also while an animation plays with a pair, where it only moved them until now.",
+            "Only the one you pick moves, on your pair's screen too. With a pair on an older version you two still fit each other the same, but may be drawn a little further along there.",
+            "Move yourself, and Forward is the way you face. Until now it was the way the other one faces.",
+            "Who moves is now on top of the arrows. While an animation plays, the numbers and Reset are about whoever you picked. Pick Both, and Reset puts everything back.",
+            "On Overview, one button opens and shuts its arrows. Beside it you read who was moved and how far."
+          ]
+        },
+        {
+          "title": "Hands and feet",
+          "items": [
+            "New: drag a hand or a foot from the ground, a wall or furniture onto somebody, on to the next one, and back onto things.",
+            "Point at a spot you cannot reach, and your hand or foot goes to the nearest one it does reach.",
+            "A hand or foot you left on somebody lets go for good once one of you moves out of its reach, as it does on a wall. Until now it kept going back. A companion's hand does the same.",
+            "Elbows and legs take a more natural way there."
+          ]
+        },
+        {
+          "title": "Slaps",
+          "adult": true,
+          "picture": "1.10-slaps",
+          "items": [
+            "Slaps are back. A click slaps butt, hips, chest and thighs, and pets everywhere else. A small hand beside the mark says when.",
+            "You hear it land, and what you slap jiggles for a while, the parts beside it a little too. How hard it is goes by How it feels.",
+            "A click, on the Touch tab, makes it always a pet or always a slap. You can also give that a key, or type /entwine slap.",
+            "It is only for two with adult content on, and pairs on an older version see a pat."
+          ]
+        },
+        {
+          "title": "It waits for you",
+          "adult": true,
+          "picture": "1.10-waits",
+          "items": [
+            "New: an animation for two starts standing still until one of you picks a place. The intimate menu opens with it. If the animation has it in already, it is in. Pick Outside and it waits just outside.",
+            "While it stands still, nobody makes a face for it or trembles yet, and toys wait too. That starts when it does.",
+            "After a final thrust it now rests until you press Again, and the two of you catch your breath meanwhile. It keeps going a tiny bit, in and back. Then it goes on slowly. Your pairs need this version to rest with you.",
+            "Pause on Outside, in the menu beside the search, turns the standing still off. With a pair you both need this version and the switch on."
+          ]
+        },
+        {
+          "title": "Intimate mode",
+          "adult": true,
+          "items": [
+            "The camera button is in the intimate menu too, beside the cross. It works in a round without an animation, and stops with that round.",
+            "The cross on the intimate menu now stops the animation and the camera too, not only the round. So do its key and /entwine intimate off.",
+            "Kept outside, a penis now rests against the body, as straight as the animation has it. Until now it was bent along the body and often went through it. Neither of you is moved for that.",
+            "A pull-out no longer slides one of you away either. Whoever stands or kneels draws the hips back as far as the legs let them, and only a little where that would take the whole back along. Hands and feet stay where the animation has them, and a hand resting on those hips goes with them.",
+            "Out of a mouth, the one whose mouth it is leans the head back when the other one cannot draw the hips. Where neither of you can, nobody moves and it rests in front."
+          ]
+        },
+        {
+          "title": "Small things",
+          "items": [
+            "Entwine in the server info bar says how many of your pairs are near you. Hover over it for their names. Its sign is new too: two linked rings."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            "Overview no longer says that your hugs are off when only From behind or Side by side is on.",
+          "Some mods have a version of an animation for each body. A few of them played one that was made for other bodies than yours. Now each of you gets your own.",
+            "A companion with Looks at me on now looks at you during an animation with you as well, when you are in front of its face. Until now it stared into the distance.",
+            "In an animation your eyes now find whom you target, as long as they are in front of your face and not right up against it. The head turns a little toward them from where the animation has it, and the eyes do the rest.",
+            "Until now the head could be pushed far out of its pose while the eyes looked past them. In group pose nobody is targeted for it, so there the head is the animation's again."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "adult": true,
+          "items": [
+            "Two fingers in a mouth go in between the lips and stay still. The mouth opens just a little for them.",
+            "With something in your mouth you look where the animation has you look, and for a moment after it, so the look does not come and go with every stroke. A companion that looks at you does the same.",
+            "Touching a penis follows its real shape: hands, feet and the line around it fit the skin and stop at the tip."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.9.2.1",
       "date": "December 27th 2026",
       "tagline": "Everyone means everyone",

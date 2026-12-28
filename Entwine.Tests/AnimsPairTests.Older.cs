@@ -48,7 +48,9 @@ internal static partial class AnimsPairTests
     {
         var (box, secret, now) = (new MemoryMailbox(), RandomNumberGenerator.GetBytes(32), 1_800_000_000_000L);
         PairSync Side(ToolsWire.Knows knows) => new(box, () => now, () => now) { Knows = knows };
-        var (newer, older) = (Side(ToolsWire.ThisBuild), Side(ToolsWire.Knows.None));
+        // As the plugin's own setup box: all this build knows but that it stands still outside, which only the live box says (PairService).
+        const ToolsWire.Knows Said = ToolsWire.ThisBuild & ~ToolsWire.Knows.Pauses;
+        var (newer, older) = (Side(Said), Side(ToolsWire.Knows.None));
         void Round()
         {
             newer.Update(Aria, "ENT1:hers", [Pair(Mira, secret)], DeviceA, [Mira]);
@@ -62,12 +64,12 @@ internal static partial class AnimsPairTests
         Round();
         Round();
         t.Check($"older: a setup box says what its Entwine knows ({older.KnowsOf(Aria)}), and one from before says nothing of it ({newer.KnowsOf(Mira)})",
-            older.KnowsOf(Aria) == ToolsWire.ThisBuild && newer.KnowsOf(Mira) == ToolsWire.Knows.None && newer.ReceivedOf(Mira) == "ENT1:his" && older.ReceivedOf(Aria) == "ENT1:hers");
+            older.KnowsOf(Aria) == Said && newer.KnowsOf(Mira) == ToolsWire.Knows.None && newer.ReceivedOf(Mira) == "ENT1:his" && older.ReceivedOf(Aria) == "ENT1:hers");
 
         var address = PairCrypto.BoxAddress(secret, Aria);
         var text = Encoding.UTF8.GetString(Plain(secret, Aria, address, box.Peek(MailKind.Box, address)!));
         var read = JsonSerializer.Deserialize<Sealed18>(text)!;
-        t.Check($"older: 1.8 reads the setup out of it as ever ({text.Length} letters, 7 of them for this)", read is { V: 1, From: Aria, Setup: "ENT1:hers", K: 0 } && text.Contains("\"N\":63"));
+        t.Check($"older: 1.8 reads the setup out of it as ever ({text.Length} letters, 8 of them for this)", read is { V: 1, From: Aria, Setup: "ENT1:hers", K: 0 } && text.Contains("\"N\":191"));
         var his = PairCrypto.BoxAddress(secret, Mira);
         t.Check("older: and a box that has nothing to say of it has not a letter more than before", !Encoding.UTF8.GetString(Plain(secret, Mira, his, box.Peek(MailKind.Box, his)!)).Contains("\"N\""));
 

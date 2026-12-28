@@ -7,12 +7,8 @@ using Entwine.Cum;
 
 namespace Entwine.Anims;
 
-/// <summary> hkaQuantizedAnimation: whole frames one after another, in which places and sizes are numbers of 16 bits between a lowest and a highest of their own, and turns are
-/// the three smallest parts of a quaternion in 48 bits. What does not move is written once, and what is as the skeleton rests is left out altogether: it is taken from the body.
-/// <para> The data begins with a header: its size, how much there is of each kind, where its lists begin, a byte per bone that says whether it is moved, then the lists.
-/// Numbers are named by where they are in the pose: twelve per bone (place, turn, size, four each), and turns by the fours. </para>
-/// <para> It was worked out from clips that mods have in this format and in a plain one as well, and people who read other games' clips came to the same. What was never seen
-/// in a mod is refused, not guessed. </para> </summary>
+/// <summary> Reads hkaQuantizedAnimation: whole frames, with places and sizes in 16 bits and turns in 48. What does not move is written once, or left to the skeleton.
+/// Worked out from clips that are also there in a plain format. Anything never seen in a mod is refused, not guessed. </summary>
 internal sealed class QuantizedTracks : IClipTracks
 {
     private const int FixedHeader = 40, PerBone = 12, Full = 0xFF;

@@ -132,7 +132,7 @@ internal sealed partial class ActInput
                 {
                     Of = of, Pinned = true, OnUser = string.Equals(hand.PinTo, plugin.Deformer.LocalName, StringComparison.Ordinal),
                     Owner = hand.PinTo, Place = hand.PinSpot, Right = right, Feet = false, Own = false,
-                    On = new System.Numerics.Vector2(hand.PinAcross, hand.PinAlong), Serial = ++serial,
+                    On = new System.Numerics.Vector2(hand.PinAcross, hand.PinAlong), Serial = ++serial, Waits = true,
                 });
         }
     }

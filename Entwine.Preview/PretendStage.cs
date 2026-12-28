@@ -161,11 +161,52 @@ internal sealed class PretendStage : IAnimStage
         Say();
     }
 
+    /// <summary> What the Overview tab reads besides: what ended and why, what a pair asks, and who of the others play one. </summary>
+    public AnimLast? Last { get; set; }
+    public float LastAgo { get; set; }
+    public string WhyNotAgain { get; set; } = string.Empty;
+    public AnimAsk? Asks { get; set; }
+    public float AskLeft { get; set; } = 24f;
+    public IReadOnlyList<AnimCouple> Couples { get; set; } = [];
+
+    /// <summary> What plays is over, for this reason; empty for the user's own doing. </summary>
+    public void Ends(string why)
+    {
+        var (tile, person) = (Now!, With);
+        (Last, LastAgo) = (new AnimLast(AnimPicture.Of(tile), tile.Solo ? AnimPerson.Nobody : person, why, Mine(tile), Gives(tile)), 3f);
+        (Now, State) = (null, AnimState.Nothing);
+        Say();
+    }
+
+    public void Again()
+    {
+        Asked.Add("again");
+        if (Last?.Picture.Tile is { } tile)
+            Play(tile);
+    }
+
+    public void Answer(bool yes)
+    {
+        Asked.Add(yes ? "yes" : "no");
+        Asks = null;
+    }
+
     public void Swap()
     {
         Asked.Add("swap");
         if (Now != null && !swapped.Remove(Now.Id))
             swapped.Add(Now.Id);
+    }
+
+    /// <summary> What can be picked, by the name of a tile, and what a click on an option is answered with. </summary>
+    public readonly Dictionary<string, TileChoice> Picks = new(StringComparer.Ordinal);
+    public Func<AnimTile, AnimSetting, AnimOption, string> Picking { get; set; } = (_, _, _) => string.Empty;
+    public TileChoice? Choices(AnimTile tile) => Picks.GetValueOrDefault(tile.Name);
+
+    public string Pick(AnimTile tile, AnimSetting setting, AnimOption option)
+    {
+        Asked.Add($"pick {setting.Name} > {option.Name} of {tile.Name}");
+        return Picking(tile, setting, option);
     }
 
     public bool Loved(AnimTile tile) => hearts.Contains(tile.Name);
@@ -186,10 +227,8 @@ internal sealed class PretendStage : IAnimStage
         : State == AnimState.Waiting ? $"Waiting for {With.First}"
         : now.Solo || With.Joins == AnimJoins.Alone ? now.Name : $"{now.Name} with {With.Name}";
 
-    /// <summary>
-    /// The animations out of the mods on this computer that may be seen in a picture: everyday ones by their names, and whose clips leave alone what an everyday one does. Nothing else is
-    /// drawn, whatever it is called. Reads the mods, and keeps the previews next to the program. Empty where there are no mods.
-    /// </summary>
+    /// <summary> The everyday animations out of the mods on this computer, for pictures. Anything that could be for adults is left out, whatever its name.
+    /// Only reads the mods. Empty where there are none. </summary>
     public static (AnimTile Tile, IReadOnlyList<PreviewClip> Clips)[] Everyday(string mods)
     {
         if (!Directory.Exists(mods))

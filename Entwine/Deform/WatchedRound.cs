@@ -3,9 +3,8 @@ using Entwine.Companions;
 
 namespace Entwine.Deform;
 
-/// <summary> What somebody who is in a round says of it to the pairs near them who are not in it (kind 24): the same as the two say to each other (<see cref="IntimateWire"/>), and with
-/// it what only their own screen knows: that it is they who give, that it is pulled out, that the hips rock by themselves, and who it is with, named as a hand on a third one is.
-/// Plugins from before skip it. It never begins a round anywhere: whoever reads it only shows the body of whoever wrote it. </summary>
+/// <summary> What somebody in a round tells the pairs near who are not in it (kind 24): what the two tell each other, plus who gives,
+/// whether it is pulled out, whether the hips rock, and with whom. It never begins a round; it only shows on the body of who sent it. </summary>
 internal static class RoundWire
 {
     public const byte Kind = 24, Version = 1;
@@ -33,17 +32,26 @@ internal static class RoundWire
         /// <summary> Sync keeps their looping animation in step with that of whoever they are with, on their own screen: by itself in a round, or since a press. </summary>
         InStep = 32,
 
+        /// <summary> Their last thrust is on, and where it ends the two rest after the climax until they go on (since 1.10.0). An Entwine from before says nothing of it: there the animation
+        /// goes on slowly. </summary>
+        Rests = 64,
+
         /// <summary> Alone, no hand of theirs has the pace: their looping animation goes by it, as on their own screen. </summary>
         Loops = 128,
 
-        All = Gives | Out | Rocks | Thrusts | Alone | InStep | Loops,
+        All = Gives | Out | Rocks | Thrusts | Alone | InStep | Rests | Loops,
     }
+
+    /// <summary> Byte 29 (1.10.0): their animation stands still outside until one of the two picks a place. An Entwine from before reads nothing from this number: there the animation goes on. </summary>
+    private const byte PausedMark = 4;
 
     public static void Write(Span<byte> record, IntimateWire.Says says, in IntimateShared flow, Has has, uint with)
     {
-        // Of the hips those who watch are told in Has.Rocks: byte 29 stays 0 here.
-        IntimateWire.Write(record, says, flow with { SyncNumber = 0, SyncAgo = 0, RisingIn = 0, KnowsFinish = true, SaysRock = false, Rocks = false }, default);
+        // Of the hips those who watch are told in Has.Rocks: byte 29 says nothing of them here.
+        IntimateWire.Write(record, says, flow with { SyncNumber = 0, SyncAgo = 0, RisingIn = 0, KnowsFinish = true, SaysRock = false, Rocks = false, Rests = false, Paused = false }, default);
         (record[4], record[8], record[9]) = (Kind, (byte)has, Version);
+        if (flow.Paused)
+            record[29] = PausedMark;
         (record[15], record[20], record[21], record[22]) = ((byte)with, (byte)(with >> 8), (byte)(with >> 16), (byte)(with >> 24));
     }
 
@@ -61,6 +69,7 @@ internal static class RoundWire
         if (!IntimateWire.TryRead(plain, out says, out flow, out _))
             return false;
 
+        flow = flow with { Paused = record[29] == PausedMark };
         (has, with) = ((Has)record[8] & Has.All, (uint)(record[15] | record[20] << 8 | record[21] << 16 | record[22] << 24));
         return true;
     }
@@ -109,6 +118,9 @@ internal sealed class WatchedRound
     public SocketPick Pick { get; private set; }
     public FinishAim Aim { get; private set; }
 
+    /// <summary> Their animation stands still outside until one of the two picks a place, by their word. </summary>
+    public bool Paused { get; private set; }
+
     /// <summary> What is heard of it on this screen (Deformer.RoundSounds): made with the round, gone with it. </summary>
     public Sound.RoundVoice Voice { get; } = new();
 
@@ -124,12 +136,11 @@ internal sealed class WatchedRound
             return;
 
         flow.Follow(said, saidAt);
-        (Has, Pick, Aim, WithIndex, WithId) = (has, said.Socket, said.Aim, withIndex, withId);
+        (Has, Pick, Aim, Paused, WithIndex, WithId) = (has, said.Socket, said.Aim, said.Paused, withIndex, withId);
     }
 
-    /// <summary> One frame. What their body shows, and whether their plug is kept out now. False once nothing of it is left. </summary>
-    /// <param name="mouth"> It is a mouth they are with: Outside holds nothing out there. </param>
-    /// <param name="allowed"> This screen shows such things at all right now. </param>
+    /// <summary> One frame: what their body shows, and whether their plug is kept out now. False once nothing is left of it.
+    /// "mouth": they are with a mouth, where Outside does nothing. "allowed": this screen shows such things right now. </summary>
     public bool Step(long now, float dt, bool mouth, bool allowed, out ClimaxBody body, out bool keepsOut)
     {
         var heard = on && heardAt != long.MinValue && now - heardAt <= Kept;
@@ -172,7 +183,8 @@ internal sealed class WatchedRound
         var times = Times = flow.Times(now);
         var pulled = (Has & RoundWire.Has.Out) != 0 && (times.Phase is IntimatePhase.Climax or IntimatePhase.After
             || ((times.Phase == IntimatePhase.Build || (times.Phase == IntimatePhase.Flow && times.Leading)) && times.StageLength - times.StageTime <= IntimateState.PullOutLead));
-        keepsOut = goes && gives && ((Pick == SocketPick.Outside && !mouth) || pulled);
+        // Standing still with nothing picked yet it is where the animation has it; kept out only while Outside is picked, or pulled out.
+        keepsOut = goes && gives && ((Pick == SocketPick.Outside && (Paused || !mouth)) || pulled);
         return true;
     }
 }

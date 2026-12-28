@@ -226,6 +226,25 @@ internal static class Expressions
         new("j_f_ago", Vector3.Zero, 7f),
     ]);
 
+    /// <summary> The face of who is worn out after a climax: heavy lids, brows up in the middle, the mouth hanging open. </summary>
+    public static readonly Expression Spent = new("spent", "Worn out", "Eyes half closed, inner brows up, mouth hanging open.",
+    [
+        new("j_f_mabup_01_{s}", new Vector3(0f, -0.0024f, 0f)),
+        new("j_f_mabdn_01_{s}", new Vector3(0f, 0.0004f, 0f)),
+        new("j_f_mmayu_{s}", new Vector3(-0.0003f, 0.0019f, 0f)),
+        new("j_f_mayu_{s}", new Vector3(0f, -0.0004f, 0f)),
+        new("j_f_uslip_{s}", new Vector3(0f, -0.0003f, 0f)),
+        new("j_f_dslip_{s}", new Vector3(0f, -0.0005f, 0f)),
+        new("j_f_ago", Vector3.Zero, 6f),
+    ]);
+
+    /// <summary> And how much further the mouth goes with the breath, in at it and out of it. </summary>
+    public static readonly Expression Huff = new("huff", "Out of breath", "The mouth opens for the breath.",
+    [
+        new("j_f_ulip_01_{s}", new Vector3(0f, 0.0006f, 0f)),
+        new("j_f_ago", Vector3.Zero, 5.5f),
+    ]);
+
     /// <summary> The face a character makes while something is in it; null for none, or with its faces off. </summary>
     public static Expression? During(CharacterSetup setup) => setup.Faces ? Find(setup.Expression) : null;
 

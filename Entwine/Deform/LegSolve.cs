@@ -61,10 +61,32 @@ internal struct LegFrame
     /// <summary> How much further than usual the toes may come up, in radians: of a foot that carries a body down on its hands. </summary>
     public float DorsiMore;
 
+    /// <summary> How far past what a leg usually does the animation itself has it, in radians (see LegSolve.AsAnimated): kneeling astride somebody a thigh is turned in and a knee folded
+    /// further than that, and the leg may always be where it is. </summary>
+    public float BendMore, FlexMore, BackMore, OutMore, InMore;
+
     /// <summary> The other leg as it is now (hip, knee, the knee piece's end, ankle, the middle of its sole), and how near each of this leg's points may come to it (see LegSolve.SetOther). </summary>
     public LegPoints Other;
     public LegRoom Room;
     public bool HasOther;
+
+    /// <summary> Pieces of somebody else's body the leg goes round where it can with its sole where it is to be: both ends of each, how many there are, and how near each of the leg's points
+    /// may come to each (see LegSolve.SetBodies). </summary>
+    public LegBodyEnds BodyEnds;
+    public LegBodyRoom BodyRoom;
+    public int Bodies;
+}
+
+[InlineArray(2 * LegSolve.BodyMost)]
+internal struct LegBodyEnds
+{
+    private Vector3 first;
+}
+
+[InlineArray(LegSolve.ClearPoints * LegSolve.BodyMost)]
+internal struct LegBodyRoom
+{
+    private float first;
 }
 
 [InlineArray(5)]
@@ -99,16 +121,16 @@ internal static class LegSolve
     private const float Degree = MathF.PI / 180f;
 
     /// <summary> How far the knee bends at the most, in radians. </summary>
-    public const float BendMost = 140f * Degree;
+    public const float BendMost = 150f * Degree;
 
     /// <summary> How far the thigh goes forward and up at the most: with the knee straight, and with it bent by <see cref="FlexFullFrom"/> or more. </summary>
-    public const float FlexStraight = 90f * Degree, FlexMost = 125f * Degree, FlexFullFrom = 60f * Degree;
+    public const float FlexStraight = 90f * Degree, FlexMost = 130f * Degree, FlexFullFrom = 60f * Degree;
 
     /// <summary> How far the thigh goes back and in across the body at the most; and out to the side, rising evenly from the thigh back to it forward by <see cref="OutFullFrom"/> or more. </summary>
-    public const float BackMost = 20f * Degree, InMost = 22f * Degree, OutDown = 45f * Degree, OutMost = 60f * Degree, OutFullFrom = 90f * Degree;
+    public const float BackMost = 25f * Degree, InMost = 30f * Degree, OutDown = 50f * Degree, OutMost = 75f * Degree, OutFullFrom = 90f * Degree;
 
     /// <summary> How far the thigh turns about itself from how the animation has it, either way; and in all, out and in. </summary>
-    public const float RollFree = 45f * Degree, RollOutMost = 50f * Degree, RollInMost = 40f * Degree;
+    public const float RollFree = 75f * Degree, RollOutMost = 60f * Degree, RollInMost = 45f * Degree;
 
     /// <summary> How far the ankle turns: toes up, toes down, the foot turned in or out, and tilted onto its edge. </summary>
     public const float DorsiMost = 25f * Degree, PlantarMost = 50f * Degree, TurnMost = 15f * Degree, TiltMost = 25f * Degree;
@@ -287,30 +309,38 @@ internal static class LegSolve
         return (pitch, turn, 2f * MathF.Atan2(rest.Z, rest.W));
     }
 
+    /// <summary> Lets a leg go as far as the animation has it, whatever that is, on top of what a leg usually does. </summary>
+    public static void AsAnimated(ref LegFrame f)
+    {
+        ref readonly var was = ref f.Was;
+        f.BendMore = MathF.Max(was.Bend - BendMost, 0f);
+        f.FlexMore = MathF.Max(was.Flex - FlexLimit(was.Bend), 0f);
+        f.BackMore = MathF.Max(-was.Flex - BackMost, 0f);
+        f.OutMore = MathF.Max(was.Out - OutLimit(was.Flex), 0f);
+        f.InMore = MathF.Max(-was.Out - InMost, 0f);
+        (f.RollLow, f.RollHigh) = RollRange(was.Roll);
+    }
+
     /// <summary> Brings angles within what the hip, knee and ankle do. </summary>
     public static void Within(in LegFrame f, ref LegAngles a)
     {
-        a.Bend = Math.Clamp(a.Bend, 0f, BendMost);
-        a.Flex = Math.Clamp(a.Flex, -BackMost, FlexLimit(a.Bend));
-        a.Out = Math.Clamp(a.Out, -InMost, OutLimit(a.Flex));
+        a.Bend = Math.Clamp(a.Bend, 0f, BendMost + f.BendMore);
+        a.Flex = Math.Clamp(a.Flex, -BackMost - f.BackMore, FlexLimit(a.Bend) + f.FlexMore);
+        a.Out = Math.Clamp(a.Out, -InMost - f.InMore, OutLimit(a.Flex) + f.OutMore);
         a.Roll = Math.Clamp(a.Roll, f.RollLow, f.RollHigh);
         a.Pitch = Math.Clamp(a.Pitch, -DorsiMost - f.DorsiMore, PlantarMost);
         a.Turn = Math.Clamp(a.Turn, -TurnMost, TurnMost);
         a.Tilt = Math.Clamp(a.Tilt, -TiltMost, TiltMost);
     }
 
-    /// <summary> How far the thigh may turn about itself, from the animation's own turn. </summary>
+    /// <summary> How far the thigh may turn about itself: so far from the animation's own turn and within what a hip does, and always as far as the animation has it. </summary>
     public static (float Low, float High) RollRange(float was)
-    {
-        var (low, high) = (MathF.Max(was - RollFree, -RollInMost), MathF.Min(was + RollFree, RollOutMost));
-        if (low > high)
-            low = high = Math.Clamp(was, -RollInMost, RollOutMost);
-        return (low, high);
-    }
+        => (MathF.Min(MathF.Max(was - RollFree, -RollInMost), was), MathF.Max(MathF.Min(was + RollFree, RollOutMost), was));
 
-    private static float Low(in LegFrame f, int i) => i switch { 0 => -BackMost, 1 => -InMost, 2 => f.RollLow, _ => 0f };
+    private static float Low(in LegFrame f, int i) => i switch { 0 => -BackMost - f.BackMore, 1 => -InMost - f.InMore, 2 => f.RollLow, _ => 0f };
 
-    private static float High(in LegFrame f, in LegAngles a, int i) => i switch { 0 => FlexLimit(a.Bend), 1 => OutLimit(a.Flex), 2 => f.RollHigh, _ => BendMost };
+    private static float High(in LegFrame f, in LegAngles a, int i)
+        => i switch { 0 => FlexLimit(a.Bend) + f.FlexMore, 1 => OutLimit(a.Flex) + f.OutMore, 2 => f.RollHigh, _ => BendMost + f.BendMore };
 
     /// <summary> How much a miss of the sole's place, its facing and its toes counts, against the thigh turned from the animation's way: a millimetre-scale place, a tenth of a turn for the rest. </summary>
     private const float PlaceSpread = 0.001f, SoleSpread = 0.2f, ToesSpread = 0.5f, RollSpread = 0.8f;
@@ -381,16 +411,64 @@ internal static class LegSolve
         return nearest;
     }
 
-    /// <summary> Sets the other leg (hip, knee, the knee piece's end, ankle, the middle of its sole): this leg's points keep about two legs' thickness from it, or as far as the animation has them when that is nearer. </summary>
+    /// <summary> How far the toes are past the middle of the sole, as a share of how far that is before the ankle. </summary>
+    private const float ToesOn = 0.6f;
+
+    /// <summary> Sets the other leg (hip, knee, the knee piece's end, ankle, the middle of its sole; its foot goes on from there to the toes): this leg's points keep about two legs' thickness from it, or as far as the animation has them when that is nearer. </summary>
     public static void SetOther(ref LegFrame f, ReadOnlySpan<Vector3> other)
     {
         for (var i = 0; i < 5; i++)
             f.Other[i] = other[i];
+        f.Other[4] += OffLine(other[4] - other[3], UnitOr(other[3] - other[2], Vector3.UnitY)) * ToesOn;
         f.HasOther = true;
         Ways(f, f.Was, out var thigh, out var piece, out var shin, out _);
         var length = f.Thigh + f.Piece + f.Shin;
         for (var i = 0; i < ClearPoints; i++)
             f.Room[i] = MathF.Max(0f, MathF.Min(Clear[i].Room * length, FromOther(f, ClearPoint(f, i, thigh, piece, shin)) - 0.006f * length));
+    }
+
+    /// <summary> How many pieces of bodies a leg goes round at the most: its own trunk, and of somebody else trunk, head, and both legs in two each. </summary>
+    public const int BodyMost = 7;
+
+    /// <summary> How much going into somebody else's body counts: less than a miss of the sole's place, which stays where it is; only the way the knee goes gives way. </summary>
+    private const float BodySpread = 0.004f;
+
+    /// <summary> Sets the pieces of somebody else's body: this leg's points keep about its own thickness from them, or as far as the animation has them when that is nearer. </summary>
+    public static void SetBodies(ref LegFrame f, ReadOnlySpan<(Vector3 A, Vector3 B, float Radius)> pieces)
+    {
+        f.Bodies = Math.Min(pieces.Length, BodyMost);
+        if (f.Bodies == 0)
+            return;
+
+        Ways(f, f.Was, out var thigh, out var piece, out var shin, out _);
+        var length = f.Thigh + f.Piece + f.Shin;
+        for (var b = 0; b < f.Bodies; b++)
+        {
+            var (from, to, radius) = pieces[b];
+            (f.BodyEnds[2 * b], f.BodyEnds[2 * b + 1]) = (from, to);
+            for (var i = 0; i < ClearPoints; i++)
+                f.BodyRoom[b * ClearPoints + i] = MathF.Max(0f, MathF.Min(radius + 0.4f * Clear[i].Room * length, OffPiece(ClearPoint(f, i, thigh, piece, shin), from, to) - 0.006f * length));
+        }
+    }
+
+    private static float OffPiece(Vector3 point, Vector3 a, Vector3 b)
+    {
+        var ab = b - a;
+        var along = ab.LengthSquared() > 1e-10f ? Math.Clamp(Vector3.Dot(point - a, ab) / ab.LengthSquared(), 0f, 1f) : 0f;
+        return Vector3.Distance(point, a + ab * along);
+    }
+
+    /// <summary> How far a point of the leg is too near to somebody else's body, at the most. </summary>
+    private static float IntoBodies(in LegFrame f, int i, Vector3 point)
+    {
+        var most = 0f;
+        for (var b = 0; b < f.Bodies; b++)
+        {
+            if (f.BodyRoom[b * ClearPoints + i] is > 0f and var room)
+                most = MathF.Max(most, room - OffPiece(point, f.BodyEnds[2 * b], f.BodyEnds[2 * b + 1]));
+        }
+
+        return most;
     }
 
     /// <summary> How far the leg goes into the other one at these angles at the most, in model units. </summary>
@@ -421,10 +499,8 @@ internal static class LegSolve
     /// <summary> How a leg is tried round the other one: so much further out to its own side, so much further up, in degrees; and how far the knee is bent then (none: as much as at either end). </summary>
     private static readonly float[] RoundOut = [0f, 8f, 16f, 26f, 36f], RoundUp = [0f, 20f, 40f], RoundBend = [-1f, 45f, 12f];
 
-    /// <summary> Where a leg goes next on its way to <paramref name="to"/>: straight there where the other leg is not between, going no <paramref name="deeper"/> into it anywhere; else by up to
-    /// two places first: forward on its own side and then over, to its side before that, or up on its own side and across from there. The way it is on is kept while it is good. </summary>
-    /// <param name="search"> Whether a new way is looked for when that one is not. </param>
-    /// <param name="blocked"> The other leg is between and there is no way round that was found. </param>
+    /// <summary> Where a leg goes next on its way to "to": straight there, or round the other leg by up to two places. It keeps a way that is still good.
+    /// "search": look for a new one if it is not. "blocked": the other leg is between and no way round was found. </summary>
     public static LegAngles WayRound(in LegFrame f, in LegAngles from, in LegAngles to, float deeper, ref LegWay way, bool search, out bool blocked)
     {
         blocked = false;
@@ -561,7 +637,7 @@ internal static class LegSolve
         at[4] = at[3] + Vector3.Transform(f.InFoot, foot);
     }
 
-    private const int Misses = 6 + ClearPoints;
+    private const int MissesAlone = 6 + ClearPoints, MissesMost = MissesAlone + ClearPoints;
 
     /// <summary> How far off the goal the leg is at these angles, each miss over how much it counts; and the angles with the ankle's own. </summary>
     private static LegAngles Miss(in LegFrame f, in LegGoal goal, LegAngles a, Span<float> miss)
@@ -577,7 +653,13 @@ internal static class LegSolve
         miss[4] = ankle.SoleOff * goal.Facing / SoleSpread;
         miss[5] = ankle.ToesOff * goal.Facing / ToesSpread;
         for (var i = 0; i < ClearPoints; i++)
-            miss[6 + i] = f.HasOther ? MathF.Max(0f, f.Room[i] - FromOther(f, ClearPoint(f, i, thigh, piece, shin))) / ClearSpread : 0f;
+        {
+            var point = ClearPoint(f, i, thigh, piece, shin);
+            miss[6 + i] = f.HasOther ? MathF.Max(0f, f.Room[i] - FromOther(f, point)) / ClearSpread : 0f;
+            if (miss.Length > MissesAlone)
+                miss[MissesAlone + i] = IntoBodies(f, i, point) / BodySpread;
+        }
+
         return a;
     }
 
@@ -592,7 +674,8 @@ internal static class LegSolve
     /// <summary> A leg's angles for a goal: the nearest the leg gets to it within what its joints do, from <paramref name="start"/>; with how far the sole stays from its place (model units, and as far again as the leg goes into the other one at the most) and how far off the goal the leg is in all. </summary>
     public static (LegAngles Angles, float Short, float Cost) Solve(in LegFrame f, in LegGoal goal, LegAngles start, int rounds)
     {
-        Span<float> miss = stackalloc float[Misses], tried = stackalloc float[Misses], jacobian = stackalloc float[Misses * 4];
+        var misses = f.Bodies > 0 ? MissesMost : MissesAlone;
+        Span<float> miss = stackalloc float[misses], tried = stackalloc float[misses], jacobian = stackalloc float[misses * 4];
         Span<double> normal = stackalloc double[16], gradient = stackalloc double[4], step = stackalloc double[4];
         Span<bool> free = stackalloc bool[4];
         Within(f, ref start);
@@ -608,20 +691,20 @@ internal static class LegSolve
                 var moved = at;
                 moved[k] += h;
                 Miss(f, goal, moved, tried);
-                for (var m = 0; m < Misses; m++)
+                for (var m = 0; m < misses; m++)
                     jacobian[m * 4 + k] = (tried[m] - miss[m]) / h;
             }
 
             for (var i = 0; i < 4; i++)
             {
                 double g = 0;
-                for (var m = 0; m < Misses; m++)
+                for (var m = 0; m < misses; m++)
                     g += jacobian[m * 4 + i] * miss[m];
                 gradient[i] = g;
                 for (var j = 0; j < 4; j++)
                 {
                     double sum = 0;
-                    for (var m = 0; m < Misses; m++)
+                    for (var m = 0; m < misses; m++)
                         sum += jacobian[m * 4 + i] * jacobian[m * 4 + j];
                     normal[i * 4 + j] = sum;
                 }

@@ -3,10 +3,8 @@ using Entwine.Deform;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// One for the user alone, a dance or a pose: it plays on them where they stand or sit, whoever is picked on top, and nobody has to say yes. In a dance a companion that is picked and out does the
-/// same on its own spot, by the same clock. Nobody is summoned or put anywhere for it, and pairs see nothing of it and are told nothing. It ends as all others do.
-/// </summary>
+/// <summary> An animation for the user alone, where they stand or sit. Nobody has to say yes.
+/// In a dance the picked companion does the same on its own spot. Nobody is summoned or moved for it. </summary>
 internal sealed partial class AnimService
 {
     private const string NotThisBody = "Not for your body.";

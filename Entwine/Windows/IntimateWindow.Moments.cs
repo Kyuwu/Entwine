@@ -93,7 +93,7 @@ internal sealed partial class IntimateWindow
 
     private void DrawMoments()
     {
-        SoundsAt = StayAt = SyncAt = LineUpAt = FoldAt = CumAt = PushOutAt = EndAt = SlowerAt = FasterAt = AimAt = PullAt = DropAt = BackAt = TakeOutAt = HereAt = FriendHereAt = Vector2.Zero;
+        SoundsAt = StayAt = ShotAt = SyncAt = LineUpAt = FoldAt = CumAt = PushOutAt = EndAt = SlowerAt = FasterAt = AimAt = PullAt = DropAt = BackAt = TakeOutAt = HereAt = FriendHereAt = Vector2.Zero;
         FriendDepthFrom = FriendDepthTo = Vector2.Zero;
         Array.Clear(PaceAt);
         Array.Clear(PlaceAt);
@@ -148,19 +148,23 @@ internal sealed partial class IntimateWindow
         if (!view.Solo)
             list.AddCircleFilled(new Vector2(min.X + 4f * S, min.Y + frame * 0.5f), 3f * S, Theme.U32(asks ? Theme.Bad : view.InStep ? Theme.Good : Theme.Faint), 12);
         NoteShown = asks ? string.Empty : SlimNote();
-        var free = width - frame - dot - 6f * S;
+        // The shot, and a little more room before the cross.
+        var buttons = frame * 2f + 3f * S;
+        var free = width - buttons - dot - 6f * S;
         NameShown = Ui.Fit(asks ? view.Solo ? EndSureSolo : EndSure : view.Solo ? SoloName : view.Partner, NoteShown.Length > 0 ? MathF.Min(free, 96f * S) : free);
         PaceShown = view.Solo ? view.OnlyHere ? SoloHere : SoloSeen : view.InStep ? SharedPace : OwnPace;
         list.AddText(new Vector2(min.X + dot, MathF.Round(min.Y + (frame - line) * 0.5f)), Theme.U32(asks ? Theme.Bad : Theme.Text), NameShown);
         if (NoteShown.Length > 0)
         {
             var after = dot + ImGui.CalcTextSize(NameShown).X + 9f * S;
-            list.AddText(new Vector2(MathF.Round(min.X + after), MathF.Round(min.Y + (frame - line) * 0.5f)), Theme.U32(Theme.Faint), Ui.Fit(NoteShown, width - frame - after - 6f * S));
+            list.AddText(new Vector2(MathF.Round(min.X + after), MathF.Round(min.Y + (frame - line) * 0.5f)), Theme.U32(Theme.Faint), Ui.Fit(NoteShown, width - buttons - after - 6f * S));
         }
 
-        ImGui.Dummy(new Vector2(width - frame - 4f * S, frame));
+        ImGui.Dummy(new Vector2(width - buttons - 4f * S, frame));
         if (ImGui.IsItemHovered())
             Ui.Tooltip(NoteShown.Length > 0 ? NoteShown : PaceShown + ".");
+        ImGui.SetCursorScreenPos(new Vector2(min.X + width - buttons, min.Y));
+        DrawShot("shot");
         ImGui.SetCursorScreenPos(new Vector2(min.X + width - frame, min.Y));
         DrawEnd("end");
         ImGui.PopStyleVar();
@@ -572,16 +576,6 @@ internal sealed partial class IntimateWindow
         ImGui.PopStyleVar();
     }
 
-    /// <summary> Adjust opens and shuts its arrows. Shut with nothing moved it is off again; moved, the two stay as they are and it stays lit. </summary>
-    private void SlimAdjust()
-    {
-        var (tools, line) = (view.Tools, view.Tools.LineUp);
-        var open = line.On && tools.NudgesOpen;
-        tools.NudgesOpen = !open;
-        if (open ? line.InAnimation || line.AtReal : !line.On)
-            line.Toggle?.Invoke();
-    }
-
     /// <summary> What the partner is in, or they are, is on the user's own body, so it is one row with the user's own places that friends go to. </summary>
     private bool OwnPlaces => view.RoleLine.EndsWith("Receiver: you", StringComparison.Ordinal);
 
@@ -823,11 +817,11 @@ internal sealed partial class IntimateWindow
             if (Switch("sync", min, each, FontAwesomeIcon.SyncAlt, "Sync", tools.SyncKeeps, going, why, out SyncAt, syncTurn))
                 tools.SwitchSync?.Invoke();
             if (Switch("adjust", min + new Vector2(each + gap, 0f), each, FontAwesomeIcon.ArrowsAlt, "Adjust", line.On, going && (line.May || line.On), !line.On ? line.ButtonTip() : !tools.NudgesOpen ? "Adjust is on. Opens its arrows." : line.InAnimation || line.AtReal ? "Shuts the arrows." : "Shuts the arrows. You stay as you are now; Reset puts you back.", out LineUpAt))
-                SlimAdjust();
+                tools.OpenAdjust();
         }
 
         var cannot = view.StayNote.Length > 0 && !view.Stay;
-        if (Switch("stay", new Vector2(min.X + width - each, min.Y), each, view.Stay ? FontAwesomeIcon.Lock : FontAwesomeIcon.LockOpen, "Stay", view.Stay, !cannot, cannot ? StayCannotTip + view.StayNote + "." : view.Stay ? StayOnTip : StayTip, out StayAt))
+        if (Switch("stay", new Vector2(min.X + width - each, min.Y), each, view.Stay ? FontAwesomeIcon.Lock : FontAwesomeIcon.LockOpen, "Stay", view.Stay, !cannot, cannot ? StayCannotTip + view.StayNote + "." : StayWords, out StayAt))
         {
             view.Stay = !view.Stay;
             view.SetStay?.Invoke(view.Stay);
@@ -843,9 +837,10 @@ internal sealed partial class IntimateWindow
     {
         var letGo = !view.ToolNoteFresh ? view.ToolNote : string.Empty;
         return view.Stage is IntimateStage.Climax ? string.Empty
-            : view.SocketNote.Length > 0 ? view.SocketNote
+            : view.SocketNoteFresh && view.SocketNote.Length > 0 ? view.SocketNote
             : view.ToolNoteFresh && view.ToolNote.Length > 0 ? view.ToolNote
             : view.AutoRising && view.AutoNote.Length > 0 ? view.AutoNote
+            : view.SocketNote.Length > 0 ? view.SocketNote
             : letGo.Length > 0 ? letGo
             : view.Note.Length > 0 ? view.Note
             : view.AutoNote.Length > 0 ? view.AutoNote

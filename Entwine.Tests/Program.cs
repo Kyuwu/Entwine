@@ -168,6 +168,9 @@ if (args is ["orbiter-models", var modelsFolder])
 if (args is ["anims-facts", var factsTo])
     return AnimsFacts.Run(factsTo);
 
+if (args is ["anims-choices", var choicesTo, ..])
+    return AnimChoiceTests.Probe(choicesTo, args.Length > 2 ? args[2] : null);
+
 if (args is ["anims-library", var libraryTo, ..])
     return AnimsLibrary.Run(libraryTo, args.Length > 2 ? args[2] : "library");
 
@@ -178,6 +181,9 @@ if (args is ["anims-solo", var soloTo, ..])
 
 if (args is ["anims-makes", "facts", var factsOf])
     return AnimsMakes.Facts(factsOf);
+
+if (args is ["anims-makes", "for", var forOf])
+    return AnimsMakes.For(forOf);
 
 if (args is ["anims-makes", "send", var sendTo])
     return AnimsMakes.Send(sendTo);
@@ -233,8 +239,34 @@ if (args is ["anims-play", "open", var openOf])
 if (args is ["anims-play", "look", var lookOf, var lookTo, ..])
     return EnteringTests.AnimsLook(lookOf, lookTo, args.Length > 4 ? int.Parse(args[4]) : 3);
 
+if (args is ["anims-pullout", var pulledOf, ..])
+    return EnteringTests.AnimsPullOut(pulledOf, args[2..]);
+if (args is ["anims-look", var gazeOf, ..])
+    return EnteringTests.AnimsLook(gazeOf, args[2..]);
+
+if (args is ["anims-keptout", var keptOf, ..])
+    return EnteringTests.AnimsKeptOut(keptOf, args[2..]);
+
+if (args is ["anims-play", "out", var outOf, ..])
+    return AnimsPlay.Outs(outOf, args.Length > 3 ? int.Parse(args[3]) : 40);
+
 if (args is ["anims-play", "cold"])
     return AnimsPlayTests.Cold();
+
+if (args is ["touch-anims", var touchOf, var touchIn, ..])
+    return EnteringTests.TouchInAnims(touchOf, touchIn, args[3..]);
+
+if (args is ["touch-list", var listOf, var listIn, var listTo, ..])
+    return EnteringTests.TouchList(listOf, listIn, listTo, args[4..]);
+
+if (args is ["slap-saved", var slapIn, ..])
+    return EnteringTests.SlapOnSaved(slapIn, args[2..]);
+
+if (args is ["touch-tries", var triesOf, var triesIn, ..])
+    return EnteringTests.TouchTries(triesOf, triesIn, args[3..]);
+
+if (args is ["shots-seen", var shotsOf, ..])
+    return ShotLookProbe.Run(shotsOf, args[2..]);
 
 if (args is ["anims-play", "shifts", var shiftsOf])
     return AnimsPlay.Shifts(shiftsOf);
@@ -248,8 +280,10 @@ if (args.Contains("only"))
     var only = new T { ShowPasses = args.Contains("all") };
     switch (which)
     {
+        case "choices": AnimChoiceTests.Run(only); break;
         case "fold": ShoulderFoldTests.Run(only); break;
         case "acts": ActTests.Run(only); break;
+        case "slap": SlapTests.Run(only); break;
         case "feet": FeetTests.Run(only); break;
         case "footacts": FootActTests.Run(only); break;
         case "pairlive": PairLiveTests.Run(only); break;
@@ -311,6 +345,7 @@ if (args.Contains("only"))
         case "fingermouth": EnteringTests.RunFingerMouth(only); break;
         case "finish": FinishTests.Run(only); break;
         case "outside": EnteringTests.RunOutside(only); break;
+        case "standsout": AnimsPlayTests.RunStandsOut(only); AnimsPairTests.RunGoesFrom(only); break;
         case "companions": CompanionTests.Run(only); break;
         case "paircompanions": PairCompanionTests.Run(only); break;
         case "companioncommands": CompanionCommandTests.Run(only); break;
@@ -355,6 +390,18 @@ if (args.Contains("only"))
 if (args.Contains("holdwrist"))
 {
     HoldWristTests.Probe();
+    return 0;
+}
+
+if (args is ["lips-saved", ..])
+{
+    EnteringTests.LipsOnSaved(args[1..]);
+    return 0;
+}
+
+if (args is ["touchshape-saved", ..])
+{
+    EnteringTests.TouchShapeOnSaved(args[1..]);
     return 0;
 }
 

@@ -39,6 +39,9 @@ internal sealed partial class Member
     /// <summary> How long the body takes to go after its hands on things just now, in seconds: its back leans in the same time, so the two come together. </summary>
     public float ReachTime = LinkEngine.BendTimeLeast;
 
+    /// <summary> Somebody else right beside it, whom its legs go round while its feet are on things; null with nobody near. Found anew every step. </summary>
+    public Member? Beside;
+
     /// <summary> Where the body stood and how large it was when last read: how far a back leans for a low spot is asked between steps too. </summary>
     public Vector3 LastRoot;
     public float LastSize;
@@ -84,6 +87,9 @@ internal sealed partial class LinkEngine
     {
         foreach (var member in members)
         {
+            member.Beside = null;
+            if (enabled && member.Ready && member.Feet.Exists(static f => f.Act is { World: not null }))
+                member.Beside = NearestTo(member, members);
             (member.ReachStands, member.ReachRise, member.ReachGoes, member.ReachBase) = (default, 0f, false, Vector3.Zero);
             (member.ReachWanted, member.ReachDownWanted, member.ReachBowWanted, member.ReachArchWanted) = (Vector3.Zero, 0f, 0f, 0f);
             if (member.Editor is { } drawn)
@@ -107,6 +113,21 @@ internal sealed partial class LinkEngine
             if (!float.IsFinite(member.ReachPull.X + member.ReachPull.Y + member.ReachPull.Z + member.ReachSink + member.ReachBow + member.ReachArch))
                 member.ResetReach();
         }
+    }
+
+    /// <summary> Another body this near counts as beside one, from middle to middle, in metres. </summary>
+    private const float BesideWithin = 1.2f;
+
+    private static Member? NearestTo(Member member, List<Member> members)
+    {
+        var (nearest, least, middle) = ((Member?)null, BesideWithin, ThingPick.MiddleOf(member));
+        foreach (var other in members)
+        {
+            if (!ReferenceEquals(other, member) && other.Ready && Vector3.Distance(ThingPick.MiddleOf(other), middle) is var far && far < least)
+                (nearest, least) = (other, far);
+        }
+
+        return nearest;
     }
 
     /// <summary> What one body's limbs on things ask of it now. A body the user's mouse moves is always asked how far it may go; another only with a limb on a thing.

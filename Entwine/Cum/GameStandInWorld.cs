@@ -11,9 +11,8 @@ using FFXIVClientStructs.FFXIV.Client.System.Resource.Handle;
 
 namespace Entwine.Cum;
 
-/// <summary> The game itself, for the cum stand-ins and the thing that circles the user: the client object table, the characters made there, and their bodies. </summary>
-/// <param name="name"> What the characters are named, before their slot: no real player can have it, as a number follows. </param>
-/// <param name="log"> What the log lines begin with. </param>
+/// <summary> The game itself, for the cum stand-ins and the thing that circles the user: the object table, the characters made there, and their bodies.
+/// "name" comes before a character's slot number, so no real player can have it. "log" begins its log lines. </summary>
 internal sealed unsafe class GameStandInWorld(string name = "Entwine Cum", string log = "cum", Func<bool>? waits = null) : IStandInWorld
 {
     /// <summary> Object 200: the first client slot. Posing tools leave it alone in GPose, so a stand-in made there is moved on. </summary>

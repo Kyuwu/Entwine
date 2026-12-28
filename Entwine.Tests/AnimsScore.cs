@@ -8,10 +8,8 @@ using Entwine.Anims;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// "anims-score [name]": holds the list of animations for two against mods sorted by hand (label-*.json next to the notes), prints what was found, missed and wrong, and writes the
-/// lines behind the counts to score-[name].txt. Reads only. A label's file counts as found when the find has that file, or another body's file of the same option and emote.
-/// </summary>
+/// <summary> "anims-score [name]": holds the list of animations for two against mods that were sorted by hand (label-*.json). Prints what was found, missed and wrong.
+/// A file counts as found when the list has it, or another body's file of the same option and emote. Reads the mods only. </summary>
 internal static class AnimsScore
 {
     internal static readonly string Notes = Environment.GetEnvironmentVariable("ENTWINE_NOTES") ?? "animations-notes";

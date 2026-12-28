@@ -282,6 +282,62 @@ internal static class AnimsPlay
         return 0;
     }
 
+    /// <summary> "anims-play out FOLDER [N]": where so many of the animations for two in the mods stand still outside (<see cref="OutMoment"/>), opened as the plugin would on two usual bodies: how many have
+    /// such a moment, when it is, and how far apart the hips are there against where they are nearest. Names none of them. </summary>
+    public static int Outs(string folder, int each)
+    {
+        using var library = Library(folder);
+        AnimBody[] bodies = [new(AnimsClipWord.Dressed(801)!, 0.96f, true), new(AnimsClipWord.Dressed(1401)!, 1.04f, true)];
+        var two = library.Tiles.Where(t => t.People == 2 && t.Adult).ToList();
+        var tiles = two.Where((_, i) => i % Math.Max(two.Count / Math.Max(each, 1), 1) == 0).ToList();
+        var (when, out_, strokes, lengths, ms) = (new List<double>(), new List<double>(), new List<double>(), new List<double>(), new List<double>());
+        var (opened, far, atHead, atStart, hardly) = (0, 0, 0, 0, 0);
+        foreach (var tile in tiles)
+        {
+            if (AnimCast.Open(library, tile, bodies, [0, 1], AnimsClipWord.Dressed, out _) is not { } cast)
+                continue;
+
+            opened++;
+            var began = System.Diagnostics.Stopwatch.GetTimestamp();
+            var at = OutMoment.Of(cast, bodies);
+            ms.Add(System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds);
+
+            // The hips of the two over its first twelve seconds, as that looks at them.
+            var longest = MathF.Max(cast[0].Motion.Duration, cast[1].Motion.Duration);
+            var (one, other) = (new Figure(cast[0].Motion, bodies[0].Bones, cast[0]), new Figure(cast[1].Motion, bodies[1].Bones, cast[1]));
+            var apart = new float[Math.Clamp((int)(MathF.Min(longest, 12f) * 30f), 1, 360)];
+            for (var s = 0; s < apart.Length; s++)
+            {
+                one.At(AnimPlay.TimeOf(cast[0].Motion, longest, s / 30f), null, true);
+                other.At(AnimPlay.TimeOf(cast[1].Motion, longest, s / 30f), null, true);
+                apart[s] = Vector3.Distance(one.Place(Figure.FirstOfTrunk) * bodies[0].Size, other.Place(Figure.FirstOfTrunk) * bodies[1].Size);
+            }
+
+            var (least, most) = (apart.Min(), apart.Max());
+            if (at is not { } moment)
+            {
+                (far, atHead) = least > 0.42f ? (far + 1, atHead) : (far, atHead + 1);
+                continue;
+            }
+
+            var there = apart[Math.Clamp((int)Math.Round(moment * 30.0), 0, apart.Length - 1)];
+            when.Add(moment);
+            out_.Add((there - least) * 100.0);
+            strokes.Add((most - least) * 100.0);
+            lengths.Add(longest);
+            atStart += moment == 0.0 ? 1 : 0;
+            hardly += most - least < 0.012f ? 1 : 0;
+        }
+
+        string Say(List<double> of) => of.Count == 0 ? "none" : $"{AnimsClipWord.At(of, 0.1):F1} at 10 in 100, {AnimsClipWord.Mid(of):F1} in the middle, {AnimsClipWord.At(of, 0.9):F1} at 90, {of.Max():F1} most";
+        Console.WriteLine($"{tiles.Count} of {two.Count} animations for two looked at, {opened} opened");
+        Console.WriteLine($"stand still outside: {when.Count}; never: {far} whose hips are never near each other, {atHead} with the hips of one at the other's head");
+        Console.WriteLine($"the moment, in seconds: {Say(when)}; at the very beginning {atStart}, of which {hardly} hardly move at all; they are {Say(lengths)} s long");
+        Console.WriteLine($"the hips there, in cm further apart than where they are nearest: {Say(out_)}; of all they go in the first twelve seconds: {Say(strokes)}");
+        Console.WriteLine($"found in {Say(ms)} ms");
+        return 0;
+    }
+
     /// <summary> "anims-play open FOLDER": every fifth animation for two and all everyday ones opened as the plugin would, both ways round: how many can be played, and how long that takes a worker. </summary>
     public static int Open(string folder)
     {

@@ -15,7 +15,7 @@ internal static partial class Shots
 {
     private static readonly (string Name, Palette Look)[] TouchLooks = [("everyday", Palette.Entwine), ("intimate", Palette.Intimate)];
 
-    private static readonly string[] CloseTiles = [PartsEditor.HoldTile, PartsEditor.HugTile, PartsEditor.KissTile, PartsEditor.RestTile, PartsEditor.BehindTile, PartsEditor.SideTile], LimbTiles = ["Hands", "Feet", "Auto"], FeelTiles = ["Gentle", "Natural", "Firm"];
+    private static readonly string[] CloseTiles = [PartsEditor.HoldTile, PartsEditor.HugTile, PartsEditor.KissTile, PartsEditor.RestTile, PartsEditor.BehindTile, PartsEditor.SideTile], LimbTiles = ["Hands", "Feet", "Auto"], ClickTiles = [.. PartsEditor.ClickChoices.Select(choice => choice.Name)], FeelTiles = ["Gentle", "Natural", "Firm"];
 
     /// <summary> Returns how many of the checks failed. </summary>
     private static int TouchCardShots()
@@ -164,7 +164,7 @@ internal static partial class Shots
             var ofCompanion = where.StartsWith("companion", StringComparison.Ordinal);
             var adult = game.Config.AdultContent && !game.Bodies.First(b => b.Name == (ofCompanion ? Nova : "Aria Vale")).Member.Runtime.NoAdult;
             string[] wanted = where.StartsWith("others") ? CloseTiles
-                : [.. CloseTiles, PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.LeanTile, PartsEditor.ThingsTile, ofCompanion ? PartsEditor.ItselfTile : PartsEditor.SelfTile, .. (adult ? new[] { PartsEditor.KeepsTile } : []), .. LimbTiles, .. (adult ? new[] { PartsEditor.TeaseTile } : []), .. FeelTiles];
+                : [.. CloseTiles, PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.LeanTile, PartsEditor.ThingsTile, ofCompanion ? PartsEditor.ItselfTile : PartsEditor.SelfTile, .. (adult ? new[] { PartsEditor.KeepsTile } : []), .. LimbTiles, .. (adult ? new[] { PartsEditor.TeaseTile } : []), .. (adult ? ClickTiles : []), .. FeelTiles];
             Check($"{where} %: its tiles, in order ({string.Join(", ", names)})", names.SequenceEqual(wanted));
 
             // Teasing is a chip at the end of the limbs' line and no part of their bar: that line ends where the chip does.
@@ -172,7 +172,7 @@ internal static partial class Shots
             float Right(PartsEditor.TouchTileSeen[] row) => chip != null && LimbTiles.Contains(row[0].Name) ? chip.Max.X : row[^1].Max.X;
             var rows = card.Tiles.Where(tile => tile.Name != PartsEditor.TeaseTile).GroupBy(tile => MathF.Round(tile.Min.Y)).Select(row => row.OrderBy(tile => tile.Min.X).ToArray()).OrderBy(row => row[0].Min.Y).ToArray();
             // A row of which one is picked is one joined bar: its parts touch and lie just inside its edge. Tiles stand apart.
-            bool Joined(PartsEditor.TouchTileSeen[] row) => LimbTiles.Contains(row[0].Name) || FeelTiles.Contains(row[0].Name);
+            bool Joined(PartsEditor.TouchTileSeen[] row) => LimbTiles.Contains(row[0].Name) || ClickTiles.Contains(row[0].Name) || FeelTiles.Contains(row[0].Name);
             var inside = 4f * (where.EndsWith("150", StringComparison.Ordinal) ? 1.5f : 1f);
             Check($"{where} %: two or three to a row ({string.Join(", ", rows.Select(row => row.Length))}), side by side from edge to edge, and no row over another",
                 rows.All(row => row.Length is 2 or 3 && row.Zip(row.Skip(1)).All(pair => Joined(row) ? pair.First.Max.X < pair.Second.Min.X + 1.5f : pair.First.Max.X < pair.Second.Min.X)
@@ -197,6 +197,8 @@ internal static partial class Shots
             var shows = where.StartsWith("feet") || where.StartsWith("foot-acts") ? "Feet" : where.StartsWith("auto-on") ? "Auto" : "Hands";
             Check($"{where} %: of Hands, Feet and Auto only {shows} is lit", card.Tiles.Where(tile => LimbTiles.Contains(tile.Name) && tile.On).Select(tile => tile.Name).SequenceEqual([shows]));
             Check($"{where} %: of Gentle, Natural and Firm only Natural is lit, as it comes", card.Tiles.Where(tile => FeelTiles.Contains(tile.Name) && tile.On).Select(tile => tile.Name).SequenceEqual(["Natural"]));
+            Check($"{where} %: with adult content on, of By place, Pet and Slap only By place is lit, as it comes; without it none is there",
+                card.Tiles.Where(tile => ClickTiles.Contains(tile.Name) && tile.On).Select(tile => tile.Name).SequenceEqual(adult ? ["By place"] : Array.Empty<string>()));
             Check($"{where} %: a small button only on a tile with something to adjust, and only while it is on or open",
                 card.Tiles.All(tile => tile.Adjusts == (CloseTiles.Contains(tile.Name) && (tile.On || tile.Adjusting))));
         }

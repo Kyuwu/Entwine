@@ -89,9 +89,8 @@ internal readonly record struct ReachAim(Vector3 Level, float Rise, float Bow, f
     }
 }
 
-/// <summary> How a body goes after hands it does not get to a point with ease. It goes down one way, from standing as it does to all it can, and only as far along as gets the
-/// hand there: for a low spot ahead it bows from the hips and then bends its knees, for one beside it the knees come first, for a high one its toes, for a wall its hips go along. The
-/// back leans the rest. Pure arithmetic: no game, no window. </summary>
+/// <summary> How a body goes after a hand that does not reach: it bows for a low spot ahead, bends its knees for one beside it,
+/// goes up on its toes for a high one, and shifts its hips for a wall. Only as far as needed; the back leans the rest. </summary>
 internal static class ReachSolve
 {
     /// <summary> How far a body bows from its hips and hollows its back at the most, in degrees; and how much further one that teases bows, as a share: it keeps its legs and

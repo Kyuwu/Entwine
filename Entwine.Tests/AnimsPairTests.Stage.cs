@@ -156,6 +156,9 @@ internal static partial class AnimsPairTests
         /// <summary> A build from before the two could be set apart: it says nothing of that, and hears nothing of it. </summary>
         public bool BeforeApart;
 
+        /// <summary> 1.9.2: it says and hears that, but nothing of the one whose spot it is. </summary>
+        public bool BeforeHost;
+
         public bool Ask(string who, AnimParcel parcel, LineUpOffset apart = default)
         {
             var asked = Anims.Ask(Pal(who), parcel, apart);
@@ -174,6 +177,8 @@ internal static partial class AnimsPairTests
         public void Look()
         {
             var seen = Links.Where(l => Sight.Contains(l.Identity)).ToList();
+            if (BeforeHost || BeforeApart)
+                Live.Knows = ToolsWire.ThisBuild & ~ToolsWire.Knows.Movers;
             Live.Update(Me, Device, seen, seen, [Me, .. Sight]);
             Anims.See(Me, Device, Links, seen.Select(l => Pal(l.Identity)).ToList(), Older.ToDictionary(who => who, _ => AnimSession.Older));
         }
@@ -191,14 +196,14 @@ internal static partial class AnimsPairTests
             heard.Clear();
             Live.TakeAnims(heard);
             foreach (var one in heard)
-                Anims.Hear(BeforeApart && one.Said is { } heardThere ? one with { Said = heardThere with { Apart = null } } : one);
+                Anims.Hear((BeforeApart || BeforeHost) && one.Said is { } heardThere ? one with { Said = heardThere with { Apart = BeforeApart ? null : heardThere.Apart, Host = null } } : one);
             Over();
             Anims.Step(Boxes);
             Over();
             foreach (var who in Anims.Known)
             {
                 var word = Anims.Says(who, out var news);
-                Live.SayAnim(who, BeforeApart && word is { } all ? all with { Apart = null } : word, news);
+                Live.SayAnim(who, (BeforeApart || BeforeHost) && word is { } all ? all with { Apart = BeforeApart ? null : all.Apart, Host = null } : word, news);
             }
 
             Live.WriteAsync(default).Wait();

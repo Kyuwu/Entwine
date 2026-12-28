@@ -705,7 +705,7 @@ internal static partial class Shots
         Check("holding hands says you both show up on Overview by yourselves once paired and close",
             guide.StepText(3).Contains("Once paired, stand close: you both show up on Overview by yourselves.", StringComparison.Ordinal));
         Check("the step on companions names Edit body", guide.StepText(companionStep).Contains("Edit body", StringComparison.Ordinal));
-        Check("the step on holding hands says where the kiss is switched on", guide.StepText(3).Contains("With Kiss on, on the Touch tab", StringComparison.Ordinal));
+        Check("the step on holding hands says where the kiss is switched on", guide.StepText(3).Contains("With Kiss on you kiss", StringComparison.Ordinal) && guide.StepText(3).Contains("The switches for all three are here", StringComparison.Ordinal));
         var yours = Enumerable.Range(0, all).First(i => guide.StepTitle(i) == "Make it yours");
         Check("the step on making it yours says a tab that is off is a page of the settings, and names the search",
             guide.StepText(yours).Contains("one you switch off is a page of the settings", StringComparison.Ordinal) && guide.StepNote(yours).Contains("search box in the settings", StringComparison.Ordinal));

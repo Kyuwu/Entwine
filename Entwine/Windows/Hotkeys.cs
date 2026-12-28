@@ -30,8 +30,8 @@ internal readonly record struct HotkeyAction(string Id, string Group, string Lab
 /// <summary> Every key Entwine has besides the held keys of petting and holding: one chosen per thing it does, any key with or without Ctrl, Alt and Shift, or a side mouse button. </summary>
 internal sealed class Hotkeys
 {
-    public const string Toggle = "toggle", Hide = "hide", Window = "window", Touch = "touch", Feet = "feet", Wheel = "wheel", Menu = "intimate-menu",
-        Climax = "climax", Faster = "faster", Slower = "slower", Again = "again", Leave = "leave", Sync = "sync", Adjust = "adjust", LineUp = "lineup", CumNow = "cum", PushOut = "push-out";
+    public const string Toggle = "toggle", Hide = "hide", Window = "window", Touch = "touch", Feet = "feet", Slap = "slap", Wheel = "wheel", Menu = "intimate-menu",
+        Climax = "climax", Faster = "faster", Slower = "slower", Again = "again", Leave = "leave", Sync = "sync", Adjust = "adjust", LineUp = "lineup", CumNow = "cum", PushOut = "push-out", Shot = "shot";
 
     /// <summary> A part of the user's own character switched on or off: this, then the ready-made part's id. </summary>
     public const string PartPrefix = "part:";
@@ -56,7 +56,7 @@ internal sealed class Hotkeys
         _ => template.Label,
     };
 
-    public const string GroupEntwine = "Entwine", GroupCompanions = "Companions", GroupPartner = "With a partner", GroupIntimate = "Intimate mode", GroupParts = "My parts";
+    public const string GroupEntwine = "Entwine", GroupCompanions = "Companions", GroupAnims = "Animations", GroupPartner = "With a partner", GroupIntimate = "Intimate mode", GroupParts = "My parts";
 
     /// <summary> Everything but the parts, in the order the Keys page lists them. </summary>
     public static readonly HotkeyAction[] Actions =
@@ -66,7 +66,9 @@ internal sealed class Hotkeys
         new(Hide, GroupEntwine, "Hide everything", "Hides all of Entwine on screen, for pictures and videos. Bodies still move."),
         new(Touch, GroupEntwine, "Pet and hold without holding a key (on/off)", "Press once: clicks on others pet and hold, no key needed. Press again to give the mouse back."),
         new(Feet, GroupEntwine, "Hands, feet or Auto", "Switches what a click pets and holds with: your hands, your feet, or whatever reaches."),
+        new(Slap, GroupEntwine, "Pet or slap", "Switches what a click does: by place, always a pet, or always a slap."),
         new(Wheel, GroupCompanions, "Emote wheel", "Opens the companion wheel at the mouse. Let go over a slice to pick it."),
+        new(Shot, GroupAnims, ShotControl.Name, "A good shot of the animation you're in, and the usual camera again."),
         new(Sync, GroupPartner, "Sync", "Puts their animation in step with yours: the one you're with, or the nearest within 3 m."),
         new(Adjust, GroupPartner, "Adjust", "Moves and turns one of you from where you both are, or lets go. Also while an animation plays."),
         new(LineUp, GroupPartner, "Line up", "Puts one of you exactly on the other's spot, or lets go."),
@@ -75,7 +77,7 @@ internal sealed class Hotkeys
         new(Faster, GroupIntimate, "Faster", "One pace faster."),
         new(Slower, GroupIntimate, "Slower", "One pace slower; during a build-up it holds back."),
         new(Again, GroupIntimate, "Go again", "Starts again slowly after resting."),
-        new(Leave, GroupIntimate, "End the round", "Ends the round, as the cross on the menu and /entwine intimate off."),
+        new(Leave, GroupIntimate, "End the round", "Ends the round, its animation and the shot, as the cross on the menu and /entwine intimate off."),
         new(CumNow, GroupIntimate, "Cum now (just me)", "You cum now, with or without intimate mode. Needs cum on in the Intimate tab."),
         new(PushOut, GroupIntimate, "Push out", "Lets out the cum that fills you."),
     ];
@@ -383,10 +385,17 @@ internal sealed class Hotkeys
             case Feet:
                 plugin.FlipFeet(inChat: false);
                 break;
+            case Slap:
+                plugin.FlipSlap(inChat: false);
+                break;
             case Sync:
             case Adjust:
             case LineUp:
                 plugin.Toasts.Say(id switch { Sync => "Sync", Adjust => "Adjust", _ => "Line up" }, plugin.Tools.Command(id), ToastKind.Info, TimeSpan.FromSeconds(3));
+                break;
+            case Shot:
+                if (plugin.Shots is { } shots && shots.Set(!shots.On, "a key") is { Length: > 0 } not)
+                    plugin.Toasts.Say(ShotControl.Name, not, ToastKind.Info, TimeSpan.FromSeconds(3));
                 break;
             case Menu when intimate:
                 plugin.Intimate.FlipMenu();

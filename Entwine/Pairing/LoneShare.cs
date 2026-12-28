@@ -11,10 +11,9 @@ namespace Entwine.Pairing;
 /// <param name="Everyday"> From somebody of whom nothing for adults is shown, whatever the user has on. </param>
 internal sealed record LoneHeard(AnimPal Pal, ushort Number, LoneParcel Parcel, AnimBeat Beat, bool MayWalk = false, bool Everyday = false);
 
-/// <summary> What two pairs in sight play together right now, as both of them say: whole and read. </summary>
-/// <param name="Host"> Where this one stands it is played, and the <paramref name="Guest"/> is only drawn there. </param>
-/// <param name="HostPart"> Which of the two movements the host has, 0 or 1. </param>
-internal sealed record DuoHeard(AnimPal Host, AnimPal Guest, uint Couple, int HostPart, AnimParcel Parcel, AnimBeat Beat, LineUpOffset Apart, bool MayWalk = false);
+/// <summary> What two pairs in sight play together, as both of them say. It is played at the Host's spot, and the Guest is only drawn there.
+/// "HostPart" is the host's movement, 0 or 1. "Off" is how far the host was moved by hand. </summary>
+internal sealed record DuoHeard(AnimPal Host, AnimPal Guest, uint Couple, int HostPart, AnimParcel Parcel, AnimBeat Beat, LineUpOffset Apart, bool MayWalk = false, LineUpOffset Off = default);
 
 /// <summary> The seam between what goes over the mailbox and what is laid on bodies, for what somebody plays alone. On the game's main thread. </summary>
 internal interface ILonePairs
@@ -35,7 +34,7 @@ internal interface ILonePairs
     bool AnySeesWith(string partner);
 
     /// <summary> In place of <see cref="Plays"/>, every frame: what the user plays with a pair, which the others may see. The number is the one the two have for it. </summary>
-    void PlaysWith(string partner, ushort number, AnimParcel parcel, bool second, bool here, in LineUpOffset apart, double clock, float speed);
+    void PlaysWith(string partner, ushort number, AnimParcel parcel, bool second, bool here, in LineUpOffset apart, double clock, float speed, in LineUpOffset host = default);
 
     /// <summary> What the pairs in sight play alone. </summary>
     IReadOnlyCollection<LoneHeard> Heard { get; }
@@ -47,11 +46,8 @@ internal interface ILonePairs
     bool StillOn(uint couple);
 }
 
-/// <summary>
-/// What the user plays alone goes to every pair in sight, and what they play comes here. Nobody is asked, as it only ever moves the body of whoever plays it. The movement lies in boxes of its own for
-/// each pair, and the live box says that it is there and how far it is: once that says nothing of it any more, it is over. Called on the game's thread, but for <see cref="RoundAsync"/>.
-/// What two play together goes the same way to the pairs of each who only watch. Each of the two says it of themself, and it is only shown to who hears it of both.
-/// </summary>
+/// <summary> Sends what the user plays alone to every pair in sight, and shows what they play here, each only on their own body.
+/// It is over once the live box no longer says it. What two play goes the same way, and shows only to who hears it of both. </summary>
 internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
 {
     /// <summary> Whoever clicks through dances sends the one they stay with: it goes out once it has been on for so long. And the least time between two looks for a pair's. </summary>
@@ -193,9 +189,8 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
             return peers.TryGetValue(identity, out var peer) && peer.Sees;
     }
 
-    /// <summary> Every look around: who the user is, and which of their pairs in sight know of this, the nearest first. </summary>
-    /// <param name="two"> Those of them who know of what two play together too. </param>
-    /// <param name="everyday"> Those with whom nothing for adults goes either way. </param>
+    /// <summary> Every look around: who the user is, and which of their pairs in sight know of this, the nearest first.
+    /// "two": those who also know of what two play together. "everyday": those with whom nothing for adults goes either way. </summary>
     public void See(string identity, byte[] key, IReadOnlyList<(AnimPal Pal, PairLink Link)> pals, IReadOnlySet<string>? two = null, IReadOnlySet<string>? everyday = null)
     {
         lock (gate)
@@ -242,7 +237,7 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
         }
     }
 
-    public void PlaysWith(string with, ushort theirNumber, AnimParcel parcel, bool second, bool here, in LineUpOffset apart, double clock, float speed)
+    public void PlaysWith(string with, ushort theirNumber, AnimParcel parcel, bool second, bool here, in LineUpOffset apart, double clock, float speed, in LineUpOffset host = default)
     {
         lock (gate)
         {
@@ -258,7 +253,7 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
             var same = duo is { } was && partner == with && duoNumber == theirNumber && was.Here == here && plays is CoupleParcel { Of: { } of } && ReferenceEquals(of, parcel);
             var couple = same ? duo!.Value.Couple : PairCrypto.AnimCouple(other.Secret, theirNumber, parcel.Bytes);
             var locked = same ? plays : CoupleParcel.Make(parcel, other.Secret, theirNumber, here, couple);
-            (duo, partner, duoNumber) = (new DuoSaid(couple, second, here, apart), with, theirNumber);
+            (duo, partner, duoNumber) = (new DuoSaid(couple, second, here, apart, host), with, theirNumber);
             Now(locked, clock, speed);
         }
     }
@@ -290,8 +285,8 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
             LoneSaid? said = plays != null && Gets(identity, peer) && ReferenceEquals(peer.Laid, plays) ? new LoneSaid(number, (byte)plays.Boxes, plays.Mark, beat, duo, mayWalk) : null;
             // An arrow of Adjust that is held would be a box for each step: that goes out once a second, and from the one who is watched for it.
             var (duoNow, duoTold) = (said?.Duo, peer.Told?.Duo);
-            var moved = duoNow is { Here: true } a && duoTold is { } b && a.Apart != b.Apart && ticks() - peer.ToldAt >= ApartEvery;
-            news = said?.Number != peer.Told?.Number || moved || (duoNow is { } c ? c with { Apart = default } : null) != (duoTold is { } d ? d with { Apart = default } : (DuoSaid?)null) || said?.MayWalk != peer.Told?.MayWalk || said is { } next && peer.Told is { } last && (MathF.Abs(next.Beat.Speed - last.Beat.Speed) > 0.05f
+            var moved = duoNow is { Here: true } a && duoTold is { } b && (a.Apart != b.Apart || a.Host != b.Host) && ticks() - peer.ToldAt >= ApartEvery;
+            news = said?.Number != peer.Told?.Number || moved || (duoNow is { } c ? c with { Apart = default, Host = default } : null) != (duoTold is { } d ? d with { Apart = default, Host = default } : (DuoSaid?)null) || said?.MayWalk != peer.Told?.MayWalk || said is { } next && peer.Told is { } last && (MathF.Abs(next.Beat.Speed - last.Beat.Speed) > 0.05f
                 || Math.Abs(last.Beat.Where(ticks()) - beat.Where(ticks())) > 0.5);
             if (news || said == null)
                 (peer.Told, peer.ToldAt) = (said, ticks());
@@ -343,7 +338,7 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
             {
                 if (host is { Sees: true, Everyday: false, Said: { Duo: { Here: true } two } told } && OtherOf(host) is { } guest && ReferenceEquals(OtherOf(guest), host) && Whole(host) is { } half && Whole(guest) is { } rest
                     && opened.TryGetValue((two.Couple, half.Mark, rest.Mark), out var open) && open is { } both)
-                    heardOfTwo.Add(new DuoHeard(host.Pal, guest.Pal, two.Couple, two.Second ? 1 : 0, both, told.Beat, two.Apart, told.MayWalk && guest.Said is { MayWalk: true }));
+                    heardOfTwo.Add(new DuoHeard(host.Pal, guest.Pal, two.Couple, two.Second ? 1 : 0, both, told.Beat, two.Apart, told.MayWalk && guest.Said is { MayWalk: true }, two.Host));
             }
 
             foreach (var key in opened.Keys)

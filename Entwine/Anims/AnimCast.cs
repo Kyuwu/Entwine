@@ -8,20 +8,16 @@ using Entwine.Pairing;
 
 namespace Entwine.Anims;
 
-/// <summary> Somebody an animation is opened for. </summary>
-/// <param name="Bones"> Their bones as they stand there (<see cref="AnimPose.BonesOf"/>). </param>
-/// <param name="Size"> How large they are drawn: the scale of their root. </param>
-/// <param name="TakesPart"> False for a body that has no part in animations, however it is known: then there is none for anybody. </param>
+/// <summary> Somebody an animation is opened for: their bones, how large they are drawn, and whether they take part.
+/// If one body takes no part in animations, there is none for anybody. </summary>
 internal readonly record struct AnimBody(ClipBody Bones, float Size, bool TakesPart);
 
 /// <summary> Opens an animation for the bodies that are to play it: finds everybody's file, reads the movement out of it and makes it to measure. Everything slow is here, so this is for a
 /// worker; what comes of it is given to <see cref="AnimPlay"/> as it is. </summary>
 internal static class AnimCast
 {
-    /// <summary> What each body does, in the order of the bodies; null when it cannot be played, with why in a few words for the log. </summary>
-    /// <param name="parts"> Which part of the animation each body plays; the two of a pair change parts with the numbers the other way round. The first body, the user, stays where the
-    /// movement has it, and the others come to it. </param>
-    /// <param name="bodyOf"> The bones of a body by its model, as the library was given them: whose clip it is says which. Asked from several threads at once. </param>
+    /// <summary> What each body does, in the order of the bodies. The first one, the user, stays where the movement has it, and the others come to it.
+    /// Null when it cannot be played, with why in a few words. "bodyOf" is asked from several threads at once. </summary>
     public static IReadOnlyList<FittedMotion>? Open(AnimLibrary library, AnimTile tile, IReadOnlyList<AnimBody> bodies, IReadOnlyList<int> parts, Func<int, ClipBody?> bodyOf, out string why)
     {
         why = string.Empty;
@@ -45,7 +41,8 @@ internal static class AnimCast
             (races[parts[b]], by[parts[b]]) = (bodies[b].Bones.Model, b);
         }
 
-        var (make, files) = library.FilesFor(tile, races);
+        var choice = library.ChoiceOf(tile, (races[0], people > 1 ? races[1] : 0));
+        var (make, files) = library.FilesFor(tile, races, choice);
         var (roles, seen) = (new AnimRole[people], new PreviewClip?[people]);
         // Everybody's at the same time: packing a long movement takes a while.
         var whys = new string[people];
@@ -72,13 +69,14 @@ internal static class AnimCast
 
         string Read(string path, int p) => Load(library, tile, path, bodyOf, (clip, tracks, made) =>
         {
-            clip.Effects = library.EffectsOf(path, tile.Adult, clip.Effects, clip, tracks, made);
+            clip.Effects = library.EffectsOf(path, tile.Adult, clip.Effects, clip, tracks, made, choice);
+            clip.Sounds = library.SoundsOf(path, clip.Sounds, choice);
             if (BoneMotion.Make(clip, tracks, made, adult: tile.Adult, longest: BoneMotion.LongestHere) is not { } motion)
                 return false;
 
             // Read aside: the animation does not wait for them.
             foreach (var cue in motion.Sounds)
-                cue.Sound = cue.Foot ? null : library.SoundOf(path, cue.Path);
+                cue.Sound = cue.Foot ? null : library.SoundOf(path, cue.Path, choice);
 
             roles[p] = new AnimRole(motion, made, bodies[by[p]].Bones, bodies[by[p]].Size, !tile.Adult);
             seen[p] = tile.OwnSpots ? PreviewClip.Make(clip, tracks, made) : null;
@@ -88,7 +86,7 @@ internal static class AnimCast
         // A way in that cannot be read, or shows more than the animation it leads to, is left out: then it begins with the movement itself.
         string Lead(int p)
         {
-            if (library.StartOf(make, p, races[p]) is { } path && ReadLead(path, tile.Adult, bodyOf, cue => library.SoundOf(path, cue), (cues, clip, tracks, made) => library.EffectsOf(path, tile.Adult, cues, clip, tracks, made)) is { } lead)
+            if (library.StartOf(make, p, races[p]) is { } path && ReadLead(path, tile.Adult, bodyOf, cue => library.SoundOf(path, cue, choice), (cues, clip, tracks, made) => library.EffectsOf(path, tile.Adult, cues, clip, tracks, made, choice), sounds: cues => library.SoundsOf(path, cues, choice)) is { } lead)
                 roles[p] = roles[p] with { Lead = lead };
             return string.Empty;
         }
@@ -98,7 +96,7 @@ internal static class AnimCast
     private const float LongestLead = 30f;
 
     private static (BoneMotion Motion, ClipBody MadeOn)? ReadLead(string path, bool adult, Func<int, ClipBody?> bodyOf, Func<string, System.Threading.Tasks.Task<Sound.ModSound?>> soundOf,
-        Func<IReadOnlyList<EffectCue>, Clip, IClipTracks, ClipBody, IReadOnlyList<EffectCue>> effects, float longest = LongestLead, float? near = null)
+        Func<IReadOnlyList<EffectCue>, Clip, IClipTracks, ClipBody, IReadOnlyList<EffectCue>> effects, float longest = LongestLead, float? near = null, Func<IReadOnlyList<SoundCue>, IReadOnlyList<SoundCue>>? sounds = null)
     {
         try
         {
@@ -117,6 +115,7 @@ internal static class AnimCast
 
             clip.Faces = ClipFaces.Read(bytes.Span, file.Pap.Timelines, at);
             clip.Sounds = ClipSounds.Read(bytes.Span, file.Pap.Timelines, at);
+            clip.Sounds = sounds?.Invoke(clip.Sounds) ?? clip.Sounds;
             clip.Effects = effects(ClipEffects.Read(bytes.Span, file.Pap.Timelines, at), clip, tracks, made);
             if ((near is { } step ? BoneMotion.Make(clip, tracks, made, step, adult, hanging: false) : BoneMotion.Make(clip, tracks, made, adult: adult)) is not { } motion)
                 return null;
@@ -170,7 +169,8 @@ internal static class AnimCast
     /// <summary> An animation for one as the pairs near the user get it; null when it cannot be sent, with why in a few words for the log. For a worker. </summary>
     public static LoneParcel? PackLone(AnimLibrary library, AnimTile tile, int race, Func<int, ClipBody?> bodyOf, out string why, CancellationToken cancel = default)
     {
-        var (make, files) = library.FilesFor(tile, [race]);
+        var choice = library.ChoiceOf(tile, (race, 0));
+        var (make, files) = library.FilesFor(tile, [race], choice);
         if (files is not [{ } path])
         {
             why = "there is no file for this body";
@@ -180,7 +180,8 @@ internal static class AnimCast
         (Clip Clip, IClipTracks Tracks, ClipBody Made) read = default;
         why = Load(library, tile, path, bodyOf, (clip, tracks, made) =>
         {
-            clip.Effects = library.EffectsOf(path, tile.Adult, clip.Effects, clip, tracks, made);
+            clip.Effects = library.EffectsOf(path, tile.Adult, clip.Effects, clip, tracks, made, choice);
+            clip.Sounds = library.SoundsOf(path, clip.Sounds, choice);
             read = (clip, tracks, made);
             return clip.Duration <= LoneParcel.Longest;
         });
@@ -190,7 +191,7 @@ internal static class AnimCast
         try
         {
             var into = library.StartOf(make, 0, race) is { } start
-                && ReadLead(start, tile.Adult, bodyOf, _ => null!, (cues, clip, tracks, on) => library.EffectsOf(start, tile.Adult, cues, clip, tracks, on), AnimParcel.LongestLead, WayInNear) is { } way
+                && ReadLead(start, tile.Adult, bodyOf, _ => null!, (cues, clip, tracks, on) => library.EffectsOf(start, tile.Adult, cues, clip, tracks, on, choice), AnimParcel.LongestLead, WayInNear, cues => library.SoundsOf(start, cues, choice)) is { } way
                 && way.Motion.Model == read.Made.Model ? way.Motion : null;
             foreach (var near in LoneNears)
             {
@@ -239,14 +240,12 @@ internal static class AnimCast
     /// <summary> And what comes with those takes no more than this, in bytes, or they stay here. </summary>
     private const int MostWithThem = 160;
 
-    /// <summary> An animation as it is sent to a pair: both movements, as near as they go into what may be sent, with the tail and the skirt where there is room for them. Null when it cannot be, with why
-    /// in a few words for the log, which is <see cref="AnimTogether.TooLong"/> where it is only that. </summary>
-    /// <param name="races"> The bodies the two parts are played by, in the order of the parts. </param>
-    /// <param name="mine"> Which part the user, who asks, plays. </param>
-    /// <param name="cancel"> Nobody waits for it any more. Looked at between the tries. </param>
+    /// <summary> An animation as it is sent to a pair: both movements, as exact as fits, with tail and skirt where there is room.
+    /// Null when it cannot be sent, with why in a few words. "mine" is the part of the user, who asks. </summary>
     public static AnimParcel? Pack(AnimLibrary library, AnimTile tile, int[] races, int mine, Func<int, ClipBody?> bodyOf, out string why, CancellationToken cancel = default)
     {
-        var (make, files) = library.FilesFor(tile, races);
+        var choice = library.ChoiceOf(tile, (races[0], races[1]));
+        var (make, files) = library.FilesFor(tile, races, choice);
         var (read, seen, whys) = (new (Clip Clip, IClipTracks Tracks, ClipBody Made)[2], new PreviewClip?[2], new string[2]);
         if (files is not [not null, not null])
         {
@@ -256,7 +255,8 @@ internal static class AnimCast
 
         Parallel.For(0, 2, p => whys[p] = Load(library, tile, files[p]!, bodyOf, (clip, tracks, made) =>
         {
-            clip.Effects = library.EffectsOf(files[p]!, tile.Adult, clip.Effects, clip, tracks, made);
+            clip.Effects = library.EffectsOf(files[p]!, tile.Adult, clip.Effects, clip, tracks, made, choice);
+            clip.Sounds = library.SoundsOf(files[p]!, clip.Sounds, choice);
             read[p] = (clip, tracks, made);
             seen[p] = tile.OwnSpots ? PreviewClip.Make(clip, tracks, made) : null;
             return true;
@@ -302,7 +302,7 @@ internal static class AnimCast
         {
             Parallel.For(0, 2, p =>
             {
-                if (library.StartOf(make, p, races[p]) is { } path && ReadLead(path, tile.Adult, bodyOf, _ => null!, (cues, clip, tracks, on) => library.EffectsOf(path, tile.Adult, cues, clip, tracks, on), AnimParcel.LongestLead, WayInNear) is { } way
+                if (library.StartOf(make, p, races[p]) is { } path && ReadLead(path, tile.Adult, bodyOf, _ => null!, (cues, clip, tracks, on) => library.EffectsOf(path, tile.Adult, cues, clip, tracks, on, choice), AnimParcel.LongestLead, WayInNear, cues => library.SoundsOf(path, cues, choice)) is { } way
                     && way.Motion.Model == read[p].Made.Model && way.Motion.Shifts() is { Hips: <= AnimParcel.MostHips, Other: <= AnimParcel.MostOther }
                     && FittedMotion.For([new AnimRole(p == 0 ? whole.First : whole.Second, read[p].Made, read[p].Made) { Lead = way }]) is [{ Lead: not null }])
                     into[p] = way.Motion;

@@ -324,6 +324,10 @@ internal sealed partial class PairService : IDisposable
     /// <summary> True while the mailbox in use carries what hands are doing to pairs. </summary>
     public bool LiveCarried => live?.Carried == true;
 
+    /// <summary> An animation for two stands still outside on this pair's screen until a place is picked, by the newest live box of theirs: an Entwine since 1.10.0 that has the switch for it,
+    /// adult content and intimate mode on. Their setup box never says it. </summary>
+    public bool Pauses(string identity) => live?.KnowsOf(identity) is { } knows && knows.HasFlag(ToolsWire.Knows.Pauses);
+
     /// <summary> Every frame: passes on what the user's own hands did since the last one, and puts what the pairs' hands do on their characters. </summary>
     private void LiveTick()
     {
@@ -336,6 +340,7 @@ internal sealed partial class PairService : IDisposable
             return;
         }
 
+        work.Knows = config is { AnimPauses: true, AdultContent: true, IntimateMode: true } ? ToolsWire.ThisBuild : ToolsWire.ThisBuild & ~ToolsWire.Knows.Pauses;
         ActsTick(work);
         IntimateTick(work);
         RoundTick(work);
@@ -943,7 +948,7 @@ internal sealed partial class PairService : IDisposable
         if (notShownAt.Count > 64)
             notShownAt.Clear();
         notShownAt[(act.From, why)] = now;
-        var what = act.Kind == ActKind.Hold ? "a hold" : "a pet";
+        var what = act.Kind switch { ActKind.Hold => "a hold", ActKind.Slap => "a slap", _ => "a pet" };
         FileLog.Write($"pairing: {what} by {NameOf(act.From)}'s hand is not shown here ({why})");
         return false;
     }
@@ -1136,6 +1141,25 @@ internal sealed partial class PairService : IDisposable
 
     public bool IsHere(PairLink link) => link.IsFor(Identity) && here.ContainsKey(link.Identity);
 
+    /// <summary> The names of the pairs near the user, light ones of the stage Everyone among them, the nearest first, as of the last look around: the same list for as long as nothing of it changes.
+    /// A pair the other side ended is none. </summary>
+    public IReadOnlyList<string> NamesHere { get; private set; } = [];
+
+    /// <summary> Takes down who of the pairs is near, for the number in the server info bar. </summary>
+    private void NoteNamesHere(List<PairLink> links)
+    {
+        var names = new List<string>();
+        foreach (var (who, seen) in here.OrderBy(one => one.Value.Distance))
+        {
+            if (links.Exists(link => link.Identity == who && link.IsFor(Identity) && StatusOf(link).Received is not { Length: 0 }))
+                names.Add(seen.Name);
+        }
+
+        // Who walks past whom is no news.
+        if (names.Count != NamesHere.Count || names.Exists(name => !NamesHere.Contains(name)))
+            NamesHere = names;
+    }
+
     public PairStatus StatusOf(PairLink link)
         => !link.IsFor(Identity) ? PairStatus.Nothing
             : aside.TryGetValue(link.Identity, out var ended) && ended == link.Secret ? PairStatus.Nothing with { Received = string.Empty }
@@ -1223,6 +1247,7 @@ internal sealed partial class PairService : IDisposable
 
         NoteArrivals();
         NoteSilentLights(now);
+        NoteNamesHere(links);
         var full = deformer.LocalCodeForLinks();
         var cut = lights.Count > 0 ? deformer.LocalCodeForStrangers() : string.Empty;
         sync!.Update(Identity, full, links, device, here.Keys, here.Keys, who => (BothGrown(who) ? full : cut, GrownHere));
@@ -1468,7 +1493,8 @@ internal sealed partial class PairService : IDisposable
         device = Device();
         mailboxAddress = address.ToString();
         mailbox = MailboxFactory?.Invoke(address) ?? new HttpMailbox(address, version);
-        sync = new PairSync(mailbox) { Knows = ToolsWire.ThisBuild };
+        // Whether an animation stands still outside is a switch, and so only the live box says it, anew each time (LiveTick).
+        sync = new PairSync(mailbox) { Knows = ToolsWire.ThisBuild & ~ToolsWire.Knows.Pauses };
         companionSync = new PairSync(mailbox, address: PairCrypto.CompanionAddress) { SightOnly = true, SkipEmpty = true };
         lookSync = new LookSync(mailbox);
         lookWants.Clear();
@@ -1535,6 +1561,7 @@ internal sealed partial class PairService : IDisposable
         mailboxAddress = string.Empty;
         Identity = string.Empty;
         here.Clear();
+        NamesHere = [];
         near.Clear();
         nearList.Clear();
         applied.Clear();

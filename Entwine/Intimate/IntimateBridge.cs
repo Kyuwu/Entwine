@@ -315,8 +315,9 @@ internal static class IntimateBridge
 
     internal static ClimaxBody For(Member member, ClimaxBody body)
     {
+        // What the hips do by themselves is no reaction: the rocking, and the small thrusts of the rest, are there whatever the body shows of a climax.
         if (!member.Setup.Climax)
-            return new ClimaxBody { Gives = body.Gives, Rock = body.Rock, Rate = body.Rate, Shown = body.Shown };
+            return new ClimaxBody { Gives = body.Gives, Rock = body.Rock, Rate = body.Rate, Shown = body.Shown, RestFor = body.RestFor };
 
         if (member.Setup is not { Faces: true, ClimaxFace: true })
             body.Face = 0f;

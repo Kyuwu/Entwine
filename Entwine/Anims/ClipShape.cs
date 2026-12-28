@@ -4,10 +4,8 @@ using System.Numerics;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// The movement of a clip without the spot it stands on and without the size of whoever it was made for: every joint as seen from the hips, eight times over one round. Two files of one
-/// animation have about the same, also when one is for another body, another place or slower, and another animation has not.
-/// </summary>
+/// <summary> A movement without its spot and body size: every joint as seen from the hips, at eight moments of one round.
+/// Two files of one animation look about the same here, also for another body or pace; other animations do not. </summary>
 internal sealed class ClipShape
 {
     public const int Moments = 8, Numbers = 3 * Moments * PreviewClip.Joints;

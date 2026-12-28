@@ -484,9 +484,8 @@ internal static class Ground
     private const int ThingsMost = 8;
     private const float Past = 0.02f;
 
-    /// <summary> The height to stand at under a point, looked for straight down from a little above a height; null for none. The ground always counts.
-    /// A thing on it counts when the user is up on something as high or it is no more than a step, so nobody hops over the tables and chairs they pass. </summary>
-    /// <param name="ray"> Meets the ground and what stops a body. </param>
+    /// <summary> The height to stand at under a point, looked for straight down; null for none. The ground always counts.
+    /// A thing on it counts when it is no more than a step, or the user stands as high, so nobody hops over tables. </summary>
     public static float? Under(WorldProbe.Ray ray, Vector3 at, float fromHeight, float feet, float user)
     {
         var (top, bottom) = (fromHeight + Above, fromHeight + Above - Reach);
