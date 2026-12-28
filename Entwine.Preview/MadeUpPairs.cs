@@ -223,6 +223,21 @@ internal sealed class MadeUpPairs(Func<long> now) : IAnimPairs
         }
     }
 
+    public void GoesFrom(double clock)
+    {
+        if (Duet == null)
+            return;
+
+        Did.Add("goes from");
+        (beat, leads) = (new AnimBeat(now(), Math.Max(clock, 0.0), beat.Speed), true);
+        var (said, which) = (beat, number);
+        Post(there =>
+        {
+            if (there.number == which)
+                (there.beat, there.leads) = (said, false);
+        });
+    }
+
     private LineUpOffset theirsApart;
     public LineUpOffset Apart { get; private set; }
 

@@ -562,6 +562,12 @@ internal static class CompanionMoreTests
         world.Run(120);
         t.Check("companions, gaze: and switched on it looks again", Angle(FaceOf(friend), toUser) < asked - 50f);
 
+        // In an animation of the tab it looks just the same.
+        theirs.Animated = true;
+        world.Run(180);
+        t.Check("companions, gaze: in an animation it looks too", Angle(FaceOf(friend), toUser) < asked - 50f);
+        theirs.Animated = false;
+
         theirs.GazeAtLocal = false;
         world.Run(180);
         t.Check("companions, gaze: no longer set to look, its head is the animation's own again", friend.PoseIsUntouched(out _) && theirs.Gaze.Weight == 0f);

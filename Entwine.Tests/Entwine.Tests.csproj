@@ -37,6 +37,9 @@
     <Compile Include="..\Entwine\Deform\LinkEngine.Acts.cs" Link="Plugin\LinkEngine.Acts.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Gaze.cs" Link="Plugin\LinkEngine.Gaze.cs" />
     <Compile Include="..\Entwine\Deform\Gaze.cs" Link="Plugin\Gaze.cs" />
+    <Compile Include="..\Entwine\Deform\ShotLook.cs" Link="Plugin\ShotLook.cs" />
+    <Compile Include="..\Entwine\Deform\ViewDrag.cs" Link="Plugin\ViewDrag.cs" />
+    <Compile Include="..\Entwine\Deform\HeldCamera.cs" Link="Plugin\HeldCamera.cs" />
     <Compile Include="..\Entwine\Deform\Acts.cs" Link="Plugin\Acts.cs" />
     <Compile Include="..\Entwine\Deform\Skin.cs" Link="Plugin\Skin.cs" />
     <Compile Include="..\Entwine\Deform\MdlGeometry.cs" Link="Plugin\MdlGeometry.cs" />
@@ -82,6 +85,8 @@
     <Compile Include="..\Entwine\Deform\IntimateFlow.cs" Link="Plugin\IntimateFlow.cs" />
     <Compile Include="..\Entwine\Deform\IntimatePick.cs" Link="Plugin\IntimatePick.cs" />
     <Compile Include="..\Entwine\Deform\Climax.cs" Link="Plugin\Climax.cs" />
+    <Compile Include="..\Entwine\Deform\Spent.cs" Link="Plugin\Spent.cs" />
+    <Compile Include="..\Entwine\Deform\Breather.cs" Link="Plugin\Breather.cs" />
     <Compile Include="..\Entwine\Deform\WatchedRound.cs" Link="Plugin\WatchedRound.cs" />
     <Compile Include="..\Entwine\Deform\WatchedSpot.cs" Link="Plugin\WatchedSpot.cs" />
     <Compile Include="..\Entwine\Deform\PaceModel.cs" Link="Plugin\PaceModel.cs" />

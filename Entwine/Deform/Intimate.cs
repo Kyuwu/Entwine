@@ -173,7 +173,9 @@ internal sealed partial class LinkEngine
 
         // Other faces would open the mouth and push lids that are shut further: they wait for the kiss.
         kiss = MathF.Max(kiss, eyes);
-        var kept = member.React.Held * (1f - peak) * (1f - entered) * (1f - kiss);
+        // Worn out after a climax it has no face to keep up, and none for what is still in.
+        var spent = SpentFace(member) * (1f - kiss);
+        var kept = member.React.Held * (1f - peak) * (1f - entered) * (1f - kiss) * (1f - spent);
         if (kept > 1e-4f && Expressions.Find(member.React.HeldShown) is { } held)
         {
             moved |= WriteExpression(editor, face, held, kept, mouth);
@@ -181,13 +183,22 @@ internal sealed partial class LinkEngine
         }
 
         var strength = Math.Clamp(member.Setup.ExpressionStrength, 0f, CharacterSetup.MaxFaceStrength);
-        if (Expressions.During(member.Setup) is { } expression && member.React.Face * strength * (1f - peak) > 1e-4f)
+        var during = member.React.Face * strength * (1f - peak) * (1f - spent);
+        if (Expressions.During(member.Setup) is { } expression && during > 1e-4f)
         {
-            moved |= WriteExpression(editor, face, expression, member.React.Face * strength * (1f - peak), mouth, 1f - eyes);
-            LidsDown(expression, member.React.Face * strength * (1f - peak) * (1f - eyes), ref lidL, ref lidR);
+            moved |= WriteExpression(editor, face, expression, during, mouth, 1f - eyes);
+            LidsDown(expression, during * (1f - eyes), ref lidL, ref lidR);
         }
 
-        var pleased = member.React.Pleased * (1f - peak) * (1f - entered) * (1f - Math.Clamp(member.React.Held, 0f, 1f)) * (1f - kiss);
+        if (spent > 1e-4f)
+        {
+            var open = mouth * (1f - Math.Clamp(member.React.MouthHeld, 0f, 1f));
+            moved |= WriteExpression(editor, face, Expressions.Spent, spent, open, 1f - eyes);
+            LidsDown(Expressions.Spent, spent * (1f - eyes), ref lidL, ref lidR);
+            moved |= WriteExpression(editor, face, Expressions.Huff, spent * member.React.Breath.Mouth, open);
+        }
+
+        var pleased = member.React.Pleased * (1f - peak) * (1f - entered) * (1f - Math.Clamp(member.React.Held, 0f, 1f)) * (1f - kiss) * (1f - spent);
         if (pleased > 1e-4f && Expressions.Find(Expressions.Pleased) is { } smile)
         {
             moved |= WriteExpression(editor, face, smile, pleased, mouth);
@@ -346,7 +357,8 @@ internal sealed partial class LinkEngine
         moved |= TurnBone(editor, "j_te_r", body.Side, HandTremble * rad * level * Shake(5.6f));
 
         var spine = editor.Find("j_sebo_b").Valid ? "j_sebo_b" : "j_sebo_a";
-        moved |= TurnBone(editor, spine, body.Side, -BreathTurn * rad * level * (0.5f + 0.5f * MathF.Sin(2f * MathF.PI * BreathHertz * t)));
+        // Worn out after a climax it has a breath of its own (Pant), and none that goes like a clock on top of it.
+        moved |= TurnBone(editor, spine, body.Side, -BreathTurn * rad * level * (1f - SpentShown(member)) * (0.5f + 0.5f * MathF.Sin(2f * MathF.PI * BreathHertz * t)));
 
         foreach (var name in BellyBones)
         {

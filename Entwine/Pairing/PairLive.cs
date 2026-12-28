@@ -13,7 +13,7 @@ namespace Entwine.Pairing;
 internal readonly record struct LiveOut(int Local, bool Right, ActKind Kind, string Target, string Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Watched, int Strokes = 0, bool Foot = false,
     bool Adult = false);
 
-/// <summary> Something a pair's hand does, as it came in: a pet or a hold, never a slap. </summary>
+/// <summary> Something a pair's hand does, as it came in: a pet, a slap or a hold. </summary>
 internal readonly record struct LiveIn(string From, int Serial, bool Right, ActKind Kind, string Target, uint Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Ended, int Strokes = 0, bool Foot = false);
 
 /// <summary> What a pair's screen says of intimate mode, as it came in: whether it is on there, and its flow (the pace, and the climax if one is on). </summary>
@@ -292,6 +292,9 @@ internal sealed class PairLive
 
     private readonly Dictionary<string, ToolsWire.Knows> knowsHeard = new(StringComparer.Ordinal);
 
+    /// <summary> What the user's boxes say this Entwine knows: all of it, but for what a switch of the user's has off (<see cref="ToolsWire.Knows.Pauses"/>). Set on the game's main thread. </summary>
+    public ToolsWire.Knows Knows { get; set; } = ToolsWire.ThisBuild;
+
     private readonly Dictionary<string, long> lineUpHeardAt = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, AnimOut> animsOut = new(StringComparer.Ordinal);
@@ -510,7 +513,7 @@ internal sealed class PairLive
         return false;
     }
 
-    /// <summary> One of the user's hands did this: a pet, or a hold as it begins. </summary>
+    /// <summary> One of the user's hands did this: a pet or a slap, or a hold as it begins. </summary>
     public void Did(in LiveOut act)
     {
         lock (gate)
@@ -1038,7 +1041,7 @@ internal sealed class PairLive
         note = new BoxNote(had, held, adult, left & ~had);
         plain[16] = (byte)count;
 
-        ToolsWire.WriteTail(plain, ToolsWire.ThisBuild);
+        ToolsWire.WriteTail(plain, Knows);
         return PairCrypto.SealLive(state.Secret, myIdentity, state.Address, plain);
     }
 
@@ -1823,7 +1826,7 @@ internal sealed class PairLive
                 new Vector2(BinaryPrimitives.ReadInt16LittleEndian(record[14..]) / 100_000f, BinaryPrimitives.ReadInt16LittleEndian(record[16..]) / 100_000f),
                 record[18] / 255f, new Vector2((sbyte)record[19] / 127f, (sbyte)record[20] / 127f),
                 new Vector3(BinaryPrimitives.ReadInt16LittleEndian(record[21..]) / 10_000f, BinaryPrimitives.ReadInt16LittleEndian(record[23..]) / 10_000f, BinaryPrimitives.ReadInt16LittleEndian(record[25..]) / 10_000f),
-                false, kind == ActKind.Tap ? record[29] : 0, withHand != record[4]);
+                false, kind != ActKind.Hold ? record[29] : 0, withHand != record[4]);
             var part = PartOf(target, myIdentity, from);
 
             if (kind == ActKind.Hold)

@@ -189,7 +189,8 @@ internal sealed partial class LinkEngine
         c.PulseStrength *= by;
         c.Beat *= by;
         c.Press *= by;
-        c.Breath *= by;
+        // The breath of who is worn out takes over from this one (Pant): two at once would beat against each other.
+        c.Breath *= by * (1f - Math.Clamp(react.Spent, 0f, 1f));
         c.Face *= part;
         c.Rock *= gate;
         c.Warm *= part;
@@ -485,6 +486,24 @@ internal sealed class IntimateState
     /// <summary> What the partner's screen said last of the same for the partner's hips. An Entwine from before 1.9.2 says nothing: then theirs go by the user's own switch, as they always did. </summary>
     private bool partnerSaysRock, partnerRocks;
 
+    /// <summary> After a climax an animation of the tab rests on this screen until the two go again: the user's switch, handed over by the host. And it does so on the partner's, as that one
+    /// said: held on one of the two alone, the two screens would be apart by then. </summary>
+    public bool OwnRests;
+    public bool PartnerRests { get; private set; }
+
+    /// <summary> An animation of the tab stands still outside with the two in it, until one of them picks a place: handed over by the host each frame. And it does so on the partner's screen, as that said. </summary>
+    public bool Paused;
+    public bool PartnerPaused { get; private set; }
+
+    /// <summary> The last pick was made on this screen, not on the partner's. </summary>
+    public bool PickedHere { get; private set; } = true;
+
+    /// <summary> With nothing picked by either: the partner's animation goes on all the same, as their screen has said for a while, so this one is not to stand still alone. </summary>
+    public bool PartnerGoesOn(long now) => Socket.Pick == SocketPick.None && InStep(now) && !PartnerPaused && Watch.For > PartnerWaitsFor;
+
+    /// <summary> How long their word on that is waited for, in seconds. </summary>
+    private const float PartnerWaitsFor = 4f;
+
     /// <summary> A change the partner has not been told yet; whoever tells them sets it back. </summary>
     public bool Dirty;
 
@@ -553,7 +572,8 @@ internal sealed class IntimateState
             // Going over from alone to a partner, or back: both screens begin alike, and what the bodies still show goes on.
             Flow.Reset(keepSpeed: over, over && Flow.WasHad(now) ? now : IntimateFlow.Never);
             Socket.Reset();
-            PartnerKnowsFinish = false;
+            PartnerKnowsFinish = PartnerRests = PartnerPaused = false;
+            PickedHere = true;
             partnerSaysRock = partnerRocks = false;
             refusedAt = partnerPickedAt = partnerFinishAt = long.MinValue;
             Dirty = true;
@@ -795,7 +815,7 @@ internal sealed class IntimateState
 
     /// <summary> True while the plug stays out of the body it is with: Outside is picked, or it is pulled out for the climax. </summary>
     /// <remarks> Outside is a pick among the vagina and the anus: beside a mouth, where the row does not show, it holds nothing out. </remarks>
-    public bool KeepsOut(long now) => Active && ((Socket.Pick == SocketPick.Outside && !Sockets.Mouth) || PulledOut(now));
+    public bool KeepsOut(long now) => Active && (Paused || (Socket.Pick == SocketPick.Outside && !Sockets.Mouth) || PulledOut(now));
 
     /// <summary> The user pressed a socket of the menu's row. </summary>
     public PickResult Pick(SocketPick pick, long now)
@@ -813,6 +833,7 @@ internal sealed class IntimateState
         }
 
         Socket.Set(pick);
+        PickedHere = true;
         refusedAt = partnerPickedAt = long.MinValue;
         Dirty = true;
         return PickResult.Taken;
@@ -873,7 +894,7 @@ internal sealed class IntimateState
             Dirty = true;
         Watch.Stop(why);
         Shown = shownVelocity = PartnerShown = partnerVelocity = rock = rockVelocity = rockTurns = warm = warmVelocity = 0f;
-        OwnRocks = partnerSaysRock = partnerRocks = false;
+        OwnRocks = partnerSaysRock = partnerRocks = PartnerRests = Paused = PartnerPaused = false;
         last = Climax.None;
         shownAt = tailAt = breathAt = long.MinValue;
         lastLevel = lastFace = lastPress = 0f;
@@ -893,7 +914,9 @@ internal sealed class IntimateState
         PullOut = Socket.OutMine,
         Aim = Socket.Aim,
         SaysRock = true,
+        Rests = OwnRests,
         Rocks = OwnRocks,
+        Paused = Paused,
     };
 
     /// <summary> The partner's screen said this. </summary>
@@ -909,7 +932,7 @@ internal sealed class IntimateState
         }
 
         partnerOnAt = now;
-        (partnerSaysRock, partnerRocks) = (theirs.SaysRock, theirs.Rocks);
+        (partnerSaysRock, partnerRocks, PartnerRests, PartnerPaused) = (theirs.SaysRock, theirs.Rocks, theirs.Rests, theirs.Paused);
         PartnerTakesPicks = theirs.KnowsSync || theirs.KnowsLineUp;
 
         Flow.TopStep = theirs.KnowsMorePaces ? IntimatePace.Top : IntimatePace.OldTop;
@@ -927,7 +950,7 @@ internal sealed class IntimateState
         var echo = !theirs.KnowsFinish && Socket.Pick == SocketPick.Outside && theirs.Socket == SocketPick.None && theirs.SocketRev == Socket.Rev;
         var picked = !echo && Socket.Merge(theirs.Socket, theirs.SocketRev, theirsWinsTies, theirs.KnowsFinish, theirs.PullOut, theirs.Aim);
         if (picked && Socket.Pick != hadPick && Socket.Pick != SocketPick.None)
-            (PartnerPicked, partnerPickedAt) = (Socket.Pick, now);
+            (PartnerPicked, partnerPickedAt, PickedHere) = (Socket.Pick, now, false);
         if (picked && (Socket.OutTheirs != hadOut || Socket.Aim != hadAim))
             (partnerFinishAt, PartnerSaidOut) = (now, Socket.OutTheirs || Socket.OutTheirs == hadOut);
         var (step, had, wasHad) = (Flow.Step, Flow.HasClimax, Flow.WasHad(heardAt));

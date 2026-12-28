@@ -61,10 +61,12 @@ internal static partial class Shots
             AnimEndings(root);
             AnimGoesOn(root);
             AnimPaced(root);
+            AnimStandsOutside(root);
             AnimPeople(root);
             AnimParting(root);
             AnimNotNow(root);
             AnimPosing(root);
+            AnimShot(root);
             AnimSetApart(root);
             AnimHeels(root);
             AnimNoPart(root);
@@ -211,6 +213,9 @@ internal static partial class Shots
             Game.LogIn("Aria Vale");
             (Game.Config.Enabled, Game.Config.AdultContent, Game.Config.IntimateMode) = (true, adult, true);
 
+            // What these checks look at begins to play at once: standing still outside has a check of its own (AnimStandsOutside), which switches it on.
+            Game.Config.AnimPauses = false;
+
             // Everything an animation can bring, and a fight that ends it by itself: not because all of Entwine waits for it to be over.
             (Game.Config.AnimSounds, Game.Config.AnimEffects, Game.Config.OffInDuty) = (true, true, false);
             Game.Config.Companions = [new CompanionConfig { Name = "Lina Faye" }, new CompanionConfig { Name = "Tali Moon" }];
@@ -225,6 +230,7 @@ internal static partial class Shots
             Game.Plugin.Intimate.Clock = () => micros;
             Service = new AnimService(Game.Plugin, Path.Combine(root, kept)) { ModsFolder = () => Path.Combine(root, "mods"), PretendBody = model => AnimsClipFiles.Person(0, model), Time = () => (long)ms };
             Game.Animations = Service;
+            Game.Plugin.Shots.Time = () => (long)ms;
             Main = new MainWindow(Game.Plugin);
             Main.Show(MainWindow.Tab.Animations);
             Hand = new Hand(Main, AnimSize);
@@ -249,6 +255,9 @@ internal static partial class Shots
             walkers.Add(new Walker(body, steer, new WithYou()));
             return body;
         }
+
+        /// <summary> A companion stands somewhere else from now on. </summary>
+        public void Moves(Body body, Vector3 to) => walkers.First(w => ReferenceEquals(w.Body, body)).Steer.Place(to, MathF.PI / 2f);
 
         /// <summary> A companion is dismissed: out of the scene and gone at once. </summary>
         public void Leaves(Body body)
@@ -287,6 +296,7 @@ internal static partial class Shots
             Service.Tick();
             TickMs += System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
             TickBytes += GC.GetAllocatedBytesForCurrentThread() - bytes;
+            Game.Plugin.Shots.Tick();
 
             // While the tab is open it reads the list in every frame.
             if (Open)
@@ -944,6 +954,215 @@ internal static partial class Shots
         _ = without.Tiles;
         without.Tick();
         AnimCheck($"without Penumbra there is one line and nothing breaks (\"{without.Problem}\")", without.Problem.Contains("Penumbra", StringComparison.Ordinal) && without.Tiles.Count == 0 && !without.Ready);
+    }
+
+    // ---- the good shot ----
+
+    /// <summary> The shot by its button on the tab: of the two in the animation with no round at all, for as long as one plays, and through group pose. </summary>
+    private static void AnimShot(string root)
+    {
+        using var scene = new AnimScene(root);
+        var (shot, shots, look) = (scene.Game.Shot, scene.Game.Plugin.Shots, new ShotLook());
+        (scene.Game.Config.AdultContent, scene.Game.Config.IntimateMode) = (true, false);
+        scene.Hand.Frames(2);
+        AnimCheck("shot: while nothing plays there is no button for it, and it does not come on", scene.Hand.Seen.Shot == default && shots.Set(true, "a check").Length > 0 && !shot.On);
+
+        AnimCheck("shot: one plays", scene.Click(AnimHug));
+        scene.Hand.Frames(2);
+        var (at, end, tools) = (scene.Hand.Seen.Shot, scene.Hand.Seen.End, scene.Hand.Seen.Tools);
+        scene.Hand.Click(at);
+        scene.Hand.Frames(2);
+        AnimCheck($"shot: its button is beside Stop and switches it on ({at.X:F0} of {end.X:F0})", shot.On && at.X < end.X - 20f && at.X > tools.X + 20f);
+        AnimCheck("shot: nothing else moved for that", scene.Hand.Seen.Shot == at && scene.Hand.Seen.End == end && scene.Hand.Seen.Tools == tools);
+
+        // Both are in it, as they are drawn, with no round to say who the other is.
+        scene.Run(1.5f);
+        void Films(float seconds)
+        {
+            for (var k = 0; k < (int)(seconds * 60f); k++)
+            {
+                scene.Run(1f / 60f);
+                if (scene.Game.Deformer.Shown is { } now)
+                    look.Follow(now, 1f / 60f);
+                look.View();
+            }
+        }
+
+        bool Shows(Body body)
+        {
+            var there = Vector3.Transform(scene.Hips(body), look.View());
+            return there.Z < -0.5f && MathF.Abs(there.X / there.Z) < 0.7f && MathF.Abs(there.Y / there.Z) < 0.4f;
+        }
+
+        Films(1f);
+        var sight = scene.Game.Deformer.Shown;
+        AnimCheck($"shot: of the two of them, whole, as it is one for everybody ({sight?.Two != null}, {sight?.Whole})", sight is { Two: not null, Whole: true, Going: false } && Shows(scene.Aria) && Shows(scene.Lina));
+        AnimCheck("shot: the bodies are where they are drawn", Vector3.Distance(sight!.Value.One.At[ShotBody.Hips], scene.Hips(scene.Aria)) < 0.02f && Vector3.Distance(sight.Value.Two!.At[ShotBody.Hips], scene.Hips(scene.Lina)) < 0.02f);
+
+        // On to another one: the same shot, and it knows that it is another.
+        var turn = sight.Value.Turn;
+        var other = scene.Service.Tiles.First(t => t.Name != AnimHug && t.People == 2 && scene.Service.WhyNot(t).Length == 0).Name;
+        var on = true;
+        scene.Each = () => on &= shot.On;
+        AnimCheck($"shot: another one plays ({other})", scene.Click(other));
+        Films(2f);
+        scene.Each = null;
+        AnimCheck($"shot: it goes on from the one to the other, and has another number for it ({turn}, {scene.Game.Deformer.Shown?.Turn})", on && shot.On && scene.Game.Deformer.Shown is { } then && then.Turn != turn);
+
+        // Into group pose with it and out again: the companion is made anew, the user is not there for a while, and the game says cutscene.
+        on = true;
+        scene.Each = () => on &= shot.On;
+        scene.Game.Conditions.Add(ConditionFlag.WatchingCutscene);
+        scene.Run(0.1f);
+        scene.Game.GPosing = true;
+        scene.Game.Companions.Pretend!["Lina Faye"] = new(false, true, false, CompanionMode.Following, false, string.Empty);
+        scene.Lina.Member.Present = scene.Aria.Member.Present = false;
+        scene.Run(0.7f);
+        var away = scene.Game.Deformer.Shown == null;
+        scene.Aria.Member.Present = true;
+        Films(2f);
+        var alone = scene.Game.Deformer.Shown is { Two: null } && Shows(scene.Aria);
+        scene.Game.Companions.Pretend["Lina Faye"] = Following;
+        scene.Lina.Member.Present = true;
+        Films(2f);
+        var both = scene.Game.Deformer.Shown is { Two: not null } && Shows(scene.Aria) && Shows(scene.Lina);
+        scene.Game.GPosing = false;
+        scene.Lina.Member.Present = scene.Aria.Member.Present = false;
+        scene.Run(0.5f);
+        scene.Lina.Member.Present = scene.Aria.Member.Present = true;
+        scene.Game.Conditions.Clear();
+        Films(2f);
+        scene.Each = null;
+        AnimCheck($"shot: it goes on through group pose, first of the user, then of both, and after it ({on}, {away}, {alone}, {both})", on && shot.On && away && alone && both && scene.Game.Deformer.Shown is { Two: not null });
+
+        // Switched on in group pose itself, for one that begins there.
+        scene.Game.GPosing = true;
+        scene.Hand.Frames(1);
+        scene.Hand.Click(scene.Hand.Seen.Shot);
+        var off = !shot.On;
+        AnimCheck("shot: one begins in group pose", scene.Click(AnimHug));
+        scene.Hand.Frames(2);
+        scene.Hand.Click(scene.Hand.Seen.Shot);
+        Films(1.5f);
+        AnimCheck("shot: and its button works there too", off && shot.On && scene.Game.Deformer.Shown is { Two: not null });
+        scene.Game.GPosing = false;
+        scene.Run(1f);
+
+        // It ends with the animation, a moment after.
+        AnimCheck("shot: still on", shot.On);
+        scene.Hand.Frames(2);
+        scene.Hand.Click(scene.Hand.Seen.End);
+        scene.Run(0.5f);
+        var still = shot.On;
+        scene.Run(1.5f);
+        scene.Hand.Frames(2);
+        AnimCheck($"shot: it is off a moment after the animation, and its button gone ({still}, {shot.On})", still && !shot.On && scene.Hand.Seen.Shot == default);
+
+        // After its end, until it goes off: whoever was in it stays in it, and it stays as wide.
+        scene.Click(AnimHug);
+        shots.Set(true, "a check");
+        scene.Run(1f);
+        var wide = scene.Game.Deformer.Shown is { Whole: true, Two: not null };
+        scene.Service.Stop();
+        var (kept, frames) = (true, 0);
+        while (shot.On && frames++ < 200)
+        {
+            scene.Run(1f / 60f);
+            kept &= !shot.On || scene.Game.Deformer.Shown is { Whole: true, Two: not null };
+        }
+
+        AnimCheck($"shot: as it ends it shows them as before, for {frames / 60f:F1} s", wide && kept && frames is > 60 and < 100);
+        scene.Run(0.1f);
+        AnimCheck("shot: and after that nothing", scene.Game.Deformer.Shown == null && scene.Game.Deformer.ShotOf == default);
+
+        // The same with a round open that the user began alone, as from the menu: it goes on, and the shot is over with the animation as it is without one.
+        scene.Game.Config.IntimateMode = true;
+        scene.Click(AnimHug);
+        var round = scene.Game.Plugin.Intimate.State;
+        var begun = round.Watch.Begin();
+        shots.Set(true, "a check");
+        scene.Run(1f);
+        wide = begun && round is { Active: true, Partner: null } && scene.Game.Deformer.Shown is { Whole: true, Two: not null } && scene.Game.Deformer.ShotOf == (scene.Aria.Member.Address, scene.Lina.Member.Address);
+        scene.Service.Stop();
+        (kept, frames) = (true, 0);
+        while (shot.On && frames++ < 200)
+        {
+            scene.Run(1f / 60f);
+            kept &= !shot.On || scene.Game.Deformer.Shown is { Whole: true, Two: not null };
+        }
+
+        AnimCheck($"shot: with a round of the user's own open as well, for {frames / 60f:F1} s ({wide}, {kept}, the round {round.Active})", wide && kept && round.Active && frames is > 60 and < 100);
+
+        // And of the round alone, with nothing playing: of the user, near, and until that ends.
+        AnimCheck("shot: a round alone has one too", shots.Set(true, "a check").Length == 0 && shot.On);
+        scene.Run(3f);
+        var stays = shot.On && scene.Game.Deformer.Shown is { Whole: false, Two: null };
+        round.Watch.EndFor("a check");
+        scene.Run(0.1f);
+        AnimCheck($"shot: which is over with it ({stays}, {shot.On})", stays && !shot.On);
+        scene.Game.Config.IntimateMode = false;
+        scene.Run(0.5f);
+
+        // Where it cannot be, it says why and does not come on: in the game's first person and in a fight; and a fight ends it, but not in group pose.
+        scene.Click(AnimHug);
+        shot.Inside = true;
+        var inside = shots.Set(true, "a check");
+        shot.Inside = false;
+        scene.Game.Conditions.Add(ConditionFlag.InCombat);
+        var fight = shots.Set(true, "a check");
+        scene.Game.Conditions.Clear();
+        AnimCheck($"shot: not from inside the head and not in a fight, in words (\"{inside}\", \"{fight}\")", inside == ShotControl.InsideWords && fight == ShotControl.FightWords && !shot.On);
+        shots.Set(true, "a check");
+        scene.Run(0.2f);
+        scene.Game.GPosing = true;
+        scene.Game.Conditions.Add(ConditionFlag.InCombat);
+        scene.Run(0.1f);
+        var posed = shot.On;
+        scene.Game.GPosing = false;
+        scene.Run(0.1f);
+        AnimCheck($"shot: a fight ends it ({posed}, {shot.On})", posed && !shot.On);
+        scene.Game.Conditions.Clear();
+        scene.Run(1f);
+
+        // A round still open with somebody else: the shot is of who is in the animation.
+        scene.Game.Config.IntimateMode = true;
+        var tali = scene.Comes("Tali Moon", 6, scene.At + new Vector3(1.3f, 0f, 0.4f));
+        scene.Game.Companions.Pretend["Tali Moon"] = Following;
+        scene.Run(0.3f);
+        AnimCheck("shot: one plays with Lina", scene.Playing == AnimHug || scene.Click(AnimHug));
+        shots.Set(true, "a check");
+        scene.Run(0.5f);
+        var state = scene.Game.Plugin.Intimate.State;
+        var (goes, partner) = (state.Watch.GetType().GetProperty("Active")!, state.Watch.GetType().GetProperty("Partner")!);
+        scene.Each = () =>
+        {
+            goes.SetValue(state.Watch, true);
+            partner.SetValue(state.Watch, tali.Member.Runtime);
+        };
+        scene.Run(0.5f);
+        var hers = scene.Game.Deformer.Shown?.Two;
+        AnimCheck($"shot: with a round still open with somebody else it is of who is in the animation ({state.Active}, {(state.Partner as Entwine.Deform.Member)?.Label})", state.Active && ReferenceEquals(state.Partner, tali.Member.Runtime) && hers != null && Vector3.Distance(hers.At[ShotBody.Hips], scene.Hips(scene.Lina)) < 0.05f);
+        scene.Each = null;
+        shots.Set(false, "a check");
+        scene.Leaves(tali);
+        scene.Game.Config.IntimateMode = false;
+        scene.Run(0.5f);
+
+        // A real cutscene ends it, and so does having nobody to show.
+        scene.Click(AnimHug);
+        shots.Set(true, "a check");
+        scene.Game.Conditions.Add(ConditionFlag.WatchingCutscene);
+        scene.Run(1.3f);
+        var cut = !shot.On;
+        scene.Game.Conditions.Clear();
+        scene.Run(0.2f);
+        scene.Click(AnimHug);
+        var again = shots.Set(true, "a check").Length == 0 && shot.On;
+        shot.Lost = true;
+        scene.Run(0.1f);
+        AnimCheck($"shot: a cutscene ends it, and having nobody to show ({cut}, {again}, {shot.On})", cut && again && !shot.On);
+        (shot.Lost, shot.Failure) = (false, "the game was patched");
+        AnimCheck("shot: where it cannot be that is said", shots.Set(true, "a check").Contains("the game was patched", StringComparison.Ordinal) && !shot.On);
     }
 
     // ---- group pose ----

@@ -24,6 +24,7 @@ internal static class StrokeTests
         AHold(t);
         TheThumb(t);
         KeepsGoing(t);
+        OnUnevenSkin(t);
         ToTheEnd(t);
         NotForEveryone(t);
         InASocket(t);
@@ -807,6 +808,80 @@ internal static class StrokeTests
             surface.SetShaft(SurfaceRules.ShaftChain[i], round[i]);
         (surface.ShaftTip, surface.ShaftTipRound) = (0.046f, 0.019f);
         return surface;
+    }
+
+    /// <summary> A skin that lies unevenly round the line of its bones and narrows past the last, with the numbers the game measured on a real body: the place lies on that skin, not on the bones, and ends where it ends. </summary>
+    private static void OnUnevenSkin(T t)
+    {
+        using var owner = Owner(new Vector3(0f, 0f, 0.55f), 180f, 1f);
+        using var actor = Actor(Vector3.Zero, 0f);
+        var (world, _, b) = Scene(actor, owner);
+        var spot = Shaft(b);
+        var surface = new BodySurface();
+        float[] round = [0.025f, 0.025f, 0.023f, 0.025f, 0.027f, 0.026f], half = [0.022f, 0.022f, 0.023f, 0.024f, 0.023f, 0.023f];
+        (float Over, float Under)[] tall = [(0.024f, 0.024f), (0.017f, 0.031f), (0.020f, 0.023f), (0.023f, 0.022f), (0.027f, 0.019f), (0.028f, 0.017f)];
+        for (var i = 0; i < 6; i++)
+        {
+            var bone = SurfaceRules.ShaftChain[i];
+            surface.SetShaft(bone, round[i]);
+            surface.SetShaftAcross(bone, half[i]);
+            surface.SetShaftTall(bone, tall[i].Over, tall[i].Under, Vector3.Transform(Vector3.UnitY, Quaternion.Conjugate(owner.Now(bone).Rot)));
+        }
+
+        (surface.ShaftTip, surface.ShaftTipRound) = (0.059f, 0.014f);
+        surface.ShaftTipShape = [(0.033f, 0.014f, 0.022f), (0.029f, 0.011f, 0.022f), (0.027f, 0.004f, 0.018f), (0.018f, 0.001f, 0.011f)];
+        b.Surface = surface;
+        world.Run(2);
+
+        // How far the place stands over and under the line of the bones, against the skin itself, at each bone and on past the last.
+        var (up, first, last) = (Vector3.UnitY, owner.WorldNow("iv_ochinko_a"), owner.WorldNow("iv_ochinko_f"));
+        var way = Vector3.Normalize(last - first);
+        var (worst, was, end) = (0f, 0f, 0f);
+        void At(Vector3 on, float over, float under, float before)
+        {
+            var (high, low) = (float.MinValue, float.MaxValue);
+            for (var s = 0f; s <= spot.ShaftLength; s += 0.0005f)
+            {
+                var here = LinkEngine.ShaftAt(spot, s);
+                if (MathF.Abs(Vector3.Dot(here.At - on, way)) < 0.001f)
+                    (high, low) = (MathF.Max(high, Vector3.Dot(here.At - on, up) + here.Radius), MathF.Min(low, Vector3.Dot(here.At - on, up) - here.Radius));
+            }
+
+            worst = MathF.Max(worst, MathF.Max(MathF.Abs(high - over), MathF.Abs(-low - under)));
+            was = MathF.Max(was, MathF.Max(MathF.Abs(before - over), MathF.Abs(before - under)));
+        }
+
+        for (var i = 2; i < 6; i++)
+            At(owner.WorldNow(SurfaceRules.ShaftChain[i]), tall[i].Over, tall[i].Under, round[i]);
+        for (var k = 0; k < 4; k++)
+            At(last + way * (0.059f * (k + 0.5f) / 4f), surface.ShaftTipShape[k].Over, surface.ShaftTipShape[k].Under, 0.026f + (0.014f - 0.026f) * (k + 0.5f) / 4f);
+        for (var i = 0; i < spot.ShaftCount; i++)
+            end = MathF.Max(end, Vector3.Dot(spot.ShaftWorld[i] - last, way) + spot.ShaftRadius[i]);
+        var ended = 0.059f + 0.014f;
+        t.Check($"uneven skin: the place is {worst * 1000f:F1} mm off its upper and under side at the most (round its bones it was {was * 1000f:F1}), and ends {(end - 0.059f) * 1000f:F1} mm past the skin's end (it was {(ended - 0.059f) * 1000f:F1})",
+            worst < 0.006f && worst < 0.5f * was && end - 0.059f < 0.004f && end > 0.055f);
+        var turn = 0f;
+        for (var s = 0.01f; s < spot.ShaftLength; s += 0.01f)
+            turn = MathF.Max(turn, MathF.Acos(Math.Clamp(Vector3.Dot(LinkEngine.ShaftAt(spot, s).Way, way), -1f, 1f)) * 180f / MathF.PI);
+        t.Check($"uneven skin: its line stays smooth, {turn:F0} degrees off the bones' at the most", turn < 25f);
+
+        // Skin that ends right past the last bone: measured at places a hair apart there, each off to its own side.
+        var said = new List<string>();
+        var (most, short0) = (0f, true);
+        foreach (var tip in new[] { 0.005f, 0.008f, 0.012f, 0.020f, 0.035f })
+        {
+            (surface.ShaftTip, surface.ShaftTipRound) = (tip, 0.012f);
+            surface.ShaftTipShape = [(0.026f, 0.013f, 0.021f), (0.024f, 0.012f, 0.019f), (0.021f, 0.011f, 0.016f), (0.014f, 0.007f, 0.010f)];
+            world.Run(2);
+            turn = 0f;
+            for (var s = 0.01f; s < spot.ShaftLength; s += 0.0005f)
+                turn = MathF.Max(turn, MathF.Acos(Math.Clamp(Vector3.Dot(LinkEngine.ShaftAt(spot, s).Way, way), -1f, 1f)) * 180f / MathF.PI);
+            most = MathF.Max(most, turn);
+            short0 &= spot.ShaftLength > 0.1f;
+            said.Add($"{tip * 1000f:F0} mm: {turn:F0}");
+        }
+
+        t.Check($"uneven skin: nor does its line go sideways where the skin ends soon after the last bone (so far after it, degrees off: {string.Join(", ", said)})", most < 36f && short0);
     }
 
     /// <summary> Where a shaft's skin was measured, a hand goes to where the skin ends, and lies on it there. </summary>

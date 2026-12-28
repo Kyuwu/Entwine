@@ -1,6 +1,66 @@
 {
   "versions": [
     {
+      "number": "1.9.3.0",
+      "date": "December 27th 2026",
+      "tagline": "Lights, camera, action",
+      "sections": [
+        {
+          "title": "The good shot",
+          "items": [
+            "New: a camera button beside Stop in the Animations tab. It shows what you play from where it shows best, not from behind your own back.",
+            "Every animation gets its own angle once you are in it.",
+            "Drag turns it, scroll goes nearer or further. Your movement keys do what they do in group pose, and draw weapon puts it back. You stay where you are meanwhile.",
+            "It goes on into group pose and out of it again.",
+            "It stops by itself: a moment after the animation, and in a fight, a cutscene or first person. Your own camera then has its zoom and tilt back.",
+            "You can give it a key on the Keys page of the settings, or type /entwine shot.",
+            "For videos: Shot drifts slowly, in the menu beside the search. Off from the start."
+          ]
+        },
+        {
+          "title": "Intimate mode",
+          "adult": true,
+          "items": [
+            "Slaps are back. A click slaps butt, hips, chest and thighs, and pets everywhere else. A small hand beside the mark says when. A click, on the Touch tab, makes it always a pet or always a slap.",
+            "What you slap jiggles for a while, and the parts beside it a little too. How hard a slap is goes by How it feels. It is only for two with adult content on, and pairs on an older version see a pat.",
+            "The same camera button is in the intimate menu, beside the cross. It works in a round without an animation too, and stops with that round.",
+            "After a final thrust the animation now rests until you press Again, and the two of you catch your breath meanwhile. It keeps going a tiny bit, in and back. Then it goes on slowly. Your pairs need this version to rest with you.",
+            "New: an animation for two waits just outside until one of you picks a place. The intimate menu opens with it, Outside lit. Pick Outside later and it waits there again.",
+            "Pause on Outside, in the menu beside the search, turns that off. With a pair you both need this version and the switch on."
+          ]
+        },
+        {
+          "title": "Hands and feet",
+          "items": [
+            "New: drag a hand or a foot from the ground, a wall or furniture onto somebody, on to the next one, and back onto things.",
+            "Point at a spot you cannot reach, and your hand or foot goes to the nearest one it does reach.",
+            "A hand or foot you left on somebody lets go for good once one of you moves out of its reach, as it does on a wall. Until now it kept going back. A companion's hand does the same.",
+            "Elbows and legs take a more natural way there."
+          ]
+        },
+        {
+          "title": "Small things",
+          "items": [
+            "Entwine in the server info bar says how many of your pairs are near you. Hover over it for their names. Its sign is new too: two linked rings."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            "A companion with Looks at me on now looks at you during an animation with you as well. Until now it stared into the distance."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "adult": true,
+          "items": [
+            "Two fingers in a mouth go in between the lips and stay still. The mouth opens just a little for them.",
+            "Touching a penis follows its real shape: hands, feet and the line around it fit the skin and stop at the tip."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.9.2.1",
       "date": "December 27th 2026",
       "tagline": "Everyone means everyone",

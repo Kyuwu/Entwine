@@ -78,6 +78,7 @@ internal static partial class Shots
         AloneStillLooked(root);
         AloneByThemself(root);
         AloneAlong(root);
+        AloneShot(root);
         AloneLeft(root);
         AloneChanges(root);
         AloneEnds(root);
@@ -237,6 +238,31 @@ internal static partial class Shots
         scene.Run(3f);
         AnimCheck(FormattableString.Invariant($"Stop: both are as the game has them again, it goes on with what it did, and nobody snaps ({most * 1000f:F0} mm in a frame)"),
             scene.Untouched && scene.Game.Companions.StayNow.Length == 0 && most < 0.16f && Vector3.Distance(home, scene.Lina.Character.WorldNow("n_root")) < 1e-5f);
+    }
+
+    /// <summary> The shot of a dance with somebody who dances along on a spot of their own: with them while they are near enough, and no sway to and fro over that changes it. </summary>
+    private static void AloneShot(string root)
+    {
+        using var scene = AloneScene(root);
+        var plays = scene.Click(AloneShuffle);
+        scene.Game.Plugin.Shots.Set(true, "a check");
+        bool With(float apart)
+        {
+            var (most, least) = (0, 0);
+            scene.Moves(scene.Lina, scene.At + new Vector3(apart, 0f, 0f));
+            scene.Run(0.1f);
+            for (var k = 0; k < 90; k++)
+            {
+                scene.Frame();
+                _ = scene.Game.Deformer.Shown?.Two != null ? most++ : least++;
+            }
+
+            AnimCheck($"shot: with who dances along {apart:F1} m off it is one or the other all the time ({most} and {least} frames)", most == 0 || least == 0);
+            return most > 0;
+        }
+
+        var has = new[] { 2f, 4.9f, 5.2f, 5.6f, 6.6f, 5.6f, 5.4f, 4.6f }.Select(With).ToArray();
+        AnimCheck($"shot: somebody who dances along is in it from less than 5 m off, and until they are more than 6 m off ({string.Join(", ", has)})", plays && scene.Game.Shot.On && has.SequenceEqual([true, true, true, true, false, false, false, true]));
     }
 
     /// <summary> Whoever only dances along is let go of, and the user dances on. </summary>

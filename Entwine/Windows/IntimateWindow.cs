@@ -22,7 +22,7 @@ internal sealed partial class IntimateWindow : Window
     private readonly Func<bool> allowed;
 
     /// <summary> For the offline preview's checks: where the middle of each thing to press was drawn last. </summary>
-    internal Vector2 SlowerAt, FasterAt, MiddleAt, SoundsAt, StayAt, EndAt;
+    internal Vector2 SlowerAt, FasterAt, MiddleAt, SoundsAt, StayAt, ShotAt, EndAt;
 
     /// <summary> For the offline preview's checks: the full menu's header, and the cross that ends the round, as they were drawn last. </summary>
     internal (Vector2 Min, Vector2 Max) HeaderRect, EndRect;
@@ -91,8 +91,8 @@ internal sealed partial class IntimateWindow : Window
 
     public override void PreDraw()
     {
-        // While the character is kept in place Escape does not close the menu: the button that frees it stays in reach.
-        RespectCloseHotkey = !view.Stay;
+        // While the character is kept in place, or the keys are for the shot, Escape does not close the menu: the button that frees it stays in reach.
+        RespectCloseHotkey = !view.Stay && !view.Shot;
         // A move of its own lasts one frame, then the spot it was given for its first use is put back.
         if (!givenKept)
             (given, givenKept) = ((Position, PositionCondition), true);
@@ -145,7 +145,7 @@ internal sealed partial class IntimateWindow : Window
         KeepOnScreen(compact);
     }
 
-    /// <summary> The top: the mark, who the user is with and whether the other's screen follows, then compact, the speaker, stay in place and the cross that ends the round. </summary>
+    /// <summary> The top: the mark, who the user is with and whether the other's screen follows, then compact, the speaker, stay in place, the shot and the cross that ends the round. </summary>
     private void DrawHeader()
     {
         var line = ImGui.GetTextLineHeight();
@@ -158,13 +158,13 @@ internal sealed partial class IntimateWindow : Window
         var ringsWidth = radius * 2f * 1.62f;
         Ui.Rings(list, min + new Vector2(ringsWidth * 0.5f + 2f * S, height * 0.5f), radius, 2.5f * S);
 
-        // The four buttons on the right, a little smaller than usual, beside the name: the line under it runs under them.
+        // The five buttons on the right, a little smaller than usual, beside the name: the line under it runs under them.
         // Compact is first, away from the cross, and the cross keeps a little more room.
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(ImGui.GetStyle().FramePadding.X, 3f * S));
         var frame = ImGui.GetFrameHeight();
         var gap = 1f * S;
         var closeGap = 3f * S;
-        var controls = frame * 4f + gap * 2f + closeGap;
+        var controls = frame * 5f + gap * 3f + closeGap;
         var textX = min.X + ringsWidth + 13f * S;
         var room = min.X + width - controls - 8f * S - textX;
 
@@ -200,7 +200,7 @@ internal sealed partial class IntimateWindow : Window
 
         ImGui.SameLine(0f, gap);
         var cannotStay = view.StayNote.Length > 0 && !view.Stay;
-        if (Ui.IconButton("stay", view.Stay ? FontAwesomeIcon.Lock : FontAwesomeIcon.LockOpen, cannotStay ? StayCannotTip + view.StayNote + "." : view.Stay ? StayOnTip : StayTip,
+        if (Ui.IconButton("stay", view.Stay ? FontAwesomeIcon.Lock : FontAwesomeIcon.LockOpen, cannotStay ? StayCannotTip + view.StayNote + "." : StayWords,
                 view.Stay ? Theme.Pink : cannotStay ? Theme.Faint : null) && !cannotStay)
         {
             view.Stay = !view.Stay;
@@ -209,6 +209,9 @@ internal sealed partial class IntimateWindow : Window
         }
 
         GuideMarks.Rect("menu-stay", ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+
+        ImGui.SameLine(0f, gap);
+        DrawShot("shot");
 
         ImGui.SameLine(0f, closeGap);
         DrawEnd("end");
@@ -220,6 +223,22 @@ internal sealed partial class IntimateWindow : Window
         HeaderRect = (min, min + new Vector2(width, height));
         ImGui.Dummy(new Vector2(0f, 1f * S));
         DrawRole(textX - min.X);
+    }
+
+    /// <summary> What the lock says now: while the shot is on it has the keys, whatever the lock is. </summary>
+    private string StayWords => view.Shot ? view.Stay ? StayOnShotTip : StayShotTip : view.Stay ? StayOnTip : StayTip;
+
+    /// <summary> The camera sign: a good shot of the two, and the usual camera again. </summary>
+    private void DrawShot(string id)
+    {
+        var cannot = view.ShotNote.Length > 0 && !view.Shot;
+        if (Ui.IconButton(id, FontAwesomeIcon.Video, cannot ? ShotCannotTip + view.ShotNote + "." : view.Shot ? ShotOnTip : ShotTip, view.Shot ? Theme.Pink : cannot ? Theme.Faint : null) && !cannot)
+        {
+            view.Shot = !view.Shot;
+            view.SetShot?.Invoke(view.Shot);
+        }
+
+        ShotAt = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f;
     }
 
     /// <summary> For the offline preview's checks: the role line as it was drawn last; empty while none. </summary>
@@ -274,9 +293,16 @@ internal sealed partial class IntimateWindow : Window
     /// <summary> Under the name while it does not. </summary>
     internal const string OwnPace = "Only on your screen";
 
+    /// <summary> What the camera sign says: off, on, and where there can be no shot. </summary>
+    internal const string ShotTip = "A good shot of it, from where it shows best.\nStops by itself with the animation or the round.";
+    internal const string ShotOnTip = "Drag turns it round you, scroll goes nearer or further.\nYour keys as in group pose: move to look around, strafe to twist it, draw weapon to put it back.\nClick for the usual camera.";
+    internal const string ShotCannotTip = "The shot is off until Entwine is loaded again: ";
+
     /// <summary> What the lock says: off, on, and where the character cannot be kept in place (the reason follows). </summary>
     internal const string StayTip = "Stay in place: walking, turning and jumping do nothing.\nKeep trying to move and you are free again.";
     internal const string StayOnTip = "Staying in place. Click to move freely again, or keep trying to move.";
+    internal const string StayShotTip = "Your keys turn the shot while it is on.\nClick to stay in place after it too.";
+    internal const string StayOnShotTip = "Staying in place. Your keys turn the shot while it is on.\nSwitch both off to move freely again.";
     internal const string StayCannotTip = "Stay in place is off until Entwine is loaded again: ";
 
     /// <summary> The pace: its name, and five steps that fill from the slow end, rose, to the fast end, gold. </summary>

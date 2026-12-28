@@ -35,7 +35,7 @@ internal sealed partial class ActInput
     /// <summary> How fast the dashes of a stem run toward the pad, in metres a second on the skin. </summary>
     private const float StemPace = 0.12f;
 
-    private static readonly FontAwesomeIcon PinIcon = FontAwesomeIcon.Thumbtack, FootIcon = FontAwesomeIcon.ShoePrints;
+    private static readonly FontAwesomeIcon PinIcon = FontAwesomeIcon.Thumbtack, FootIcon = FontAwesomeIcon.ShoePrints, SlapIcon = FontAwesomeIcon.HandPaper;
 
     /// <summary> What the marks keep of one hand or foot of the user from frame to frame. </summary>
     private sealed class LimbMarks
@@ -172,7 +172,7 @@ internal sealed partial class ActInput
     {
         foreach (var hand in mineLimbs)
         {
-            if (hand.Act is { Kind: ActKind.Tap, Phase: ActPhase.Out or ActPhase.Down or ActPhase.Stroke } act && Vector3.DistanceSquared(act.Point, at) < 0.08f * 0.08f)
+            if (hand.Act is { Kind: not ActKind.Hold, Phase: ActPhase.Out or ActPhase.Down or ActPhase.Stroke } act && Vector3.DistanceSquared(act.Point, at) < 0.08f * 0.08f)
                 return true;
         }
 
@@ -316,7 +316,7 @@ internal sealed partial class ActInput
         if (now - limb.RefusedAt < RefusedFor && limb.RefusedSerial == limb.AskedSerial && hand.ActSerial != limb.RefusedSerial)
             Refusal(list, limb, size, now);
 
-        if (act is { Kind: ActKind.Tap, Missed: true } && limb.MissSerial != act.Serial)
+        if (act is { Kind: not ActKind.Hold, Missed: true } && limb.MissSerial != act.Serial)
             (limb.MissSerial, limb.MissAt, limb.MissFrom, limb.MissTo, limb.MissOut) = (act.Serial, now, hand.ShownGripWorld, act.Point, act.Normal);
         if (now - limb.MissAt < MissFor)
             Miss(list, limb, size, now);
@@ -328,7 +328,7 @@ internal sealed partial class ActInput
             return;
         }
 
-        if (act is { Kind: ActKind.Tap, Phase: ActPhase.Out or ActPhase.Down or ActPhase.Stroke })
+        if (act is { Kind: not ActKind.Hold, Phase: ActPhase.Out or ActPhase.Down or ActPhase.Stroke })
         {
             Pet(list, hand, limb, act, size, bead, beadAt, on, now);
             return;
@@ -370,7 +370,7 @@ internal sealed partial class ActInput
             return;
         }
 
-        if (hand.Asked is { Kind: ActKind.Tap } asked && asked.Serial == limb.AskedSerial && limb.AskedSpot is { IsShaft: false }
+        if (hand.Asked is { Kind: not ActKind.Hold } asked && asked.Serial == limb.AskedSerial && limb.AskedSpot is { IsShaft: false }
             && Lay(limb.AskedOn, limb.AskedSpot, hand, limb.AskedAt, size, limb.AskedOut, out _, out _, out var front))
             Shape(list, mineTone, front ? WaitFill : 0.06f, front ? 0.8f : 0.35f, 1.5f * S, dashed: false, front);
     }
@@ -565,10 +565,10 @@ internal sealed partial class ActInput
             if ((planned[i].Right ? rightHand : leftHand) is not { } hand)
                 continue;
 
-            Goal(over, planned[i], twin, out var spot, out _, out _);
+            Goal(over, planned[i], twin, out var spot, out var goes, out _);
             if (LinkEngine.EmoteHas(hand))
                 why ??= "busy";
-            else if (FarSide(hand, body, spot))
+            else if (FarSide(hand, body, spot, goes))
                 why ??= "behind";
             else
                 any = true;
@@ -609,7 +609,7 @@ internal sealed partial class ActInput
                     (first, firstPixels, shown) = (middle, pixels, true);
             }
 
-            if (!any || LinkEngine.EmoteHas(hand) || FarSide(hand, body, spot) || !Plugin.GameGui.WorldToScreen(hand.ShownGripWorld, out var beadAt, out _))
+            if (!any || LinkEngine.EmoteHas(hand) || FarSide(hand, body, spot, at) || !Plugin.GameGui.WorldToScreen(hand.ShownGripWorld, out var beadAt, out _))
                 continue;
 
             // Pulled tight where the body has to lean over for it; else easy, bowed up.
@@ -632,6 +632,10 @@ internal sealed partial class ActInput
             Say(list, first + new Vector2(0f, firstPixels + 6f * S), why, cannotTone);
         if (any && withFeet)
             Sign(list, FootIcon, first + new Vector2(firstPixels + 12f * S, 0f), mineTone, 0.9f, 0.75f);
+
+        // A click here slaps: the hand beside the pad says so before it does.
+        else if (any && hasPat && Slaps(body.Owner, over.Spot, withFeet))
+            Sign(list, SlapIcon, first + new Vector2(firstPixels + 12f * S, 0f), mineTone, 0.9f, 0.75f);
     }
 
     /// <summary> A place under the mouse that no limb gets to: an empty dashed pad, and from the nearer limb a stem as far as it reaches, ending in a bar. What lies between bar and pad is what is missing. </summary>

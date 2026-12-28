@@ -179,6 +179,8 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Toys), new Entwine.Toys.ToyService(Plugin));
         Part(nameof(Plugin.Toasts), new ToastWindow());
 
+        Part(nameof(Plugin.Shots), new ShotControl(Plugin) { Camera = Shot });
+
         Part(nameof(Plugin.Intimate), new Entwine.Intimate.IntimateService(Plugin));
 
         Part(nameof(Plugin.Tools), new Entwine.Intimate.PartnerTools(Plugin));
@@ -266,6 +268,9 @@ internal sealed unsafe class FakeGame
         foreach (var (service, value) in services)
             service.SetValue(null, value);
     }
+
+    /// <summary> What draws the good shot, without the game's camera. </summary>
+    public readonly PretendShot Shot = new();
 
     private void Part(string name, object value)
         => typeof(Plugin).GetField($"<{name}>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(Plugin, value);
@@ -475,6 +480,7 @@ internal sealed unsafe class FakeGame
             Stepped();
             tellActs ??= typeof(Deformer).GetMethod("TellActs", BindingFlags.NonPublic | BindingFlags.Instance)!;
             tellActs.Invoke(Deformer, null);
+            Deformer.Shoot();
 
             foreach (var body in Bodies)
             {
@@ -567,4 +573,15 @@ internal sealed unsafe class FakeGame
 
         typeof(Deformer).GetProperty(nameof(Deformer.LastReceived))!.SetValue(Deformer, now);
     }
+}
+
+/// <summary> What draws the good shot, without the game: it only says whether it is on. </summary>
+internal sealed class PretendShot : Entwine.Intimate.IShotView
+{
+    public string? Failure { get; set; }
+    public bool On { get; private set; }
+    public bool Lost { get; set; }
+    public bool Inside { get; set; }
+
+    public void Set(bool on) => On = on && Failure == null;
 }

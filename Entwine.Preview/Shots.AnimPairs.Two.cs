@@ -149,7 +149,16 @@ internal static partial class Shots
         e.Check(FormattableString.Invariant($"what the round does to the two shows on the third's screen: {pulsesA} and {pulsesM} pulses of {pulsesOwn}, as high as {level:F2}, {watched} rounds watched, and nothing on the third ({onThird})"),
             pulsesOwn == Entwine.Deform.Climax.Pulses && pulsesA == pulsesOwn && pulsesM == pulsesOwn && level > 0.5f && watched == 2 && !onThird);
         e.Check(FormattableString.Invariant($"the third's screen makes the final thrust of the two as well ({thrustJ}), and has the round's pace for both of them ({shareJ:F2})"), thrustJ && shareJ > 0.9f);
-        // Each of the two makes the final thrust on their own screen, and afterwards they are at the same moment of it again.
+        // Each of the two makes the final thrust on their own screen and rests where it ended, and so it is on the third's: until one of them goes again, and then they begin slowly on all three.
+        bool Third(Func<Anims.AnimLayer, bool> has) => j.Game.Deformer.Others.Any(layer => layer.Plays && has(layer));
+        yield return new Wait(() => a.Layer.Rests && m.Layer.Rests && Third(static layer => layer.Rests), 14.0);
+        var restAll = e.Came;
+        yield return Evening.For(8.0);
+        restAll &= a.Layer.Rests && m.Layer.Rests && Third(static layer => layer.Rests);
+        a.With(() => a.Game.Plugin.Intimate.View.Again?.Invoke());
+        yield return Evening.For(1.5);
+        var restOver = !a.Layer.Rests && !m.Layer.Rests && !Third(static layer => layer.Rests);
+        e.Check($"after it the two rest on all three screens for as long as they like ({restAll}), and one press lets them go on, on all three ({restOver})", restAll && restOver);
         yield return new Wait(() => !a.Layer.Thrusts && !m.Layer.Thrusts, 14.0);
         var let = e.Came;
         var (slowest, wished) = (float.PositiveInfinity, 0f);

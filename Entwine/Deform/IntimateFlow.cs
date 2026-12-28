@@ -283,10 +283,12 @@ internal static class Climax
 }
 
 /// <summary> What the two share of the flow: which change it is, the pace, and the climax if one is on, as milliseconds until its build-up begins (below 0: since it began). RisingIn: the sender's longer build-up is stepping the pace up, and presses Climax in this many milliseconds; 0 for none.
-/// SaysRock: the sender says whether their own hips rock by themselves where it is they who give (since 1.9.2); Rocks: that they do. </summary>
+/// SaysRock: the sender says whether their own hips rock by themselves where it is they who give (since 1.9.2); Rocks: that they do. Rests: after the climax an animation of the tab rests on the
+/// sender's screen until the two go again (since 1.9.3); one that says nothing of it lets it go on. Paused: their animation stands still outside until a place is picked (since 1.9.3). </summary>
 internal readonly record struct IntimateShared(ushort Rev, byte Step, bool HasClimax, int ClimaxIn, bool Mine = false, SocketPick Socket = SocketPick.None, ushort SocketRev = 0,
     byte SyncNumber = 0, int SyncAgo = 0, bool KnowsSync = false, bool KnowsLineUp = false, bool KnowsMorePaces = false, int RisingIn = 0,
-    bool KnowsFinish = false, bool PullOut = false, FinishAim Aim = FinishAim.Auto, bool SaysRock = false, bool Rocks = false);
+    bool KnowsFinish = false, bool PullOut = false, FinishAim Aim = FinishAim.Auto, bool SaysRock = false, bool Rocks = false, bool Rests = false,
+    bool Paused = false);
 
 /// <summary> The flow at one moment, for whoever shows it. </summary>
 internal readonly record struct FlowNow(IntimatePhase Phase, int Step, float Speed, ClimaxNow Climax, bool MaySlower, bool MayFaster, bool MayClimax, bool MayAgain);
@@ -561,7 +563,8 @@ internal sealed class IntimateFlow
 
 /// <summary> What the engine's state says of the user's own body this frame, as far as intimate mode goes. OwnHere: it is drawn. HandAt: the user's own hand strokes or plays at a place
 /// of theirs. MayAlone: nothing keeps them from being in it alone, as a fight or a body kept out of it that they touch. </summary>
-internal readonly record struct IntimateSeen(bool In, object? Partner, bool PartnerHere, bool Loop, bool Allowed, bool OwnHere = true, bool HandAt = false, bool MayAlone = true);
+/// <param name="AtOnce"> The two are in an animation that stands still until one of them picks a place: the round is on from its first moment, though nothing is in yet. </param>
+internal readonly record struct IntimateSeen(bool In, object? Partner, bool PartnerHere, bool Loop, bool Allowed, bool OwnHere = true, bool HandAt = false, bool MayAlone = true, bool AtOnce = false);
 
 /// <summary> Tells when intimate mode begins and ends, from what the engine sees frame by frame. </summary>
 internal sealed class IntimateWatch
@@ -727,7 +730,7 @@ internal sealed class IntimateWatch
 
             inFor += dt;
             gap = 0f;
-            return inFor >= StartAfter;
+            return inFor >= StartAfter || seen.AtOnce;
         }
 
         if (candidate != null)
@@ -889,13 +892,19 @@ internal static class IntimateWire
     /// <summary> Byte 29 (1.9.2): the sender's own hips, where it is they who give, stay still or rock by themselves. 0 and anything else say nothing of it. </summary>
     private const byte RockStill = 1, RockGoes = 2;
 
+    /// <summary> Byte 8 (1.9.3): after the climax an animation of the tab rests on the sender's screen. Every Entwine before wrote 0 there and read nothing from it. </summary>
+    private const byte RestsBit = 1;
+
+    /// <summary> The same byte: the animation stands still outside on the sender's screen, until one of the two picks a place. </summary>
+    private const byte PausedBit = 2;
+
     /// <summary> The longest a rising build-up may be said to last, in tenths of a second. </summary>
     private const int RisingMost = 700;
 
     /// <summary> Where in its loop the sender's own animation is (0 to 255 for once round) and how long the loop is in hundredths of a second; 0 for no loop. </summary>
     public readonly record struct Loop(byte Phase, ushort Hundredths);
 
-    // Reserved, written as zero and not read: bytes 8, 9 and 15, and bits 32 and 128 of byte 5. Earlier dev builds read a cum look from those bytes and
+    // Reserved, written as zero and not read: bytes 9 and 15, and bits 32 and 128 of byte 5. Earlier dev builds read a cum look from those bytes and
     // from byte 29 when bit 32 was set, so bit 32 stays clear for good. Byte 28 is the finish (1.8): bit 1 for a pull-out, the aim above it; read only with bit 64 of byte 5.
     // Byte 29 is the hips (1.9.2): 1 still, 2 rocking, by the sender's own switch. Every Entwine before wrote 0 there and read nothing from it.
     public static void Write(Span<byte> record, Says says, in IntimateShared flow, Loop loop)
@@ -919,6 +928,7 @@ internal static class IntimateWire
             record[28] = (byte)((flow.PullOut ? 1 : 0) | ((byte)flow.Aim << 1));
         if (flow.SaysRock)
             record[29] = flow.Rocks ? RockGoes : RockStill;
+        record[8] = (byte)((flow.Rests ? RestsBit : 0) | (flow.Paused ? PausedBit : 0));
     }
 
     /// <summary> Reads one record. </summary>
@@ -949,7 +959,7 @@ internal static class IntimateWire
         flow = new IntimateShared(BinaryPrimitives.ReadUInt16LittleEndian(record[12..]), step, record[11] != 0, record[11] != 0 ? climaxIn : 0, record[11] == 2, socket, socketRev,
             record[14], BinaryPrimitives.ReadUInt16LittleEndian(record[6..]), (record[5] & KnowsSyncBit) != 0, (record[5] & KnowsLineUpBit) != 0,
             (record[5] & KnowsMorePacesBit) != 0, Math.Min((int)BinaryPrimitives.ReadUInt16LittleEndian(record[26..]), RisingMost) * 100,
-            knowsFinish, knowsFinish && (record[28] & 1) != 0, aim, record[29] is RockStill or RockGoes, record[29] == RockGoes);
+            knowsFinish, knowsFinish && (record[28] & 1) != 0, aim, record[29] is RockStill or RockGoes, record[29] == RockGoes, (record[8] & RestsBit) != 0, (record[8] & PausedBit) != 0);
         loop = new Loop(record[20], BinaryPrimitives.ReadUInt16LittleEndian(record[21..]));
         return true;
     }

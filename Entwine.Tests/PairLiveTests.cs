@@ -109,7 +109,7 @@ internal static partial class PairLiveTests
         Everyday(t);
         Sealed(t);
         APetArrives(t);
-        NoSlapsEitherWay(t);
+        Slaps(t);
         NeverLateNeverTwice(t);
         NothingIsLost(t);
         AHoldGoesOnAndEnds(t);
@@ -165,18 +165,18 @@ internal static partial class PairLiveTests
         t.Check("pet: a second one is one more, and the first is not played again with it", again.Count == 1 && again[0].Serial != got.Serial);
     }
 
-    /// <summary> Slapping was taken out: nothing goes out as a slap, and one from an older plugin comes in as a pet. </summary>
-    private static void NoSlapsEitherWay(T t)
+    /// <summary> A slap goes out as one and comes in as one; older plugins read it as a short pat, by its strokes. </summary>
+    private static void Slaps(T t)
     {
         var scene = new Scene();
-        scene.A.Did(Pet(1, Mira, strength: 0.9f) with { Kind = ActKind.Slap });
+        scene.A.Did(Pet(1, Mira, strength: 0.9f) with { Kind = ActKind.Slap, Strokes = 1 });
         scene.A.WriteAsync(default).Wait();
         var address = PairCrypto.LiveAddress(scene.AriaMira, Aria);
         var written = PairCrypto.TryOpenLive(scene.AriaMira, Aria, address, scene.Box.Peek(MailKind.Live, address)!, out var plain);
         var kinds = new List<byte>();
         for (var i = 0; written && i < plain[16]; i++)
             kinds.Add(plain[17 + i * 30 + 4]);
-        t.Check("no slaps: nothing goes out as a slap, whatever the hand was asked for", written && kinds is [(byte)ActKind.Tap]);
+        t.Check("slaps: one goes out as a slap, with the one stroke older plugins make a short pat of", written && kinds is [(byte)ActKind.Slap] && plain[17 + 29] == 1);
 
         var older = new Scene();
         older.A.Did(Pet(1, Mira, strength: 0.9f));
@@ -187,8 +187,8 @@ internal static partial class PairLiveTests
         older.Box.Plant(MailKind.Live, address, PairCrypto.SealLive(older.AriaMira, Aria, address, plain));
         older.Clock.Pass(30);
         var heard = older.Hear(older.M);
-        t.Check("no slaps: a slap from an older plugin arrives as a pet of the usual strokes, where it was asked for",
-            heard is [{ Kind: ActKind.Tap, Strokes: 0, Ended: false }] && heard[0].Place == PairCrypto.PlaceTag("Left buttock") && Vector2.Distance(heard[0].On, new Vector2(0.01f, -0.02f)) < 1e-4f);
+        t.Check("slaps: it arrives as a slap, as hard as it was and where it was asked for",
+            heard is [{ Kind: ActKind.Slap, Ended: false, Strength: > 0.89f and < 0.91f }] && heard[0].Place == PairCrypto.PlaceTag("Left buttock") && Vector2.Distance(heard[0].On, new Vector2(0.01f, -0.02f)) < 1e-4f);
     }
 
     private static void NeverLateNeverTwice(T t)

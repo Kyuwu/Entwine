@@ -73,8 +73,10 @@ internal sealed class AnimFace
 
         foreach (var who in scene)
         {
-            var row = fresh && Rows is { } rows && Plain != 0 && Asks(who) && who.React.Peak <= ShutEyesFace.PeakAway ? RowOf(rows, who.FaceCue) : (ushort)0;
-            if (row == 0 && fresh && Rows is { Count: > 0 } && Asks(who) && who.React.Peak <= ShutEyesFace.PeakAway && told.Count < 40 && told.Add(who.FaceCue))
+            // The face of a climax is Entwine's own, and so is the one of who is worn out after it.
+            var own = who.React.Peak > ShutEyesFace.PeakAway || LinkEngine.SpentFace(who) > ShutEyesFace.PeakAway;
+            var row = fresh && Rows is { } rows && Plain != 0 && Asks(who) && !own ? RowOf(rows, who.FaceCue) : (ushort)0;
+            if (row == 0 && fresh && Rows is { Count: > 0 } && Asks(who) && !own && told.Count < 40 && told.Add(who.FaceCue))
                 Note?.Invoke($"{who.Label}: an animation asks for a face the game does not have (\"{who.FaceCue}\")");
             Step(game, who, row, game.Where(who, inGPose), now);
         }

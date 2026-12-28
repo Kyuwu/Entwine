@@ -214,7 +214,8 @@ internal sealed class GuideWindow : Window
 
             new(Chapter.More, FontAwesomeIcon.Thumbtack, "A hold that stays",
                 () => "Switch on Holds stay on the Touch tab, then hold someone with the mouse: your hand, or your foot, stays when you let go, until you take it off. Its key, held as you let go, does it for one hold. It works on yourself too.",
-                ["touch-place"], ShowTouch, PlacedChecks),
+                ["touch-place"], ShowTouch, PlacedChecks,
+                "Move out of its reach and it lets go."),
 
             new(Chapter.More, FontAwesomeIcon.ShoePrints, "Hands and feet on things",
                 ThingText,
@@ -243,7 +244,7 @@ internal sealed class GuideWindow : Window
                       + "With a pair picked it asks them first, and then plays on both your screens; whoever is paired with both of you sees it too. The two arrows on it swap you round, the heart keeps it under Loved. "
                       + "Those in Dances and Solo are for you alone, and your pairs near you see them; in a dance your companion dances along where it stands.",
                 ["animations-with"], () => showMain(MainWindow.Tab.Animations), AnimationChecks,
-                "Walk away or press Stop and it is over. The button beside the search has its sounds and effects, both off at first, and whether it goes on while you walk."),
+                "Walk away or press Stop and it is over. The camera beside Stop shows you both from a good side. The button beside the search has its sounds and effects, both off at first, and whether it goes on while you walk."),
 
             new(Chapter.More, FontAwesomeIcon.Meteor, "A floating friend",
                 () => "Summon, under Floating friends on Companions, brings a little heart that floats round you. Click it for its page: Hand sends it to a hand that is free. New adds more, three at the most. "

@@ -103,7 +103,8 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
     }
 
     /// <summary> What came of opening one: everybody's part, or why it cannot be played. </summary>
-    private sealed record Opened(int Mine, AnimBody[] Bodies, IReadOnlyList<FittedMotion>? Cast, string Opening, string Why);
+    /// <param name="Out"> The moment at which the one who gives is just out, for two it can stand still at (<see cref="OutMoment"/>); null for none. </param>
+    private sealed record Opened(int Mine, AnimBody[] Bodies, IReadOnlyList<FittedMotion>? Cast, string Opening, string Why, double? Out = null);
 
     private readonly Plugin plugin;
     private readonly Deformer deformer;
@@ -899,6 +900,11 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             ownEffects = (effectShare = new EffectShare(EffectOut)).Take();
         effects.Tick(layer, deformer.Gate, EffectOut != null ? ownEffects : null, Config.AdultContent, dt, Config.AnimEffects);
         sounds.Steps ??= StepOn;
+
+        // Standing still outside is off the moment its switch is, also in the middle of one; and with a pair theirs counts the same.
+        var pauses = Config is { AnimPauses: true, AdultContent: true, IntimateMode: true } && ((coming ?? duo) is not { } two || Pauses(two.Duet.Pal));
+        lock (deformer.Gate)
+            layer.Pauses = pauses;
         sounds.Tick(layer, deformer.Gate, SoundOut, !Config.AnimSounds || duo is { TheirMods: true } && !Config.AdultContent, dt, effects);
         TickLones(now, dt);
 
@@ -1043,9 +1049,10 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             KeepApart(Time(), atOnce: true);
         lock (deformer.Gate)
         {
+            var iGive = (made.Mine == 0) == (now.Tile.Anim.Parts[0].Side != PartSide.Takes);
+            spots = StandsOut(spots, made.Out, now.With, iGive ? deformer.LocalName : now.With);
             layer.Begin(made.Cast!, who, made.Bodies, goesOn, spots: spots);
             layer.Apart.Shared = false;
-            var iGive = (made.Mine == 0) == (now.Tile.Anim.Parts[0].Side != PartSide.Takes);
             layer.Meant(now.With.Length > 0 ? made.Opening : string.Empty, iGive ? deformer.LocalName : now.With, iGive ? now.With : deformer.LocalName);
             layer.Along = now.Tile.Solo;
         }
@@ -1068,7 +1075,24 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         if (news)
             Config.Save();
 
-        FileLog.Write($"animations: {Called(now.Tile)} plays{(made.Opening.Length > 0 ? $", made for the {PartTemplates.Find(made.Opening)?.Label.ToLowerInvariant()}" : string.Empty)}");
+        FileLog.Write($"animations: {Called(now.Tile)} plays{(made.Opening.Length > 0 ? $", made for the {PartTemplates.Find(made.Opening)?.Label.ToLowerInvariant()}" : string.Empty)}{WaitsWords(spots)}");
+    }
+
+    /// <summary> For the log: that it stands still outside as it begins, and at which moment of it. </summary>
+    private static string WaitsWords(in AnimSpots spots)
+        => spots is { Held: true, Out: { } at } ? FormattableString.Invariant($"; it stands still {at:F2} s in, with {spots.Gives} outside, until a place is picked") : string.Empty;
+
+    /// <summary> How two begin it where it can stand still outside (<see cref="OutHold"/>): held there until a place is picked, unless one is picked between them already and they only go over to
+    /// another animation. Where it cannot, as it was. With the gate held. </summary>
+    /// <param name="at"> The moment at which the one who gives is just out; null for an animation that has none. </param>
+    /// <param name="gives"> Who the animation has give. </param>
+    /// <param name="both"> With a pair: their screen stands still too. </param>
+    private AnimSpots StandsOut(AnimSpots spots, double? at, string with, string gives, bool both = true)
+    {
+        if (at == null || with.Length == 0 || !both || deformer.OutsideOf(with, gives) is not { } outside)
+            return spots;
+
+        return spots with { Out = at, Held = !deformer.PlacePicked(with), Gives = outside };
     }
 
     private void CannotPlay(Round now, Opened made)
@@ -1119,7 +1143,8 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             return new Opened(mine, bodies, null, string.Empty, why);
 
         int[] order = mine == 0 ? [all[0].Bones.Model, all[1].Bones.Model] : [all[1].Bones.Model, all[0].Bones.Model];
-        return new Opened(mine, bodies, cast.Take(bodies.Length).ToArray(), AnimParts.OpeningOf(tile.Anim, from.FilesFor(tile, order).Make), string.Empty);
+        return new Opened(mine, bodies, cast.Take(bodies.Length).ToArray(), AnimParts.OpeningOf(tile.Anim, from.FilesFor(tile, order).Make), string.Empty,
+            bodies.Length == 2 && tile.Adult ? OutMoment.Of(cast, bodies) : null);
     }
 
     // ---- the end of it all ----

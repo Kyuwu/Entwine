@@ -24,6 +24,7 @@ internal static partial class AnimsPairTests
         Odd(t);
         Older(t);
         Apart(t);
+        GoesFrom(t);
     }
 
     private static readonly AnimShared Full = new(65535, 1, 3, 0xDEADBEEF, 40000, AnimReply.Cannot, 255, true, true, new AnimBeat(5000, 12.345, 1.7f), true);

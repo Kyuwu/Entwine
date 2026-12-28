@@ -150,6 +150,12 @@ internal sealed class IntimateView
     /// <summary> Why the character cannot be kept in place, in a few words; empty while it can. </summary>
     public string StayNote { get; set; } = string.Empty;
 
+    /// <summary> The user sees a good shot of the two instead of the usual camera. </summary>
+    public bool Shot { get; set; }
+
+    /// <summary> Why that cannot be, in a few words; empty while it can. </summary>
+    public string ShotNote { get; set; } = string.Empty;
+
     /// <summary> Intimate mode's sounds are on: the speaker in the menu's corner shows it and switches them. </summary>
     public bool Sounds { get; set; } = true;
 
@@ -301,6 +307,9 @@ internal sealed class IntimateView
 
     /// <summary> The user pressed the lock, and did not only get free some other way: the next round begins as they have it now. </summary>
     public Action<bool>? KeepStay { get; set; }
+
+    /// <summary> The shot or the usual camera, as the user just chose with the camera sign. </summary>
+    public Action<bool>? SetShot { get; set; }
 
     /// <summary> Sounds on or off, as the user just chose with the speaker. </summary>
     public Action<bool>? SetSounds { get; set; }

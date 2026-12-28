@@ -347,12 +347,34 @@ internal static class HandShape
     /// <summary> How far a palm on skin tilts off it at the most, in degrees, so the wrist bends less: past that, the wrist's own limits take the rest. </summary>
     public const float SkinTiltMost = 16f;
 
+    /// <summary> What counts for a hand that may lie either way along what it was asked for: that its fingers go on the way the forearm goes, how the forearm carries the hand, and that it lies
+    /// one way already. </summary>
+    private const float SkinWayOn = 3f, SkinWayCarried = 0.35f, SkinWayKeeps = 1f, BodyWayKeeps = 0.7f;
+
     /// <summary> How much of what a wrist bends sideways a hand on skin uses to point its fingers the way they are asked, rather than on from the forearm. </summary>
     public const float SkinSideShare = 0.6f;
 
+    /// <summary> Which of the two ways a hand goes that may lie either way along what it was asked for: 1 for as asked, -1 for the other. It keeps the way it has, <paramref name="was"/> (0 for none),
+    /// unless the other is a good deal better: how the forearm carries the hand goes with the elbow, and that goes with how the hand lies, so the two would answer each other for ever.
+    /// <para> On a thing it is the way its arm goes on, as a wrist bends back the least then: up a wall where the arm rises to it, down it where that comes down; how the hand is carried counts only where
+    /// the arm goes straight at it. By <paramref name="toward"/>, from the elbow to the place: the wrist is on the other side of that with the hand the other way. On a body it is by how the hand is
+    /// carried alone. </para> </summary>
+    public static float SkinWay(Vector3 toward, Vector3 forearm, Vector3 normal, Vector3 palmNow, Vector3 wanted, float was, bool onThing)
+    {
+        var across = Flat(wanted, normal);
+        if (!(across.LengthSquared() > 1e-8f))
+            return 1f;
+
+        across = Vector3.Normalize(across);
+        var back = Flat(Vector3.Dot(forearm, normal) < 0f ? -palmNow : palmNow, normal);
+        var carried = back.LengthSquared() > 1e-8f ? Vector3.Dot(across, Vector3.Normalize(back)) : 0f;
+        var way = onThing ? SkinWayOn * Vector3.Dot(across, Flat(toward, normal)) + SkinWayCarried * carried + SkinWayKeeps * was : carried + BodyWayKeeps * was;
+        return way < 0f ? -1f : 1f;
+    }
+
     /// <summary> How a hand lies on skin with a natural wrist: the fingers on along the skin the way the forearm points, so the hand goes on from the forearm instead of turning back. </summary>
     public static (Vector3 Palm, Vector3 Fingers, float Tilt, float Edge, float Roll) OnSkin(Vector3 forearm, Vector3 normal, Vector3 palmNow, Vector3 fingersWanted, Vector3 fingersKept, float radialSign,
-        float rollBefore = 0f, float rollWas = float.NaN, bool turnOver = true, bool wantedEitherWay = false, Vector3 fingersBase = default, Vector3 fingersNow = default, bool pet = false)
+        float rollBefore = 0f, float rollWas = float.NaN, bool turnOver = true, bool wantedEitherWay = false, Vector3 fingersBase = default, Vector3 fingersNow = default, bool pet = false, float way = 0f)
     {
         var flat = Flat(forearm, normal);
         var length = flat.Length();
@@ -403,7 +425,7 @@ internal static class HandShape
             {
                 var across = Vector3.Normalize(wanted);
                 var back = Flat(Vector3.Dot(forearm, normal) < 0f ? -palmNow : palmNow, normal);
-                if (wantedEitherWay && Vector3.Dot(across, back) < 0f)
+                if (wantedEitherWay && (way != 0f ? way < 0f : Vector3.Dot(across, back) < 0f))
                     across = -across;
                 var freed = fingers * (1f - free) + across * free;
                 if (freed.LengthSquared() > 1e-6f)
@@ -437,7 +459,7 @@ internal static class HandShape
             if (float.IsFinite(rollWas))
             {
                 var counted = rollWas + Wrap(roll - rollWas);
-                if (!turnOver || MathF.Abs(counted) <= MathF.PI + SkinRollKeep * Degree)
+                if (MathF.Abs(counted) <= (turnOver ? MathF.PI + SkinRollKeep * Degree : way != 0f ? SkinRollWound * Degree : float.MaxValue))
                     roll = counted;
             }
 
@@ -458,6 +480,9 @@ internal static class HandShape
 
     /// <summary> How far past half a turn, in degrees, a hand on skin's roll goes on the way it went before it goes round the other way. </summary>
     public const float SkinRollKeep = 30f;
+
+    /// <summary> And a hand that lies on a thing already, which nothing should turn round, only past so much, in degrees: from there the same way is a good deal nearer the other way round. </summary>
+    private const float SkinRollWound = 270f;
 
     /// <summary> A wrist on skin on its way to how it should be turned: as a critically damped spring. </summary>
     public static Quaternion Spring(Quaternion from, Quaternion to, ref Vector3 spin, float deltaSeconds, float most)

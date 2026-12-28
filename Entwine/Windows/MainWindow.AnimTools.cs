@@ -5,20 +5,23 @@ using Dalamud.Interface;
 
 namespace Entwine.Windows;
 
-/// <summary> The button at the end of the line above the animations, left of Stop and the search, and the menu it opens: whether it goes on while one walks, the sounds, the effects, and with
-/// adult content on the last thrust toward a climax. </summary>
+/// <summary> The button at the end of the line above the animations, left of Stop and the search, and the menu it opens: whether it goes on while one walks, the sounds, the effects, whether the good shot drifts, and with
+/// adult content on the last thrust toward a climax and the pause on Outside. </summary>
 internal sealed partial class MainWindow
 {
-    internal const string PlaysOn = "Keep playing while walking", AnimSounds = "Animation sounds", AnimEffectsName = "Animation effects", FinalThrust = "Final thrust";
+    internal const string PlaysOn = "Keep playing while walking", AnimSounds = "Animation sounds", AnimEffectsName = "Animation effects", ShotDrift = "Shot drifts slowly", FinalThrust = "Final thrust",
+        PauseOutside = "Pause on Outside";
     private const string PlaysOnTip = "An animation goes on when you walk, and you glide along in it. With a pair both of you need this on, and to walk together.",
         AnimSoundsTip = "The sounds an animation brings with it, music and steps too. Emotes and everything else keep their sound.",
         AnimEffectsTip = "What an animation shows besides the two of you, such as lights, smoke or something in a hand.",
-        FinalThrustTip = "Toward a climax an animation for two lets a stroke end in deep just as it begins, and stays there. With Pull out it stays just outside.";
+        ShotDriftTip = "The good shot swings slowly to and fro round you. For videos.",
+        FinalThrustTip = "Toward a climax an animation for two lets a stroke end in deep just as it begins, and stays there until Again. With Pull out it stays just outside.",
+        PauseOutsideTip = "An animation for two waits just outside until one of you picks a place in the intimate menu, and again whenever Outside is picked. With a pair both of you need this on.";
 
     private const string ToolsPopup = "anim-tools";
 
-    /// <summary> How many switches the menu has: the last one is for adults. </summary>
-    private int AnimToolCount => Config.AdultContent ? 4 : 3;
+    /// <summary> How many switches the menu has: the last two are for adults. </summary>
+    private int AnimToolCount => Config.AdultContent ? 6 : 4;
 
     /// <summary> How wide the button is. None while something is typed into the search, which needs the room. </summary>
     private float AnimToolsWidth(float frame, float scale) => animSearching ? 0f : frame + 4f * scale;
@@ -29,7 +32,7 @@ internal sealed partial class MainWindow
             return;
 
         ImGui.SetCursorScreenPos(at);
-        if (Ui.IconButton("tools", FontAwesomeIcon.SlidersH, "Walking, sounds and effects"))
+        if (Ui.IconButton("tools", FontAwesomeIcon.SlidersH, "Walking, sounds, effects and the shot"))
             ImGui.OpenPopup(ToolsPopup);
         for (var i = 0; i < AnimToolCount; i++)
             Search.Named(AnimTool(i).Name, AnimTool(i).Tip);
@@ -53,7 +56,9 @@ internal sealed partial class MainWindow
         0 => (PlaysOn, PlaysOnTip, Config.AnimWalks),
         1 => (AnimSounds, AnimSoundsTip, Config.AnimSounds),
         2 => (AnimEffectsName, AnimEffectsTip, Config.AnimEffects),
-        _ => (FinalThrust, FinalThrustTip, Config.AnimLastThrust),
+        3 => (ShotDrift, ShotDriftTip, Config.ShotDrifts),
+        4 => (FinalThrust, FinalThrustTip, Config.AnimLastThrust),
+        _ => (PauseOutside, PauseOutsideTip, Config.AnimPauses),
     };
 
     private void SetAnimTool(int which, bool on)
@@ -63,7 +68,9 @@ internal sealed partial class MainWindow
             case 0: Config.AnimWalks = on; break;
             case 1: Config.AnimSounds = on; break;
             case 2: Config.AnimEffects = on; break;
-            default: Config.AnimLastThrust = on; break;
+            case 3: Config.ShotDrifts = on; break;
+            case 4: Config.AnimLastThrust = on; break;
+            default: Config.AnimPauses = on; break;
         }
 
         Config.Save();

@@ -104,6 +104,8 @@ internal static partial class Shots
             Game.LogIn(name);
             (Game.Config.Enabled, Game.Config.AdultContent, Game.Config.IntimateMode, Game.Config.DebugSetups) = (true, true, true, false);
             (Game.Config.AnimSounds, Game.Config.AnimEffects) = (true, true);
+            // What these evenings look at begins to play at once: standing still outside has an evening of its own (StandsOutside), which switches it on.
+            Game.Config.AnimPauses = false;
             (Game.Config.AcceptPairRequests, Game.Config.Findable, Game.Config.AutoPair) = (false, false, false);
             Game.Config.SetupFor(name).Hugs = false;
             Game.Pairing.MailboxFactory = _ => Way;
@@ -172,6 +174,7 @@ internal static partial class Shots
             Game.Plugin.Intimate.Tick();
             Game.Plugin.Tools.Tick();
             Service.Tick();
+            Game.Plugin.Shots.Tick();
             if (Open)
                 _ = Service.Tiles;
             Game.Pairing.Tick();

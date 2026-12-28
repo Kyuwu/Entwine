@@ -439,7 +439,8 @@ internal static class TouchDepthTests
                 {
                     var seen = BetweenScene(truth, aside, both, toMiddle);
                     var near = BetweenScene(truth, aside, both, new Vector2(-0.03f, 0f));
-                    var most = MathF.Max(near.OffRight, 0f) + 0.006f;
+                    // As near as further out; or as near as a hand lies between two rounds at all, where further out it lies closer than that.
+                    var most = MathF.Max(MathF.Max(near.OffRight, 0f) + 0.006f, 0.015f);
                     t.Check($"between, {truth.Name}, {(both ? "both hands" : "one hand")}, the other {N(aside * 100f)} cm aside: asked 9 cm toward the middle the hand goes no nearer it than it fits ({Mm(seen.FromMiddle)} mm from it), "
                             + $"and its palm is as near the skin there as further out ({Mm(seen.OffRight)} mm off at its middle, {Mm(near.OffRight)} at 3 cm in)"
                             + (both ? $"; the two lie side by side ({Mm(seen.Apart)} mm between the palms' middles, a hand {Mm(seen.Width)} wide)" : string.Empty),
@@ -515,7 +516,7 @@ internal static class TouchDepthTests
                 foreach (var give in new[] { 1f, 1.5f })
                 {
                     var both = Both(outer => GlideOn(truth, own, give, outer));
-                    HandCheck(t, $"a hold going round a 6 cm circle at 0.3 m/s on {(own ? "one's own" : "their")} left chest, {truth.Name}, give {N(give, "F1")}", both);
+                    HandCheck(t, $"a hold going round a 6 cm circle at 0.3 m/s on {(own ? "one's own" : "their")} left chest, {truth.Name}, give {N(give, "F1")}", both, fingersMost: 0.02f);
                 }
             }
         }

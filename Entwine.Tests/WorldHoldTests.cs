@@ -23,6 +23,7 @@ internal static class WorldHoldTests
         ToldWhileWalkingUp(t);
         Eases(t);
         SaidOnce(t);
+        LiesStillTests.Check(t);
     }
 
     /// <summary> What the log hears of a hold on a thing: once as it begins, once as it lies there, once as it ends, each with where it is as seen from the body. </summary>

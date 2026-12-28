@@ -38,6 +38,9 @@ internal static class Program
             return RunMouse(folder, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
         }
 
+        if (args.Length > 0 && args[0] == "mouse-onto")
+            return RunOnto(Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
+
         if (args.Length > 0 && args[0] == "look")
         {
             var folder = args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "shots");
@@ -138,6 +141,14 @@ internal static class Program
         var failed = PairingChecks.Run(["around"]);
         Console.WriteLine($"around the engine, whole plugin: {PairingChecks.Passed} passed, {PairingChecks.Failed} failed");
         return failed > 0 ? 1 : 0;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunOnto(string fonts)
+    {
+        PairingChecks.OntoMouse(fonts);
+        Console.WriteLine($"a limb dragged onto somebody and off them: {PairingChecks.Passed} passed, {PairingChecks.Failed} failed");
+        return PairingChecks.Failed > 0 ? 1 : 0;
     }
 
     private const string CheckTally = "\u0001checks ";

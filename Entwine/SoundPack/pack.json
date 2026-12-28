@@ -714,6 +714,52 @@
      "by": "SquishSuccubus"
     }
    ]
+  },
+  {
+   "id": "slap",
+   "group": "Slap",
+   "clips": [
+    {
+     "file": "slap.01.ogg",
+     "seconds": 0.111,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slap.02.ogg",
+     "seconds": 0.114,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slap.03.ogg",
+     "seconds": 0.093,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slap.04.ogg",
+     "seconds": 0.085,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slap.05.ogg",
+     "seconds": 0.105,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slap.06.ogg",
+     "seconds": 0.119,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slap.07.ogg",
+     "seconds": 0.098,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slap.08.ogg",
+     "seconds": 0.101,
+     "by": "SquishSuccubus"
+    }
+   ]
   }
  ],
  "credits": [
@@ -732,6 +778,7 @@
    "groups": [
     "Climax",
     "Mouth",
+    "Slap",
     "Slide",
     "Thrust"
    ]

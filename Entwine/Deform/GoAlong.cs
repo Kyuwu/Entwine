@@ -762,7 +762,7 @@ internal sealed partial class LinkEngine
 
         foreach (var hand in member.Hands)
         {
-            if (!hand.Standard || !hand.Found || hand.Act != null || hand.Asked != null || hand.Partner != null || hand.Wanted != null || hand.Spot != null || hand.WantedSpot != null || hand.Weight > 0f)
+            if (!FreeHand(hand))
                 continue;
 
             var (shoulder, wrist) = (hand.RestUpper.Pos, hand.RestEnd.Pos);
@@ -772,32 +772,43 @@ internal sealed partial class LinkEngine
 
             var stays = (1f - DeformMath.SmoothStep(PlantedWithin, PlantedNoMore, MathF.Abs(Vector3.Dot(wrist, up) - ground) / length))
                         * DeformMath.SmoothStep(PropsFrom, PropsFull, Vector3.Dot(shoulder - wrist, up) / arm) * MathF.Min(weight, 1f);
-            if (!(stays > 0f) || !editor.TryGet(hand.Upper, out var upper) || !editor.TryGet(hand.Lower, out var lower) || !editor.TryGet(hand.End, out var end))
-                continue;
-
-            var target = end.Pos + (wrist - end.Pos) * stays;
-            if (Vector3.DistanceSquared(target, end.Pos) < 1e-12f)
-                continue;
-
-            if (!ArmTo(upper.Pos, lower.Pos, end.Pos, target, out var elbow, out var at))
-                continue;
-
-            var (wasUpper, nowUpper, wasFore, nowFore) = (lower.Pos - upper.Pos, elbow - upper.Pos, end.Pos - lower.Pos, at - elbow);
-            if (wasUpper.LengthSquared() < 1e-10f || nowUpper.LengthSquared() < 1e-10f || wasFore.LengthSquared() < 1e-10f || nowFore.LengthSquared() < 1e-10f
-                || !float.IsFinite(elbow.X + elbow.Y + elbow.Z + at.X + at.Y + at.Z))
-                continue;
-
-            var turnUpper = DeformMath.FromToExact(Vector3.Normalize(wasUpper), Vector3.Normalize(nowUpper));
-            var turnFore = DeformMath.FromToExact(Vector3.Normalize(wasFore), Vector3.Normalize(nowFore));
-            editor.MoveSubtree(hand.Upper, upper.Pos, upper.Pos, turnUpper, includeSelf: false, exclude: hand.Lower);
-            editor.Set(hand.Upper, new Xform(upper.Pos, Quaternion.Normalize(turnUpper * upper.Rot), upper.Scale));
-            editor.MoveSubtree(hand.Lower, lower.Pos, elbow, turnFore, includeSelf: false, exclude: hand.End);
-            editor.Set(hand.Lower, new Xform(elbow, Quaternion.Normalize(turnFore * lower.Rot), lower.Scale));
-
-            // The hand lies as the pose had it, not as the back has turned it.
-            var lies = Quaternion.Slerp(Quaternion.Identity, Quaternion.Normalize(hand.RestEnd.Rot * Quaternion.Conjugate(end.Rot)), stays);
-            editor.MoveSubtree(hand.End, end.Pos, at, lies, includeSelf: true, exclude: BoneRef.None);
+            if (stays > 0f)
+                HandBack(hand, editor, hand.RestEnd, stays);
         }
+    }
+
+    /// <summary> A hand that nothing has: the pose alone says where it is. </summary>
+    private static bool FreeHand(HandState hand)
+        => hand.Standard && hand.Found && hand.Act == null && hand.Asked == null && hand.Partner == null && hand.Wanted == null && hand.Spot == null && hand.WantedSpot == null && !(hand.Weight > 0f);
+
+    /// <summary> Puts a hand back where it lay, as it lay, by so much, 0 to 1, after its body has carried the arm off: the arm bends for it. </summary>
+    private static void HandBack(HandState hand, PoseEditor editor, in Xform lay, float stays)
+    {
+        if (!editor.TryGet(hand.Upper, out var upper) || !editor.TryGet(hand.Lower, out var lower) || !editor.TryGet(hand.End, out var end))
+            return;
+
+        var target = end.Pos + (lay.Pos - end.Pos) * stays;
+        if (Vector3.DistanceSquared(target, end.Pos) < 1e-12f)
+            return;
+
+        if (!ArmTo(upper.Pos, lower.Pos, end.Pos, target, out var elbow, out var at))
+            return;
+
+        var (wasUpper, nowUpper, wasFore, nowFore) = (lower.Pos - upper.Pos, elbow - upper.Pos, end.Pos - lower.Pos, at - elbow);
+        if (wasUpper.LengthSquared() < 1e-10f || nowUpper.LengthSquared() < 1e-10f || wasFore.LengthSquared() < 1e-10f || nowFore.LengthSquared() < 1e-10f
+            || !float.IsFinite(elbow.X + elbow.Y + elbow.Z + at.X + at.Y + at.Z))
+            return;
+
+        var turnUpper = DeformMath.FromToExact(Vector3.Normalize(wasUpper), Vector3.Normalize(nowUpper));
+        var turnFore = DeformMath.FromToExact(Vector3.Normalize(wasFore), Vector3.Normalize(nowFore));
+        editor.MoveSubtree(hand.Upper, upper.Pos, upper.Pos, turnUpper, includeSelf: false, exclude: hand.Lower);
+        editor.Set(hand.Upper, new Xform(upper.Pos, Quaternion.Normalize(turnUpper * upper.Rot), upper.Scale));
+        editor.MoveSubtree(hand.Lower, lower.Pos, elbow, turnFore, includeSelf: false, exclude: hand.End);
+        editor.Set(hand.Lower, new Xform(elbow, Quaternion.Normalize(turnFore * lower.Rot), lower.Scale));
+
+        // The hand lies as the pose had it, not as the back has turned it.
+        var lies = Quaternion.Slerp(Quaternion.Identity, Quaternion.Normalize(lay.Rot * Quaternion.Conjugate(end.Rot)), stays);
+        editor.MoveSubtree(hand.End, end.Pos, at, lies, includeSelf: true, exclude: BoneRef.None);
     }
 
     /// <summary> Where the elbow and the wrist of an arm go for its hand to be at <paramref name="target"/> again after its body has carried the whole arm off. The elbow keeps the

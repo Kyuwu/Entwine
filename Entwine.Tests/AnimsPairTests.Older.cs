@@ -48,7 +48,9 @@ internal static partial class AnimsPairTests
     {
         var (box, secret, now) = (new MemoryMailbox(), RandomNumberGenerator.GetBytes(32), 1_800_000_000_000L);
         PairSync Side(ToolsWire.Knows knows) => new(box, () => now, () => now) { Knows = knows };
-        var (newer, older) = (Side(ToolsWire.ThisBuild), Side(ToolsWire.Knows.None));
+        // As the plugin's own setup box: all this build knows but that it stands still outside, which only the live box says (PairService).
+        const ToolsWire.Knows Said = ToolsWire.ThisBuild & ~ToolsWire.Knows.Pauses;
+        var (newer, older) = (Side(Said), Side(ToolsWire.Knows.None));
         void Round()
         {
             newer.Update(Aria, "ENT1:hers", [Pair(Mira, secret)], DeviceA, [Mira]);
@@ -62,7 +64,7 @@ internal static partial class AnimsPairTests
         Round();
         Round();
         t.Check($"older: a setup box says what its Entwine knows ({older.KnowsOf(Aria)}), and one from before says nothing of it ({newer.KnowsOf(Mira)})",
-            older.KnowsOf(Aria) == ToolsWire.ThisBuild && newer.KnowsOf(Mira) == ToolsWire.Knows.None && newer.ReceivedOf(Mira) == "ENT1:his" && older.ReceivedOf(Aria) == "ENT1:hers");
+            older.KnowsOf(Aria) == Said && newer.KnowsOf(Mira) == ToolsWire.Knows.None && newer.ReceivedOf(Mira) == "ENT1:his" && older.ReceivedOf(Aria) == "ENT1:hers");
 
         var address = PairCrypto.BoxAddress(secret, Aria);
         var text = Encoding.UTF8.GetString(Plain(secret, Aria, address, box.Peek(MailKind.Box, address)!));

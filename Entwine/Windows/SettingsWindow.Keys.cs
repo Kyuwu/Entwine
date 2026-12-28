@@ -48,7 +48,7 @@ internal sealed partial class SettingsWindow
             var group = string.Empty;
             foreach (var action in Hotkeys.Actions)
             {
-                if (action.Group == Hotkeys.GroupIntimate && !Config.AdultContent)
+                if ((action.Group == Hotkeys.GroupIntimate || action.Id == Hotkeys.Slap) && !Config.AdultContent)
                     continue;
 
                 if (action.Group != group)

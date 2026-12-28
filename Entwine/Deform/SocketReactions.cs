@@ -179,6 +179,7 @@ internal sealed partial class LinkEngine
             var react = member.React;
             SettleClimax(member, dt);
             var climax = ClimaxOf(member);
+            SettleSpent(member, member.Climax.Gives, dt);
             var reactBy = member.Setup.Reacts ? Math.Clamp(member.Setup.ReactStrength, 0f, CharacterSetup.MaxReactStrength) * (climax.Gives ? 0.5f : 1f) : 0f;
             var want = member.InEmote ? 0f : react.Want + ClimaxReacts * climax.Level * reactBy;
             var time = member.InEmote ? MathF.Max(blendTime, ReactForEmote) : want > react.Level ? ReactRise : ReactFall;
@@ -245,12 +246,13 @@ internal sealed partial class LinkEngine
             var jaw = false;
             foreach (var socket in member.Sockets)
                 jaw |= socket.Setup.Template == PartTemplates.Mouth && (socket.Enter.Open * socket.Enter.DriveMix * socket.Weight > 1e-4f || MouthShows(socket) > 1e-4f);
-            var face = react.Face > 1e-4f || react.Peak > 1e-4f || react.Pleased > 1e-4f || react.Held > 1e-4f || member.KissFace > 1e-4f || member.KissEyes > 1e-4f || CumEyesShow(member);
+            var face = react.Face > 1e-4f || react.Peak > 1e-4f || react.Pleased > 1e-4f || react.Held > 1e-4f || member.KissFace > 1e-4f || member.KissEyes > 1e-4f || CumEyesShow(member) || SpentFace(member) > 1e-4f;
             var tender = AutoReactions && member.Setup.Reacts && !member.InEmote && (member.EarsFelt > 0f || member.TailFelt > 0f || member.Glad > 0f);
             var tremble = react.Excite > 1e-4f;
             var push = climax.Gives && (climax.Press > 1e-4f || climax.Beat > 1e-4f || climax.Rock > 1e-5f);
             var breath = climax.Breath > 1e-4f;
-            if (!posture && !jaw && !face && !tremble && !push && !breath && !tender)
+            var pants = SpentShown(member) > 1e-4f;
+            if (!posture && !jaw && !face && !tremble && !push && !breath && !pants && !tender)
                 continue;
 
             var moved = push && PushHips(member, editor, climax);
@@ -258,6 +260,7 @@ internal sealed partial class LinkEngine
             moved |= posture && Posture(member, editor, body, dt, beat);
             moved |= tremble && Tremble(member, editor, body);
             moved |= breath && AfterBreath(editor, body, climax);
+            moved |= pants && Pant(member, editor, body);
             moved |= jaw && WriteJaw(member, editor, body);
             moved |= face && WriteFace(member, editor, body);
             moved |= tender && EarsAndTail(member, editor, body);

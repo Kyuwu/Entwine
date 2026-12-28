@@ -131,6 +131,10 @@ internal interface IAnimPairs
     /// When that changes the user changed it, and it is the pace of both from then on. </summary>
     void Goes(double clock, float wish);
 
+    /// <summary> The user had the two go on from this moment of it, as with a place picked while it stood still outside (<see cref="Anims.OutHold"/>): it is where both screens are from now on, at the
+    /// pace they had. Told at once. </summary>
+    void GoesFrom(double clock);
+
     /// <summary> The two change parts, on both screens. </summary>
     void Swap();
 

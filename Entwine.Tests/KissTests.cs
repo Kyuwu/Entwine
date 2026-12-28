@@ -60,6 +60,35 @@ internal static unsafe class KissTests
         var label = hugs ? "kiss in a hug, hands on the hips" : "kiss, hands on the hips";
         t.Check($"{label}: with {held} hands held there, the body leans no further for its hands ({lean:F0} degrees before, {most:F0} at the most), the chests stay as they were ({chests * 100f:F0} cm, {nearest * 100f:F0} at the nearest) and the lips stay together ({gapMost * 100f:F1} cm)",
             held > 0 && a.KissWeight > 0.97f && most < lean + 3f && nearest > chests - 0.03f && gapMost is >= 0f and < 0.03f);
+
+        // The other goes back bit by bit with the kiss going on: a hand that comes off then is not over for good, one that comes off with no kiss is.
+        var (inKiss, forGood, after, lost) = (0, 0, 0, 0);
+        foreach (var hand in a.Hands.Where(h => h.Standard))
+        {
+            var place = b.Spots.First(s => s.Setup.Name == (hand.IsRight ? "Left hip" : "Right hip"));
+            hand.Asked = new ActAsk { Serial = ++serial, Kind = ActKind.Hold, Target = b, Spot = place, Strength = 0.6f };
+        }
+
+        for (var frame = -90; frame < 900; frame++)
+        {
+            two.Place(new Vector3(0f, 0f, 0.32f + 0.002f * Math.Max(frame, 0)), 180f, 1f);
+            var before = a.Hands.Where(h => h.Standard).Select(h => h.Act is { Phase: ActPhase.Held } act ? act.Serial : -1).ToArray();
+            foreach (var hand in a.Hands.Where(h => h.Asked != null))
+                hand.Asked!.Quiet = 0f;
+            var kissed = a.KissWeight > 0f || a.HugWeight > 0f || a.KissPartner != null || a.HugPartner != null;
+            world.Frame();
+            var at = 0;
+            foreach (var hand in a.Hands.Where(h => h.Standard))
+            {
+                if (before[at++] is not (>= 0 and var was) || hand.EndedSerial != was)
+                    continue;
+
+                var over = LinkEngine.GoneForGood(hand, was) != null;
+                (inKiss, forGood, after, lost) = kissed ? (inKiss + 1, forGood + (over ? 1 : 0), after, lost) : (inKiss, forGood, after + 1, lost + (over ? 1 : 0));
+            }
+        }
+
+        t.Check($"{label}: the other going back, {inKiss} hands come off in the kiss and may come back ({forGood} for good), {after} after it and are over for good ({lost})", inKiss + after > 0 && forGood == 0 && lost == after);
     }
 
     /// <summary> Every hand of one switched off, the card's own switch: no hug either. </summary>

@@ -103,6 +103,21 @@ internal sealed class AnimPlay
         heardTill = double.NegativeInfinity;
     }
 
+    /// <summary> To another moment of it, at once on its clock and softly on the bodies, which take <paramref name="blend"/> seconds to get there. What sounds from there on is heard. </summary>
+    public void Jump(double to, float blend)
+    {
+        if (people == 0 || !double.IsFinite(to))
+            return;
+
+        clock = heardTill = to;
+        for (var i = 0; i < people; i++)
+        {
+            poses[i].Play(Wanted(i), blend);
+            (before[i], heard[i]) = (null, Now(i));
+            rounds[i] = mains[i] is { } main ? Math.Floor(clock / RoundOf(main.Motion, seconds, out _)) : 0;
+        }
+    }
+
     /// <summary> What comes up from this moment on is heard and shown, also where the clock was there before: for whoever let it go back and now has it go that way once more (the last thrust, where a pull-out is taken back: <see cref="LastThrust.WayInBegins"/>). </summary>
     public void HearAgain()
     {

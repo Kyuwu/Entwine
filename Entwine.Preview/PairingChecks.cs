@@ -336,6 +336,10 @@ internal static partial class PairingChecks
             Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode) && mira.Deformer.HoldsLink(AriaAt, ariaCode)));
         Check("and on nobody else", aria.Deformer.Links.Count == 1 && mira.Deformer.Links.Count == 1);
         Check("the window says linked", aria.Pairing.IsHere(toMira) && aria.Pairing.StatusOf(toMira) is { Published: true, Received.Length: > 0 });
+        Check($"the server info bar counts the pair near and names them ({ServerBar.Words(true, false, false, aria.Pairing.NamesHere.Count).TextValue})",
+            aria.Pairing.NamesHere is ["Mira Sol"] && mira.Pairing.NamesHere is ["Aria Vale"] && ServerBar.Words(true, false, false, 1).TextValue == "\uE0BA Entwine 1"
+            && ServerBar.Tip(true, false, string.Empty, aria.Pairing.NamesHere).Contains("Pairs near you: Mira Sol.", StringComparison.Ordinal)
+            && ServerBar.Words(true, false, false, null).TextValue.EndsWith(" Entwine", StringComparison.Ordinal));
         Check("what a sync plugin would hand over is left alone", aria.Deformer.Pairs.Count == 0);
 
         Check("paired and working: Pair is not offered again",
@@ -375,6 +379,7 @@ internal static partial class PairingChecks
         aria.Players.Clear();
         aria.PairingTick();
         Check("the pair leaves: their setup goes", aria.Deformer.Links.Count == 0 && !aria.Pairing.IsHere(toMira));
+        Check("the pair leaves: the server info bar counts none", aria.Pairing.NamesHere.Count == 0);
         aria.Players.Add(miraSeen);
         Check("the pair comes back: so does their setup", Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2)));
 
@@ -382,6 +387,7 @@ internal static partial class PairingChecks
         aria.Player("Some Stranger", MiraAt);
         aria.PairingTick();
         Check("a stranger in the same place gets nothing", aria.Deformer.Links.Count == 0);
+        Check("a stranger in the same place is not counted", aria.Pairing.NamesHere.Count == 0);
         aria.Players.Clear();
         aria.Players.Add(miraSeen);
         Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2));

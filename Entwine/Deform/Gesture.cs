@@ -22,6 +22,12 @@ internal static class Gesture
     public static (ActKind Kind, float Strength, int Strokes) Quick(float held)
         => (ActKind.Tap, LinkEngine.PetMost, float.IsFinite(held) && held < PatWithin ? 1 : 0);
 
+    /// <summary> How far the mouse has to travel during a click, in pixels, for a slap to swing that way rather than across the body as a hand swings by itself. </summary>
+    public const float SwingFrom = 14f;
+
+    /// <summary> How hard a slap is, 0 to 1, by how the user's hands go about things. </summary>
+    public static float SlapOf(TouchFeel feel) => feel switch { TouchFeel.Gentle => 0.4f, TouchFeel.Firm => 1f, _ => 0.7f };
+
     /// <summary> A movement on the screen as one along the skin of a place: so much across, so much along (see LinkEngine.SkinFrame). </summary>
     public static Vector2 OnSkin(Vector2 middle, Vector2 acrossAt, Vector2 alongAt, float step, Vector2 moved)
     {

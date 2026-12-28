@@ -507,7 +507,8 @@ internal static class FootActTests
         return nearest;
     }
 
-    /// <summary> Runs a foot to a target each frame, keeping the worst the leg does; <paramref name="settled"/> says which frames count as there. </summary>
+    /// <summary> Runs a foot to a target each frame, keeping the worst the leg does; <paramref name="settled"/> says which frames count as there,
+    /// but for those where the leg still waits before the other one. </summary>
     private static LegWorst Follow(World world, FakeCharacter giver, HandState foot, int frames, Func<int, (Vector3 At, Vector3 Sole, Vector3 Toes)> target, LegWorst? worst = null, Func<int, bool>? settled = null)
     {
         worst ??= new LegWorst();
@@ -537,7 +538,7 @@ internal static class FootActTests
                 was[i] = now;
             }
 
-            worst.Add(ReadLeg(giver, s), rollWas, speed, Leg(giver, foot, lengths).Stretched, gap < 0.01f, LegsApart(giver, s), settled?.Invoke(frame) ?? false);
+            worst.Add(ReadLeg(giver, s), rollWas, speed, Leg(giver, foot, lengths).Stretched, gap < 0.01f, LegsApart(giver, s), foot.LegHeld <= 0f && (settled?.Invoke(frame) ?? false));
         }
 
         world.AfterStep = null;

@@ -14,12 +14,91 @@ internal static partial class EnteringTests
     public static void RunFingerMouth(T t)
     {
         LipThenIn(t);
-        MouthSucks(t);
+        MouthCalm(t);
         MouthGoesWithThem(t);
         OnlyWhoMay(t);
         NotFromBehind(t);
         FingersAtAnyFrameRate(t);
         LetsGoAgain(t);
+        StaysStill(t);
+        BetweenTheLips(t);
+        OutWithTheHeadBowed(t);
+    }
+
+    /// <summary> Dragged down to the chin the fingers come out onto the lower lip, on the game's own face, also with the head bowed or held up as in most poses; and back up they go in again. </summary>
+    private static void OutWithTheHeadBowed(T t)
+    {
+        foreach (var bow in new[] { 0f, 10f, 20f, 28f, 40f, 55f, -15f, -40f })
+        {
+            using var shot = LipScene(face: GameFaceBody(new Vector3(0f, 0f, 0.42f), 180f));
+            var editor = shot.Body.Editor!;
+            shot.World.BeforeStep = () =>
+            {
+                if (editor.Find("j_kubi") is { Valid: true } neck && editor.TryGet(neck, out var at))
+                    editor.MoveSubtree(neck, at.Pos, at.Pos, Quaternion.CreateFromAxisAngle(Vector3.UnitX, bow * MathF.PI / 180f), includeSelf: true, exclude: BoneRef.None);
+            };
+            shot.World.Run(2);
+            var e = shot.Mouth.Enter;
+            var ask = HoldLips(shot, 0f);
+            Run(shot, 180, 1f / 60f, ask);
+            var went = e.Fingers;
+            ask.On = new Vector2(0f, -0.035f);
+            Run(shot, 120, 1f / 60f, ask);
+            var (came, held) = (!e.Fingers, StrokeTests.HandOf(shot.Actor, true).Act?.FingerHeld ?? 0f);
+            ask.On = Vector2.Zero;
+            Run(shot, 120, 1f / 60f, ask);
+            t.Check($"finger mouth, the head bowed {bow:F0} degrees: held at the mouth they go in ({went}), dragged to the chin they come out onto the lip ({came}, held {Mm(-held)} mm below the mouth), and back up they go in again ({e.Fingers})", went && came && e.Fingers);
+        }
+    }
+
+    /// <summary> Where the fingers go through the face is between the lips, not only where their tips end up: from any side a hand comes, whichever hand it is. </summary>
+    private static void BetweenTheLips(T t)
+    {
+        foreach (var (up, aside, right) in new[] { (0f, 0f, true), (0.15f, 0f, true), (0.15f, 0f, false), (-0.15f, 0f, true), (0f, 0.12f, false), (0f, -0.12f, true) })
+        {
+            using var shot = LipScene();
+            var e = shot.Mouth.Enter;
+            shot.Face.Place(new Vector3(aside, up, 0.42f), 180f, 1f);
+            shot.World.Run(2);
+            var ask = StrokeTests.Ask(shot.Body, "Lips", ActKind.Hold, new Vector2(0f, AtMouth));
+            StrokeTests.HandOf(shot.Actor, right).Asked = ask;
+            Run(shot, 240, 1f / 60f, ask);
+            var (under, over) = (shot.Face.Now(UpperMiddle, 1).Pos.Y - e.MouthCrossAt.Y, e.MouthCrossAt.Y - shot.Face.Now(LowerMiddle, 1).Pos.Y);
+            t.Check($"finger mouth, between the lips: the face {up * 100f:F0} cm up and {aside * 100f:F0} aside, the {(right ? "right" : "left")} hand: the fingers pass {Mm(under)} mm under the upper lip and {Mm(over)} mm over the lower, {Mm(e.FingerThick)} mm thick to either side",
+                e.Fingers && e.MouthCrossed && under > e.FingerThick && over > e.FingerThick);
+        }
+    }
+
+    /// <summary> Fingers that are in stay in, and neither they nor the mouth move: wherever near the mouth they are held, and on a body that sways. </summary>
+    private static void StaysStill(T t)
+    {
+        foreach (var (height, sway) in new[] { (0f, 0f), (-0.008f, 0f), (-0.012f, 0f), (-0.008f, 0.012f), (0.009f, 0.012f) })
+        {
+            using var shot = LipScene();
+            var e = shot.Mouth.Enter;
+            var upper = shot.Face.Now(UpperMiddle, 1).Pos.Y;
+            var ask = HoldLips(shot, height);
+            Run(shot, 150, 1f / 60f, ask);
+            var (jawLow, jawHigh, inLow, inHigh, lipMost, hollow) = (float.MaxValue, 0f, float.MaxValue, 0f, 0f, 0f);
+            var (turns, was, clock) = (0, e.Fingers, 0f);
+            for (var frame = 0; frame < 360; frame++)
+            {
+                clock += 1f / 60f;
+                if (sway > 0f)
+                    shot.Face.Place(new Vector3(sway * MathF.Sin(clock * 2.1f), 0f, 0.42f + sway * MathF.Sin(clock * 3.3f)), 180f, 1f);
+                Run(shot, 1, 1f / 60f, ask);
+                var jaw = Jaw(shot.Face);
+                (jawLow, jawHigh) = (MathF.Min(jawLow, jaw), MathF.Max(jawHigh, jaw));
+                (inLow, inHigh) = (MathF.Min(inLow, e.FingerDepth), MathF.Max(inHigh, e.FingerDepth));
+                lipMost = MathF.Max(lipMost, MathF.Abs(shot.Face.Now(UpperMiddle, 1).Pos.Y - upper));
+                hollow = MathF.Max(hollow, e.Hollow);
+                if (e.Fingers != was)
+                    (turns, was) = (turns + 1, e.Fingers);
+            }
+
+            t.Check($"finger mouth, still: held {Mm(height)} mm up from the mouth, the body swaying {Mm(sway)} mm: in all the while ({turns} times in or out), {Mm(inLow)} to {Mm(inHigh)} mm deep, the jaw at {jawLow:F1} to {jawHigh:F1} degrees, the upper lip {Mm(lipMost)} mm from where it was, the cheeks drawn in {hollow:F2}",
+                e.Fingers && turns == 0 && inLow > 0.01f && inHigh - inLow < (sway > 0f ? 0.012f : 0.002f) && jawHigh - jawLow < 0.5f && jawLow > 3f && jawHigh < 13f && lipMost < 0.0035f && hollow < 0.01f);
+        }
     }
 
     private sealed record LipShot(World World, Member Actor, Member Body, FakeCharacter ActorBody, FakeCharacter Face) : IDisposable
@@ -34,9 +113,9 @@ internal static partial class EnteringTests
     }
 
     /// <summary> An actor and a face before it, 42 cm off and looking at it (or away, <paramref name="yaw"/> 0); the face's mouth takes things in unless <paramref name="mouth"/> is off. </summary>
-    private static LipShot LipScene(bool mouth = true, float yaw = 180f, Action<World, Member, Member>? set = null)
+    private static LipShot LipScene(bool mouth = true, float yaw = 180f, Action<World, Member, Member>? set = null, FakeCharacter? face = null)
     {
-        var face = FaceBody(new Vector3(0f, 0f, 0.42f), yaw);
+        face ??= FaceBody(new Vector3(0f, 0f, 0.42f), yaw);
         var actor = StrokeTests.Actor(default, 0f);
         var world = new World { HandsEnabled = true, Reactions = true };
         world.Engine.AllowActs = true;
@@ -135,16 +214,16 @@ internal static partial class EnteringTests
 
         t.Check($"finger mouth, in: held at the mouth, the two are in ({shallowest * 100f:F1} to {deepest * 100f:F1} cm past the lips, {Mm(widest)} mm beside the way in at the most); the ring and little finger are folded away and stay out ({Mm(others)} mm)",
             shallowest > 0.012f && deepest < 0.06f && widest < 0.015f && others < 0.002f && e.Fingers && hand.TwoFront && hand.Tucked > 0.9f);
-        t.Check($"finger mouth, in: they draw back and come in again by themselves ({Mm(deepest - shallowest)} mm)", deepest - shallowest > 0.004f);
+        t.Check($"finger mouth, in: they lie still there ({Mm(deepest - shallowest)} mm)", deepest - shallowest < 0.001f);
         t.Check($"finger mouth, in: the mouth goes round them: {e.Mouth:F2} of the mouth face, {Mm(2f * e.MouthAcross)} mm across and {e.MouthOval * 100f:F0} % as tall, the lips at the least {Mm(apart)} mm apart for fingers {Mm(2f * e.FingerThick)} mm thick, the jaw {jaw:F1} degrees",
             e.Mouth > 0.8f && e.MouthFingers && e.MouthOval < 0.8f && apart > 1.2f * e.FingerThick && apart < 0.04f && jaw > 0.5f && jaw < 20f);
         t.Check($"finger mouth, in: the log says so ({shot.World.Notes.Count(n => n.Contains("two fingers"))} lines)",
-            shot.World.Notes.Any(n => n.Contains("puts two fingers to")) && shot.World.Notes.Any(n => n.Contains("two fingers go into")) && shot.World.Notes.Any(n => n.Contains("goes round two fingers")));
+            shot.World.Notes.Any(n => n.Contains("puts two fingers to")) && shot.World.Notes.Any(n => n.Contains("two fingers go into")) && shot.World.Notes.Any(n => n.Contains("held open for two fingers")));
         var last = AtMouthNow(shot).Two;
         t.Check("finger mouth, in: every number stays a number", float.IsFinite(last.X + last.Y + last.Z + e.Mouth + e.MouthWide + e.Hollow + LipsApart(shot.Face) + Jaw(shot.Face)));
     }
 
-    private static void MouthSucks(T t)
+    private static void MouthCalm(T t)
     {
         using var shot = LipScene();
         var e = shot.Mouth.Enter;
@@ -163,10 +242,10 @@ internal static partial class EnteringTests
             inward = MathF.Max(inward, cheek - shot.Face.Now("j_f_dhoho_l", 1).Pos.X);
         }
 
-        t.Check($"finger mouth, sucks: with the fingers in the cheeks are drawn in a little ({still:F2}); as they are drawn out it sucks on them ({most:F2}, the cheek {Mm(inward)} mm in)",
-            still > 0.05f && most > still + 0.15f && inward > 0.0003f);
+        t.Check($"finger mouth, calm: with the fingers in the cheeks stay as they are ({still:F2}), and as they are drawn out as well ({most:F2}, the cheek {Mm(inward)} mm in)",
+            still < 0.01f && most < 0.01f && inward < 0.0003f);
         Run(shot, 90, 1f / 60f, ask);
-        t.Check($"finger mouth, sucks: once they are out on the lip it lets go again ({e.Hollow:F2}) and the fingers no longer count as in", e.Hollow < 0.05f && !e.Fingers);
+        t.Check($"finger mouth, calm: once they are out on the lip they no longer count as in", e.Hollow < 0.05f && !e.Fingers);
     }
 
     private static void MouthGoesWithThem(T t)

@@ -117,9 +117,8 @@ internal sealed partial class ActInput
 
     /// <summary> True where a thing stands before the skin under the mouse, as a table before somebody's legs: the mouse is on the thing then. By a little for skin out of reach, by more for
     /// skin that is not, and then only for what the game itself lets nobody through and a limb gets to. Only with the touch key itself held. </summary>
-    private bool ThingBeforeSkin(Vector2 mouse)
+    private bool ThingBeforeSkin(Vector2 mouse, in Hit skin)
     {
-        var skin = overPat.Found ? overPat : overHold;
         if (!skin.Found || mine == null || !ThingKey() || !Pointer(mouse, out var from, out var way))
             return false;
 
@@ -300,7 +299,12 @@ internal sealed partial class ActInput
             if (!started.HasThing && held <= Gesture.TapWithin)
                 return;
 
-            var found = MoveThing(mouse);
+            // Over somebody it goes onto them; where it does not get to them it stays where it last was.
+            var onto = OntoSkin(mouse);
+            if (onto == Onto.There)
+                return;
+
+            var found = onto == Onto.Not && MoveThing(mouse);
             if (!started.HasThing || (!started.Holding && !found))
                 return;
             if (started.Holding && found)

@@ -44,6 +44,7 @@ internal sealed class IntimateService : IDisposable
     /// <summary> Whoever keeps the user's own character in place while the menu's lock is on (Interop.MoveLock, put here by the plugin). </summary>
     public IStayPut? StayPut { get; set; }
 
+
     /// <summary> Kept in place, the own character walked off all the same (something the lock does not hold): seen in the render pass, acted on in the frame update. </summary>
     private volatile bool stayWalked;
 
@@ -110,6 +111,9 @@ internal sealed class IntimateService : IDisposable
 
     /// <summary> Alone, the pace has had the user's loop at another speed than everybody else's: it is out of step with them. </summary>
     private bool drifted, stepAgain;
+
+    // The animation of the tab the two play stays where its last thrust ends, by this screen: whoever watches them is told.
+    private bool stays;
     private int starts;
 
     private int startsSeen;
@@ -192,6 +196,7 @@ internal sealed class IntimateService : IDisposable
             plugin.Configuration.IntimateStay = on;
             plugin.Configuration.Save();
         };
+        View.SetShot = on => SayShot(plugin.Shots?.Set(on, "the intimate menu"));
         View.Compact = plugin.Configuration.IntimateCompact;
         View.Moments = plugin.Configuration.IntimateNewMenu;
         View.SetCompact = on =>
@@ -290,6 +295,7 @@ internal sealed class IntimateService : IDisposable
         View.Moments = config.IntimateNewMenu;
         View.Sounds = config.IntimateSounds;
         StepStay(config);
+        (View.Shot, View.ShotNote) = (plugin.Shots is { On: true }, plugin.Shots?.Note ?? string.Empty);
         if (Interlocked.Exchange(ref overWords, null) is { } over)
             plugin.Toasts.Say(RoundOverTitle, over, Windows.ToastKind.Info, TimeSpan.FromSeconds(5));
         if (config.AdultContent && config.IntimateMode || View.Active)
@@ -344,6 +350,14 @@ internal sealed class IntimateService : IDisposable
             plugin.Toasts.Say(StayFreeTitle, StayFreeWords, Windows.ToastKind.Info, TimeSpan.FromSeconds(4));
         else if (walked)
             plugin.Toasts.Say(StayFreeTitle, StayMovedWords, Windows.ToastKind.Info, TimeSpan.FromSeconds(4));
+    }
+
+    /// <summary> Why the shot did not do as asked, if it did not. </summary>
+    private void SayShot(string? words)
+    {
+        if (words is { Length: > 0 })
+            plugin.Toasts.Say(ShotControl.Name, words, Windows.ToastKind.Info, TimeSpan.FromSeconds(3));
+        View.Shot = plugin.Shots is { On: true };
     }
 
     /// <summary> The plan's presses, and its line in the menu. </summary>
@@ -543,7 +557,13 @@ internal sealed class IntimateService : IDisposable
 
         // An animation of the Animations tab makes its last thrust by the round's climax: with somebody, not alone, and only the one the animation is with.
         plugin.Deformer.Anims.LastThrusts = plugin.Configuration.AnimLastThrust;
-        plugin.Deformer.Anims.Coming = on && !solo && name.Length > 0 && name == plugin.Deformer.Anims.With ? Anims.LastThrust.CueOf(State.Times(Clock()), State.Socket.Out) : default;
+        // After the climax it rests there where the other one's screen does that as well; a companion has none of its own.
+        var rests = partner.Companion || State.PartnerRests;
+        stays = on && !solo && rests && plugin.Deformer.Anims.Stays;
+        var (inIt, times) = (on && !solo && name.Length > 0 && name == plugin.Deformer.Anims.With, State.Times(Clock()));
+        plugin.Deformer.Anims.Coming = inIt ? Anims.LastThrust.CueOf(times, State.Socket.Out, rests) : default;
+        // Also where one of the two screens does not rest right now: once both do, this one still can.
+        plugin.Deformer.Anims.Afterwards = inIt && times.Phase == IntimatePhase.After;
         plugin.Deformer.Anims.Pace(busy && ours && hold.Held, ownSpeed, dt, on && !solo && State.Now.Phase == IntimatePhase.Flow ? IntimatePace.Of(State.Now.Step) : null);
         var (ownAsk, withAsk) = (new PaceAsk(hold.Apply(own), ownSpeed), new PaceAsk(hold.Apply(with), State.PartnerSpeed));
         if (held is { On: true })
@@ -780,7 +800,7 @@ internal sealed class IntimateService : IDisposable
             var rising = Plan.Rising ? Math.Max(100, (int)(Plan.RisingLeft * 1000f)) : 0;
             said = new IntimateOut(nobody ? -1 : partner.ObjectIndex, nobody ? 0UL : partner.GameObjectId, nobody ? IntimateWire.Says.On : State.Says, State.Share(Clock()) with { RisingIn = rising },
                 State.Dirty, (State.Gives ? RoundWire.Has.Gives : 0) | (State.Socket.Out ? RoundWire.Has.Out : 0) | (State.Rocks ? RoundWire.Has.Rocks : 0)
-                             | (plugin.Configuration.AnimLastThrust ? RoundWire.Has.Thrusts : 0) | (State.Solo ? RoundWire.Has.Alone : 0) | (State.Solo && loopShare > 0.5f ? RoundWire.Has.Loops : 0)
+                             | (plugin.Configuration.AnimLastThrust ? RoundWire.Has.Thrusts : 0) | (stays ? RoundWire.Has.Rests : 0) | (State.Solo ? RoundWire.Has.Alone : 0) | (State.Solo && loopShare > 0.5f ? RoundWire.Has.Loops : 0)
                              | (!nobody && !State.Solo && plugin.Tools is { } tools && tools.KeepsInStep(partnerName, plugin.Configuration.IntimateNewMenu) ? RoundWire.Has.InStep : 0), State.Socket.Pick);
             return true;
         }

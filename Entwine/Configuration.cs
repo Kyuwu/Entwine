@@ -73,6 +73,10 @@ public class Configuration : IPluginConfiguration
     /// <summary> How the user's own hands go about a pet: slow and light, as it comes, or quicker and closer. Pairs see it. </summary>
     public Deform.TouchFeel TouchFeel { get; set; } = Deform.TouchFeel.Natural;
 
+    /// <summary> What a quick click with a hand does: a slap where there is something to slap and a pet everywhere else, always a pet, or always a slap. Only a pet while adult content is off
+    /// for either of the two (Deform.LinkEngine.MaySlap). </summary>
+    public Deform.ClickDoes ClickDoes { get; set; } = Deform.ClickDoes.Auto;
+
     /// <summary> A hand held on a penis goes on stroking by itself while the mouse stands still, in the rhythm it was moved in. </summary>
     public bool KeepsGoing { get; set; } = true;
 
@@ -312,6 +316,12 @@ public class Configuration : IPluginConfiguration
     /// <summary> Toward a climax an animation for two of the Animations tab makes a last thrust: a stroke of its own ends in deep just as it begins, where it stays; pulled out, it stays just outside (Anims.LastThrust). </summary>
     public bool AnimLastThrust { get; set; } = true;
 
+    /// <summary> An animation for two of the Animations tab stands still just outside until one of the two picks a place in intimate mode's menu, and again whenever Outside is picked (Anims.OutHold). </summary>
+    public bool AnimPauses { get; set; } = true;
+
+    /// <summary> The good shot swings slowly to and fro round whoever it shows (Deform.ShotLook). </summary>
+    public bool ShotDrifts { get; set; } = false;
+
     /// <summary> The Animations tab: the animations with a heart, by their ids. </summary>
     public List<string>? AnimHearts { get; set; }
 
@@ -550,6 +560,8 @@ public class Configuration : IPluginConfiguration
         SoundWeight = Math.Clamp(SoundWeight, 0, 2);
         if (!Enum.IsDefined(TouchFeel))
             TouchFeel = Deform.TouchFeel.Natural;
+        if (!Enum.IsDefined(ClickDoes))
+            ClickDoes = Deform.ClickDoes.Auto;
 
         PrepareNotes();
 

@@ -43,6 +43,9 @@ internal sealed partial class LinkEngine
     /// <summary> How firm a pet is at the most, 0 to 1: whatever is asked, the knock of a pat never goes past this. </summary>
     public const float PetMost = 0.25f;
 
+    /// <summary> How light a slap is at the least: less is no slap. </summary>
+    public const float SlapLeast = 0.3f;
+
     /// <summary> How far a hold keeps on past the arm's reach, as a share of it, and for how long it may stay out there, in seconds. </summary>
     private const float ActStay = 1.2f, ActOutMost = 0.3f;
 
@@ -66,6 +69,14 @@ internal sealed partial class LinkEngine
 
     /// <summary> How long a touch at a place for adults is felt as such, in seconds: an excited body trembles for it a moment longer than for a pat. </summary>
     private const float SensitiveFelt = 0.6f;
+
+    /// <summary> True when a hand of the one may slap this place on the other: adult content on for both, two bodies that take part in it, two who know each other; a hand, and no penis. </summary>
+    public bool MaySlap(Member actor, Member target, SpotState spot, bool foot)
+        => !foot && !spot.IsShaft && AdultBetween(actor, target) && target.Setup.Adult && !actor.Stranger && !target.Stranger;
+
+    /// <summary> What comes of an act asked for: a slap where there may be none is a pet. </summary>
+    private ActKind KindOf(HandState hand, ActAsk ask)
+        => ActKinds.Played(ask.Kind) is var kind && kind == ActKind.Slap && (ask.World != null || !MaySlap(hand.Owner, ask.Target, ask.Spot, hand.Foot)) ? ActKind.Tap : kind;
 
     /// <summary> True while an act has this hand: from the moment it is taken until the hand is back where the animation has it. </summary>
     public static bool ActHas(HandState hand) => hand.Act != null;
@@ -127,17 +138,18 @@ internal sealed partial class LinkEngine
         if (EmoteHas(hand))
             return "busy with an emote";
         var both = BothHands(hand, target);
-        var point = own ? OwnPoint(hand, spot, at ?? spot.WorldPos) : spot.WorldPos;
-        if (ArmWay(hand, point, keep: false, both) is { } way)
-            return way;
-        if (!Reaches(hand, point, 1f, both, lean: !own) && !(own && OwnBendReaches(hand, spot, point, 1f, kind)))
-            return TooFar(hand);
+        var point = own ? OwnPoint(hand, spot, at ?? spot.WorldPos) : spot.IsShaft ? spot.WorldPos : at ?? spot.WorldPos;
 
-        if (!own && FarSideOf(spot, hand))
-            return "on the far side";
+        // Somebody else's place is within reach where it is pointed at, or at its middle: a limb slides on over the skin from there.
+        if (Goes(point) is { } lacks && (own || point == spot.WorldPos || Goes(spot.WorldPos) != null))
+            return lacks;
         if (kind != ActKind.Hold && owner.ActTimes.Count >= ActsASecond)
             return "too many at once";
         return null;
+
+        string? Goes(Vector3 to)
+            => ArmWay(hand, to, keep: false, both) ?? (!Reaches(hand, to, 1f, both, lean: !own) && !(own && OwnBendReaches(hand, spot, to, 1f, kind)) ? TooFar(hand)
+                : !own && FarSideFor(hand, target, spot, to) ? OnFarSide : null);
     }
 
     /// <summary> How near its own shoulder a place on its own body may be for a hand to go to it, as a share of the arm's reach. </summary>
@@ -265,7 +277,7 @@ internal sealed partial class LinkEngine
                             else if (ReferenceEquals(ask.Spot, act.Spot))
                                 (act.StillFor, act.On, act.Pull) = (Vector2.Distance(act.On, Within(ask.On)) < StillWithin ? act.StillFor + dt : 0f, Within(ask.On), ask.Pull);
                             else if (ReferenceEquals(ask.Target, act.Target) && WhyNot(hand, ask.Target, ask.Spot, ActKind.Hold, members, enabled, going: true) == null
-                                     && !(!own && ask.Spot.Found && hand.Found && FarSideOf(ask.Spot, hand)))
+                                     && !(!own && !hand.Foot && ask.Spot.Found && hand.Found && FarSideOf(ask.Spot, hand)))
                                 (act.StillFor, act.Spot, act.On, act.Pull) = (0f, ask.Spot, Within(ask.On), ask.Pull);
 
                             var both = act.World == null && BothHands(hand, act.Target);
@@ -279,7 +291,13 @@ internal sealed partial class LinkEngine
                             far |= MathF.Max(member.HugWeight, member.KissWeight) >= 0.5f && act.FromShare <= 0f && hangs > ActHangs * hand.ReachWorld;
                             act.OutFor = far ? act.OutFor + dt : 0f;
                             if (why == null && (act.OutFor > ActOutMost || LosesThing(hand, act)))
+                            {
                                 why = (hand.Found ? ArmWay(hand, act.Point, keep: true, both, thing: act.World != null) : null) ?? (hand.Foot ? "too far for your foot" : "out of reach");
+
+                                // Pulled off somebody: that is over, as on a thing walked away from. A hug or a kiss only has the limb for a while.
+                                if (act.World == null && !own && !InArms(member))
+                                    hand.SnappedSerial = act.Serial;
+                            }
                         }
 
                         if (why == null && act.Kind != ActKind.Hold && !own && hand.Found && act.Target.Ready && act.Spot.Found && ActsOnItself(member)
@@ -290,7 +308,7 @@ internal sealed partial class LinkEngine
                             EndAct(hand, act, why);
                     }
 
-                    if (ask != null && ask.Serial != act.Serial && ActKinds.Played(ask.Kind) == ActKind.Tap && act.Kind == ActKind.Tap && act.Strokes > 1
+                    if (ask != null && ask.Serial != act.Serial && KindOf(hand, ask) == ActKind.Tap && act.Kind == ActKind.Tap && act.Strokes > 1
                         && act.Phase is ActPhase.Out or ActPhase.Down or ActPhase.Stroke && ReferenceEquals(ask.Spot, act.Spot) && ReferenceEquals(ask.Target, act.Target)
                         && member.ActTimes.Count < ActsASecond)
                     {
@@ -302,8 +320,9 @@ internal sealed partial class LinkEngine
                         member.ActTimes.Add(0f);
                     }
 
+                    // A slap on its way lands first: clicked quickly, one comes after the other rather than none of them getting there.
                     if (ask != null && ask.Serial != act.Serial && ask.Serial != hand.ActSerial
-                        && (act.Phase == ActPhase.Return || act.Kind == ActKind.Tap))
+                        && (act.Phase == ActPhase.Return || act.Kind == ActKind.Tap || act is { Kind: ActKind.Slap, Phase: ActPhase.Lift }))
                         BeginOrSayWhyNot(hand, ask, members, enabled);
                 }
                 else if (ask != null && ask.Serial != hand.ActSerial)
@@ -397,7 +416,7 @@ internal sealed partial class LinkEngine
                     both = MathF.Min(both, share * DeformMath.SmoothStep(0f, BowFrom * DeformMath.RadiansPerDegree, turn));
                 }
 
-                member.LeanHolds |= act is not { Kind: ActKind.Tap } && lean != Vector3.Zero;
+                member.LeanHolds |= act is not { Kind: ActKind.Tap or ActKind.Slap } && lean != Vector3.Zero;
                 most = MathF.Max(most, deepest);
                 more = MathF.Max(more, spine.More(hand.ShoulderPlain));
 
@@ -675,7 +694,7 @@ internal sealed partial class LinkEngine
         {
             at = ShaftAt(ask.Spot, Math.Clamp(ask.Spot.ShaftLength * 0.5f + Within(ask.On).Y, 0f, ask.Spot.ShaftLength)).At;
         }
-        else if (ReferenceEquals(ask.Target, hand.Owner) && ask.Spot.Found && Contains(members, ask.Target))
+        else if (ask.World == null && ask.Spot.Found && !ask.Spot.IsShaft && Contains(members, ask.Target))
         {
             var map = SkinFor(hand.Owner, ask.Target, ask.Kind == ActKind.Hold);
             var node = map.IndexOf(ask.Spot);
@@ -683,7 +702,7 @@ internal sealed partial class LinkEngine
                 at = here.At;
         }
 
-        var why = ask.World is { } onThing ? WorldWhyNot(hand, onThing, ask.Kind, enabled, going: false) : WhyNot(hand, ask.Target, ask.Spot, ask.Kind, members, enabled, at: at);
+        var why = ask.World is { } onThing ? WorldWhyNot(hand, onThing, ask.Kind, enabled, going: false) : WhyNot(hand, ask.Target, ask.Spot, KindOf(hand, ask), members, enabled, at: at);
         if (why == null)
         {
             BeginAct(hand, ask);
@@ -697,7 +716,7 @@ internal sealed partial class LinkEngine
             return;
 
         (hand.Refused, hand.RefusedFor) = (why, 0f);
-        var what = ask.Kind == ActKind.Hold ? "take hold of" : "pet";
+        var what = KindOf(hand, ask) switch { ActKind.Hold => "take hold of", ActKind.Slap => "slap", _ => "pet" };
         var where = ask.World is { } asked ? $"; a {asked.Kind}, {SpotWords(hand.Owner, asked.Point, asked.Normal)}, {LimbWords(hand, asked.Point)}{(HipsWords(hand.Owner) is { } hips ? $"; {hips}" : string.Empty)}" : string.Empty;
         Note?.Invoke($"{hand.Owner.Label} \"{hand.Setup.Name}\" does not {what} {ask.Target.Label} \"{ask.Spot.Setup.Name}\" ({why}{where})");
     }
@@ -719,7 +738,7 @@ internal sealed partial class LinkEngine
         }
 
         var shown = hand.ShownStep == stepCount - 1;
-        var kind = ActKinds.Played(ask.Kind);
+        var kind = KindOf(hand, ask);
         var strength = float.IsFinite(ask.Strength) ? Math.Clamp(ask.Strength, 0f, 1f) : 0f;
         // Only a pet tells its rhythm and feel there: a hold's three numbers are its pull, or how it goes on by itself.
         var (rhythm, feel) = RhythmOf(kind == ActKind.Tap ? ask.Pull : Vector3.Zero, ask.Serial, hand.Owner.Played ? Feel : TouchFeel.Natural);
@@ -731,13 +750,14 @@ internal sealed partial class LinkEngine
             Spot = ask.Spot,
             On = Within(ask.On),
             Way = float.IsFinite(ask.Way.X + ask.Way.Y) && ask.Way.LengthSquared() > 1e-6f ? Vector2.Normalize(ask.Way) : Vector2.Zero,
-            Strength = kind == ActKind.Tap ? MathF.Min(strength, PetMost) : strength,
-            Pull = kind == ActKind.Tap ? RhythmSaid(rhythm, feel) : ask.Pull,
+            Strength = kind switch { ActKind.Tap => MathF.Min(strength, PetMost), ActKind.Slap => MathF.Max(strength, SlapLeast), _ => strength },
+            Pull = kind switch { ActKind.Tap => RhythmSaid(rhythm, feel), ActKind.Slap => Vector3.Zero, _ => ask.Pull },
             Rhythm = rhythm,
             Feel = feel,
-            Strokes = kind != ActKind.Tap ? 0 : ask.Strokes <= 0 ? PetStrokes : Math.Min(ask.Strokes, PetStrokesMost),
+            Strokes = kind == ActKind.Slap ? 1 : kind != ActKind.Tap ? 0 : ask.Strokes <= 0 ? PetStrokes : Math.Min(ask.Strokes, PetStrokesMost),
             StrokeFor = (ask.Strokes == 1 ? PatStrokeFor : PetStrokeFor) * StrokeFlow.SlowerBy(feel),
             Phase = kind == ActKind.Hold ? ActPhase.Held : ActPhase.Out,
+            Again = kind == ActKind.Slap && hand.Act is { Kind: ActKind.Slap, Phase: ActPhase.Lift } before && ReferenceEquals(before.Target, ask.Target),
             FromModel = shown ? hand.ShownGripModel : hand.GripModel,
             FromPalm = shown ? hand.ShownPalmModel : hand.PalmModel,
             FromFingers = shown ? hand.ShownFingersModel : hand.FingersModel,
@@ -886,9 +906,12 @@ internal sealed partial class LinkEngine
         }
 
         var own = ReferenceEquals(target, hand.Owner);
+        var slaps = act.Kind == ActKind.Slap;
         if (there && !act.LineSet)
         {
             act.LineSet = true;
+            if (slaps)
+                act.Line = act.Way != Vector2.Zero ? act.Way : SwingWay(hand, editor, map!.Nodes[node]);
             if (act.Kind == ActKind.Tap)
             {
                 act.Line = act.Way != Vector2.Zero ? act.Way : map!.LineOf(node);
@@ -924,12 +947,64 @@ internal sealed partial class LinkEngine
 
         var point = Skin(act.On, out var normal);
         var desired = point + normal * palmOut;
+
+        // A slap: which way it swings along the skin, and where it winds up for that.
+        var swing = slaps && act.Phase != ActPhase.Return ? AlongSkin(act.On, act.Line) : Vector3.Zero;
+        var wound = desired + normal * SlapLift(act.Strength) - swing * SlapBack(act.Strength);
         var curl = 0f;
         var glide = 0f;
         var lands = false;
         ActPhase? next = null;
         switch (act.Phase)
         {
+            case ActPhase.Out when slaps:
+            {
+                desired = wound;
+                curl = SlapCurl;
+                if (act.OutTime <= 0f)
+                    act.OutTime = MathF.Max(MathF.Max(act.Again ? SlapAgain : SlapWind, Vector3.Distance(from, desired) / SlapPace), act.Again ? 0f : LeanWait(hand.Owner));
+
+                act.FromShare = 1f - DeformMath.SmoothStep(0f, act.OutTime, act.Time);
+                if (act.Time >= act.OutTime)
+                {
+                    act.FromShare = 0f;
+                    next = ActPhase.Down;
+                }
+
+                break;
+            }
+
+            case ActPhase.Down when slaps:
+            {
+                // Faster and faster down to the skin.
+                var share = Math.Clamp(act.Time / SlapSwing, 0f, 1f);
+                desired = Vector3.Lerp(wound, desired - normal * press, share * share);
+                curl = SlapCurl;
+                if (share >= 1f)
+                {
+                    lands = true;
+                    act.EndOn = act.On;
+                    next = ActPhase.Lift;
+                }
+
+                break;
+            }
+
+            case ActPhase.Lift when slaps:
+            {
+                // On along the skin a little as it slows down, then off it.
+                var share = Math.Clamp(act.Time / SlapOff, 0f, 1f);
+                var on = Math.Clamp(share / 0.6f, 0f, 1f);
+                act.EndOn = act.On + (swing == Vector3.Zero ? Vector2.Zero : act.Line * (SlapGoesOn * act.Strength * (1f - (1f - on) * (1f - on))));
+                point = Skin(act.EndOn, out normal);
+                var up = DeformMath.SmoothStep(0.25f, 1f, share);
+                desired = point + normal * (palmOut + PetHover * up - press * (1f - up));
+                curl = SlapCurl;
+                if (share >= 1f)
+                    next = ActPhase.Return;
+                break;
+            }
+
             case ActPhase.Out:
             {
                 point = Skin(act.On - act.Line * act.StrokeReach, out normal);
@@ -1029,6 +1104,13 @@ internal sealed partial class LinkEngine
                 }
                 else if (there && target.Editor is { } theirs)
                 {
+                    if (fingered == null && (hand.Foot || (act.FromShare <= 0f && act.Time > act.OutTime + YieldAfter)))
+                    {
+                        YieldOnSkin(hand, act, editor, map!, node, shift, dt);
+                        if (act.Yield != Vector2.Zero)
+                            point = Skin(act.On + act.Yield, out normal);
+                    }
+
                     playing = fingered != null && PlaceFingers(hand, act, fingered, point, editor, theirs, dt, out play);
                     if (playing)
                         (point, normal) = (play.Grip + play.PalmFaces * palmOut, -play.PalmFaces);
@@ -1103,6 +1185,8 @@ internal sealed partial class LinkEngine
         // The body leans for the deep end of the fingers' stroke, so that it does not sway with every stroke.
         if (playing)
             act.Furthest = point + play.Deeper;
+        if (there && slaps && act.Phase != ActPhase.Return)
+            act.Furthest = act.Nearest = act.Middle = Skin(act.On, out _);
         if (there && act.Kind == ActKind.Tap && act.LineSet && act.Phase != ActPhase.Return)
         {
             act.Middle = Skin(act.On, out _);
@@ -1116,12 +1200,12 @@ internal sealed partial class LinkEngine
         if (act.Phase == ActPhase.Return && !lands)
         {
             var pull = Vector3.Distance(hand.GripWorld, editor.ToWorld(act.GoalModel));
-            var unhurried = act.Kind == ActKind.Tap ? MathF.Min(pull * 0.7f, 0.5f) : MathF.Min(pull * 0.4f, 0.25f);
+            var unhurried = act.Kind != ActKind.Hold ? MathF.Min(pull * 0.7f, 0.5f) : MathF.Min(pull * 0.4f, 0.25f);
 
             if (act.EndJointSet && !shaft)
             {
                 var animatedJoint = Quaternion.Normalize(Quaternion.Conjugate(hand.RestLower.Rot) * hand.RestEnd.Rot);
-                var left = 2f * MathF.Acos(MathF.Min(1f, MathF.Abs(Quaternion.Dot(act.EndJoint, animatedJoint)))) / DeformMath.RadiansPerDegree;
+                var left = 2f * MathF.Acos(MathF.Min(1f, MathF.Abs(Quaternion.Dot(act.EndJoint, animatedJoint)))) / DeformMath.RadiansPerDegree + ReturnHinge * act.EndHinge / DeformMath.RadiansPerDegree;
                 unhurried = MathF.Max(unhurried, left / ReturnWristPace);
             }
 
@@ -1157,13 +1241,13 @@ internal sealed partial class LinkEngine
                 reach = play.Fingers;
             else if (act.Kind == ActKind.Hold && act.Phase == ActPhase.Held && there)
                 reach = HoldFingersWay(hand, act, spot, normal, reach, editor, dt);
-            else if (act.Kind == ActKind.Tap && there)
+            else if (act.Kind != ActKind.Hold && there)
                 reach = PetFingersWay(act, editor, act.Middle - hand.ShoulderWorld, dt);
 
             if (!shaft && !playing && hand.HasPalm && !hand.Foot)
             {
                 lie.On = lie.Spring = true;
-                lie.Pet = act.Kind == ActKind.Tap;
+                lie.Pet = act.Kind != ActKind.Hold;
                 lie.TurnOver = act.FromShare > 0f || act.Phase is ActPhase.Out;
                 lie.Normal = editor.DirectionToModel(normal);
                 lie.Wanted = act.Kind == ActKind.Hold && act.Phase == ActPhase.Held && there && TrunkOrLimb(spot) != Vector3.Zero ? editor.DirectionToModel(reach) : Vector3.Zero;
@@ -1256,7 +1340,7 @@ internal sealed partial class LinkEngine
             (act.GoalPalm, act.GoalFingers) = (hand.LiePalm, hand.LieFingers);
         if (lie.On)
         {
-            (act.EndJoint, act.EndJointSet, act.EndForearm) = (hand.WristJoint, true, hand.LieForearm);
+            (act.EndJoint, act.EndJointSet, act.EndForearm, act.EndHinge) = (hand.WristJoint, true, hand.LieForearm, hand.HingeTurned);
             (act.GoalPalm, act.GoalFingers) = (hand.LiePalm, hand.LieFingers);
             act.GoalModel += lie.Normal * (hand.LieLift / MathF.Max(editor.WorldPerModel, 1e-4f));
         }
@@ -1304,7 +1388,7 @@ internal sealed partial class LinkEngine
         }
 
         if (lands)
-            Land(hand, act, contact, there);
+            Land(hand, act, contact, there, swing);
 
         if (next is { } phase && act.Phase != ActPhase.Return)
             (act.Phase, act.Time) = (phase, 0f);
@@ -1342,6 +1426,12 @@ internal sealed partial class LinkEngine
     /// <summary> How fast a wrist turns back to the animation's as a hand comes back from an act, in degrees a second, on average. </summary>
     private const float ReturnWristPace = 300f;
 
+    /// <summary> A hand that has come to its place waits this long before it slides after what it cannot reach, in seconds: its back may still be on the way. </summary>
+    private const float YieldAfter = 0.5f;
+
+    /// <summary> How much an upper arm turned about itself counts beside that: the forearm and the wrist turn back with it at once. </summary>
+    private const float ReturnHinge = 2f;
+
     /// <summary> How far the fingers close in a hold, 0 to 1: firmer than a hand that only rests. </summary>
     private const float HoldCurl = 0.65f;
 
@@ -1365,6 +1455,27 @@ internal sealed partial class LinkEngine
 
     /// <summary> A pet: how far above the skin the palm comes in and goes off, how far it presses in, how long it takes to settle and to lift, and how far its fingers close. </summary>
     private const float PetHover = 0.035f, PetPress = 0.004f, PetSettle = 0.15f, PetLift = 0.2f, PetCurl = 0.2f;
+
+    /// <summary> A slap: how long it takes to wind up at the least, and right after another, how long the swing takes, and how long it goes on along the skin and off it, in seconds; how fast the hand goes out for it,
+    /// in metres a second at the most; how far a full one goes on along the skin, in metres; and how far its fingers close: hardly. </summary>
+    private const float SlapWind = 0.2f, SlapAgain = 0.15f, SlapSwing = 0.12f, SlapOff = 0.22f, SlapPace = 2.2f, SlapGoesOn = 0.06f, SlapCurl = 0.05f;
+
+    /// <summary> How far off the skin's middle point the palm of a slap may lie by the shape of what it lands on, in metres. </summary>
+    private const float SlapLies = 0.04f;
+
+    /// <summary> How far off the skin a slap winds up, in metres, and how far back against the way it swings: more for a harder one. </summary>
+    private static float SlapLift(float strength) => 0.06f + 0.12f * strength;
+
+    /// <inheritdoc cref="SlapLift"/>
+    private static float SlapBack(float strength) => 0.04f + 0.14f * strength;
+
+    /// <summary> The way a hand swings by itself: across in front of its own body, the right one to the left. Along the skin of a place, in its two directions; zero where the skin faces that way itself. </summary>
+    private static Vector2 SwingWay(HandState hand, PoseEditor editor, in SkinNode place)
+    {
+        var across = editor.DirectionToWorld(hand.IsRight ? Vector3.UnitX : -Vector3.UnitX);
+        var way = new Vector2(Vector3.Dot(across, place.Across), Vector3.Dot(across, place.Along));
+        return float.IsFinite(way.X + way.Y) && way.LengthSquared() > 0.09f ? Vector2.Normalize(way) : Vector2.Zero;
+    }
 
     /// <summary> How fast a hand goes out to pet, in metres a second, at the most: unhurried. </summary>
     private const float PetPace = 1.5f;
@@ -1432,42 +1543,50 @@ internal sealed partial class LinkEngine
         }
     }
 
-    /// <summary> A pet lands on a place that feels it more (the ears, the tail, a place for adults). </summary>
-    private void Shudder(Member target, SpotState spot, float level)
+    /// <summary> A pet lands on a place that feels it more (the ears, the tail, a place for adults); a slap is felt anywhere. </summary>
+    private void Shudder(Member target, SpotState spot, float level, bool slap = false)
     {
         var template = spot.Setup.Template;
         var adult = PartTemplates.IsAdult(template);
         if (!AutoReactions || !target.Setup.Reacts || target.NoAdult || target.InEmote || (adult && !AllowAdult)
-            || !(adult || template is PartTemplates.Ears or PartTemplates.Tail) || target.React.SinceShiver <= ShiversApart)
+            || !(slap || adult || template is PartTemplates.Ears or PartTemplates.Tail) || target.React.SinceShiver <= ShiversApart)
             return;
 
         (target.React.Shiver, target.React.ShiverTime, target.React.SinceShiver) = ((adult ? 0.5f : 0.35f) + 0.4f * Math.Clamp(level, 0f, 1f), 0f, 0f);
     }
 
-    /// <summary> A pet's palm comes down: if it got to the skin, the body feels it, once. </summary>
-    private void Land(HandState hand, ActRun act, Vector3 contact, bool there)
+    /// <summary> A pet's palm comes down, or a slap's: if it got to the skin, the body feels it, once. </summary>
+    /// <param name="swing"> The way a slap goes along the skin, in the world: it pushes that way a little too. </param>
+    private void Land(HandState hand, ActRun act, Vector3 contact, bool there, Vector3 swing)
     {
         if (act.Landed)
             return;
 
         act.Landed = true;
         var target = act.Target;
-        var what = act.Strokes <= 1 ? "pats" : "pets";
-        if (!there || Vector3.Distance(hand.ShownGripWorld, contact) > LandWithin)
+        var slap = act.Kind == ActKind.Slap;
+        var what = slap ? "slaps" : act.Strokes <= 1 ? "pats" : "pets";
+
+        // A flat hand on round skin lies a little off it: that is no miss for one that swings.
+        var lies = slap ? Math.Clamp(hand.LieLift, 0f, SlapLies) : 0f;
+        if (!there || Vector3.Distance(hand.ShownGripWorld, contact) > LandWithin + lies)
         {
             act.Missed = true;
             Note?.Invoke($"{hand.Owner.Label} \"{hand.Setup.Name}\" reaches for {target.Label} \"{act.Spot.Setup.Name}\" and does not get there");
             return;
         }
 
-        var strength = Math.Clamp(act.Strength, 0f, PetMost);
-        Knock(target, act.Spot, act.Point, -act.Normal, strength, soft: act.Strokes > 1);
+        var strength = Math.Clamp(act.Strength, 0f, slap ? 1f : PetMost);
+        var into = slap ? Vector3.Normalize(swing * 0.4f - act.Normal) : -act.Normal;
+        Knock(target, act.Spot, act.Point, into, strength, soft: !slap && act.Strokes > 1);
+        if (slap)
+            Wobble(target, act.Spot, act.Point, act.Normal, swing, strength);
         target.PetPulse = MathF.Max(target.PetPulse, strength);
         target.PetPeak = MathF.Max(target.PetPeak, strength);
         if (PartTemplates.IsAdult(act.Spot.Setup.Template))
             target.Sensitive = MathF.Max(target.Sensitive, strength);
         Tender(target, act.Spot, strength / PetMost, landed: true);
-        Shudder(target, act.Spot, strength / PetMost);
+        Shudder(target, act.Spot, slap ? strength : strength / PetMost, slap);
         Landed.Add(new ActLanded(hand.Owner, target, act.Spot, act.Kind, strength, act.Point, act.Normal));
         Note?.Invoke($"{hand.Owner.Label} \"{hand.Setup.Name}\" {what} {target.Label} \"{act.Spot.Setup.Name}\" ({strength * 100f:F0} % of full strength)");
     }
@@ -1604,6 +1723,59 @@ internal sealed partial class LinkEngine
             GivesFor(target, carrier, string.Empty, giveScratch);
             Kick(editor, giveScratch, carrier, at, push, carried * give, template);
         }
+    }
+
+    /// <summary> How much harder a slap throws what is soft than its knock alone, for how long that wobbles on, in seconds, and how little holds it back meanwhile. </summary>
+    private const float SlapThrows = 1.2f, WobbleFor = 1.8f, WobbleDamping = 0.07f;
+
+    /// <summary> How much of a slap goes on into the same part on the other side, and into the soft part next to it. </summary>
+    private const float WobbleAcross = 0.45f, WobbleBeside = 0.6f;
+
+    /// <summary> How much further than otherwise what wobbles may go, at the most; and how fast it may be thrown, as a share of what one full slap does: many in a row do not add up. </summary>
+    private const float WobbleRoom = 0.6f, WobbleMost = 1.3f;
+
+    /// <summary> A slap has landed: beside its knock into the body the soft part under it is thrown along the skin, the way of the slap and up, and swings on for a while; and it ripples into the
+    /// other side and the part beside it. </summary>
+    private void Wobble(Member target, SpotState spot, Vector3 point, Vector3 normal, Vector3 swing, float strength)
+    {
+        var give = Math.Clamp(target.Setup.Give, 0f, 1.5f);
+        if (target.Editor is not { } editor || !(give > 0f) || !(strength > 0f))
+            return;
+
+        var (template, side) = (spot.Setup.Template, SoftParts.SideOf(spot.Setup));
+        var at = editor.ToModel(point);
+        var up = editor.DirectionToWorld(Vector3.UnitY);
+        var push = swing + 0.7f * (up - normal * Vector3.Dot(up, normal));
+        push = push.LengthSquared() > 1e-4f ? editor.DirectionToModel(Vector3.Normalize(push)) : Vector3.Zero;
+        void Throw(string part, string on, float share)
+        {
+            if (SoftParts.For(part) is not { Chain: false } soft)
+                return;
+
+            GivesFor(target, soft, on, giveScratch);
+            Kick(editor, giveScratch, soft, at, push, SlapThrows * share * strength * give, part);
+            foreach (var state in giveScratch)
+            {
+                state.Wobble = MathF.Max(state.Wobble, Math.Clamp(MathF.Sqrt(strength) * MathF.Min(1f, share + 0.25f), 0f, 1f));
+                var full = 2f * MathF.PI * state.Hertz * KickShare * (1f + SlapThrows) * WobbleMost * give;
+                state.OffVelocity = Capped(state.OffVelocity, soft.ImpactOffset * full);
+                state.TurnVelocity = Capped(state.TurnVelocity, soft.ImpactTurn * DeformMath.RadiansPerDegree * full);
+                state.BulgeVelocity = Math.Clamp(state.BulgeVelocity, -soft.ImpactDent * full, soft.ImpactDent * full);
+            }
+        }
+
+        // Hips have nothing soft of their own: what is hit there is the butt.
+        var hit = template == PartTemplates.Hips ? PartTemplates.Butt : template;
+        Throw(hit, side, template == PartTemplates.Hips ? 0.7f : 1f);
+        if (hit is not (PartTemplates.Butt or PartTemplates.Chest or PartTemplates.Thighs or PartTemplates.InnerThighs))
+            return;
+
+        if (side is "l" or "r" && hit is PartTemplates.Butt or PartTemplates.Chest)
+            Throw(hit, side == "l" ? "r" : "l", WobbleAcross);
+        if (hit == PartTemplates.Butt)
+            Throw(PartTemplates.Thighs, side, WobbleBeside);
+        else if (hit is PartTemplates.Thighs or PartTemplates.InnerThighs)
+            Throw(PartTemplates.Butt, side, WobbleBeside);
     }
 
     private static void Kick(PoseEditor editor, List<GiveState> gives, SoftPart part, Vector3 at, Vector3 push, float amount, string template)
@@ -1788,16 +1960,21 @@ internal sealed partial class LinkEngine
                 }
 
                 var pace = 2f * MathF.PI * give.Hertz;
-                DeformMath.Spring(ref give.Off, ref give.OffVelocity, give.OffTarget, pace, part.Damping, dt);
-                DeformMath.Spring(ref give.Turn, ref give.TurnVelocity, give.TurnTarget, pace, part.Damping, dt);
+
+                // Loose for a while after a slap, then firmer and firmer as it was.
+                var damping = part.Damping + (MathF.Min(part.Damping, WobbleDamping) - part.Damping) * MathF.Min(1f, 1.4f * give.Wobble);
+                var further = 1.5f * (1f + WobbleRoom * give.Wobble);
+                give.Wobble = give.Wobble > 0.01f ? give.Wobble * MathF.Exp(-dt / WobbleFor) : 0f;
+                DeformMath.Spring(ref give.Off, ref give.OffVelocity, give.OffTarget, pace, damping, dt);
+                DeformMath.Spring(ref give.Turn, ref give.TurnVelocity, give.TurnTarget, pace, damping, dt);
                 var bulge = new Vector3(give.Bulge, 0f, 0f);
                 var bulgeVelocity = new Vector3(give.BulgeVelocity, 0f, 0f);
-                DeformMath.Spring(ref bulge, ref bulgeVelocity, new Vector3(give.BulgeTarget, 0f, 0f), pace, part.Damping, dt);
+                DeformMath.Spring(ref bulge, ref bulgeVelocity, new Vector3(give.BulgeTarget, 0f, 0f), pace, damping, dt);
                 (give.Bulge, give.BulgeVelocity) = (bulge.X, bulgeVelocity.X);
 
                 var softness = Math.Clamp(member.Setup.Give, 0f, 1.5f);
-                give.Off = Capped(give.Off, MathF.Max(part.MostOffset, part.ImpactOffset) * softness * 1.5f);
-                give.Turn = Capped(give.Turn, MathF.Max(part.MostTurn, part.ImpactTurn) * DeformMath.RadiansPerDegree * softness * 1.5f);
+                give.Off = Capped(give.Off, MathF.Max(part.MostOffset, part.ImpactOffset) * softness * further);
+                give.Turn = Capped(give.Turn, MathF.Max(part.MostTurn, part.ImpactTurn) * DeformMath.RadiansPerDegree * softness * further);
                 give.Bulge = Math.Clamp(give.Bulge, -0.3f, 0.3f);
 
                 var finite = float.IsFinite(give.Off.X + give.Off.Y + give.Off.Z + give.Turn.X + give.Turn.Y + give.Turn.Z + give.Bulge

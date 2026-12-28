@@ -10,8 +10,9 @@ using FFXIVClientStructs.FFXIV.Client.System.Input;
 namespace Entwine.Interop;
 
 /// <summary> Keeps the user's own character where it stands while they ask for it: the game is told that the keys to walk, turn and jump are not down,
-/// and that its walking adds up to nothing. Nothing of the character is written, and whoever keeps trying to move is let go. </summary>
-internal sealed unsafe class MoveLock : IStayPut, IDisposable
+/// and that its walking adds up to nothing. Nothing of the character is written, and whoever keeps trying to move is let go.
+/// While a shot from outside is on, those keys move that instead (<see cref="Steers"/>). </summary>
+internal sealed unsafe class MoveLock : IStayPut, ISteers, IDisposable
 {
     /// <summary> Frames without being asked after which it lets go by itself; and how long its own watch may be silent before the keys count again, in milliseconds. </summary>
     private const int QuietAfter = 4;
@@ -58,6 +59,34 @@ internal sealed unsafe class MoveLock : IStayPut, IDisposable
 
     public StayEnd Ended { get; private set; }
 
+    /// <summary> The keys it holds back are for a camera: pressing them is no try to move, and <see cref="Steered"/> says what they ask for. </summary>
+    public bool Steers { get; set; }
+
+    public bool MaySteer => !failed && !disposed && allowed() && GameAllows();
+
+    /// <summary> What is asked of that camera in this frame, by the keys group pose has for its own. </summary>
+    public ShotKeys Steered { get; private set; }
+
+    /// <summary> The two ways of a gamepad's stick for moving, as the game numbers them, and how much it has them at the most. </summary>
+    private const int StickAside = 3, StickAhead = 4;
+    private const float StickMost = 100f;
+
+    /// <summary> Group pose's camera asks the same keys of the same function: those to move for where it looks, those to step aside to twist it, and the one that draws a weapon to put it back. </summary>
+    private void TakeSteering()
+    {
+        Steered = default;
+        var (isDown, isPressed) = (downAnyGame, pressedGame);
+        var keys = (InputData*)FFXIVClientStructs.FFXIV.Client.UI.UIInputData.Instance();
+        if (!Steers || !holding || isDown == null || isPressed == null || keys == null)
+            return;
+
+        // The stick itself, and not what the game's walking adds up: that has running by itself and both mouse buttons in it.
+        var (aside, ahead) = (keys->GetAxisInput(StickAside) / StickMost, keys->GetAxisInput(StickAhead) / StickMost);
+        float Of(InputId plus, InputId minus) => isDown(keys, plus) ? 1f : isDown(keys, minus) ? -1f : 0f;
+        Steered = new ShotKeys(Of(InputId.MOVE_RIGHT, InputId.MOVE_LEFT), Of(InputId.MOVE_FORE, InputId.MOVE_BACK), Of(InputId.MOVE_STRIFE_R, InputId.MOVE_STRIFE_L), isPressed(keys, InputId.SWARD),
+            Math.Clamp(aside, -1f, 1f), Math.Clamp(ahead, -1f, 1f));
+    }
+
     public MoveLock(Func<bool> allowed) => this.allowed = allowed;
 
     /// <summary> True while nothing of the game needs the character free: no fight, cutscene, change of zone or group pose, and somebody is logged in. </summary>
@@ -69,7 +98,7 @@ internal sealed unsafe class MoveLock : IStayPut, IDisposable
                && !condition[ConditionFlag.OccupiedInCutSceneEvent] && !condition[ConditionFlag.WatchingCutscene] && !condition[ConditionFlag.WatchingCutscene78];
     }
 
-    /// <summary> The keys it answers for: walking, turning, strafing, jumping and running by itself. Nothing else is ever touched. </summary>
+    /// <summary> The keys it answers for: walking, turning, strafing, jumping and running by itself. Nothing else is ever touched, but for the key that draws a weapon while they are for a shot, which that puts back. </summary>
     private static bool Moves(InputId id)
         => id is InputId.MOVE_FORE or InputId.MOVE_BACK or InputId.MOVE_LEFT or InputId.MOVE_RIGHT or InputId.MOVE_STRIFE_L or InputId.MOVE_STRIFE_R
             or InputId.MOVE_AND_STEER or InputId.JUMP or InputId.AUTORUN_KEY or InputId.AUTORUN_PAD;
@@ -270,7 +299,7 @@ internal sealed unsafe class MoveLock : IStayPut, IDisposable
                && Same(nameof(InputId.MOVE_LEFT), InputId.MOVE_LEFT) && Same(nameof(InputId.MOVE_RIGHT), InputId.MOVE_RIGHT)
                && Same(nameof(InputId.MOVE_STRIFE_L), InputId.MOVE_STRIFE_L) && Same(nameof(InputId.MOVE_STRIFE_R), InputId.MOVE_STRIFE_R)
                && Same(nameof(InputId.MOVE_AND_STEER), InputId.MOVE_AND_STEER)
-               && Same(nameof(InputId.JUMP), InputId.JUMP) && Same(nameof(InputId.AUTORUN_KEY), InputId.AUTORUN_KEY) && Same(nameof(InputId.AUTORUN_PAD), InputId.AUTORUN_PAD);
+               && Same(nameof(InputId.JUMP), InputId.JUMP) && Same(nameof(InputId.SWARD), InputId.SWARD) && Same(nameof(InputId.AUTORUN_KEY), InputId.AUTORUN_KEY) && Same(nameof(InputId.AUTORUN_PAD), InputId.AUTORUN_PAD);
     }
 
     private void Off(string why)
@@ -308,6 +337,7 @@ internal sealed unsafe class MoveLock : IStayPut, IDisposable
     {
         var was = holding;
         holding = false;
+        Steered = default;
         if (hooked)
         {
             hooked = false;
@@ -332,10 +362,10 @@ internal sealed unsafe class MoveLock : IStayPut, IDisposable
     /// <summary> True while it answers for the game: it holds, and its own watch is alive. </summary>
     private bool Answers() => holding && !failed && !disposed && Environment.TickCount64 - Volatile.Read(ref watchedAt) <= WatchedWithin;
 
-    /// <summary> Whether the game is told a key is not down: only while it answers, and the key is one that moves. </summary>
+    /// <summary> Whether the game is told a key is not down: only while it answers, and the key is one that moves, or draws a weapon while they are for a shot. </summary>
     private bool Refuses(InputId id)
     {
-        if (!Moves(id) || !Answers())
+        if (!Moves(id) && !(Steers && id == InputId.SWARD) || !Answers())
             return false;
 
         Volatile.Write(ref tried, 1);
@@ -454,6 +484,7 @@ internal sealed unsafe class MoveLock : IStayPut, IDisposable
         try
         {
             Volatile.Write(ref watchedAt, Environment.TickCount64);
+            TakeSteering();
             if (!holding)
             {
                 Release("nothing to hold");
@@ -461,7 +492,7 @@ internal sealed unsafe class MoveLock : IStayPut, IDisposable
             }
 
             quietFrames++;
-            var trying = Interlocked.Exchange(ref tried, 0) != 0;
+            var trying = Interlocked.Exchange(ref tried, 0) != 0 && !Steers;
             if (quietFrames > QuietAfter)
             {
                 Release("no frame asked for it any more");

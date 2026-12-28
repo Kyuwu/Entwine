@@ -386,6 +386,9 @@ internal sealed partial class HandState
     /// <summary> A hand on skin, as the arm last had it (see LinkEngine.SkinLie). </summary>
     public Vector3 LiePalm, LieFingers;
     public float LieLift, LieForearm, LieForearmShown, LieRoll;
+
+    /// <summary> Which way it lies along what it was asked to lie along, where it may lie either way (see HandShape.SkinWay), in its body's model space; zero for a hand that lies nowhere. </summary>
+    public Vector3 LieAlong;
     public long LieStep = -10;
 
     /// <summary> How far the hand is tilted back at the wrist to keep its straight fingers out of what is under them, in radians (see LinkEngine.BackTilt),
@@ -422,6 +425,29 @@ internal sealed partial class HandState
     public Quaternion MadeUpper, MadeLower;
     public Vector3 MadeAlong;
     public bool Made;
+
+    /// <summary> The arm in the skeleton's own pose at rest, in model space, whatever the animation does: how its three bones and the one it hangs from are turned, and which way the upper arm
+    /// and the forearm go. False where that could not be read. </summary>
+    public Quaternion BuiltRoot, BuiltUpper, BuiltEnd;
+    public Vector3 BuiltArm, BuiltAlong;
+    public bool Built;
+
+    /// <summary> How fast the elbow goes round to the side that is easiest for the arm, in radians a second, and the step that said so (see LinkEngine.EasySide). </summary>
+    public float EasyTurning;
+    public long EasyStep = -10;
+
+    /// <summary> The side it went to then, before anything steered the arm out of a body. </summary>
+    public Vector3 EasyWas;
+
+    /// <summary> How far the elbow is still behind that since it goes by it alone, in radians; not a number while it does not. </summary>
+    public float EasyLag = float.NaN;
+
+    /// <summary> How far the upper arm is turned about itself for its elbow to bend as elbows do, in radians, either way (see LinkEngine.HingeMade). </summary>
+    public float HingeTurned;
+
+    /// <summary> The same with its sign and not wound back at half a turn: as it is worked out this step, and as the last step had it (see LinkEngine.HingeMade). </summary>
+    public float HingeNow, HingeWas;
+    public long HingeStep = -10;
 
     /// <summary> How far a free hand is kept from where the animation has it, so it does not hang inside another body's hand, in its own body's model space (see LinkEngine.KeepClear). </summary>
     public Vector3 Clear, ClearShown;
@@ -474,6 +500,14 @@ internal sealed partial class HandState
     /// <summary> For a foot: the last point asked whether the sole gets to, and how far it stays from it, in metres. </summary>
     public readonly FootReach[] Reached = new FootReach[64];
     public int ReachedNext, LegReads;
+
+    /// <summary> How long its leg has stood the way it does, in seconds, since it last took another way (see LinkEngine.WriteLeg). </summary>
+    public float LegStays;
+
+    /// <summary> Whether the leg gets to where the foot is to be another way than it stands, as last asked, for which place, and how long that counts yet, in seconds (see LinkEngine.StandsElse). </summary>
+    public bool YieldGets;
+    public Vector3 YieldAt;
+    public float YieldAsk;
 
     /// <summary> For a foot: which way round its toes lie across what they are on. </summary>
     public int ToeSign;
@@ -1388,7 +1422,7 @@ internal sealed partial class LinkEngine
                 any |= foot.Weight > 0f;
             }
 
-            any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active || member.Climax.Shows || member.React.Peak > 0f || member.Sway.Count > 0 || member.KissLift != 0f
+            any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active || member.React.Spent > 0f || member.Climax.Shows || member.React.Peak > 0f || member.Sway.Count > 0 || member.KissLift != 0f
                    || member.KissWeight > 0f || member.KissEyes > 0f || member.KissFace > 0f || member.Stands || member.Glad > 0f || member.React.Pleased > 0f || CumEyesShow(member)
                    || member.Along != Vector3.Zero || member.AlongVelocity != Vector3.Zero || member.LateKicks.Count > 0 || member.Size is { Shows: true };
         }
@@ -2935,6 +2969,16 @@ internal sealed partial class LinkEngine
             hand.Made = true;
         }
 
+        if (!hand.Built && !hand.Foot && editor.ParentOf(end) == lower && editor.ParentOf(lower) == upper && editor.ParentOf(upper) is { Valid: true } root
+            && editor.TryGetRestModelTurn(root, out var builtRoot) && editor.TryGetRestModelTurn(upper, out var builtUpper) && editor.TryGetRestModelTurn(lower, out var builtLower)
+            && editor.TryGetRestModelTurn(end, out var builtEnd) && editor.TryGetRestLocal(lower, out var atElbow) && editor.TryGetRestLocal(end, out var atWrist)
+            && atElbow.Pos.Length() > 1e-4f && atWrist.Pos.Length() > 1e-4f)
+        {
+            (hand.BuiltRoot, hand.BuiltUpper, hand.BuiltEnd) = (builtRoot, builtUpper, builtEnd);
+            (hand.BuiltArm, hand.BuiltAlong) = (Vector3.Normalize(Vector3.Transform(atElbow.Pos, builtUpper)), Vector3.Normalize(Vector3.Transform(atWrist.Pos, builtLower)));
+            hand.Built = Vector3.Cross(hand.BuiltArm, hand.BuiltAlong).Length() > 0.02f;
+        }
+
         hand.GripModel = hand.RestEnd.Pos;
         if (hand.Foot)
         {
@@ -3372,8 +3416,8 @@ internal sealed partial class LinkEngine
             : AcrossBody(hand, point, keep, both, thing) ? AcrossItself
             : null;
 
-    /// <summary> The words for a point an arm does not go to, for one past a hand's and a foot's reach, and for one a foot would get to but for the other leg. </summary>
-    private const string BehindItself = "behind its own back", AcrossItself = "across its own body", OutOfReach = "out of reach", FootTooFar = "too far for your foot";
+    /// <summary> The words for a point an arm does not go to, for one past a hand's and a foot's reach, for one on the side turned away, and for one a foot would get to but for the other leg. </summary>
+    private const string BehindItself = "behind its own back", AcrossItself = "across its own body", OutOfReach = "out of reach", FootTooFar = "too far for your foot", OnFarSide = "on the far side";
     public const string LegInWay = "your other leg is in the way";
 
     /// <summary> Which of those a reason is: past a limb's reach, or where its arm or leg does not go. </summary>
@@ -4799,7 +4843,7 @@ internal sealed partial class LinkEngine
     private const float ClearSettle = 0.12f, ClearFastest = 0.6f;
 
     /// <summary> The nearest points of two straight pieces to each other. </summary>
-    private static void Closest(Vector3 p1, Vector3 q1, Vector3 p2, Vector3 q2, out Vector3 c1, out Vector3 c2)
+    internal static void Closest(Vector3 p1, Vector3 q1, Vector3 p2, Vector3 q2, out Vector3 c1, out Vector3 c2)
     {
         var (d1, d2, r) = (q1 - p1, q2 - p2, p1 - p2);
         var (a, e, f) = (Vector3.Dot(d1, d1), Vector3.Dot(d2, d2), Vector3.Dot(d2, r));
@@ -6823,6 +6867,9 @@ internal sealed partial class LinkEngine
     /// <summary> An arm worked out but not yet written: where elbow and wrist go and how each part turns. </summary>
     private struct ArmSolve
     {
+        /// <summary> How far the elbow is behind the side that is easiest (see HandState.EasyLag). </summary>
+        public float EasyLag;
+
         /// <summary> The elbow was turned round to keep the arm out of a breast, and how many frames on it looks all round again (see SteerRound). </summary>
         public bool Steered, SteerTargetSet;
         public int SteerWait;
@@ -6858,6 +6905,7 @@ internal sealed partial class LinkEngine
         /// <summary> For a hand on skin (see <see cref="SkinLie"/>): the palm and fingers it was given. </summary>
         public Vector3 LiePalm, LieFingers, Spin;
         public float LieLift, LieForearm, LieForearmShown, LieRoll, LieTilt, LieTiltAsked;
+        public Vector3 LieAlong;
 
         /// <summary> For a hand holding a hand: how far the forearm takes its roll, with the hold fully on and as shown, in radians (see <see cref="HeldForearmTakes"/>). </summary>
         public float HeldForearm, HeldForearmShown;
@@ -6911,6 +6959,9 @@ internal sealed partial class LinkEngine
 
         /// <summary> Not on skin, but keeping this turn against the forearm (a hand on its way back from an act). </summary>
         public bool KeepJoint;
+
+        /// <summary> It lies on a thing and not on a body: which way it goes along that is by the wrist (HandShape.SkinWay). </summary>
+        public bool OnThing;
         public Quaternion Joint;
         public float Forearm;
     }
@@ -6986,7 +7037,10 @@ internal sealed partial class LinkEngine
         }
 
         var steers = room.Any && armContinued && weight > 0.3f && !forHold;
-        var steer = 0f;
+        // Only a hand its player sends somewhere: one that hugs or rests goes as the hug or the rest has it.
+        var sent = !forHold && hand.Act != null;
+        var eases = sent && sideHint == Vector3.Zero && hand.Built && facing && (lie.On || palmTarget != Vector3.Zero);
+        var (steer, sideEased, ease) = (0f, false, default(ArmEase));
 
         for (var pass = 0; pass < ArmPasses; pass++)
         {
@@ -6999,16 +7053,26 @@ internal sealed partial class LinkEngine
             var line = ReachSolver.Direction(shoulder, wrist, wristTarget);
             float clear;
             solve.Side = forHold ? ElbowSide(shoulder, elbow, wrist, line, out clear, BehindBack(hand, wristTarget)) : OwnSide(shoulder, elbow, wrist, line, out clear);
+
+            // Once with the hand still turned as it was, once with it turned as it goes: after that the elbow stays on that side.
+            if (eases && pass < 2)
+            {
+                ease = new ArmEase(hand, shoulder, elbow, wrist, wristTarget, lie.On ? -lie.Normal : palmTarget);
+                sideHint = EasySide(hand, ease, line, solve.Side, !armContinued ? Vector3.Zero : hand.EasyStep >= step - 1 ? hand.EasyWas : hand.ArmSide, armContinued ? dt : 0f, step, settle: pass == 1);
+            }
             if (sideHint != Vector3.Zero)
             {
                 var across = sideHint - line * Vector3.Dot(sideHint, line);
                 if (across.LengthSquared() > 1e-4f)
                 {
-                    var share = DeformMath.SmoothStep(0f, 0.3f, weight);
+                    // From the side that was easiest it goes home first thing on the way back: the hand goes on after that and catches up in time.
+                    // On the way out it follows the hand, as it is lifted out past the chest first.
+                    var share = eases ? DeformMath.SmoothStep(EasyHome, 0.98f, weight) * (1f - DeformMath.SmoothStep(0.3f, 0.85f, lie.On ? lie.Approach : 0f)) : DeformMath.SmoothStep(0f, 0.3f, weight);
                     var angle = HandShape.Signed(solve.Side, Vector3.Normalize(across), line) * share;
                     if (float.IsFinite(angle))
                         solve.Side = Vector3.Normalize(Vector3.Transform(solve.Side, Quaternion.CreateFromAxisAngle(line, angle)));
                     clear += (1f - clear) * share;
+                    sideEased = eases && share >= 0.999f;
                 }
             }
 
@@ -7047,6 +7111,9 @@ internal sealed partial class LinkEngine
 
                     (solve.SteerTarget, solve.SteerTargetSet) = (reach, true);
 
+                    if (eases)
+                        steer = SteerWithin(ease, going, line, steer);
+
                     // Round another body's real skin the elbow goes softly: that skin is touched all the time, and steering at once swings the elbow at
                     // every stroke. Round a thing too.
                     if (room.Soft)
@@ -7070,8 +7137,21 @@ internal sealed partial class LinkEngine
                 }
             }
 
-            if (armContinued)
+            // A side that EasySide has eased already goes on at that pace: eased once more it would never get there while an animation moves the arm. Only what it was behind as that began is
+            // made up for. Round real skin and things the steering is eased too.
+            solve.EasyLag = float.NaN;
+            if (armContinued && sideEased && (steer == 0f || room.Soft))
+            {
+                var was = hand.ArmSide - line * Vector3.Dot(hand.ArmSide, line);
+                var lag = float.IsFinite(hand.EasyLag) ? hand.EasyLag : was.LengthSquared() > 0.01f ? HandShape.Signed(solve.Side, Vector3.Normalize(was), line) : 0f;
+                solve.EasyLag = HandShape.FollowAngle(lag, 0f, dt, 180f);
+                if (float.IsFinite(solve.EasyLag) && solve.EasyLag != 0f)
+                    solve.Side = Vector3.Normalize(Vector3.Transform(solve.Side, Quaternion.CreateFromAxisAngle(line, solve.EasyLag)));
+            }
+            else if (armContinued)
+            {
                 solve.Side = HandShape.FollowSide(hand.ArmSide, solve.Side, clear, line, dt, most);
+            }
 
             if (forHold)
             {
@@ -7088,6 +7168,8 @@ internal sealed partial class LinkEngine
 
             if (forHold)
                 solve.TurnUpper = HingeTrue(solve.TurnUpper, upperDirection, lowerDirection, upperNow, Vector3.Normalize(solve.Wrist - solve.Elbow), roomed, out solve.Wrung, shoulderRoll);
+            else if (sent)
+                solve.TurnUpper = HingeMade(hand, solve.TurnUpper, upperDirection, upperNow, Vector3.Normalize(solve.Wrist - solve.Elbow), weight, step);
             if (armContinued)
             {
                 var before = Vector3.Transform(Vector3.Transform(upperDirection, Quaternion.Conjugate(hand.RestUpper.Rot)), hand.ArmUpper);
@@ -7157,9 +7239,22 @@ internal sealed partial class LinkEngine
             Quaternion wanted;
             if (lie.On)
             {
-                var rollWas = wristContinued && hand.LieStep >= step - 1 ? hand.LieRoll : float.NaN;
+                // On its way there it may still turn over; once it lies there it keeps its way. Where it does go over, how far it is turned is counted anew: the way it goes over is a turn of about
+                // half a round, and counted on from before it would come out as the long way round, which no forearm gives.
+                var (wayWas, way) = (0f, 0f);
+                if (lie.Wanted != Vector3.Zero)
+                {
+                    var asked = Vector3.Normalize(lie.Wanted);
+                    if (lieContinued && !lie.TurnOver && Vector3.Dot(asked, hand.LieAlong) is var kept0 && MathF.Abs(kept0) > 0.3f)
+                        wayWas = MathF.Sign(kept0);
+                    var toPlace = gripTarget - solve.Elbow;
+                    way = HandShape.SkinWay(toPlace.LengthSquared() > 1e-8f ? Vector3.Normalize(toPlace) : forearmNow, forearmNow, lie.Normal, palmNow, asked, wayWas, lie.OnThing);
+                    solve.LieAlong = asked * way;
+                }
+
+                var rollWas = wristContinued && hand.LieStep >= step - 1 && (wayWas == 0f || wayWas == way) ? hand.LieRoll : float.NaN;
                 var (palmOn, fingersOn, _, _, total) = HandShape.OnSkin(forearmNow, lie.Normal, palmNow, lie.Wanted, kept, hand.IsRight ? -1f : 1f, solve.LieForearmShown, rollWas, lie.TurnOver, lie.Wanted != Vector3.Zero,
-                    lie.Given ? fingersTarget : Vector3.Zero, fingersNow, lie.Pet);
+                    lie.Given ? fingersTarget : Vector3.Zero, fingersNow, lie.Pet, way);
                 (solve.LiePalm, solve.LieFingers, solve.LieRoll) = (palmOn, fingersOn, total);
                 wanted = Quaternion.Normalize(Quaternion.Conjugate(forearmBone) * HandShape.TurnTo(palmNow, fingersNow, palmOn, fingersOn) * carriedHand);
 
@@ -7239,7 +7334,8 @@ internal sealed partial class LinkEngine
             if (lieRoll)
             {
                 var spin = wristContinued && hand.LieStep >= step - 1 ? hand.WristSpin : Vector3.Zero;
-                solve.Joint = wristContinued ? HandShape.Spring(hand.WristJoint, joint, ref spin, dt, most) : joint;
+                // On its way back a hand that still has far to turn may go on turning nearly to the end, rather than make up for it in one go.
+                solve.Joint = wristContinued ? HandShape.Spring(hand.WristJoint, joint, ref spin, dt, lie.KeepJoint ? 180f * DeformMath.SmoothStep(0f, 0.12f, weight) : most) : joint;
                 solve.Spin = spin;
             }
             else
@@ -7824,6 +7920,240 @@ internal sealed partial class LinkEngine
         return Quaternion.Normalize(Quaternion.CreateFromAxisAngle(upperNow, rolled * trust) * swing);
     }
 
+    /// <summary> How far an upper arm that reaches for something is turned about itself at the most for its elbow to bend the way elbows do, in degrees from how the skeleton was made: what a
+    /// shoulder does either way. </summary>
+    private const float HingeTurnMost = 110f;
+
+    /// <summary> The upper arm bone of a hand that touches, turned about its own length so that the elbow bends as the skeleton was made to: swung there by the shortest way alone, an arm
+    /// that goes back or across its body folds sideways or backward at the elbow. How the animation has it says little, as its arm is often straight and rolled any way. </summary>
+    private static Quaternion HingeMade(HandState hand, Quaternion swing, Vector3 upperDirection, Vector3 upperNow, Vector3 forearmNow, float weight, long step)
+    {
+        hand.HingeTurned = 0f;
+        if (!hand.Built)
+            return swing;
+
+        var made = Vector3.Transform(Vector3.Transform(hand.BuiltAlong, Quaternion.Conjugate(hand.BuiltUpper)), hand.RestUpper.Rot);
+        var hinge = made - upperDirection * Vector3.Dot(made, upperDirection);
+        var bend = forearmNow - upperNow * Vector3.Dot(forearmNow, upperNow);
+        var trust = DeformMath.SmoothStep(0.08f, 0.35f, bend.Length()) * DeformMath.SmoothStep(EasyHome, 0.98f, weight);
+        if (!(trust > 0f) || hinge.LengthSquared() < 1e-6f)
+            return swing;
+
+        bend = Vector3.Normalize(bend);
+        var angle = HandShape.Signed(Vector3.Transform(Vector3.Normalize(hinge), swing), bend, upperNow);
+
+        // What a shoulder does is counted from the body, not from how the animation happens to have the arm rolled. Past that it is less again, down to none at half a turn, where it might as
+        // well go the other way: no jump from one end to the other.
+        if (MadeArm(hand, out var arm, out _, out var bends))
+        {
+            var turn = HandShape.Signed(Vector3.Transform(bends, DeformMath.FromTo(arm, upperNow)), bend, upperNow);
+            var (most, much) = (HingeTurnMost * DeformMath.RadiansPerDegree, MathF.Abs(turn));
+            if (much > most)
+                angle -= MathF.CopySign(much - most * MathF.Max(MathF.PI - much, 0f) / (MathF.PI - most), turn);
+        }
+
+        // Half a turn from the animation's own roll is as near one way round as the other: it goes on the way it went, but never winds up; with all of it turned either way looks the same.
+        angle = Wrap(angle);
+        if (hand.HingeStep >= step - 1 && Wrap(angle - hand.HingeWas) + hand.HingeWas is var on && (trust < 0.999f || MathF.Abs(on) < 1.25f * MathF.PI))
+            angle = on;
+        if (!float.IsFinite(angle))
+            return swing;
+
+        (hand.HingeNow, hand.HingeTurned) = (angle, MathF.Abs(angle) * trust);
+        return Quaternion.Normalize(Quaternion.CreateFromAxisAngle(upperNow, angle * trust) * swing);
+    }
+
+    /// <summary> The arm as the skeleton was made, carried along with the chest it hangs on, in model space: which way the upper arm and the forearm go, and which way the elbow bends. </summary>
+    private static bool MadeArm(HandState hand, out Vector3 arm, out Quaternion body, out Vector3 bends)
+    {
+        (arm, body, bends) = (default, Quaternion.Identity, default);
+        if (!hand.Built || hand.Owner.Editor is not { } editor || !editor.TryGet(editor.ParentOf(hand.Upper), out var root))
+            return false;
+
+        body = Quaternion.Normalize(root.Rot * Quaternion.Conjugate(hand.BuiltRoot));
+        arm = Vector3.Transform(hand.BuiltArm, body);
+        var along = Vector3.Transform(hand.BuiltAlong, body);
+        bends = Vector3.Normalize(along - arm * Vector3.Dot(along, arm));
+        return true;
+    }
+
+    /// <summary> What an arm does with ease, in degrees: the upper arm turned about itself, the hand turned about the forearm, both from how the skeleton was made, and the hand bent back or
+    /// toward the palm at the wrist. Past that it costs, a whole one at so much more. </summary>
+    private const float EasyTurn = 45f, EasyRoll = 65f, EasyBend = 45f, EasyOver = 40f;
+
+    /// <summary> How much it counts that the elbow goes elsewhere than the animation has it, and than it was a frame ago, at a quarter turn each: enough to stay where two ways are as good. </summary>
+    private const float EasyAsAnimated = 0.35f, EasyAsBefore = 0.5f;
+
+    /// <summary> And so much more for a pet, which is over in a moment: nobody moves the whole arm for that unless it would be wrung else. </summary>
+    private const float EasyPet = 3f;
+
+    /// <summary> How long an elbow takes to go over to a side that is easier, in seconds, and how fast at the most, in degrees a second. </summary>
+    private const float EasyTime = 0.22f, EasyFastest = 260f;
+
+    /// <summary> With this much of a hand's weight left on its way back the elbow and the upper arm are as the animation has them again. </summary>
+    private const float EasyHome = 0.15f;
+
+    /// <summary> How hard it is for an arm to get its hand to a place with the elbow on one side or another: the body it hangs on, how it was made, and where the hand goes with its palm which way. </summary>
+    private readonly struct ArmEase
+    {
+        private readonly Vector3 shoulder, elbow, wrist, target, arm, bends, palm, outward, front, up;
+        private readonly float rollBuilt, high;
+
+        /// <summary> False where nothing can be told. </summary>
+        public readonly bool Any;
+
+        /// <summary> How near the place is to the arm's own shoulder, as a share of the arm. </summary>
+        public readonly float Near;
+
+        public ArmEase(HandState hand, Vector3 shoulder, Vector3 elbow, Vector3 wrist, Vector3 target, Vector3 palm)
+        {
+            this = default;
+            if (palm == Vector3.Zero || hand.Owner.Editor is not { } editor || !OwnFrame(hand, out var outWorld, out var frontWorld, out _) || !MadeArm(hand, out arm, out var body, out bends))
+                return;
+
+            (this.shoulder, this.elbow, this.wrist, this.target, this.palm) = (shoulder, elbow, wrist, target, Vector3.Normalize(palm));
+            var along = Vector3.Transform(hand.BuiltAlong, body);
+            var palmBuilt = Vector3.Transform(Vector3.Transform(Vector3.Transform(hand.PalmModel, Quaternion.Conjugate(hand.RestEnd.Rot)), hand.BuiltEnd), body);
+            rollBuilt = Roll(Vector3.Cross(arm, along), palmBuilt, along);
+            (outward, front) = (Vector3.Normalize(editor.DirectionToModel(outWorld)), Vector3.Normalize(editor.DirectionToModel(frontWorld)));
+            up = Vector3.Normalize(hand.IsRight ? Vector3.Cross(outward, front) : Vector3.Cross(front, outward));
+            var whole = Vector3.Distance(shoulder, elbow) + Vector3.Distance(elbow, wrist);
+            (high, Near, Any) = (MathF.Max(Vector3.Dot(target - shoulder, up) / whole, 0f), Vector3.Distance(shoulder, target) / whole, true);
+        }
+
+        /// <summary> What it costs with the elbow on a side: nothing for what an arm does without a thought, 1 and more for what looks wrung. </summary>
+        public float Cost(Vector3 side)
+        {
+            ReachSolver.Solve(shoulder, elbow, wrist, target, out var elbowAt, out var wristAt, side);
+            var (upperNow, forearm) = (Vector3.Normalize(elbowAt - shoulder), Vector3.Normalize(wristAt - elbowAt));
+            var bend = forearm - upperNow * Vector3.Dot(forearm, upperNow);
+            var cost = 0f;
+            if (bend.Length() is var bent and > 0.05f)
+            {
+                var turn = HandShape.Signed(Vector3.Transform(bends, DeformMath.FromTo(arm, upperNow)), bend / bent, upperNow);
+                cost += Over(turn, EasyTurn) * DeformMath.SmoothStep(0.05f, 0.4f, bent);
+                cost += Over(Wrap(Roll(Vector3.Cross(upperNow, forearm), palm, forearm) - rollBuilt), EasyRoll) * (1f - Vector3.Dot(palm, forearm) * Vector3.Dot(palm, forearm));
+            }
+
+            cost += Over(MathF.Asin(Math.Clamp(Vector3.Dot(forearm, palm), -1f, 1f)), EasyBend);
+
+            // An elbow is not lifted higher than what it is lifted for, nor pulled far back, nor pressed into the ribs.
+            var raised = MathF.Max(Vector3.Dot(upperNow, up) - high - 0.1f, 0f);
+            var back = MathF.Max(-Vector3.Dot(upperNow, front) - 0.7f, 0f);
+            var into = MathF.Max(-Vector3.Dot(upperNow, outward) - 0.45f, 0f) * (1f - MathF.Max(Vector3.Dot(upperNow, front), 0f));
+            return cost + 4f * raised * raised + 16f * back * back + 12f * into * into;
+        }
+
+        private static float Over(float radians, float easy)
+        {
+            var over = MathF.Max(MathF.Abs(radians) / DeformMath.RadiansPerDegree - easy, 0f) / EasyOver;
+            return over * over;
+        }
+
+        /// <summary> How far a palm is round a forearm from the line its elbow turns about. </summary>
+        private static float Roll(Vector3 axis, Vector3 palm, Vector3 forearm)
+        {
+            palm -= forearm * Vector3.Dot(palm, forearm);
+            axis -= forearm * Vector3.Dot(axis, forearm);
+            return palm.LengthSquared() > 1e-6f && axis.LengthSquared() > 1e-8f ? HandShape.Signed(Vector3.Normalize(axis), Vector3.Normalize(palm), forearm) : 0f;
+        }
+    }
+
+    /// <summary> Which side the elbow of a hand that goes to a place goes, for the shoulder, the forearm and the wrist to have it easiest: as one lifts or drops an elbow without a thought.
+    /// All in model space, across <paramref name="line"/>. </summary>
+    /// <param name="own"> The side the animation has it on. </param>
+    /// <param name="before"> The side it went to a step ago, before anything steered it out of a body; zero where it did not. </param>
+    /// <param name="settle"> The side found is the one this step shows: where the elbow is and how fast it goes is kept for the next. </param>
+    private static Vector3 EasySide(HandState hand, in ArmEase ease, Vector3 line, Vector3 own, Vector3 before, float dt, long step, bool settle)
+    {
+        if (!ease.Any || own.LengthSquared() < 0.5f)
+            return Vector3.Zero;
+
+        before -= line * Vector3.Dot(before, line);
+        before = before.LengthSquared() > 0.01f ? Vector3.Normalize(before) : Vector3.Zero;
+
+        const int Ways = 18;
+        const float Step = 2f * MathF.PI / Ways;
+        // On something right by its own shoulder the arm is folded nearly all it goes: there it stays as the animation has it.
+        var asAnimated = EasyAsAnimated + 6f * (1f - DeformMath.SmoothStep(0.3f, 0.5f, ease.Near)) + (hand.Act is { Kind: not ActKind.Hold } ? EasyPet : 0f);
+        var (best, least) = (0f, float.MaxValue);
+        for (var i = 0; i < Ways; i++)
+            Try(i * Step, ease);
+        for (var finer = 0.5f * Step; finer > 0.04f; finer *= 0.5f)
+        {
+            var at = best;
+            Try(at - finer, ease);
+            Try(at + finer, ease);
+        }
+
+        if (!(least < float.MaxValue))
+            return Vector3.Zero;
+
+        var goes = Turned(best);
+        if (before == Vector3.Zero || !(dt > 0f))
+        {
+            if (settle)
+                (hand.EasyTurning, hand.EasyWas, hand.EasyStep) = (0f, goes, step);
+            return goes;
+        }
+
+        // It sets off and arrives softly: another side may turn out easier from one frame to the next.
+        var turning = hand.EasyStep >= step - 1 ? hand.EasyTurning : 0f;
+        var left = HandShape.Signed(goes, before, line);
+        var stays = DeformMath.Ease(left, 0f, ref turning, dt, EasyTime);
+        var fastest = EasyFastest * DeformMath.RadiansPerDegree * dt;
+        stays = Math.Clamp(stays, left - fastest, left + fastest);
+        if (float.IsFinite(stays))
+            goes = Vector3.Transform(goes, Quaternion.CreateFromAxisAngle(line, stays));
+        if (settle)
+            (hand.EasyTurning, hand.EasyWas, hand.EasyStep) = (Math.Clamp(turning, -fastest / dt, fastest / dt), goes, step);
+        return goes;
+
+        Vector3 Turned(float angle) => Vector3.Transform(own, Quaternion.CreateFromAxisAngle(line, angle));
+
+        void Try(float angle, in ArmEase of)
+        {
+            var side = Turned(angle);
+            var cost = of.Cost(side) + asAnimated * Quarter(side, own) + (before != Vector3.Zero ? EasyAsBefore * Quarter(side, before) : 0f);
+            if (cost < least)
+                (best, least) = (angle, cost);
+        }
+
+        static float Quarter(Vector3 a, Vector3 b)
+        {
+            var apart = DeformMath.AngleDegrees(a, b) / 90f;
+            return apart * apart;
+        }
+    }
+
+    /// <summary> An arm is steered out of a body no further than this is what it costs the shoulder and the wrist (see ArmEase.Cost), or than it does already: a little of it in somebody's skin
+    /// shows less than a forearm that is wrung. </summary>
+    private const float SteerCostMost = 1.5f;
+
+    /// <summary> As much of a turn of the elbow out of a body as an arm does. </summary>
+    private static float SteerWithin(in ArmEase ease, Vector3 going, Vector3 line, float steer)
+    {
+        if (!ease.Any || steer == 0f)
+            return steer;
+
+        var most = MathF.Max(SteerCostMost, ease.Cost(going) + 0.1f);
+        var (low, high) = (0f, 1f);
+        if (Costs(1f, ease) <= most)
+            return steer;
+        for (var i = 0; i < 5; i++)
+        {
+            var middle = 0.5f * (low + high);
+            if (Costs(middle, ease) <= most)
+                low = middle;
+            else
+                high = middle;
+        }
+
+        return steer * low;
+
+        float Costs(float share, in ArmEase of) => of.Cost(Vector3.Transform(going, Quaternion.CreateFromAxisAngle(line, steer * share)));
+    }
+
     /// <summary> The side the elbow goes to, kept where a shoulder lets it be. </summary>
     private static Vector3 ElbowRoom(HandState hand, Vector3 shoulder, Vector3 elbow, Vector3 wrist, Vector3 wristTarget, Vector3 line, Vector3 side, Vector3 previous, bool nearest = false, float weight = 1f)
     {
@@ -8025,10 +8355,12 @@ internal sealed partial class LinkEngine
         }
 
         (hand.LiePalm, hand.LieFingers, hand.LieLift, hand.LieTilt, hand.LieTiltAsked) = (solve.LiePalm, solve.LieFingers, solve.LieLift * editor.WorldPerModel, solve.LieTilt, solve.LieTiltAsked);
+        hand.LieAlong = solve.LieAlong;
         (hand.LieForearm, hand.LieForearmShown, hand.LieRoll, hand.WristSpin, hand.LieStep)
             = (solve.LieForearm, solve.LieForearmShown, solve.LieRoll, solve.Spin, lie.On || lie.KeepJoint ? step : -10);
         (hand.HeldForearm, hand.HeldForearmShown, hand.HeldForearmStep) = (solve.HeldForearm, solve.HeldForearmShown, forHold && facing ? step : -10);
 
+        (hand.HingeWas, hand.HingeStep, hand.EasyLag) = (hand.HingeNow, hand.HingeTurned > 0f ? step : -10, solve.EasyLag);
         hand.ArmSide = solve.Side;
         (hand.ArmSteered, hand.SteerWait, hand.SteerEased) = (solve.Steered, solve.SteerWait, solve.SteerEased);
         if (solve.SteerTargetSet)

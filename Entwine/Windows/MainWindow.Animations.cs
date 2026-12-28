@@ -86,7 +86,7 @@ internal sealed partial class MainWindow
     {
         public readonly List<(string Name, Vector2 Min, Vector2 Max)> Tiles = new();
         public readonly List<(string Name, Vector2 Middle)> Narrows = new();
-        public Vector2 Who, WhoEnd, Swap, End, Search, Close, Back, BackStart, BackEnd;
+        public Vector2 Who, WhoEnd, Swap, End, Search, Close, Back, BackStart, BackEnd, Shot, Tools;
 
         /// <summary> Which animation is the picture of each folder, and whether it is there to be seen. </summary>
         public readonly List<(string Folder, string Name, bool There)> Pictures = new();
@@ -453,14 +453,24 @@ internal sealed partial class MainWindow
 
         // The arrows that swap the two are on the tile that plays. One that a pair chose has none here, so they are beside Stop.
         var swapWide = now is { State: AnimState.Playing, On: null } ? frame + 2f * scale : 0f;
-        var endWide = now.State != AnimState.Nothing ? swapWide + Ui.ButtonWidth(end, endIcon) + 6f * scale : 0f;
+
+        // The shot of what plays, beside them.
+        var shots = plugin.Shots is { } control && (now.State == AnimState.Playing || control.On || control.Plays) ? control : null;
+        var shotWide = shots != null ? frame + 2f * scale : 0f;
 
         var pad = 9f * scale;
         var arrow = 20f * scale;
         var (me, and) = now.Alone ? (JustMe, string.Empty) : ("Me", " and ");
         var (meWide, andWide) = (ImGui.CalcTextSize(me).X, now.Alone ? 0f : ImGui.CalcTextSize(and).X);
         var folder = !animSearching && OpenCard is { } open ? open.Name : string.Empty;
-        var back = folder.Length > 0 ? MathF.Min(Math.Clamp(width - BackEnds * scale, BackAt * scale, BackMost * scale), ends - tools - MathF.Max(Ui.ButtonWidth("Cancel", FontAwesomeIcon.Times), swapWide > 0f ? endWide : 0f) - 12f * scale - WidestBack(scale)) : 0f;
+        var back = folder.Length > 0 ? MathF.Min(Math.Clamp(width - BackEnds * scale, BackAt * scale, BackMost * scale), ends - tools - MathF.Max(Ui.ButtonWidth("Cancel", FontAwesomeIcon.Times), swapWide > 0f ? swapWide + shotWide + frame + 6f * scale : 0f) - 12f * scale - WidestBack(scale)) : 0f;
+
+        // In a narrow window the way out has only its sign: the shot is always there.
+        var taken = back > 0f ? back + BackWidth(folder, scale) + 12f * scale : pad * 2f + meWide + andWide + (now.Alone ? 0f : MathF.Min(ImGui.CalcTextSize(now.With.Name).X, LeastName * scale)) + arrow + 12f * scale;
+        var free = ends - tools - typing - taken;
+        var sides = swapWide + shotWide + 6f * scale;
+        var worded = shots == null || free >= sides + Ui.ButtonWidth(end, endIcon);
+        var endWide = now.State != AnimState.Nothing || shots != null ? sides + (now.State == AnimState.Nothing ? 0f : worded ? Ui.ButtonWidth(end, endIcon) : frame) : 0f;
         var name = now.Alone ? string.Empty : Ui.Fit(now.With.Name, (back > 0f ? back - 6f * scale : ends - tools - typing - endWide - 12f * scale) - meWide - andWide - pad * 2f - arrow);
         var size = new Vector2(pad * 2f + meWide + andWide + (name.Length > 0 ? ImGui.CalcTextSize(name).X : 0f) + arrow, frame);
         if (ImGui.InvisibleButton("with", size) && !SecondClick)
@@ -487,7 +497,7 @@ internal sealed partial class MainWindow
 
         if (swapWide > 0f)
         {
-            ImGui.SetCursorScreenPos(new Vector2(min.X + ends - endWide, min.Y));
+            ImGui.SetCursorScreenPos(new Vector2(min.X + ends - endWide + shotWide, min.Y));
             if (Ui.IconButton("swap", FontAwesomeIcon.ExchangeAlt, "Swap"))
                 now.Stage.Swap();
             if (AnimSeen is { } seen)
@@ -496,12 +506,17 @@ internal sealed partial class MainWindow
 
         if (now.State != AnimState.Nothing)
         {
-            ImGui.SetCursorScreenPos(new Vector2(min.X + ends - endWide + swapWide, min.Y));
-            if (Ui.Button(end, endIcon, primary: !now.Waiting))
+            ImGui.SetCursorScreenPos(new Vector2(min.X + ends - endWide + shotWide + swapWide, min.Y));
+            if (Ui.Button(worded ? end : EndSign, endIcon, primary: !now.Waiting, width: worded ? 0f : frame))
                 now.Stage.Stop();
+            if (!worded && ImGui.IsItemHovered())
+                Ui.Tooltip(end + ".");
             if (AnimSeen is { } seen)
                 seen.End = Middle();
         }
+
+        if (shots != null)
+            DrawAnimShot(shots, min + new Vector2(ends - endWide, 0f));
 
         ImGui.SetCursorScreenPos(new Vector2(min.X + width - frame, min.Y));
         if (animSearching && typing > 0f)
@@ -536,11 +551,34 @@ internal sealed partial class MainWindow
         }
 
         DrawAnimTools(now, min + new Vector2(ends - endWide - tools, 0f), frame, scale);
+        if (AnimSeen is { } last)
+            last.Tools = animSearching ? Vector2.Zero : min + new Vector2(ends - endWide - tools + frame * 0.5f, frame * 0.5f);
+        if (shots == null && AnimSeen is { } none)
+            none.Shot = Vector2.Zero;
         ImGui.SetCursorScreenPos(min);
         ImGui.Dummy(new Vector2(width, frame));
 
         static Vector2 Middle() => (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f;
     }
+
+    private const string EndSign = "###end-sign";
+
+    /// <summary> So much of a name is always to be read on the line, unless it is shorter. </summary>
+    private const float LeastName = 70f;
+
+    /// <summary> The shot of what plays, as on the intimate menu. </summary>
+    private void DrawAnimShot(ShotControl shots, Vector2 at)
+    {
+        var (on, cannot) = (shots.On, shots.Note.Length > 0);
+        ImGui.SetCursorScreenPos(at);
+        if (Ui.IconButton("shot", FontAwesomeIcon.Video, cannot ? $"{IntimateWindow.ShotCannotTip}{shots.Note}." : on ? IntimateWindow.ShotOnTip : AnimShotTip, on ? Theme.Pink : cannot ? Theme.Faint : null) && !cannot
+            && shots.Set(!on, "the Animations tab") is { Length: > 0 } words)
+            plugin.Toasts.Say(ShotControl.Name, words, ToastKind.Info, TimeSpan.FromSeconds(3));
+        if (AnimSeen is { } seen)
+            seen.Shot = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f;
+    }
+
+    private const string AnimShotTip = "A good shot of it, from where it shows best.\nStops by itself with the animation.";
 
     /// <summary> Where the way back is on the line: further on in a wider window, where so much is left for it and what is behind it, until the longest name of a companion goes before it. Not in one
     /// so narrow that the longest folder would not go before Cancel there. </summary>

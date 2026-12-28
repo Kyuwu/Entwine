@@ -32,6 +32,10 @@ internal static partial class AnimsPlayTests
         public bool Either;
         public LineUpOffset Own;
 
+        /// <summary> The moment at which it stands still outside, and whether it begins there, held (AnimSpots.Out, Held): the user is the one who gives. </summary>
+        public double? Out;
+        public bool Held;
+
         /// <summary> The furthest any bone of theirs went in a frame since this was last set to nothing. </summary>
         public float Most;
 
@@ -50,7 +54,7 @@ internal static partial class AnimsPlayTests
             var roles = new AnimRole[2];
             (roles[mine], roles[1 - mine]) = (new AnimRole(parts[mine], made[mine], bodies[0], sizes[0]), new AnimRole(parts[1 - mine], made[1 - mine], bodies[1], sizes[1]));
             var cast = FittedMotion.For(roles, opposite, iMove ? 1 - mine : mine)!;
-            Layer.Begin([cast[mine], cast[1 - mine]], ["0", "1"], [.. bodies.Select((b, i) => new AnimBody(b, sizes[i], true))], goesOn, spots: new AnimSpots(mine, iMove, apart, Either, Own));
+            Layer.Begin([cast[mine], cast[1 - mine]], ["0", "1"], [.. bodies.Select((b, i) => new AnimBody(b, sizes[i], true))], goesOn, spots: new AnimSpots(mine, iMove, apart, Either, Own, goesOn ? null : Out, Held, Out != null && !goesOn ? "0" : null));
         }
 
         public void Swap()

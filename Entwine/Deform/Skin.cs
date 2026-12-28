@@ -476,6 +476,67 @@ internal sealed class SkinMap
         return Nodes[node].Across * way.X + Nodes[node].Along * way.Y;
     }
 
+    /// <summary> From a point on a place on along the skin toward one in the world, as near that as the skin goes, still named from the same place. </summary>
+    public Vector2 Toward(int node, Vector2 on, Vector3 point)
+    {
+        for (var round = 0; round < 4 && At(node, on) is { } skin; round++)
+        {
+            var (across, along) = (Slope(node, on, Vector2.UnitX), Slope(node, on, Vector2.UnitY));
+            var step = new Vector2(Vector3.Dot(point - skin.At, across) / MathF.Max(across.LengthSquared(), 0.05f), Vector3.Dot(point - skin.At, along) / MathF.Max(along.LengthSquared(), 0.05f));
+            if (step.Length() is var far and > 0.06f)
+                step *= 0.06f / far;
+            if (!(step.LengthSquared() > 1e-7f))
+                break;
+            on = Clamp(node, on + step, out _);
+        }
+
+        return on;
+    }
+
+    /// <summary> The point of the skin nearest to one in the world: the place it is named from, and where on it. False with no skin there. </summary>
+    public bool NearestTo(Vector3 point, out int node, out Vector2 on)
+    {
+        (node, on) = (-1, Vector2.Zero);
+        const int Starts = 3, Rounds = 5;
+        Span<int> tried = stackalloc int[Starts];
+        var best = float.MaxValue;
+        for (var i = 0; i < Starts; i++)
+        {
+            var (start, off) = (-1, float.MaxValue);
+            for (var n = 0; n < used; n++)
+            {
+                var away = Vector3.Distance(Nodes[n].At, point) - Nodes[n].Radius;
+                if (!Nodes[n].Spot.IsShaft && away < off && !tried[..i].Contains(n))
+                    (start, off) = (n, away);
+            }
+
+            if (start < 0)
+                break;
+
+            tried[i] = start;
+            var (at, there) = (start, Vector2.Zero);
+            for (var round = 0; round < Rounds && At(at, there) is { } skin; round++)
+            {
+                var gone = Vector3.Distance(skin.At, point);
+                if (gone < best)
+                    (best, node, on) = (gone, at, there);
+
+                // As far along the skin as the point is from here, seen flat.
+                var (across, along) = (Slope(at, there, Vector2.UnitX), Slope(at, there, Vector2.UnitY));
+                var step = new Vector2(Vector3.Dot(point - skin.At, across) / MathF.Max(across.LengthSquared(), 0.05f), Vector3.Dot(point - skin.At, along) / MathF.Max(along.LengthSquared(), 0.05f));
+                if (step.Length() is var far and > 0.12f)
+                    step *= 0.12f / far;
+                if (!(step.LengthSquared() > 1e-7f))
+                    break;
+                (at, there) = Nearest(at, Clamp(at, there + step, out _));
+                if (Nodes[at].Spot.IsShaft)
+                    break;
+            }
+        }
+
+        return node >= 0;
+    }
+
     /// <summary> The same point named from the place nearest to it: past the middle of a band, that is the neighbour at its other end. </summary>
     public (int Node, Vector2 On) Nearest(int node, Vector2 on)
     {

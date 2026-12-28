@@ -756,6 +756,7 @@ internal sealed partial class LinkEngine
             var plain = JawMost * DeformMath.RadiansPerDegree * level * Math.Clamp(e.Girth, 0.6f, 1.5f);
             var angle = mouth > 1e-4f ? plain + (MouthJaw(socket, editor, face, jaw, now.Pos) - plain) * mouth : plain;
             var turn = Quaternion.CreateFromAxisAngle(face.Side, angle);
+            (e.JawTurn, e.JawFell, e.JawStep) = (turn, face.Up * MathF.Max(drop, 0f), stepCount);
             editor.MoveSubtree(jaw, now.Pos, now.Pos, turn, includeSelf: true, exclude: BoneRef.None);
             moved = true;
             if (!e.OpeningNoted)

@@ -69,6 +69,23 @@ internal enum StayEnd
     Failed,
 }
 
+/// <summary> Whoever has the game draw a good shot of the two from outside (Interop.ShotCamera). </summary>
+internal interface IShotView
+{
+    /// <summary> Why it cannot, in a few words; null while it can, as far as is known. </summary>
+    string? Failure { get; }
+
+    bool On { get; }
+
+    /// <summary> It is on, and there has been nobody to show for a while. </summary>
+    bool Lost { get; }
+
+    void Set(bool on);
+
+    /// <summary> The game draws from inside the user's head just now: there is nothing to show them of themselves. </summary>
+    bool Inside => false;
+}
+
 /// <summary> Whoever keeps the user's own character from walking off by a key (Interop.MoveLock). </summary>
 internal interface IStayPut
 {
@@ -86,6 +103,36 @@ internal interface IStayPut
 
     /// <summary> Lets go at once, and forgets why it last ended. </summary>
     void LetGo(string why);
+}
+
+/// <summary> What the keys ask of a camera, as in group pose: to look to the right and up, and to twist to the right, each from -1 to 1; and to put all that back. A gamepad's stick is apart from them, for the game
+/// has settings of its own for that. </summary>
+internal readonly record struct ShotKeys(float Right, float Up, float Twist, bool Back, float PadRight = 0f, float PadUp = 0f);
+
+/// <summary> What the user set in the game for its own camera: how fast it goes by the keyboard and by a gamepad, 0 to 1, and whether sideways and up are the other way round. </summary>
+internal readonly record struct ShotSpeeds(float Keys, bool Sideways, bool Upright, float Pad, bool PadSideways, bool PadUpright)
+{
+    /// <summary> As the game has it before anybody sets anything. </summary>
+    public static readonly ShotSpeeds Usual = new(0.5f, false, false, 0.5f, false, false);
+
+    /// <summary> The same, with whatever is the other way round turned round. </summary>
+    public ShotKeys Turn(in ShotKeys keys) => keys with
+    {
+        Right = Sideways ? -keys.Right : keys.Right, Twist = Sideways ? -keys.Twist : keys.Twist, Up = Upright ? -keys.Up : keys.Up,
+        PadRight = PadSideways ? -keys.PadRight : keys.PadRight, PadUp = PadUpright ? -keys.PadUp : keys.PadUp,
+    };
+}
+
+/// <summary> Whoever holds back the keys that move the character can have them move a camera meanwhile (Interop.MoveLock). </summary>
+internal interface ISteers
+{
+    bool Steers { get; set; }
+
+    /// <summary> The game lets them be held back now: not in group pose, where it has its own camera go by them. </summary>
+    bool MaySteer { get; }
+
+    /// <summary> What they ask of it in this frame. </summary>
+    ShotKeys Steered { get; }
 }
 
 /// <summary> What pairing writes into the partner's live box (one IntimateWire record), and who that partner is as the game names them. </summary>

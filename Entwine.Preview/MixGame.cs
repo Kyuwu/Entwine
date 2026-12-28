@@ -506,6 +506,7 @@ internal sealed unsafe class MixGame : IDisposable
         }
 
         Anims.Tick();
+        Game.Plugin.Shots.Tick();
         if (TabOpen)
             _ = Anims.Tiles;
         TellEachOther(dt);

@@ -358,6 +358,44 @@ internal static partial class PairingChecks
         game.Plugin.Acts.Lift(kept[0]);
         scene.Run(150);
         Check($"stay: the cross on the card takes the hand off too (staying before {before}, after {kept.Count})", before && kept.Count == 0 && left.Act == null);
+
+        // Mira walks off with the hand on her: it is pulled off and that is over, also once she stands there again.
+        var (near, far) = (scene.Mira.Character, new Vector3(0f, 0f, 1.6f));
+        Hold(shoulder, shift: false);
+        scene.Run(60);
+        before = kept.Count == 1 && On(shoulder);
+        near.Place(far, 180f, 1f);
+        scene.Run(120);
+        var pulled = (kept.Count, left.Act == null);
+        near.Place(new Vector3(0f, 0f, 0.45f), 180f, 1f);
+        scene.Run(150);
+        Check($"stay: Mira walks out of reach and the hand comes off ({pulled}); back again it stays off (staying before {before}, now {kept.Count})", before && pulled is (0, true) && kept.Count == 0 && left.Act == null);
+
+        // An emote only has the hand for a while. With Mira gone after it, the hold is over a moment later.
+        Hold(shoulder, shift: false);
+        scene.Run(60);
+        before = kept.Count == 1 && On(shoulder);
+        var me = scene.Aria.Member.Runtime;
+        me.Emoting = true;
+        scene.Run(120);
+        var during = kept.Count == 1 && left.Act == null;
+        me.Emoting = false;
+        System.Threading.Thread.Sleep(1050);
+        scene.Run(90);
+        var again = kept.Count == 1 && On(shoulder);
+        me.Emoting = true;
+        scene.Run(60);
+        near.Place(far, 180f, 1f);
+        me.Emoting = false;
+        System.Threading.Thread.Sleep(1050);
+        scene.Run(30);
+        var waits = kept.Count == 1;
+        System.Threading.Thread.Sleep(2050);
+        scene.Run(5);
+        Check($"stay: an emote takes the hand off ({before}, {during}) and it goes back after it ({again}); with Mira gone by then it is over within two seconds or so ({waits}, {kept.Count} staying)",
+            before && during && again && waits && kept.Count == 0);
+        near.Place(new Vector3(0f, 0f, 0.45f), 180f, 1f);
+        scene.Run(60);
         game.Config.HandsStay = false;
     }
 
@@ -572,6 +610,42 @@ internal static partial class PairingChecks
             return flicked;
         }
 
+        // What a click does: a shoulder is petted by the place, slapped with Slap, and with adult content off for one of the two it is a pet whatever is chosen.
+        var wasAdult = game.Config.AdultContent;
+        ActKind? Click(bool adult, ClickDoes does)
+        {
+            (game.Config.AdultContent, game.Config.ClickDoes) = (adult, does);
+            scene.Run(3, Watch);
+            began.Clear();
+            screen.MoveMouse(clickAt);
+            scene.Run(2, Watch);
+            screen.Press(clickAt);
+            scene.Run(7, Watch);
+            screen.Release();
+            scene.Run(4, Watch);
+            if (does == ClickDoes.Slap && adult)
+            {
+                scene.Caption = "Slap chosen: the hand on its way to the shoulder";
+                scene.Save(output, "act-slap");
+            }
+
+            var did = began.LastOrDefault()?.Kind;
+            scene.Run(200, Watch);
+            return did;
+        }
+
+        var clicks = (ByPlace: Click(true, ClickDoes.Auto), Slap: Click(true, ClickDoes.Slap), Pet: Click(true, ClickDoes.Pet), Off: Click(false, ClickDoes.Slap));
+        Check($"mouse: a click on a shoulder pets by the place, slaps with Slap, pets with Pet, and pets with adult content off ({clicks})",
+            clicks is { ByPlace: ActKind.Tap, Slap: ActKind.Slap, Pet: ActKind.Tap, Off: ActKind.Tap });
+        screen.MoveMouse(clickAt);
+        (game.Config.AdultContent, game.Config.ClickDoes) = (true, ClickDoes.Slap);
+        scene.Run(3);
+        scene.Caption = "Slap chosen: a small hand beside the pad says a click slaps";
+        scene.Run(1);
+        scene.Save(output, "act-slap-hover");
+        (game.Config.AdultContent, game.Config.ClickDoes) = (wasAdult, ClickDoes.Auto);
+        scene.Run(3);
+
         var (small, big) = (Flick(45f), Flick(190f));
         Check($"mouse: a quick flick pets, stroking the way of the flick, a long one as gently as a short one ({small?.Strength:F2}, {big?.Strength:F2})",
             small is { Kind: ActKind.Tap } && big is { Kind: ActKind.Tap } && small.Way.LengthSquared() > 0.5f && big.Way.LengthSquared() > 0.5f
@@ -725,6 +799,7 @@ internal static partial class PairingChecks
         SelfMouse(output, fonts);
         StayMouse(output, fonts);
         ThingMouse(output, fonts);
+        OntoMouse(fonts);
         CompanionMouse(output, fonts);
 
         Console.WriteLine($"acts with the mouse, whole plugin: {passed - passedBefore} passed, {failed - failedBefore} failed");

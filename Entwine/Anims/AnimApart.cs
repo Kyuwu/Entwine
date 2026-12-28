@@ -7,7 +7,10 @@ namespace Entwine.Anims;
 
 /// <summary> Which part of an animation for two the user has, whether it is they who are only drawn where the other one stands, and how the two are set apart in it from its first moment on. With a companion
 /// (<paramref name="Either"/>) the user may set either of the two, and <paramref name="Own"/> is where they are themselves against where the animation has them. </summary>
-internal readonly record struct AnimSpots(int Mine, bool IMove, LineUpOffset Apart, bool Either = false, LineUpOffset Own = default);
+/// <param name="Out"> The moment at which it stands still while the one who gives is to be outside (<see cref="OutMoment"/>); null for one that never does. </param>
+/// <param name="Held"> And there it begins, held until a place is picked. </param>
+/// <param name="Gives"> Who of the two that is, by name. </param>
+internal readonly record struct AnimSpots(int Mine, bool IMove, LineUpOffset Apart, bool Either = false, LineUpOffset Own = default, double? Out = null, bool Held = false, string? Gives = null);
 
 /// <summary>
 /// How two who play an animation are set apart by hand (Adjust), on top of how it has them. One offset for the two: where the second part is against the first, in the animation's own frame. So it says the

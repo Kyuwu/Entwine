@@ -67,9 +67,16 @@ internal sealed partial class AnimService
             if (!held || !ReferenceEquals(shares, loneShared))
             {
                 if (two != null)
-                    pairs.PlaysWith(two.Pal.Identity, two.Number, two.Parcel, two.Mine == 1, two.AtMine, layer.Apart.Kept, layer.Soon, layer.Speed);
+                {
+                    // Held at the end of a last thrust this screen is not where the clock of the two is: whoever watches hears that clock, which goes on evenly, and holds the two by the round.
+                    // The same while it stands still outside, or comes back to its pace from there.
+                    var (at, goes) = (layer.Thrusts || layer.PausedOrStarts) && Pairs is { } both ? (both.Beat.Where(Time()), both.Beat.Speed) : (layer.Soon, layer.Speed);
+                    pairs.PlaysWith(two.Pal.Identity, two.Number, two.Parcel, two.Mine == 1, two.AtMine, layer.Apart.Kept, at, goes);
+                }
                 else
+                {
                     pairs.Plays(shares as LoneParcel, layer.Soon, layer.Speed);
+                }
             }
 
             if (two != null && !ReferenceEquals(shares, loneShared))

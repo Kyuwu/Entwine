@@ -35,7 +35,8 @@ internal sealed partial class LinkEngine
         foreach (var member in members)
         {
             var state = member.Gaze;
-            var wanted = enabled && member.GazeAtLocal && hasTarget && !ReferenceEquals(member, local);
+            // In an animation too, as far as a neck turns; but not with something in the mouth.
+            var wanted = enabled && member.GazeAtLocal && hasTarget && !ReferenceEquals(member, local) && !(member.Animated && MouthTaken(member));
             var aim = target;
 
             // In an animation of the tab whoever plays it looks at whom they target, as in one the game plays: at their eyes where those are known.

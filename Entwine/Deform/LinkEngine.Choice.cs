@@ -235,18 +235,7 @@ internal sealed partial class LinkEngine
         if (giver == null || taker == null || giver.NoAdult || taker.NoAdult)
             return default;
 
-        SocketState? vagina = null, anus = null;
-        foreach (var socket in taker.Sockets)
-        {
-            if (!socket.Setup.Enabled || !(socket.Found || socket.Kept))
-                continue;
-
-            var which = PickOf(socket);
-            if (which == SocketPick.Vagina)
-                vagina ??= socket;
-            else if (which == SocketPick.Anus)
-                anus ??= socket;
-        }
+        var (vagina, anus) = TwoOf(taker);
 
         // The plug that is with that body: in one of its sockets, or kept out of them and lying along it.
         PlugState? plug = null;
@@ -283,6 +272,57 @@ internal sealed partial class LinkEngine
         return new PickSockets(vaginaName, anusName, into, vagina != null && InReach(plug, vagina), anus != null && InReach(plug, anus),
             mouth || (!outside && into == SocketPick.None), side, mouth, plug.Setup.Template is PartTemplates.Plug or PartTemplates.SoftPlug);
     }
+
+    /// <summary> The two sockets of a body that are on and there. </summary>
+    private static (SocketState? Vagina, SocketState? Anus) TwoOf(Member taker)
+    {
+        SocketState? vagina = null, anus = null;
+        foreach (var socket in taker.Sockets)
+        {
+            if (!socket.Setup.Enabled || !(socket.Found || socket.Kept))
+                continue;
+
+            var which = PickOf(socket);
+            if (which == SocketPick.Vagina)
+                vagina ??= socket;
+            else if (which == SocketPick.Anus)
+                anus ??= socket;
+        }
+
+        return (vagina, anus);
+    }
+
+    /// <summary> The same while an animation stands still with the plug outside: both can be picked, as it goes there with the first stroke. Whether it gets there shows then. </summary>
+    public static PickSockets SocketsToPick(Member? giver, Member? taker)
+    {
+        if (giver == null || taker == null || giver.NoAdult || taker.NoAdult || PlugToPick(giver) is not { } plug)
+            return default;
+
+        var (vagina, anus) = TwoOf(taker);
+        if (vagina == null && anus == null)
+            return default;
+
+        var side = plug.OutSide != 0 ? plug.OutSide : taker.Editor is { } body ? SideFacing(giver, body) : 0;
+        return new PickSockets(vagina != null ? NameOf(vagina, "Vagina") : string.Empty, anus != null ? NameOf(anus, "Anus") : string.Empty, SocketPick.Outside, vagina != null, anus != null,
+            Side: side, Finishes: plug.Setup.Template is PartTemplates.Plug or PartTemplates.SoftPlug);
+    }
+
+    /// <summary> The plug a place is picked for: one that is on and shown, no tongue. </summary>
+    private static PlugState? PlugToPick(Member giver)
+    {
+        foreach (var plug in giver.Plugs)
+        {
+            if (plug.Setup.Enabled && plug.Found && !IsTongue(plug) && !(plug.Setup.Template == PartTemplates.Plug && giver.Surface is { ShaftHidden: true }))
+                return plug;
+        }
+
+        return null;
+    }
+
+    /// <summary> True for two of whom this one can go into the other, somewhere that can be picked. It asks for nobody's pose, as SocketsToPick does for the side they are
+    /// seen from: the Animations tab asks this from the game's update, where no pose may be read. </summary>
+    public static bool MayPick(Member giver, Member taker)
+        => giver.Setup.Adult && taker.Setup.Adult && !giver.NoAdult && !taker.NoAdult && PlugToPick(giver) != null && TwoOf(taker) is not (null, null);
 
     /// <summary> The socket's name as the windows show it, or the ready-made part's for one without. </summary>
     private static string NameOf(SocketState socket, string ready) => socket.Setup.Name is { Length: > 0 } name ? name : ready;

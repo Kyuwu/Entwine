@@ -41,10 +41,15 @@ internal sealed class IntimateRun
     /// <summary> The partner's Entwine is from before socket picks (0.20.1): their records say they know neither Sync nor Line up. </summary>
     public bool PartnerOld;
 
+    /// <summary> An animation of the tab stands still outside with the two in it, as the engine would say (Deformer.StandsOutside); and whether the partner's screen says the same, null for as this one does. </summary>
+    public bool StandsOut;
+    public bool? PartnerStands;
+
     /// <summary> What the partner's screen says of the flow, with the knows bits their Entwine writes. </summary>
     private IntimateShared FromPartner(IntimateShared flow)
-        => PartnerOld ? flow with { KnowsSync = false, KnowsLineUp = false, Socket = SocketPick.None, SocketRev = 0 }
-            : flow with { KnowsSync = true, KnowsLineUp = true, KnowsFinish = !PartnerBefore18, PullOut = !PartnerBefore18 && partnerWantsOut, Aim = PartnerBefore18 ? FinishAim.Auto : flow.Aim };
+        => PartnerOld ? flow with { KnowsSync = false, KnowsLineUp = false, Socket = SocketPick.None, SocketRev = 0, Paused = false }
+            : flow with { KnowsSync = true, KnowsLineUp = true, KnowsFinish = !PartnerBefore18, PullOut = !PartnerBefore18 && partnerWantsOut, Aim = PartnerBefore18 ? FinishAim.Auto : flow.Aim,
+                Paused = PartnerStands ?? flow.Paused };
 
     /// <summary> The partner asked for a pull-out themselves: their screen says that of them, never what the user asked for. </summary>
     private bool partnerWantsOut;
@@ -87,7 +92,11 @@ internal sealed class IntimateRun
         lock (Gate)
         {
             State.Touch = Touch;
-            State.Step(new IntimateSeen(In, In ? Partner : null, Here, Loop, Allowed, OwnHere, Touch.Holds, MayAlone), Gives, Micros, dt);
+            var seen = new IntimateSeen(In, In ? Partner : null, Here, Loop, Allowed, OwnHere, Touch.Holds, MayAlone);
+            if (StandsOut)
+                seen = seen with { In = true, Partner = Partner, PartnerHere = Here, Loop = true, AtOnce = true };
+            State.Paused = StandsOut && seen.Allowed;
+            State.Step(seen, Gives, Micros, dt);
             FollowPick(dt);
             if (Paired && State.Partner != null)
                 State.Hear(IntimateWire.Says.On, FromPartner(State.Share(Micros)), Micros, false, Micros);

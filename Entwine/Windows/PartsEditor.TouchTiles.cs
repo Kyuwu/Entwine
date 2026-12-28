@@ -39,6 +39,18 @@ internal sealed partial class PartsEditor
         ("Firm", "quicker, closer", FontAwesomeIcon.Bolt),
     ];
 
+    /// <summary> What a click does, as the settings number it (<see cref="ClickDoes"/>): its name, its icon and what that comes to. </summary>
+    internal static readonly (string Name, FontAwesomeIcon Icon, string Words)[] ClickChoices =
+    [
+        ("By place", FontAwesomeIcon.Magic, "Slaps butt, hips, chest and thighs. Pets everywhere else."),
+        ("Pet", FontAwesomeIcon.HandHoldingHeart, "A click always pets."),
+        ("Slap", FontAwesomeIcon.HandPaper, "A click slaps, wherever on the body."),
+    ];
+
+    /// <summary> The line above those. </summary>
+    internal const string ClickTitle = "A click",
+        ClickHelp = "What a quick click with your hand does. How hard a slap is goes by How it feels.\nSlaps are for two with adult content on. Anyone else gets a pet.\nAlso /entwine slap.";
+
     private static readonly string[] LimbNames = ["Hands", "Feet", "Auto"];
     private static readonly FontAwesomeIcon[] LimbIcons = [FontAwesomeIcon.HandPaper, FontAwesomeIcon.ShoePrints, FontAwesomeIcon.Magic];
     private static readonly FontAwesomeIcon[] MarkIcons = [FontAwesomeIcon.EyeSlash, FontAwesomeIcon.MousePointer, FontAwesomeIcon.DotCircle];
@@ -361,6 +373,8 @@ internal sealed partial class PartsEditor
         if (mine)
             DrawPlaced(setup, member);
         DrawLimbTiles(setup, adult, mine, first);
+        if (adult)
+            DrawClickTiles();
         DrawFeelTiles();
 
         if (mine && Config.PairingEnabled && plugin.Pairing.State == Pairing.MailboxState.Reachable && !plugin.Pairing.LiveCarried)
@@ -419,10 +433,35 @@ internal sealed partial class PartsEditor
         TouchTilesSeen?.Add(new TouchTileSeen(TeaseTile, string.Empty, on, at, at + new Vector2(width, ImGui.GetFrameHeight()), false, false));
     }
 
+    /// <summary> What a quick click does: a slap or a pet by the place, always a pet, or always a slap. </summary>
+    private void DrawClickTiles()
+    {
+        TileTitle(ClickTitle, help: ClickHelp);
+        var now = (int)Config.ClickDoes;
+        var row = Ui.BeginChoice(ClickChoices.Length);
+        for (var i = 0; i < ClickChoices.Length; i++)
+        {
+            var (name, icon, words) = ClickChoices[i];
+            if (Ui.Choice(row, i, icon, name, now, i == (int)ClickDoes.Slap ? Theme.Pink : Theme.Blend(0.5f)) && i != now)
+            {
+                Config.ClickDoes = (ClickDoes)i;
+                Config.Save();
+                FileLog.Write($"a click does: {name.ToLowerInvariant()}, by the Touch tab");
+            }
+
+            if (ImGui.IsItemHovered())
+                Ui.Tooltip(words);
+
+            TouchTilesSeen?.Add(new TouchTileSeen(name, words, i == now, Ui.ChoiceAt(row, i), Ui.ChoiceAt(row, i) + row.Size, false, false));
+        }
+
+        Ui.EndTiles(row);
+    }
+
     /// <summary> How the user's hands go about a pet: gentle, natural or firm. </summary>
     private void DrawFeelTiles()
     {
-        TileTitle("How it feels", help: "How long a stroke takes and how close the hand holds. Also /entwine feel.");
+        TileTitle("How it feels", help: "How long a stroke takes, how close the hand holds and how hard it slaps. Also /entwine feel.");
         var now = (int)Config.TouchFeel;
         var row = Ui.BeginChoice(Feels.Length);
         for (var i = 0; i < Feels.Length; i++)

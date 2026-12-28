@@ -875,9 +875,11 @@ internal static partial class AnimsPlayTests
         var comes = LastThrust.CueOf(new IntimateTimes(IntimatePhase.Climax, false, 1.5f, Climax.ClimaxFor, 0f, 0f), false);
         var after = LastThrust.CueOf(new IntimateTimes(IntimatePhase.After, false, 2f, 0f, 0f, 0f), false);
         var afterOut = LastThrust.CueOf(new IntimateTimes(IntimatePhase.After, false, 2f, 0f, 0f, 0f), true);
-        t.Check("last thrust: the round says how near the climax is: in the lead-up and where the pace steps up by itself, then that it is on; pulled out, until the two go on",
+        var goesOn = LastThrust.CueOf(new IntimateTimes(IntimatePhase.After, false, 2f, 0f, 0f, 0f), false, rests: false);
+        t.Check("last thrust: the round says how near the climax is: in the lead-up and where the pace steps up by itself, then that it is on, until the two go on, pulled out or not; for two whose own screens go on by themselves after it only pulled out",
             build is { Coming: true, Till: 3f, On: false, PullOut: false } && leads is { Coming: true, Till: 7f, PullOut: true } && flows is { Coming: false, On: false }
-            && comes is { Coming: false, On: true, Since: 1.5f } && after is { Coming: false, On: false } && afterOut is { On: true, PullOut: true } && afterOut.Since == Climax.ClimaxFor + 2f);
+            && comes is { Coming: false, On: true, Since: 1.5f } && after is { Coming: false, On: true, PullOut: false } && after.Since == Climax.ClimaxFor + 2f && goesOn is { Coming: false, On: false }
+            && afterOut is { On: true, PullOut: true } && afterOut.Since == Climax.ClimaxFor + 2f);
 
         // The sounds of an animation whose clock is turned back: none on the way back, none twice, and all of the way in when that is asked for.
         var body = Person();
@@ -907,6 +909,11 @@ internal static partial class AnimsPlayTests
 
         LastThrustHits(t);
         LastThrustsOnLayer(t);
+        Rests(t);
+        RestsOnLayer(t);
+        Breathes(t);
+        RestsHowever(t);
+        RestsHoweverOnLayer(t);
     }
 
     /// <summary> The hit of the last thrust: it lands, and the hips press on into the climax, so the depth goes on rising. Told as it lands all the same, and once. </summary>

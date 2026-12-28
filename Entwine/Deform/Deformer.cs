@@ -1116,6 +1116,7 @@ internal sealed unsafe class Deformer
     /// <summary> Called from the render hook. </summary>
     public void Run()
     {
+        Shown = null;
         if (Fault != null)
             return;
 
@@ -1389,6 +1390,8 @@ internal sealed unsafe class Deformer
             marks.Add(new Mark(landed.World, landed.Normal, landed.Strength, landed.Actor.Played, LastStepAt));
             if (landed.Kind == ActKind.Tap && Petted.Count < 32)
                 Petted.Enqueue(landed.Target.Label);
+            if (landed.Kind == ActKind.Slap)
+                SlapSound(landed);
         }
 
         TellActs();
@@ -1398,7 +1401,86 @@ internal sealed unsafe class Deformer
         plugin.Cum?.Step(dt, scene);
         plugin.StandIns?.Render();
 
+        Shoot();
         Finish();
+    }
+
+    /// <summary> For a good shot of the two (Interop.ShotCamera): where they are this frame; null while that is off, or the user's own body is not there. </summary>
+    public ShotSight? Shown { get; private set; }
+
+    /// <summary> Where the game has whoever is in that shot, also while it does not draw them; zero for nobody. </summary>
+    public (nint One, nint Two) ShotOf { get; private set; }
+
+    private readonly ShotBody shotOne = new(), shotTwo = new();
+
+    /// <summary> Further apart than this, in metres, the two are not in one shot: somebody who dances along on the other side of the room. Once they are in it a sway more does not take them out. </summary>
+    private const float ShotTogether = 5f, ShotApart = 6f;
+    private SceneMember? shotBoth;
+
+    /// <summary> Who else was in the shot last, and whether it showed all of them: kept for the moment between an animation that is over and the shot that goes off with it, or the next one. </summary>
+    private SceneMember? shotWith;
+    private bool shotWhole;
+
+    /// <summary> A shot from outside looks at where the one is in the other, as the engine has it, or else where their bodies are nearest; an animation for everybody it shows whole. </summary>
+    internal void Shoot()
+    {
+        if (plugin.Shots is { On: true })
+            Shown = ShotNow();
+        else
+            (Shown, shotWith, shotWhole, shotBoth, ShotOf) = (null, null, false, null, default);
+    }
+
+    /// <summary> What a shot has to go by right now, with the gate held and the bodies where they are drawn; null while the user's own is not there. </summary>
+    private ShotSight? ShotNow()
+    {
+        if (LocalName.Length == 0 || Find(LocalName) is not { } own)
+            return null;
+
+        ShotOf = (own.Address, ShotOf.Two);
+        if (own.Hidden)
+            return null;
+
+        // Who is in the animation with them, and else who the round is with, which may still be open with somebody else; whoever only dances along on a spot of their own comes after the round.
+        var round = plugin.Intimate is { State.Active: true } intimate;
+        var partner = round ? SceneOf(plugin.Intimate!.State.Partner as Member) : null;
+        var dances = SceneOf(Anims.Two.Other);
+        var with = Anims.Together ? Drawn(dances) ?? Drawn(partner) : Drawn(partner) ?? Drawn(dances);
+        var goes = Anims.Plays || round && !plugin.Shots.Animated;
+        if (goes)
+            shotWith = with;
+        else
+            with = shotWith != null && scene.Contains(shotWith) ? Drawn(shotWith) : null;
+        if (ReferenceEquals(with, own))
+            with = null;
+
+        shotOne.Take(own.Runtime.Editor);
+        shotTwo.Take(with?.Runtime.Editor);
+        if (!shotOne.Here)
+            return null;
+
+        var both = shotTwo.Here && System.Numerics.Vector3.Distance(shotOne.At[ShotBody.Hips], shotTwo.At[ShotBody.Hips]) < (ReferenceEquals(shotBoth, with) ? ShotApart : ShotTogether);
+        shotBoth = both ? with : null;
+        ShotOf = (own.Address, shotBoth?.Address ?? 0);
+        var (at, into, entered) = (both ? ShotLook.Meets(shotOne, shotTwo) : shotOne.At[ShotBody.Hips], System.Numerics.Vector3.Zero, false);
+        foreach (var body in (ReadOnlySpan<SceneMember?>)[own, both ? with : null])
+        {
+            if (body == null)
+                continue;
+            foreach (var socket in body.Runtime.Sockets)
+            {
+                if (socket is { Found: true, Occupant: not null } && float.IsFinite(socket.WorldPos.LengthSquared()))
+                    (at, into, entered) = (socket.WorldPos, socket.HasIntoBody ? socket.WorldIntoBody : System.Numerics.Vector3.Zero, true);
+            }
+        }
+
+        // Not in the moments in which nothing is laid on them: from one animation to the next, and after the last.
+        if (own.Runtime.Animated)
+            shotWhole = own.Runtime.Everyday && !entered;
+        else if (goes && !Anims.Plays)
+            shotWhole = false;
+        return new ShotSight(shotOne, both ? shotTwo : null, at, into, shotWhole, Anims.Turn, Anims.Plays && Anims.Clock < 0);
+
+        static SceneMember? Drawn(SceneMember? member) => member is { Runtime.Editor.Ready: true } ? member : null;
     }
 
     /// <summary> The effects of that animation go where the bodies ended up. With the gate held, once everything is in its place. </summary>
@@ -1760,15 +1842,20 @@ internal sealed unsafe class Deformer
         handSince = state.Touch.Holds && (state.Solo || state.Touch.Does != SoloHand.Friend) ? 0f : handSince + dt;
         service.HandAt = handSince < HandPauses;
         var seen = IntimateBridge.See(state, own?.Runtime, link, isDrawn, isLooping, switches && !inArms, service.HandAt, service.WhyNotAlone.Length == 0);
+        var outside = StandsOutside(state, own, switches && !inArms, service.Clock());
+        if (outside != null)
+            seen = seen with { In = true, Partner = outside.Runtime, PartnerHere = isDrawn(outside.Runtime), Loop = true, Allowed = seen.Allowed && outside.Runtime is { NoAdult: false, Setup.Adult: true }, AtOnce = true };
+        state.Paused = outside != null && seen.Allowed;
 
         // A press on Start has it on before this step: it begins in this one all the same.
         var was = state.Active && !state.Fresh;
         var alone = was && state.Solo;
         state.RockWhenStill = config.RockWhenStill;
+        state.OwnRests = config.AnimLastThrust;
         state.Ring = service.Plan.Ring;
         if (own != null && !state.Flow.HasClimax)
             state.SoloGives = LinkEngine.GivesAlone(own.Runtime, config.CumFrom == 1);
-        state.Step(seen, link.Gives, service.Clock(), dt);
+        state.Step(seen, outside != null ? Anims.OutGives == LocalName : link.Gives, service.Clock(), dt);
         PaceHands(state, own?.Runtime, dt);
 
         var showing = state.Active || state.Shown > 0f;
@@ -1776,6 +1863,11 @@ internal sealed unsafe class Deformer
             member.Runtime.Climax = showing && stepped ? IntimateBridge.BodyFor(state, member.Runtime, own?.Runtime) : default;
 
         state.Sockets = stepped ? IntimateBridge.SocketsOf(state, own?.Runtime) : default;
+        // Standing still outside both can be picked; and the same until it is back at its own pace, or the one just picked would be called out of reach until the first stroke gets there.
+        var toPick = state is { Paused: true, Active: true } ? outside?.Runtime
+            : stepped && state.Active && Anims.PausedOrStarts && state.Partner is Member inIt && ReferenceEquals(Find(Anims.With)?.Runtime, inIt) ? inIt : null;
+        if (toPick != null)
+            state.Sockets = state.Gives ? LinkEngine.SocketsToPick(own?.Runtime, toPick) : LinkEngine.SocketsToPick(toPick, own?.Runtime);
         state.BothGive = stepped && state.Active && own != null && state.Partner is Member partner
                          && LinkEngine.GivesInto(own.Runtime, partner) && LinkEngine.GivesInto(partner, own.Runtime);
         picksOut = false;
@@ -1809,6 +1901,53 @@ internal sealed unsafe class Deformer
         service.Stepped(was, PartnerTools.TargetOf(own), PartnerTools.TargetOf(with), with?.Name ?? string.Empty, seen.Loop, why, dt, Joined(own?.Runtime, state.Partner as Member), tells);
         StepSounds(state, own?.Runtime, link, service.Clock(), dt);
     }
+
+    /// <summary> The animation whose first moment a round was begun for already, by its number (<see cref="Anims.AnimLayer.Turn"/>). </summary>
+    private int outsideTurn = -1;
+
+    /// <summary> Whether the animation the user is in stands still with the plug outside, and tells it so: from its first moment until one of the two picks a place, and whenever Outside is picked. Whoever the
+    /// user is in it with then, or null. A round the user left, or one with somebody else, holds nothing. </summary>
+    private SceneMember? StandsOutside(IntimateState state, SceneMember? own, bool allowed, long now)
+    {
+        if (own == null || !allowed || !Anims.MayPause || Find(Anims.With) is not { } with)
+            return null;
+
+        // A new one has its own round, also right after the user left the last.
+        if (Anims.Turn != outsideTurn)
+        {
+            outsideTurn = Anims.Turn;
+            if (Anims.Paused)
+                state.Return();
+        }
+
+        var elsewhere = state is { Active: true, Partner: { } other } && !ReferenceEquals(other, with.Runtime);
+        var pick = state.Active && !elsewhere ? state.Socket.Pick : SocketPick.None;
+        var stands = !elsewhere && (state.Active || !state.Watch.Left) && !state.PartnerGoesOn(now) && !(state.Active && state.Sockets.Mouth && pick != SocketPick.Outside)
+                     && (pick == SocketPick.Outside || (pick == SocketPick.None && Anims.Paused));
+
+        // Only a place picked on this screen has this one say where the two go on from: let go of for anything else, it goes after the clock of the two as it is.
+        Anims.Pause(stands, state.PickedHere && pick is SocketPick.Vagina or SocketPick.Anus);
+        return stands ? with : null;
+    }
+
+    /// <summary> Who of the user and this one is outside while an animation of theirs stands still, by name: whoever it has give, where that one can go into the other somewhere that can be picked, and
+    /// else the other one where they can. Null where it never stands still: its switch, adult content or intimate mode is off, one of the two takes no part, or there is nothing to pick between them.
+    /// With the gate held. </summary>
+    internal string? OutsideOf(string with, string gives)
+    {
+        var config = plugin.Configuration;
+        if (!config.Works || !config.AdultContent || !config.IntimateMode || !config.AnimPauses || plugin.Intimate == null)
+            return null;
+        if (LocalName.Length == 0 || Find(LocalName) is not { } own || Find(with) is not { } them || own.Runtime.NoAdult || them.Runtime.NoAdult)
+            return null;
+
+        var (first, second) = gives == them.Name ? (them, own) : (own, them);
+        return LinkEngine.MayPick(first.Runtime, second.Runtime) ? first.Name : LinkEngine.MayPick(second.Runtime, first.Runtime) ? second.Name : null;
+    }
+
+    /// <summary> A place is picked between the user and this one already: what the two begin now goes on there, and does not wait for one. With the gate held. </summary>
+    internal bool PlacePicked(string with)
+        => plugin.Intimate?.State is { Active: true, Socket.Pick: SocketPick.Vagina or SocketPick.Anus } state && Find(with) is { } them && ReferenceEquals(state.Partner, them.Runtime);
 
     // ---- rounds of others ----
 
@@ -1944,7 +2083,16 @@ internal sealed unsafe class Deformer
             {
                 var (one, two) = layer.Two;
                 if ((ReferenceEquals(one, member) && ReferenceEquals(two, other)) || (ReferenceEquals(one, other) && ReferenceEquals(two, member)))
-                    (layer.LastThrusts, layer.Coming) = ((round.Has & back!.Has & RoundWire.Has.Thrusts) != 0,Entwine.Anims.LastThrust.CueOf(round.Times, (round.Has & RoundWire.Has.Out) != 0));
+                {
+                    var both = round.Has & back!.Has;
+                    layer.TheyRest = (both & RoundWire.Has.Rests) != 0;
+                    // Standing still outside until a place is picked: once the first of the two says one was, it goes on here too. Where only one has said yet that it stands still, it stays as it is.
+                    if (round.Paused && back.Paused)
+                        layer.Pause(true);
+                    else if (round.Paused == back.Paused || round.Pick is SocketPick.Vagina or SocketPick.Anus || back.Pick is SocketPick.Vagina or SocketPick.Anus)
+                        layer.Pause(false);
+                    (layer.LastThrusts, layer.Coming) = ((both & RoundWire.Has.Thrusts) != 0, Entwine.Anims.LastThrust.CueOf(round.Times, (round.Has & RoundWire.Has.Out) != 0, layer.TheyRest));
+                }
             }
         }
 
@@ -2665,6 +2813,32 @@ internal sealed unsafe class Deformer
     /// <summary> What landed lately, newest last; older than half a second is gone. </summary>
     public IReadOnlyList<Mark> Marks => marks;
 
+    private readonly Sound.SoundLayer[] slapLayers = new Sound.SoundLayer[3];
+
+    /// <summary> How many slaps were heard, for the checks. </summary>
+    internal int SlapsHeard { get; private set; }
+
+    /// <summary> The smack of a slap, whoever gave it, from where it landed. </summary>
+    private void SlapSound(in ActLanded landed)
+    {
+        SlapsHeard++;
+        if (plugin.Sounds is not { } sounds)
+            return;
+
+        if (!sounds.UsesPack(Sound.SoundKind.Plap))
+        {
+            sounds.Play(Sound.SoundKind.Plap, landed.Strength, landed.World);
+            return;
+        }
+
+        var count = Sound.SoundRecipes.SlapHit(landed.Strength, slapLayers);
+        for (var i = 0; i < count; i++)
+            sounds.PlayLayer(slapLayers[i], landed.World);
+    }
+
+    /// <summary> Whether a hand of the one may slap this place on the other (<see cref="LinkEngine.MaySlap"/>). </summary>
+    public bool MaySlap(SceneMember actor, SceneMember target, SpotState spot, bool foot) => engine.MaySlap(actor.Runtime, target.Runtime, spot, foot);
+
     /// <summary> Whom a pet landed on lately, by name, for a companion to react: filled in the render hook, emptied on the game's main thread. </summary>
     public readonly System.Collections.Concurrent.ConcurrentQueue<string> Petted = new();
 
@@ -2841,7 +3015,7 @@ internal sealed unsafe class Deformer
                 continue;
 
             Acted?.Invoke(new LocalAct(act.Serial, hand.IsRight, act.Kind, target.Slot.ObjectIndex, target.Slot.GameObjectId, act.Spot.Setup.Name, OnFor(hand, act), act.Strength, act.Way, act.Pull,
-                target.Source == SetupSource.Pair, target.Runtime.Setup.Watched, act.Strokes, hand.Foot, ReferenceEquals(act.Target, hand.Owner), act.Spot.Adult));
+                target.Source == SetupSource.Pair, target.Runtime.Setup.Watched, act.Strokes, hand.Foot, ReferenceEquals(act.Target, hand.Owner), act.Spot.Adult || act.Kind == ActKind.Slap));
             return;
         }
     }

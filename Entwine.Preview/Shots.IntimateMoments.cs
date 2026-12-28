@@ -138,9 +138,11 @@ internal static partial class Shots
             return one;
         }
 
+        var shot = AtMoment(_ => { });
+        shot.Shot = true;
         var views = new List<(string Name, IntimateView View)>
         {
-            ("going", AtMoment(_ => { })), ("adjust", adjust), ("giver", giver), ("solo", solo), ("plain", AtMoment(_ => { }, friend: false)),
+            ("going", AtMoment(_ => { })), ("adjust", adjust), ("shot", shot), ("giver", giver), ("solo", solo), ("plain", AtMoment(_ => { }, friend: false)),
             ("lead-pressed", Lead(0.02f)), ("lead", Lead(0.45f)), ("lead-pull-out", pull), ("lead-end", Lead(0.95f)),
             ("pulse-1", Pulse(Climax.PulseAt[0] + 0.25f)), ("pulse-2", Pulse(Climax.PulseAt[1] + 0.4f)), ("pulse-4", Pulse(Climax.PulseAt[3] + 0.3f)), ("pulse-6", Pulse(Climax.PulseAt[5] + 0.7f)),
             ("after", after), ("again", again),
@@ -173,6 +175,7 @@ internal static partial class Shots
         view.Tools.SwitchSync = () => { picks.Add("sync"); view.Tools.SyncKeeps = !view.Tools.SyncKeeps; };
         view.Cum.Cum = () => picks.Add("cum");
         view.SetStay = on => picks.Add($"stay {on}");
+        view.SetShot = on => picks.Add($"shot {on}");
         view.Leave = () => picks.Add("leave");
         using var rig = new DeskRig(new IntimateWindow(view, () => true) { WindowName = "Entwine intimate###moments-clicks" }, new Vector2(200, 200), new Vector2(1000, 800));
         rig.Frames(40);
@@ -221,6 +224,20 @@ internal static partial class Shots
         view.Tools.LineUp.Offset = LineUpOffset.Zero;
         Same("shut with nothing moved it is off", menu.NudgesShown ? Pressed(menu.LineUpAt) : "not open", "adjust");
         Check("and gone", !view.Tools.LineUp.On && !menu.NudgesShown && rig.Size == whole);
+        var (shotAt, endAt) = (menu.ShotAt, menu.EndAt);
+        Same("the camera sign beside the cross is a good shot", Pressed(menu.ShotAt), "shot True");
+        rig.Frames(2);
+        Check("nothing moved for that", menu.ShotAt == shotAt && menu.EndAt == endAt && rig.Size == whole);
+        Same("and the usual camera again", Pressed(menu.ShotAt), "shot False");
+        view.Solo = true;
+        rig.Frames(2);
+        Same("alone just the same", Pressed(menu.ShotAt) + Pressed(menu.ShotAt), "shot Trueshot False");
+        view.Solo = false;
+        rig.Frames(2);
+        Check("with room between it and the cross, and nothing moved", menu.EndAt.X - menu.ShotAt.X > 20f && menu.EndAt.Y == menu.ShotAt.Y && rig.Size == whole);
+        view.ShotNote = "the game was patched";
+        Same("where it cannot be it does nothing", Pressed(menu.ShotAt), "");
+        view.ShotNote = string.Empty;
         Same("the cross asks first", Pressed(menu.EndAt), "");
         rig.Frames(20);
         Same("and then ends it", Pressed(menu.EndAt), "leave");

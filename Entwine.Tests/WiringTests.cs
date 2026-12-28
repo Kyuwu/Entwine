@@ -167,6 +167,7 @@ internal static class WiringTests
         var companions = Read("Companions/CompanionService.cs");
         t.Check("wiring: a companion that dances along stays where it is, does not turn its head to the user, and its pairs are told no new place of it",
             Regex.IsMatch(Body(companions, "private void Move("), @"var held = [^;]*AskedStay\(companion\);") && Regex.IsMatch(companions, @"GazeAtLocal = there &&[^;]*!AskedStay\(companion\)[^;]*;") && Regex.IsMatch(companions, @"if \(companion\.Pair == null && !companion\.With\.Away && !AskedStay\(companion\)\)\s*\{\s*var following"));
+        t.Check("wiring: one in an animation with the user does turn its head to them", !Regex.IsMatch(companions, @"GazeAtLocal = there &&[^;]*With\.On[^;]*;"));
         var (stands, posed) = (Body(companions, "private bool StandsWithYou("), Body(companions, "private void PosedWithYou("));
         t.Check("wiring: for an animation a companion is put as high as the user is drawn, in group pose too, and there wherever a tool has put the user",
             stands.IndexOf("with.Height(", StringComparison.Ordinal) is >= 0 and var high && high < stands.IndexOf("with.Step(", StringComparison.Ordinal)

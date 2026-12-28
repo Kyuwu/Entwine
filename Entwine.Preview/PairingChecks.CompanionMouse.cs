@@ -106,6 +106,29 @@ internal static partial class PairingChecks
         Check($"companion's hands: the cross on its chip takes it off, saved place and all ({lifted}); placed and lifted in the setup by something else, the hand follows ({there}, {left.Act == null})",
             lifted && there && left.Act == null && Its().Count == 0);
 
+        // The user walks off with a companion's hand on them: it is over, saved place and all. One of its setup that has not been there yet waits for them.
+        var stood = new Vector3(0f, 0f, 0.45f);
+        acts.PlayWith(name);
+        scene.Run(3);
+        var placed = Hold(shoulder, shift: true);
+        scene.Run(60);
+        placed &= Its().Count == 1 && saved.PinTo.Length > 0;
+        scene.Mira.Character.Place(stood + new Vector3(0f, 0f, 1.2f), 180f, 1f);
+        scene.Run(120);
+        var pulled = (Its().Count, saved.PinTo.Length, left.Act == null);
+        (saved.PinTo, saved.PinSpot) = (scene.Mira.Name, "Left shoulder");
+        scene.Run(5);
+        System.Threading.Thread.Sleep(2100);
+        scene.Run(5);
+        var waits = Its().Count == 1 && left.Act == null;
+        scene.Mira.Character.Place(stood, 180f, 1f);
+        scene.Run(120);
+        var found = On(shoulder);
+        (saved.PinTo, saved.PinSpot) = (string.Empty, string.Empty);
+        scene.Run(120);
+        Check($"companion's hands: the user walks off with its hand on them ({placed}) and it comes off for good, saved place and all ({pulled}); one from its setup that was not there yet waits for them ({waits}, {found})",
+            placed && pulled is (0, 0, true) && waits && found);
+
         acts.PlayWith(name);
         screen.MoveMouse(scene.At(shoulder.WorldPos));
         scene.Run(3);
