@@ -98,9 +98,8 @@ internal static class KissSolve
         return arched;
     }
 
-    /// <summary> The same for two whose answer of the step before is known, <paramref name="dt"/> seconds on. It goes on from that one, calmly where the choice hardly matters, until
-    /// another is clearly less forced: two large chests against each other leave two ways that are all but alike, and a breath would decide between them.
-    /// <paramref name="look"/> says which first guess is tried for that this time, below zero none; <paramref name="changed"/> that they go over to another way. </summary>
+    /// <summary> The same, going on from the answer of the step before, so a breath never flips between two ways that are nearly alike.
+    /// "look" is which first guess to try, below 0 for none; "changed" says that they go over to another way. </summary>
     public static (KissBend One, KissBend Two) GoOn(in KissBody one, in KissBody two, float gap, (KissBend One, KissBend Two) was, float dt, int look, out float left, out bool changed)
     {
         var still = 1f / (SettlesEasy * DeformMath.RadiansPerDegree * MathF.Sqrt(Math.Clamp(dt, 0.001f, 0.1f) / Settles));

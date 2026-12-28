@@ -227,10 +227,8 @@ internal sealed class PretendStage : IAnimStage
         : State == AnimState.Waiting ? $"Waiting for {With.First}"
         : now.Solo || With.Joins == AnimJoins.Alone ? now.Name : $"{now.Name} with {With.Name}";
 
-    /// <summary>
-    /// The animations out of the mods on this computer that may be seen in a picture: everyday ones by their names, and whose clips leave alone what an everyday one does. Nothing else is
-    /// drawn, whatever it is called. Reads the mods, and keeps the previews next to the program. Empty where there are no mods.
-    /// </summary>
+    /// <summary> The everyday animations out of the mods on this computer, for pictures. Anything that could be for adults is left out, whatever its name.
+    /// Only reads the mods. Empty where there are none. </summary>
     public static (AnimTile Tile, IReadOnlyList<PreviewClip> Clips)[] Everyday(string mods)
     {
         if (!Directory.Exists(mods))

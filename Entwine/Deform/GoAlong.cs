@@ -42,9 +42,8 @@ internal sealed partial class Member
     public float AlongStands;
     public bool AlongNoted;
 
-    /// <summary> Of how far its hips have gone this step, what each leg stood through where it stands, in the body's own space; and the turn that takes the body's line from the
-    /// hips up the back to where it was before the back leant behind the hips. What turns a leg about its hip later in the step, as thighs that open, goes by the two: a foot
-    /// that stands does not slide for it as the hips go to and fro. </summary>
+    /// <summary> How far the hips have gone this step for each leg that stands, and the turn that takes the back upright again, in the body's own space.
+    /// What opens the thighs later in the step goes by these, so a foot that stands does not slide. </summary>
     public readonly Vector3[] AlongStood = new Vector3[2];
     public Quaternion AlongLeant = Quaternion.Identity;
 
@@ -84,24 +83,19 @@ internal sealed partial class LinkEngine
     /// <summary> Of that, the share that goes by how much of the plug is in; the rest is by how far the two bodies press into each other. </summary>
     public const float AlongByEntry = 0.3f;
 
-    /// <summary> Of how far the two bodies press into each other as the pose has them, the body that takes it goes this much. With what the other gives back that stays under all
-    /// of it, and under it still where hips that spring go a little past: so the two skins meet on screen, and a body never backs off further than it is pushed. That holds
-    /// in every pose that is held, for the press always, and for the body whose plug it is always. The one thing past it is what a hit kicks a body on by whose skin the
-    /// other's does not press into: for a third of a second after that hit. </summary>
+    /// <summary> How much of the press between the two bodies the taker's hips give way to; the giver takes the rest.
+    /// Together they stay under all of it, so the two skins meet on screen and nobody backs off further than they are pushed. </summary>
     private const float AlongTakes = 0.7f;
 
     /// <summary> The body whose plug it is: how much of that press pushes its own hips back, and how far at the most, as its "Body reacts" comes and however far that is set. </summary>
     public const float AlongGives = 0.2f, AlongBackMost = 0.008f, AlongBackEver = 0.012f;
 
-    /// <summary> A stroke that lands on a body whose skin the other's only comes near, and does not press into, kicks its hips on for a moment: so that body bounces off the
-    /// hit too, where nothing pushes it. By this share of the most the hips go, for a hit as hard as they come whose skins come all the way together; less by how hard it is
-    /// and how near the two skins came, and nothing from where they are near no more. The body whose plug it is gets nothing of it: that one is pushed back by the press
-    /// alone, where the two skins meet. </summary>
+    /// <summary> A hit from a skin that only comes near still kicks the hips on for a moment, by at most this share of how far they go.
+    /// Less when the hit is softer or the skins are further apart, and nothing for the giver. </summary>
     public const float AlongBounce = 0.55f;
 
-    /// <summary> What a hit kicks with fades over the first of these times, in seconds, and the hips are asked on by it over the second: so it comes on softly and goes softly.
-    /// What is asked is at its top a thirtieth of a second after the hit is told; the hips, which follow as hips do, a good tenth of a second after that, and they are back
-    /// a third of a second after the hit. Sooner than that a bone of the body's own frame would jolt. </summary>
+    /// <summary> How fast a kick fades and how fast the hips take it up, in seconds, so it comes and goes softly.
+    /// The hips are furthest about a tenth of a second after the hit, and back after a third. </summary>
     private const float BounceFades = 0.05f, BounceComes = 0.025f;
 
     /// <summary> Two skins pressed this far into each other at a stroke's deepest, in metres on a body of usual size, kick nothing at all: all of it is the push. </summary>
@@ -167,18 +161,16 @@ internal sealed partial class LinkEngine
     /// two knees never are, do not turn the hips aside between them or hold them where they are. </summary>
     private const float KneeHolds = 0.75f;
 
-    /// <summary> A leg that stands may be this much longer or shorter than its knee makes it, as a share of its length: what the ankle and the sole give, and no more than a leg
-    /// is let be off its foot where it is bent to reach one. So straight legs swing from the foot with their hips, where a knee would have to fly out for a hair of length;
-    /// and two of them with one foot a little before the other do not hold the hips between them. </summary>
+    /// <summary> How much longer or shorter a standing leg may be than its knee makes it, as a share of its length: what the ankle and the sole give.
+    /// So straight legs can swing with the hips, without a knee flying out for a hair of length. </summary>
     private const float LegGives = 0.002f;
 
     /// <summary> The hips answer in the upright plane their stroke goes in, and not to a side of it, for a stroke this far off straight up or down, as the sine of that, and all of
     /// it from the second on. One that goes straight up has no such plane. And a leg whose line lies this little in that plane holds nothing there, all of it from the second. </summary>
     private const float UprightFrom = 0.17f, UprightTo = 0.42f, InPlaneFrom = 0.2f, InPlaneFull = 0.5f;
 
-    /// <summary> A leg hangs in the air with its knee, its ankle and its sole all this high over the ground its body's animation stands on, as a share of the leg, and all of it
-    /// from this. Unless it is one to stand or kneel on all the same, up on a thing: down under its hip by this much of straight down and all of it from this, and standing
-    /// stretched out this far of its length as well. </summary>
+    /// <summary> From these heights over the ground a leg counts as hanging in the air, as a share of its length.
+    /// Unless it is straight down under its hip or stretched out, as one that stands or kneels on a thing. </summary>
     private const float AirFrom = 0.25f, AirFull = 0.4f, UnderFrom = 0.7f, UnderFull = 0.85f, StretchedFrom = 0.8f, StretchedFull = 0.9f;
 
     /// <summary> A leg that stands is let grow no longer for the hips' sake than it is with its knee bent this little, in radians, and softly toward that; one the animation has
@@ -193,9 +185,8 @@ internal sealed partial class LinkEngine
     /// with the wrist this far below its shoulder, as a share of the arm, and all of it from this. </summary>
     private const float PlantedWithin = 0.06f, PlantedNoMore = 0.12f, PropsFrom = 0.2f, PropsFull = 0.4f;
 
-    /// <summary> Against what leans the back, hands on the ground are kept there for this long after the last hit or shiver, in seconds, so they are not let go between two
-    /// strokes. That comes on over the first of these times and goes over the second, softly both: a lean or a breath may have carried a hand off by then, and it is not to
-    /// jump back. A hit is in the back a tenth of a second after it lands, so by then the hands are held. </summary>
+    /// <summary> How long hands on the ground are kept there after the last hit, in seconds, and how softly that comes and goes.
+    /// So they are not let go between two strokes. </summary>
     private const float PlantedHolds = 1.2f, PlantedIn = 0.09f, PlantedOut = 0.4f;
 
     /// <summary> How long the back and shoulders come after the hips, and the head after them, in seconds; and how far each turns for it at the most, in degrees. </summary>
@@ -319,10 +310,8 @@ internal sealed partial class LinkEngine
     private static float AlongMostOf(Member member)
         => MathF.Min(AlongMost * Math.Clamp(member.Setup.ReactStrength, 0f, CharacterSetup.MaxReactStrength), AlongMostEver) * MathF.Max(member.Editor?.WorldPerModel ?? 1f, 1e-3f);
 
-    /// <summary> Where one socket's plug wants the hips of the two this step: the body it goes into along the way it comes, a little by how much of it is in and most by how far the two
-    /// bodies press into each other, and on for a moment by what a hit kicked it with where they do not; its own body a little back by that press. By the pose alone:
-    /// <paramref name="far"/> is how far the pose has the plug's base from the entrance, in metres. What it asks is added to what the two bodies' other plugs ask of them;
-    /// and what of it the pose alone asks, without the kick, is kept on the socket for while one of the two is not drawn. </summary>
+    /// <summary> How far one plug asks the hips of the two to go this step: the taker along with it, by how deep it is and how far the bodies press, plus the kick of a hit.
+    /// The giver goes back a little. "far" is how far the pose has the base from the entrance, in metres. </summary>
     private void WantAlong(SocketState socket, PlugState plug, PoseEditor editor, PoseEditor own, float far)
     {
         var e = socket.Enter;
@@ -413,9 +402,8 @@ internal sealed partial class LinkEngine
 
         var up = UnitOr(editor.DirectionToModel(Vector3.UnitY), Vector3.UnitY);
         var legs = member.Feet.Count == 2;
-        // How much of a draw for a pull-out is on, 0 to 1, for what the legs hold the hips to: by what is asked as well as by how far the hips are still drawn, so where a draw
-        // ends at once, as with the animation, they let go as softly as the hips come back. And by how far the hips have really gone alone, for what is kept in place: what is
-        // asked is there within a frame or two and the hips take a few more, and a hand put back by that would go before they do.
+        // How much of a pull-out is on for the legs, 0 to 1: by what is asked and by how far the hips are still drawn, so the legs let go softly.
+        // What is kept in place goes by the hips alone, or a hand would be put back before they move.
         var left = member.DrawEases ? member.DrawWent.Length() : 0f;
         left = float.IsFinite(left) ? left : 0f;
         var drawn = DeformMath.SmoothStep(0f, DrawnFull * metres, MathF.Max(member.DrawNow.Length(), left));
@@ -600,9 +588,8 @@ internal sealed partial class LinkEngine
         return true;
     }
 
-    /// <summary> How much a body's legs carry it at the least for its hips to draw back for a pull-out at all, and from how much on all the way: between, by as much more as they
-    /// carry it more. One that hardly stands on them, as somebody lying on the side with a knee a little under the hip, drew all of it from a hair over the least, and was slid along
-    /// the ground by that. </summary>
+    /// <summary> How much its legs have to carry a body before its hips draw back at all, and from where they do so fully.
+    /// Somebody who lies on their side would else be slid along the ground. </summary>
     private const float DrawsFrom = 0.25f, DrawsFull = 1f;
 
     /// <summary> Hips drawn by this much, in metres on a body of usual size, keep the legs and the hands in place in full; by less, by as much less. </summary>
@@ -611,9 +598,8 @@ internal sealed partial class LinkEngine
     /// <summary> How long what keeps hands and feet in place for a pull-out takes to come after how far the hips have gone, and each leg after what the pose says, in seconds. </summary>
     private const float DrawHoldTime = 0.2f, DrawFeetTime = 0.2f;
 
-    /// <summary> How far hips draw along the body's own back at the most, in metres on a body of usual size, softly toward that: along it the back cannot lean for the shoulders to
-    /// stay, and all of the body but hands and feet would go with the hips, as with somebody bent over who draws back along the back, or upright who has to go down for it. What is
-    /// left stays in, and the plug itself keeps it out of the skin (RestBefore). </summary>
+    /// <summary> How far hips may draw back along the body's own back, in metres. A back cannot lean that way, so the whole body would go with them.
+    /// What is left stays in, and the plug itself keeps out of the skin. </summary>
     private const float DrawAlongMost = 0.025f;
 
     /// <summary> How far a back gives in its own length at the most for what the hips draw along it, in metres on a body of usual size: it rounds, as a back does that draws the hips
@@ -633,11 +619,8 @@ internal sealed partial class LinkEngine
     /// <summary> For a pull-out the back leans from its lowest bone so the shoulders stay where they were, never further than this, in degrees, and softly toward that. </summary>
     private const float DrawBackTurn = 24f;
 
-    /// <summary> A pull-out, where the animation has it still in (<see cref="Member.DrawnWay"/>). Nobody is moved as a whole: one of the two draws the hips back by it, as far as
-    /// the legs let them, with feet, shoulders and hands where the animation has them (<see cref="WriteAlong"/>). The one who gives, if their legs carry them and the way is not down
-    /// into what they sit or lie on; else the one who takes, the other way; and where neither can, nobody. Out of a mouth the head of the one whose mouth it is leans back where the
-    /// one who gives cannot draw all of it, and that one's hips never draw: they would take nothing out of a mouth. Each draws by as much as its legs carry it, and along its own
-    /// back only as far as a back gives. What is then still in is kept out of the skin by the plug itself (RestBefore). Who it is stays for as long as it lasts. </summary>
+    /// <summary> A pull-out where the animation is still in. One of the two draws the hips back as far as the legs allow; feet, shoulders and hands stay.
+    /// The giver if they can, else the taker; out of a mouth the taker's head leans back. If neither can, nobody moves. </summary>
     private void DrawBack(List<Member> members, float dt)
     {
         foreach (var member in members)
@@ -906,10 +889,8 @@ internal sealed partial class LinkEngine
         return float.IsFinite(upright + across) && across >= LeansAcross && (upright >= LeansUpright ? rises >= -DrawsSteep : rises >= LeansLifts);
     }
 
-    /// <summary> The hips have drawn back and the shoulders are to stay where they were: <paramref name="off"/> from where the hips have carried them, in the body's own space. The
-    /// back leans that way from its lowest bone, across its own line, never further than <see cref="DrawBackTurn"/> degrees and softly toward that; and the neck turns back by as
-    /// much, so the face looks where it looked. Along its own line a back cannot lean: there it gives in its own length a little, each bone above the lowest its share, as behind
-    /// hips that go with a stroke, and so little is drawn along a back (<see cref="DrawAlongMost"/>). </summary>
+    /// <summary> Keeps the shoulders in place after the hips drew back by "off": the back leans from its lowest bone, softly up to a limit, and the neck turns back as much.
+    /// Along its own line a back only gives a little in length. </summary>
     private static void BackStays(PoseEditor editor, Vector3 off)
     {
         if (off.LengthSquared() < 1e-12f)
@@ -1022,9 +1003,8 @@ internal sealed partial class LinkEngine
         return carries > 0f ? carries * (1f - InAir(foot, up, kneels)) : 0f;
     }
 
-    /// <summary> How much a leg hangs in the air and carries nothing, 0 to 1. The ground is where the body's own animation stands: a foot one stands on has its sole there, a knee
-    /// one kneels on lies there. A leg with all of that well above it is held up, as of one who is carried or sits up on a thing with the legs apart: it goes with the body. But
-    /// a leg that is down under its hip, to stand on stretched out or to kneel on, stands or kneels on something all the same, as the legs of a body that was put up on a thing. </summary>
+    /// <summary> How much a leg hangs in the air and carries nothing, 0 to 1: its sole and knee are well above the ground its animation stands on.
+    /// A leg straight under its hip still counts as standing, as on a thing. </summary>
     private static float InAir(HandState foot, Vector3 up, float kneels)
     {
         var length = foot.Leg.Thigh + foot.Leg.Piece + foot.Leg.Shin;
@@ -1056,10 +1036,8 @@ internal sealed partial class LinkEngine
         return Vector3.Distance(midAt + Vector3.Transform(ankle - mid, shin), hip);
     }
 
-    /// <summary> The move of the hips as the legs that stay let it be, as near what was asked as that is. The hip over a leg on its knee goes round that knee, neither to it nor
-    /// from it. The hip over a leg that stands goes where it is asked and the knee gives, but for two things a knee cannot do. It does not go further from the foot than the knee
-    /// has left to straighten, softly, and never to where the knee is pulled straight. And over a leg that is locked it does not come nearer the foot: it goes round it instead,
-    /// forward and a little up. A leg that stands gives a hair of length at its ankle either way, and the hips stay in the upright plane of their stroke. </summary>
+    /// <summary> How far the hips can really go, as near to what was asked as the standing legs allow. Over a kneeling leg the hip goes round the knee.
+    /// A standing leg never pulls its knee straight, and a locked one swings about its foot. </summary>
     private Vector3 RoundLegs(Member member, Vector3 asked, Vector3 up)
     {
         Span<Vector3> hips = stackalloc Vector3[2];
@@ -1112,11 +1090,8 @@ internal sealed partial class LinkEngine
         if (!any)
             return asked;
 
-        // The move nearest the one asked that keeps each hip within that, by as much as its leg holds it: worked out a few times over, as a hip that goes round a knee or a
-        // foot goes on a bow and not on a line.
-        // The hips answer in the upright plane the stroke goes in, never to a side of it: two straight legs with one foot before the other would send them aside between
-        // them, as two knees that are not alike would. So each leg holds the hips back along what of its line lies in that plane. A stroke that goes straight up or down
-        // has no such plane, and there the legs hold them along their own lines.
+        // The nearest move that keeps each hip within reach of its leg, worked out a few times over, as hips go on a bow.
+        // Only in the upright plane of the stroke: two legs that are not alike would else push the hips aside.
         var aside = Vector3.Cross(asked, up);
         var (askedFar, asideFar) = (asked.Length(), aside.Length());
         var upright = askedFar > 1e-9f && asideFar > 1e-9f ? DeformMath.SmoothStep(UprightFrom, UprightTo, asideFar / askedFar) : 0f;
@@ -1229,9 +1204,8 @@ internal sealed partial class LinkEngine
     /// <summary> Scratch: a leg worked out to keep its foot (<see cref="KeepFoot"/>). </summary>
     private KissLeg keptLeg;
 
-    /// <summary> A leg whose hip has gone by <paramref name="shift"/> and whose ankle is at <paramref name="from"/> for it reaches for <paramref name="wanted"/> instead, as far as it does: the knee
-    /// bends for it, and the foot is put there as it lay. Gives where the ankle ends. <paramref name="based"/>: the leg as it is worked out for <paramref name="from"/>, put where it reaches
-    /// nothing further; with none it is left as it is, carried by its hip. </summary>
+    /// <summary> Has a leg reach for "wanted" after its hip went by "shift": the knee bends and the foot is put there as it lay. Gives where the ankle ends.
+    /// "based" is used where it reaches nothing further. </summary>
     private Vector3 KeepFoot(HandState foot, PoseEditor editor, Vector3 shift, Vector3 from, Vector3 wanted, float kneels, KissLeg? based)
     {
         if (!foot.Found || !foot.HasLeg || !float.IsFinite(wanted.X + wanted.Y + wanted.Z))
@@ -1322,10 +1296,8 @@ internal sealed partial class LinkEngine
         return AlongLegs(member, shift) ? shift : Vector3.Zero;
     }
 
-    /// <summary> Hands the pose has on the ground the body is on, and that nothing else has, stay there while the hips go: the arm bends from the shoulder as it has moved, and the hand
-    /// lies as it lay. A hand on a thing or on somebody is put where it belongs by what has it, later in the step. <paramref name="weight"/>: by how much of it, 0 to 1. </summary>
-    /// <param name="all"> By this much, 0 to 1, every hand that nothing else has stays, wherever it is: on the other one's body as on the ground. For hips that draw back for a
-    /// pull-out. </param>
+    /// <summary> Hands on the ground stay there while the hips go: the arm bends from the moved shoulder. Hands that something else holds are left to that.
+    /// "weight" is by how much, 0 to 1. "all" keeps every free hand in place, wherever it is, for a pull-out. </summary>
     private static void KeepHands(Member member, PoseEditor editor, Vector3 up, float weight = 1f, float all = 0f)
     {
         if (member.HugWeight > 0f || !(weight > 0f))
@@ -1406,10 +1378,8 @@ internal sealed partial class LinkEngine
         editor.MoveSubtree(hand.End, end.Pos, at, lies, includeSelf: true, exclude: BoneRef.None);
     }
 
-    /// <summary> Where the elbow and the wrist of an arm go for its hand to be at <paramref name="target"/> again after its body has carried the whole arm off. The elbow keeps the
-    /// side the pose has it on, which for an arm near straight no line to the hand's place can tell. An arm bends more for it as arms do. It is straightened no further than a
-    /// leg is, softly, as the last of an elbow's way is a snap as well. And one the pose has locked keeps its length and turns from the shoulder, its hand ending a little short
-    /// of the place or past it. False where the arm is not one to bend. </summary>
+    /// <summary> Where elbow and wrist go for a hand to be back at "target" after the body moved. The elbow keeps its side, and the arm is never pulled quite straight.
+    /// A locked arm turns from the shoulder and may end a little off. False where it cannot bend. </summary>
     private static bool ArmTo(Vector3 shoulder, Vector3 elbowWas, Vector3 wristWas, Vector3 target, out Vector3 elbow, out Vector3 wrist)
     {
         (elbow, wrist) = (elbowWas, wristWas);
@@ -1444,10 +1414,8 @@ internal sealed partial class LinkEngine
         return float.IsFinite(elbow.X + elbow.Y + elbow.Z + wrist.X + wrist.Y + wrist.Z);
     }
 
-    /// <summary> The back and the shoulders are still behind the hips by <paramref name="off"/>, in the body's own space. Across the spine the back leans that way from its lowest
-    /// bone, never further than <see cref="AlongBackTurn"/> degrees and softly toward that. Along the spine nothing can lean, as with a body bent over or lying that is pushed along
-    /// it: there the back takes it up in its own length, each bone above the lowest its share. So the shoulders are where the hips were a moment earlier and never off to a side of
-    /// that: an arm that reaches what its hand is on with the hips as the animation has them, and with the hips where they have gone, reaches it all the way between. </summary>
+    /// <summary> Lets the shoulders follow the hips a moment later, by "off": the back leans from its lowest bone, softly up to a limit.
+    /// Along the spine it cannot lean, so it gives in length. The shoulders never go off to a side. </summary>
     private static void BackBehind(PoseEditor editor, Vector3 off)
     {
         if (off.LengthSquared() < 1e-12f)
@@ -1495,9 +1463,8 @@ internal sealed partial class LinkEngine
             editor.MoveSubtree(upper, high.Pos, high.Pos + step, Quaternion.Identity, includeSelf: true, exclude: BoneRef.None);
     }
 
-    /// <summary> The head is still behind the shoulders by <paramref name="off"/>, in the body's own space: the neck turns for it about itself, with the head on it. Behind across the
-    /// neck's own line, the head leans that way. Behind along that line nothing can lean: there it nods about the body's <paramref name="side"/>, back while the shoulders are ahead
-    /// of it toward the crown, as a head does that is pushed from below. Never further than <see cref="AlongHeadTurn"/> degrees either way, and softly toward that. </summary>
+    /// <summary> Lets the head follow the shoulders a moment later, by "off": the neck leans, softly up to a limit.
+    /// Along the neck's own line it nods instead, as a head does that is pushed from below. </summary>
     private static void HeadBehind(PoseEditor editor, Vector3 off, Vector3 side)
     {
         if (off.LengthSquared() < 1e-12f)

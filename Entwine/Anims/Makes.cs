@@ -4,10 +4,8 @@ using System.Linq;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// Which makes are of one animation, by how they move. Names alone put another animation under a picture, or the two people of the same one the other way round: here every make is held
-/// against the one that is shown.
-/// </summary>
+/// <summary> Which makes belong to one animation, by how they move. Names alone can put another animation under a picture, or swap the two people,
+/// so every make is held against the one that is shown. </summary>
 internal static class Makes
 {
     /// <summary> Two clips this far apart, in metres a joint, are clearly not the same movement; the same one for a big man and for a small woman stays well under it. </summary>
@@ -16,10 +14,8 @@ internal static class Makes
     /// <summary> And this far when somebody else in it is this much further off. </summary>
     private const float Unlikely = 0.2f, Further = 0.4f;
 
-    /// <summary>
-    /// Who in <paramref name="make"/> is who in <paramref name="shown"/>: for each person shown the place of the one who moves like that. As they stand, unless another way fits clearly better.
-    /// Also how far they are apart that way.
-    /// </summary>
+    /// <summary> Who in "make" is who in "shown": for each person shown, the place of the one who moves like that, and how far they differ.
+    /// As they stand, unless another order fits clearly better. </summary>
     public static int[] Order(IReadOnlyList<ClipFacts> shown, IReadOnlyList<ClipFacts> make, out float[] off)
     {
         var count = shown.Count;

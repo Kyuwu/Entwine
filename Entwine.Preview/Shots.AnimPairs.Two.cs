@@ -157,9 +157,8 @@ internal static partial class Shots
         yield return new Wait(() => a.Layer.Rests && m.Layer.Rests && Third(static layer => layer.Rests), 14.0);
         var restAll = e.Came;
 
-        // Resting, the one whose plug is in goes on a little: the hips draw back and come in again, on each of the three screens, and on nobody else's body.
-        // Who that is, is said once, by the first one's own screen: it is that same body's hips on all three, and the other one's on none. And all three are at the same
-        // moment of the rest, by one clock beside them.
+        // While the two rest, the giver's hips move a little, back and in again: on all three screens, and on nobody else's body.
+        // The first one's own screen says who the giver is, and all three are at the same moment of the rest.
         var (backA, backM, backJ, backOther) = (0f, 0f, 0f, 0f);
         var firstGives = a.Own.Member.Runtime.Climax.Gives;
         var beside = System.Diagnostics.Stopwatch.StartNew();

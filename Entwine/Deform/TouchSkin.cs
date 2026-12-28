@@ -458,9 +458,8 @@ internal sealed class TouchSkin
     /// "facing" is the way the skin faces there, zero when none was found. </summary>
     public float Distance(Vector3 p, out Vector3 facing, int skip = 0) => Distance(p, out facing, out _, skip);
 
-    /// <summary> How deep a point lies under the skin in metres: below zero outside, and as deep as the skin is looked for (<see cref="Reach"/>) when none is near.
-    /// <see cref="Distance(Vector3, out Vector3, int)"/> goes by the planes of the points nearest by, which is right at the skin. Deep inside, those points mostly face another way
-    /// (a crease, the edge of an opening), and a point is as deep as the nearest of them is far. </summary>
+    /// <summary> How deep a point lies under the skin, in metres: below 0 outside, and Reach when no skin is near.
+    /// Deep inside it is the distance to the nearest point of the skin, as the points there face all ways. </summary>
     public float Under(Vector3 p, int skip = 0)
     {
         var off = Off(p, skip);
@@ -583,9 +582,8 @@ internal sealed class TouchSkin
         return float.IsFinite(at.X + at.Y + at.Z + one.X + one.Y + one.Z + two.X + two.Y + two.Z);
     }
 
-    /// <summary> How far the skin stands out before a point inside the body, along a way and no further than <paramref name="most"/>, in metres: the outermost of what is within
-    /// <paramref name="wide"/> to either side and <paramref name="high"/> above and below it, and a little beyond for less, so it never jumps as the body moves. What is of the head,
-    /// its hair and ears, does not count; nor does what hangs loose from the body, its tail and its skirt, where <paramref name="loose"/> is false. False with none there. </summary>
+    /// <summary> How far the skin stands out before a point inside the body along a way, in metres, within "wide" to the sides and "high" up and down. Fades at the edges.
+    /// Head, hair and ears never count; tail and skirt only when "loose". False when there is none. </summary>
     public bool StandsOut(Vector3 from, Vector3 way, Vector3 up, float wide, float high, float most, int skip, out float ahead, bool loose = true)
     {
         ahead = 0f;

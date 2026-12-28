@@ -5,12 +5,8 @@ using Entwine.Deform;
 
 namespace Entwine.Pairing;
 
-/// <summary>
-/// The user's side of an animation played with a pair: who asked whom, whether a yes covers it, which one is on and where it is, and when it is over. The rules only, by the clock it is given: what it
-/// says goes into the pair's live box (<see cref="AnimWire"/>), what it wants put or fetched is for <see cref="AnimBoxes"/>, and what is laid on the bodies is for whoever has it as
-/// <see cref="IAnimPairs"/>. With one pair at a time. On the game's main thread.
-/// <para> A question of a pair's never begins anything by itself: <see cref="Duet"/> comes about only by the user's own yes, or their own question once the pair plays it. </para>
-/// </summary>
+/// <summary> The rules of an animation played with a pair: who asked whom, whether a yes covers it, which one is on and when it is over. One pair at a time.
+/// A pair's question never begins anything by itself: that takes the user's own yes, or their own question. </summary>
 internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>? first = null) : IAnimPairs
 {
     /// <summary> From a yes to the beginning on both screens: time for the other one to hear of it. </summary>
@@ -607,11 +603,8 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
         Settle();
     }
 
-    /// <summary> It begins on this screen, or goes over from the one before. </summary>
-    /// <param name="mine"> The user asked for it, and they play it already; else the user said yes, and it is this screen that says when. </param>
-    /// <param name="atMine"> Where the user stands: whoever says yes to the first one goes to the other, and it stays there for the next ones. </param>
-    /// <param name="apart"> How the two are set apart in it: as whoever asked for it has them. </param>
-    /// <param name="host"> Where the one whose spot it is was put in it already. </param>
+    /// <summary> It begins on this screen, or goes over from the one before. "mine": the user asked for it and the pair plays it already.
+    /// "atMine": at the user's spot, which stays for the next ones. "apart" and "host" are how the two are set apart. </summary>
     private void Begin(Peer peer, ushort number, AnimParcel parcel, bool mine, bool atMine, bool adult, AnimBeat at, byte counted, bool lead, bool other, in LineUpOffset apart, in LineUpOffset host = default)
     {
         (turn, leads, swapped, Beat, Apart, Host) = (counted, lead, other, at, apart, host);

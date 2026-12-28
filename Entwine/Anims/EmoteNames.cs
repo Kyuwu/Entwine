@@ -36,10 +36,8 @@ internal readonly record struct EmoteId(AnimPlace Place, int Number, string Key)
 /// <summary> The emotes by the game's file for them, and by the names people write in their mods. Made from the game's own Emote sheet (7.4). </summary>
 internal static class EmoteNames
 {
-    /// <summary>
-    /// The animation, the emote's name, and its short commands where they differ from the name. A star: the game has no copy of it for women, who play the men's,
-    /// so a mod's file for a man (c0101) is everybody's.
-    /// </summary>
+    /// <summary> The animation, the emote's name, and its short commands where they differ. A star: women play the men's animation,
+    /// so a mod's file for a man (c0101) counts for everybody. </summary>
     private const string Table = """
         emote/amazed=Surprised;emote/angry=Angry;emote/angry_st=Furious;emote/blush=Blush;emote/bow=Bow;emote/cheer=Cheer;emote/clap=Clap;emote/comeon=Beckon
         emote/comfort=Comfort;emote/cry=Cry;emote/dance=Dance;emote/doubt=Doubt;emote/doze=Doze;emote/fume=Fume;emote/goodbye=Goodbye;emote/goodbye_st=Wave
@@ -182,10 +180,8 @@ internal static class EmoteNames
         return TryRead(bare + "_loop.pap", out race, out emote) || TryRead(bare + ".pap", out race, out emote);
     }
 
-    /// <summary>
-    /// The race code and the emote of a player's animation file, from its game path. False for everything that is no emote of the whole body: faces, walks,
-    /// fights, weapons, things carried, monsters, the way into or out of a pose, and the half-body copies the game plays while walking.
-    /// </summary>
+    /// <summary> The race code and the emote of a player's animation, from its game path. False for anything that is no emote of the whole body:
+    /// faces, walks, fights, weapons, monsters, and the way into or out of a pose. </summary>
     public static bool TryRead(string gamePath, out int race, out EmoteId emote)
     {
         (race, emote) = (0, default);

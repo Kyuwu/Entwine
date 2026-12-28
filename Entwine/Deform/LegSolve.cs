@@ -499,10 +499,8 @@ internal static class LegSolve
     /// <summary> How a leg is tried round the other one: so much further out to its own side, so much further up, in degrees; and how far the knee is bent then (none: as much as at either end). </summary>
     private static readonly float[] RoundOut = [0f, 8f, 16f, 26f, 36f], RoundUp = [0f, 20f, 40f], RoundBend = [-1f, 45f, 12f];
 
-    /// <summary> Where a leg goes next on its way to <paramref name="to"/>: straight there where the other leg is not between, going no <paramref name="deeper"/> into it anywhere; else by up to
-    /// two places first: forward on its own side and then over, to its side before that, or up on its own side and across from there. The way it is on is kept while it is good. </summary>
-    /// <param name="search"> Whether a new way is looked for when that one is not. </param>
-    /// <param name="blocked"> The other leg is between and there is no way round that was found. </param>
+    /// <summary> Where a leg goes next on its way to "to": straight there, or round the other leg by up to two places. It keeps a way that is still good.
+    /// "search": look for a new one if it is not. "blocked": the other leg is between and no way round was found. </summary>
     public static LegAngles WayRound(in LegFrame f, in LegAngles from, in LegAngles to, float deeper, ref LegWay way, bool search, out bool blocked)
     {
         blocked = false;

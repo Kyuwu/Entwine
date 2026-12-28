@@ -352,12 +352,8 @@ internal static class SoloTests
             alone.State.Watch is { Left: true, LeftSomebody: false } && two.State.Watch is { Left: true, LeftSomebody: true });
     }
 
-    /// <summary> Start again, pressed for a round left with somebody still in, is that round again: alone for the moment it takes to have them in it, then a round with them
-    /// as any other, over by itself once they are out. However they are in: without a break, with strokes that count as out for a part of each, two by turns, with a
-    /// climax pressed in that moment, or out for the blink of an eye as it is pressed. It waits for them as long as a round with them usually bears them out, and goes by who
-    /// is in, not by whom the watcher holds for the join. A round the user began themself is their own again, and so is one begun again that nobody came into for
-    /// longer than that. Left once more before it has them in it, it is still that round. And a Leave with no round on leaves nothing over from a round long ago,
-    /// but for somebody who is going in right then. </summary>
+    /// <summary> Start again goes on with the round the user left, as long as somebody is still in: alone for a moment, then a round with them as before.
+    /// It waits as long as a round usually waits. If nobody came in by then, it is a round of the user's own. </summary>
     private static void StartAgain(T t)
     {
         const float fps = 60f;

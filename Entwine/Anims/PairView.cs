@@ -34,10 +34,8 @@ internal readonly record struct AnimBed(Vector3 From, Vector3 To, Vector3 Head)
     }
 }
 
-/// <summary>
-/// How the people of a preview are looked at: from the side that shows them apart and from the front, and how much room they take over the time they move. Worked out once for a
-/// preview, in metres; whoever draws only has to make it fit. Those made to stand on spots of their own are put opposite each other here.
-/// </summary>
+/// <summary> How the people of a preview are looked at: from the side that shows them apart, and with room for all they do. Worked out once.
+/// Those made for spots of their own are put opposite each other here. </summary>
 internal sealed class PairView
 {
     private const int Moments = 12, Ways = 24;

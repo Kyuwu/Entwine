@@ -7,19 +7,12 @@ using Entwine.Cum;
 
 namespace Entwine.Anims;
 
-/// <summary> One bone at a moment of a <see cref="BoneMotion"/>. </summary>
-/// <param name="Unturned"> It is turned as it is at rest in the body's own skeleton, and <paramref name="Turn"/> says nothing. </param>
-/// <param name="Turn"> How it is turned from its parent. </param>
-/// <param name="Move"> How far it is from where it is at rest, in its parent's space, in metres on a body of <see cref="BoneMotion.Height"/>. </param>
+/// <summary> One bone at a moment of a movement: its turn from its parent, and how far it is from where it rests, in metres.
+/// "Unturned" means it is turned as at rest, and "Turn" says nothing. </summary>
 internal readonly record struct BoneTurn(bool Unturned, Quaternion Turn, Vector3 Move);
 
-/// <summary> The whole movement of one person's body in a few kilobytes, to send to a pair who does not have the mod: which bones, and for each a curve for how it is
-/// turned and, for the few that also shift, one for where it is.
-/// <para> Curves have as few points as keep every joint within a chosen distance (<see cref="Make"/>). Each bone's curve is fitted to where the bone has to point
-/// given how its parent came out, so what a parent is off is taken back by the next bone and does not add up towards the hands and feet. </para>
-/// <para> Hair, breasts, ears, weapons and what a body mod adds for physics are left out: those move by themselves. The helper bones in the elbow and
-/// the wrist are too: <see cref="ArmHelpers"/> has them follow from the arm. The tail and the skirt's own movement is in it, and left out only where it is too long to send with it
-/// (<see cref="AnimCast.Pack"/>): without it a skirt follows from the legs (<see cref="Hangs"/>), and a tail stands as it does at rest. </para> </summary>
+/// <summary> The whole movement of one body in a few kilobytes, to send to a pair without the mod: a curve for each bone's turn, and for its place where that moves.
+/// Each curve makes up for what the bone before it is off. Hair, breasts and helper bones are left out, as they follow by themselves. </summary>
 internal sealed class BoneMotion
 {
     private const byte Version = 1;
@@ -231,9 +224,8 @@ internal sealed class BoneMotion
     /// <summary> The error of the last <see cref="Make"/>, of all but the tail and the skirt. </summary>
     public Error Off { get; private set; }
 
-    /// <summary> Packs a clip. <paramref name="near"/> is how far off a joint may be, about, in metres. <paramref name="adult"/> also takes the bones only bodies for adult things have,
-    /// and <paramref name="hanging"/> the tail and the skirt. Null for a clip that is put on top of others, moves no body, or is longer than <paramref name="longest"/>; an <see cref="InvalidDataException"/> for a
-    /// movement that turns out to be damaged. </summary>
+    /// <summary> Packs a clip. "near" is about how far off a joint may be, in metres; "adult" and "hanging" also take those bones.
+    /// Null for a clip that moves no body or is longer than "longest". A damaged movement throws InvalidDataException. </summary>
     public static BoneMotion? Make(Clip clip, IClipTracks tracks, ClipBody body, float near = 0.001f, bool adult = true, bool hanging = true, float longest = LongestSeconds)
     {
         var hips = body.IndexOf("j_kosi");

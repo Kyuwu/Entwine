@@ -24,10 +24,8 @@ internal sealed class Bursts
     private readonly List<Burst> bursts = new();
     private readonly object gate = new();
 
-    /// <summary> A burst a moment from now. </summary>
-    /// <param name="feet"> The ground under it, or the middle of something that floats. </param>
-    /// <param name="high"> How far above that the hearts come from, in metres. </param>
-    /// <param name="going"> Drawn in instead of thrown out. </param>
+    /// <summary> A burst a moment from now. "feet" is the ground under it, or the middle of something that floats, and "high" how far above that the hearts come from, in metres.
+    /// "going": drawn in instead of thrown out. </summary>
     public void Add(Vector3 feet, float high, int hearts, bool rings, bool going, long inMs)
     {
         if (!float.IsFinite(feet.X) || !float.IsFinite(feet.Y) || !float.IsFinite(feet.Z))

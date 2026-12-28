@@ -4,9 +4,8 @@ using System.Numerics;
 
 namespace Entwine.Anims;
 
-/// <summary> Packs whole numbers that are mostly small into few bytes: an arithmetic coder that learns, for every kind of yes or no it writes, how likely the yes is.
-/// Movement leaves rows of small numbers with now and then a larger one, and a few hundred of them is all there is to learn from, so each likelihood
-/// moves fast at first and settles after a while. </summary>
+/// <summary> Packs whole numbers that are mostly small into few bytes: an arithmetic coder that learns how likely each kind of bit is.
+/// A movement has only a few hundred numbers to learn from, so it learns fast at first and settles later. </summary>
 internal sealed class NumberPacker
 {
     /// <summary> The likelihoods of one kind of number: how many bits it takes, given how large the ones before it were, then its first bit and its sign. </summary>

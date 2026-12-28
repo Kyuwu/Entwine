@@ -819,9 +819,8 @@ internal sealed class IntimateState
                || ((times.Phase == IntimatePhase.Build || (times.Phase == IntimatePhase.Flow && times.Leading)) && times.StageLength - times.StageTime <= PullOutLead);
     }
 
-    /// <summary> True while the plug stays out of the body it is with: Outside is picked, or it is pulled out for the climax. An animation that stands still with nothing
-    /// picked yet keeps nothing out: there it is where the animation has it. </summary>
-    /// <remarks> Outside is a pick among the vagina and the anus: beside a mouth, where the row does not show, it holds nothing out, unless the animation stands still for it. </remarks>
+    /// <summary> True while the plug is kept out: Outside is picked, or it is pulled out for the climax. An animation that waits for a pick keeps nothing out.
+    /// Beside a mouth Outside does nothing, as the menu does not show it there, unless the animation stands still. </summary>
     public bool KeepsOut(long now) => Active && ((Socket.Pick == SocketPick.Outside && (Paused || !Sockets.Mouth)) || PulledOut(now));
 
     /// <summary> The user pressed a socket of the menu's row. </summary>
@@ -1075,9 +1074,8 @@ internal sealed partial class LinkEngine
         return false;
     }
 
-    /// <summary> How deep a plug is for who is in whom: without what its owner's hips draw back while the two rest (<see cref="RestThrust"/>). That small movement is the giver's
-    /// own, so it takes nothing out and never changes who gives: where each is in the other, the lead would else pass to and fro with every turn of it. What is out stays out,
-    /// and a tongue is none of what the hips move. </summary>
+    /// <summary> How deep a plug counts for who is in whom, without what the giver's hips draw back while the two rest.
+    /// Else that small movement could pass the lead to and fro where each is in the other. </summary>
     private static float RestedDepth(EnterState e, PlugState plug)
         => e.Depth > 0f && !plug.IsTongue && plug.Owner.React.RestBack is > 0f and var back && float.IsFinite(back) ? e.Depth + back : e.Depth;
 }

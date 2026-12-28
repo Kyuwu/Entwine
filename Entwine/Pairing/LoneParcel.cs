@@ -48,11 +48,8 @@ internal sealed class CoupleParcel : IShownParcel
     }
 }
 
-/// <summary>
-/// An animation for one, as the pairs who see the user play it get it: the movement, the way into it, and which faces, sounds and effects belong to it (<see cref="AnimExtras"/>). Not its title, nor which
-/// mod it is from. It is laid on the body of whoever sent it, and on nobody else.
-/// <para> Bytes: 0 version; 1 bits: 1 for adults; two bytes, how many the movement has; two, how many the way in has, 0 for none; the movement; the way in; what comes with them. </para>
-/// </summary>
+/// <summary> An animation for one, as the pairs who see it get it: its movement, the way into it and what comes with them, but never its title or mod.
+/// Bytes: version, bits (1 for adults), two lengths of two bytes, the movement, the way in, then AnimExtras. Only for the sender's body. </summary>
 internal sealed class LoneParcel : IShownParcel
 {
     private const byte Version = 1, AdultBit = 1;

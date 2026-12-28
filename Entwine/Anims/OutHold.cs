@@ -2,10 +2,8 @@ using System;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// An animation that stands still at the moment where the one who gives is just out (<see cref="OutMoment"/>), until a place is picked: it says which moment is shown, and once it lets go it takes its time to come
-/// to the animation's pace. Standing still the two sway a little, or they would be statues. Pure arithmetic.
-/// </summary>
+/// <summary> Holds an animation still at the moment the giver is just out, until a place is picked, and then lets it come softly to its pace.
+/// The two sway a little meanwhile, or they would look like statues. </summary>
 internal sealed class OutHold
 {
     /// <summary> How far on and back the moment sways, in the animation's own seconds, how long that takes, and how long until it does so fully, in seconds. </summary>

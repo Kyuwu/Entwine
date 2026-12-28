@@ -136,9 +136,8 @@ internal readonly record struct AnimKind(AnimFolder Folder, AnimWays Ways, bool 
         static float Down(Vector3 from, Vector3 to) => (from.Y - to.Y) / MathF.Max(Vector3.Distance(from, to), 1e-4f);
     }
 
-    /// <summary> By where their chests are turned, while they are close: at each other, or both the same way with one behind the other. What changes, is far apart, goes side by side, back to back
-    /// or head to foot is neither. One can be much larger, or up on their knees behind the other, so only what is between them over the floor counts; but not for a head at the other's hips,
-    /// unless both stand (<paramref name="stand"/>). </summary>
+    /// <summary> Face to face or one behind the other, by where their chests are turned while they are close. Neither when that changes, or side by side.
+    /// Counts only the distance over the floor, as one can be much larger or on their knees. </summary>
     private static AnimWays Two(PreviewClip one, PreviewClip two, bool stand)
     {
         Span<Vector3> a = stackalloc Vector3[PreviewClip.Joints], b = stackalloc Vector3[PreviewClip.Joints];

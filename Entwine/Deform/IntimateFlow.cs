@@ -282,9 +282,8 @@ internal static class Climax
     }
 }
 
-/// <summary> What the two share of the flow: which change it is, the pace, and the climax if one is on, as milliseconds until its build-up begins (below 0: since it began). RisingIn: the sender's longer build-up is stepping the pace up, and presses Climax in this many milliseconds; 0 for none.
-/// SaysRock: the sender says whether their own hips rock by themselves where it is they who give (since 1.9.2); Rocks: that they do. Rests: after the climax an animation of the tab rests on the
-/// sender's screen until the two go again (since 1.10.0); one that says nothing of it lets it go on. Paused: their animation stands still outside until a place is picked (since 1.10.0). </summary>
+/// <summary> What the two share: the number of the change, the pace, and the climax in milliseconds until its build-up (below 0: since). RisingIn: until a longer build-up presses Climax.
+/// SaysRock and Rocks: their hips rock by themselves (1.9.2). Rests and Paused: their animation rests after the climax, or waits for a pick (1.10.0). </summary>
 internal readonly record struct IntimateShared(ushort Rev, byte Step, bool HasClimax, int ClimaxIn, bool Mine = false, SocketPick Socket = SocketPick.None, ushort SocketRev = 0,
     byte SyncNumber = 0, int SyncAgo = 0, bool KnowsSync = false, bool KnowsLineUp = false, bool KnowsMorePaces = false, int RisingIn = 0,
     bool KnowsFinish = false, bool PullOut = false, FinishAim Aim = FinishAim.Auto, bool SaysRock = false, bool Rocks = false, bool Rests = false,
@@ -561,9 +560,8 @@ internal sealed class IntimateFlow
     }
 }
 
-/// <summary> What the engine's state says of the user's own body this frame, as far as intimate mode goes. OwnHere: it is drawn. HandAt: the user's own hand strokes or plays at a place
-/// of theirs. MayAlone: nothing keeps them from being in it alone, as a fight or a body kept out of it that they touch. </summary>
-/// <param name="AtOnce"> The two are in an animation that stands still until one of them picks a place: the round is on from its first moment, though nothing is in yet. </param>
+/// <summary> What this frame says of the user's body for intimate mode. OwnHere: it is drawn. HandAt: their own hand plays at a place of theirs. MayAlone: a round alone is possible.
+/// "AtOnce": they are in an animation that waits for a pick, so the round is on though nothing is in yet. </summary>
 internal readonly record struct IntimateSeen(bool In, object? Partner, bool PartnerHere, bool Loop, bool Allowed, bool OwnHere = true, bool HandAt = false, bool MayAlone = true, bool AtOnce = false);
 
 /// <summary> Tells when intimate mode begins and ends, from what the engine sees frame by frame. </summary>
@@ -635,9 +633,8 @@ internal sealed class IntimateWatch
         outFor = 0f;
     }
 
-    /// <summary> The user presses Start: on from now, alone until something goes in. False where something keeps them from it, or it is on already. Pressed for a round
-    /// they left with somebody still in ("Start again"), it is that round again once it has them in it: a round with them as any other, and none of the user's own,
-    /// unless the one they left was. See <see cref="StepAlone"/>. </summary>
+    /// <summary> The user presses Start: on from now, alone until something goes in. False when something is in the way or it is on already.
+    /// For a round they left with somebody still in, it is that round again (see StepAlone). </summary>
     public bool Begin()
     {
         var back = left && LeftSomebody && !leftOwn;
@@ -839,9 +836,8 @@ internal sealed class IntimateWatch
         var coming = phase is IntimatePhase.Build or IntimatePhase.Climax;
         var joins = Joins(seen, dt);
 
-        // Begun again for a round left with somebody in: it is that round again until nobody has been in for EndAfter, the time a round with them usually bears them
-        // out. That goes by anybody being in, whoever of two is the deeper one, and is not counted while a climax goes on; however long it then takes to have them in
-        // it. With nobody in for longer than that, whoever comes in comes later, and joins a round that stays the user's.
+        // Started again after leaving a round with somebody in: it stays that round until nobody has been in for EndAfter, not counted during a climax.
+        // Whoever comes in after that joins a round that is the user's own.
         if (again)
         {
             var anybody = seen.In && seen.Partner != null && seen.PartnerHere;
@@ -904,9 +900,8 @@ internal static class IntimateWire
     /// <summary> Where in its loop the sender's own animation is (0 to 255 for once round) and how long the loop is in hundredths of a second; 0 for no loop. </summary>
     public readonly record struct Loop(byte Phase, ushort Hundredths);
 
-    // Reserved, written as zero and not read: bytes 9 and 15, and bits 32 and 128 of byte 5. Earlier dev builds read a cum look from those bytes and
-    // from byte 29 when bit 32 was set, so bit 32 stays clear for good. Byte 28 is the finish (1.8): bit 1 for a pull-out, the aim above it; read only with bit 64 of byte 5.
-    // Byte 29 is the hips (1.9.2): 1 still, 2 rocking, by the sender's own switch. Every Entwine before wrote 0 there and read nothing from it.
+    // Bytes 9 and 15 and bits 32 and 128 of byte 5 stay 0: old dev builds read a cum look there. Byte 28 (1.8): bit 1 for a pull-out, the aim above it, only with bit 64 of byte 5.
+    // Byte 29 (1.9.2): the hips, 1 still, 2 rocking. Older ones write 0 there and do not read it.
     public static void Write(Span<byte> record, Says says, in IntimateShared flow, Loop loop)
     {
         record[..Bytes].Clear();

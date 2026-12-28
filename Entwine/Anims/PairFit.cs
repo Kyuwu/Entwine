@@ -3,11 +3,8 @@ using System.Numerics;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// How two people of an animation are to each other when both stand on the same spot, as they do in the game: metres, on average over the time they play.
-/// <paramref name="Gap"/> is the least there is between any bone of one and any of the other, <paramref name="Trunk"/> that between their trunks, <paramref name="Same"/> how far each
-/// joint is from the other one's same joint. <paramref name="Lead"/> says who gives: above 0 the first, and the further from 0 the surer.
-/// </summary>
+/// <summary> How two people of an animation are to each other on one spot, in metres on average: the least distance between them, between their trunks,
+/// and between the same joints. "Lead" says who gives: above 0 the first, and the further from 0 the surer. </summary>
 internal readonly record struct PairFit(float Gap, float Trunk, float Same, float Lead)
 {
     private const int Moments = 24, PerBone = 5, TrunkBones = 3;
@@ -33,10 +30,8 @@ internal readonly record struct PairFit(float Gap, float Trunk, float Same, floa
         return times >= 2f && MathF.Abs(more - times * less) < 0.02f * less;
     }
 
-    /// <summary>
-    /// How sure it is that the one <see cref="Lead"/> points to gives, 0.5 to 1. The weights come from 191 animations whose mods say who gives. Tried on mods that were left out
-    /// of the sum they were right for about 165 of the 191, and for 131 of the 141 they gave 0.7 or more. It is about animations for adults, and says nothing about who holds whom in a hug.
-    /// </summary>
+    /// <summary> How sure it is that the one "Lead" points to gives, 0.5 to 1. Learned from 191 animations whose mods say who gives: right for about 165,
+    /// and for 131 of the 141 it gave 0.7 or more. Only for adult ones: it cannot tell who holds whom in a hug. </summary>
     public float LeadSure => 1f / (1f + MathF.Exp(-MathF.Abs(Lead)));
 
     public static PairFit Of(PreviewClip a, PreviewClip b, ClipFacts factsA, ClipFacts factsB)

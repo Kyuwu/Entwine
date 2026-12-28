@@ -11,10 +11,8 @@ namespace Entwine.Pairing;
 /// <param name="Everyday"> From somebody of whom nothing for adults is shown, whatever the user has on. </param>
 internal sealed record LoneHeard(AnimPal Pal, ushort Number, LoneParcel Parcel, AnimBeat Beat, bool MayWalk = false, bool Everyday = false);
 
-/// <summary> What two pairs in sight play together right now, as both of them say: whole and read. </summary>
-/// <param name="Host"> Where this one stands it is played, and the <paramref name="Guest"/> is only drawn there. </param>
-/// <param name="HostPart"> Which of the two movements the host has, 0 or 1. </param>
-/// <param name="Off"> Where the host was put by hand, against where the animation has them (<see cref="Anims.AnimApart.Host"/>). </param>
+/// <summary> What two pairs in sight play together, as both of them say. It is played at the Host's spot, and the Guest is only drawn there.
+/// "HostPart" is the host's movement, 0 or 1. "Off" is how far the host was moved by hand. </summary>
 internal sealed record DuoHeard(AnimPal Host, AnimPal Guest, uint Couple, int HostPart, AnimParcel Parcel, AnimBeat Beat, LineUpOffset Apart, bool MayWalk = false, LineUpOffset Off = default);
 
 /// <summary> The seam between what goes over the mailbox and what is laid on bodies, for what somebody plays alone. On the game's main thread. </summary>
@@ -48,11 +46,8 @@ internal interface ILonePairs
     bool StillOn(uint couple);
 }
 
-/// <summary>
-/// What the user plays alone goes to every pair in sight, and what they play comes here. Nobody is asked, as it only ever moves the body of whoever plays it. The movement lies in boxes of its own for
-/// each pair, and the live box says that it is there and how far it is: once that says nothing of it any more, it is over. Called on the game's thread, but for <see cref="RoundAsync"/>.
-/// What two play together goes the same way to the pairs of each who only watch. Each of the two says it of themself, and it is only shown to who hears it of both.
-/// </summary>
+/// <summary> Sends what the user plays alone to every pair in sight, and shows what they play here, each only on their own body.
+/// It is over once the live box no longer says it. What two play goes the same way, and shows only to who hears it of both. </summary>
 internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
 {
     /// <summary> Whoever clicks through dances sends the one they stay with: it goes out once it has been on for so long. And the least time between two looks for a pair's. </summary>
@@ -194,9 +189,8 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
             return peers.TryGetValue(identity, out var peer) && peer.Sees;
     }
 
-    /// <summary> Every look around: who the user is, and which of their pairs in sight know of this, the nearest first. </summary>
-    /// <param name="two"> Those of them who know of what two play together too. </param>
-    /// <param name="everyday"> Those with whom nothing for adults goes either way. </param>
+    /// <summary> Every look around: who the user is, and which of their pairs in sight know of this, the nearest first.
+    /// "two": those who also know of what two play together. "everyday": those with whom nothing for adults goes either way. </summary>
     public void See(string identity, byte[] key, IReadOnlyList<(AnimPal Pal, PairLink Link)> pals, IReadOnlySet<string>? two = null, IReadOnlySet<string>? everyday = null)
     {
         lock (gate)

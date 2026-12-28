@@ -5,17 +5,8 @@ using Entwine.Deform;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// The last thrust of an animation toward a climax: a stroke of its own is let run so that it is in deep just as the climax begins. It goes there from where it is, at about its own pace and
-/// slower as it comes to be there, with no way back to take a run and no stop on the way; there it stays, pressing in with each pulse, and rests there afterwards until the two go on:
-/// not standing, but going on a little, in and back by what it eased back between the pulses (<see cref="Rocks"/>).
-/// Rather than hurry it is there a moment late. With a pull-out it comes to rest where it is least deep. It only says which moment of the animation is shown, so whatever the animator made is what is seen. When a stroke is deep it learns from how deep the pose
-/// has the plug, frame by frame (<see cref="DepthOf"/>); where there are no strokes the animation goes on as it is. Pure arithmetic.
-/// <para> How deep a plug is, is no clean curve: held still it goes on settling by some millimetres, many a stroke dips at its deep end, and a plug that is all the way in or all the way out reads the
-/// same for a while. So a turn counts by how far the strokes go, an end is the middle of where it stayed, and on its last way it goes by what it sees rather than by what it expected. </para>
-/// <para> No two strokes are spaced quite alike either, but an animation that goes round does the same again: where one is known to, the ends of its strokes are those of the round before, and
-/// only where it is not are they reckoned from how long a stroke takes. Whatever it still learns on the way, the moment shown goes there softly and never in a frame. </para>
-/// </summary>
+/// <summary> The last thrust of an animation: one of its own strokes is timed so that it is deepest just as the climax begins. It stays there, presses in with each pulse,
+/// and rests until the two go on. A pull-out rests where it is least deep. It only picks the moment to show, and learns the strokes from the plug's depth. </summary>
 internal sealed class LastThrust
 {
     /// <summary> A turn of a stroke counts once it goes the other way by this much, in metres, and by this share of how far the strokes go. What is within <see cref="Flat"/> of an end is that end.
@@ -29,10 +20,8 @@ internal sealed class LastThrust
     /// <summary> Held in deep it is this share of a stroke less deep between the pulses, at the least and at the most, in metres (<see cref="InAndOut.Press"/>). </summary>
     private const float PressShare = 0.12f, PressLeast = 0.005f, PressMost = InAndOut.Press;
 
-    /// <summary> Held in deep and not yet as deep as its strokes went, it goes on for this long at the most, this far past where it was to be as a share of a stroke, and by so much of the
-    /// animation's pace only while the moment shown is within <see cref="SeeksNear"/> of its seconds (at pace 1) of where it is to be: that follows softly, so it comes to about half the pace. After that long it has to be deep, and may fail to be for <see cref="MissedFor"/> before the
-    /// animation goes on instead. In seconds. It only goes on while that takes it deeper: by <see cref="GainsShare"/> of what a stroke gains on its way in, over the last
-    /// <see cref="GainsOver"/> of the animation's seconds. </summary>
+    /// <summary> Held in deep but not as deep as its strokes went, it may go on this long, this far and this fast, while that takes it deeper.
+    /// If it is still not deep after that, the animation goes on instead. Times in seconds. </summary>
     private const float SeeksFor = 0.6f, SeeksPast = 0.5f, SeeksFast = 1f, Arrives = 0.5f, MissedFor = 0.25f;
     private const double SeeksNear = 0.05, GainsOver = 0.03;
     private const float GainsShare = 0.25f;
@@ -41,19 +30,12 @@ internal sealed class LastThrust
     /// it may still wait for a stroke that fits better; pulled out, until this long before the plug is kept out. Pulled out it is there a breath before the climax. With less than <see cref="LeastFor"/> left there is none. </summary>
     private const float TakesStrokes = 2f, TakesLeast = 1f, TakesMost = InAndOut.LastFor, WaitsStrokes = 1f, WaitsLeast = 0.6f, WaitsMost = 1.2f, OutBefore = 0.25f, Breath = 0.18f, LeastFor = 0.35f;
 
-    /// <summary> How far it has to go to an end of a stroke, against what the animation would go by itself in the time that is left. It begins at its own pace and ends at rest, so with
-    /// <see cref="Sweet"/> it is as fast as the animation for most of the way and nowhere faster than a fifth more: one that is still above that is waited for. Down to <see cref="Slow"/>
-    /// it is a slower stroke; below that it is there sooner, as though it were <see cref="Early"/>, and waits. Above <see cref="Sweet"/> a stroke that ends at rest would have to be
-    /// faster on the way than the animation is, so where it is in deep it does not come to rest first: the further, the more of its pace it still has as it is there (the hips are
-    /// at rest at a deep end anyhow), all of it at <see cref="Quick"/>, so that it is at its fastest about a fifth faster all along; past the deep end it comes to rest softly
-    /// (<see cref="ComesToRest"/>). Further than that, up to <see cref="Hurried"/> and only where there is nothing else, it does not hurry but is there late, into the climax. And with no end of a stroke in reach, the one just behind, if that is no further than
-    /// this share of the way. A way out for a pull-out always ends at rest, and may be quicker. </summary>
+    /// <summary> How far it still has to go, against how far the animation would go in the time left. Around "Sweet" it arrives in time at its own pace; below "Slow" it is early and waits.
+    /// Up to "Quick" it arrives with some pace left; up to "Hurried" it comes late rather than rush. "BackNear": how far back the stroke just behind may be. </summary>
     private const double Sweet = 0.88, Slow = 0.4, Quick = 1.15, Early = 0.6, Hurried = 1.5, BackNear = 0.35;
 
-    /// <summary> Whatever makes the moment it is to show another (a stroke that turns sooner, a deep end that is elsewhere, the other end asked for), it goes there as a weight on a spring that
-    /// does not swing: so stiff, in 1/s, which is nine tenths of the way in a fifth of a second. Against where it is to be it never picks up speed faster than <see cref="Quickens"/>,
-    /// in the animation's seconds a second each second, and never loses it faster than <see cref="Brakes"/>: where it was going fast and is to be somewhere else all at once, it
-    /// slows down over a few frames and not in one, less quickly than a pulse of the climax moves it. </summary>
+    /// <summary> When the moment to show changes, it goes there like a weight on a spring that does not swing, this stiff (1/s).
+    /// It never picks up or loses speed faster than this, in animation seconds per second, each second. </summary>
     private const double Follows = 20.0, Quickens = 10.0, Brakes = 15.0;
 
     /// <summary> Where it goes back to an end of a stroke it has passed, it takes this many seconds over that, and waits there if there is time left; with less than that left it
@@ -64,14 +46,11 @@ internal sealed class LastThrust
     /// second of the animation past the deep end at its full pace, where the hips hardly move, and back there within a quarter of a second. </summary>
     private const double ComesToRest = 12.0;
 
-    /// <summary> The clock never goes back or on faster than this in a frame, against time: a net under all of it, far above what any of it asks for. Where the climax came before it was there,
-    /// and where it has to make up for something all at once (<see cref="calm"/>), it goes there no faster than this against the animation's pace, and it has caught up once it is
-    /// within <see cref="CalmWithin"/> of the animation's seconds. </summary>
+    /// <summary> The fastest the clock may go back and on, as a safety net, and the fastest while it still has to arrive or catch up, against the animation's pace.
+    /// It has caught up once it is within "CalmWithin" seconds. </summary>
     private const double BackFastest = 2.5, OnFastest = 8.0, ArrivesFast = 1.25, CalmWithin = 0.01;
 
-    /// <summary> It landed once the moment shown is within this of where it is held, in the animation's seconds, and within what it sways by there. On its last way in it is past its deep
-    /// end once it reads less deep than it was by this share of how far the strokes go, and by <see cref="Turns"/> at the least, for this long in seconds: it comes in slowly there, and how
-    /// deep the pose has it is the same at any pace, so it takes far less than a turn of a stroke at speed does. </summary>
+    /// <summary> It has landed once the moment shown is within this of where it is held, in the animation's seconds. </summary>
     private const double LandsWithin = 0.004;
     private const float FellFor = 0.05f, PastShare = 0.05f;
 
@@ -84,14 +63,8 @@ internal sealed class LastThrust
     /// the stroke's way. </summary>
     private const double Alive = 0.25, AliveLeast = 0.03, AliveOut = 0.1;
 
-    /// <summary> While the two rest it goes on a little: in all the way and back again, by as much as it eased back between the pulses of the climax at the most, so by about a
-    /// centimetre of a long stroke and half of that of a short one (<see cref="Press"/>). One of these takes about <see cref="RocksEvery"/> seconds, no two are quite alike, and it
-    /// stays a little longer where it is deep (<see cref="RocksLingers"/>). That comes in over <see cref="RocksIn"/> seconds as the climax is over. On the animation's clock it may
-    /// go back further than between the pulses, up to <see cref="RocksMost"/> of the stroke's way, and by <see cref="RocksUnknown"/> of it where it was not seen how the plug came in:
-    /// how far that is, is then seen by the plug itself. Whatever it was reckoned to be, once it is less deep by it than between the pulses it goes back less far from then on
-    /// (<see cref="Learns"/>): by what it is where it was in all the way last, which counts while it is within <see cref="RocksInAt"/> of that. Never by more than
-    /// <see cref="RocksLessFast"/> of it in a frame, as a plug may read as elsewhere for a frame or two; and what it gave up for that it takes back, by <see cref="RocksMore"/>
-    /// each time it went back and was less deep by under <see cref="RocksShort"/> of what it may be for how far back that was. </summary>
+    /// <summary> How it goes on a little while the two rest: how long one takes, how long it stays in, how far back it may go, and how it corrects that by the plug's real depth.
+    /// About one centimetre of a long stroke, and half of that of a short one. </summary>
     private const double RocksEvery = 2.4, RocksLingers = 0.3, RocksMost = 0.45, RocksUnknown = 0.25, RocksInAt = 0.1, RocksLessFast = 0.05, RocksMore = 1.15;
     private const float RocksIn = 1.5f, RocksShort = 0.6f;
 
@@ -258,9 +231,8 @@ internal sealed class LastThrust
     /// <summary> In this frame it is in as deep as it goes and held there: that is where its stroke ends, though the hips may press on into the climax. </summary>
     public bool Lands { get; private set; }
 
-    /// <summary> How near the climax of a round is, by its times. It is on until the two go on, as they rest where it ended until then; pulled out, the plug stays out as long
-    /// (<see cref="IntimateState.PulledOut"/>). </summary>
-    /// <param name="rests"> False for two whose own screens let the animation go on by itself after the climax, as an Entwine from before 1.10.0 does. </param>
+    /// <summary> How near the climax of a round is, by its times. It stays on while the two rest, and as long as the plug is pulled out.
+    /// "rests" is false when their screens go on by themselves after the climax, as before 1.10.0. </summary>
     public static StrokeCue CueOf(in IntimateTimes times, bool pullOut, bool rests = true)
     {
         var after = (pullOut || rests) && times.Phase == IntimatePhase.After;
@@ -268,10 +240,8 @@ internal sealed class LastThrust
             after || times.Phase == IntimatePhase.Climax, after ? Climax.ClimaxFor + times.StageTime : times.StageTime, pullOut);
     }
 
-    /// <summary> How deep one of two bodies is in the other, in metres, as the engine had it in its last step, or not a number while nothing is; which way in is, in the world, and whether it is the first that is in.
-    /// <para> Where the engine follows the strokes it is how deep the pose alone has it (<see cref="EnterState.PoseDepth"/>), and <paramref name="byPose"/> says so; else how deep the plug itself is. A stroke
-    /// pushes the two bodies along and off each other: so the plug itself is deepest sooner and deeper the faster it comes, and less deep standing still than it was there in passing. The
-    /// pose is the same at any pace, and where that is deepest is where a stroke that comes to rest is deepest. The two are not one measure: what was learnt by the one says nothing of the other. </para> </summary>
+    /// <summary> How deep one of two bodies is in the other, in metres, and which way in goes; not a number while nothing is in.
+    /// By the pose alone where strokes are followed ("byPose"), as a stroke pushes the bodies along; else by the plug itself. The two cannot be compared. </summary>
     public static float DepthOf(Member first, Member second, ref Vector3 inward, ref bool firstGives, out bool byPose)
     {
         var (depth, posed) = (float.NaN, float.NaN);
@@ -314,9 +284,8 @@ internal sealed class LastThrust
     /// drawn away instead, upward. </summary>
     private const float Steep = 0.35f;
 
-    /// <summary> How much further off this one of the two is drawn while it is pulled out. One of the two is: the one who is moved (<paramref name="moved"/>), unless that would be
-    /// down into the floor; then the other one, upward by the same. </summary>
-    /// <param name="gives"> This one is the one who is in the other. </param>
+    /// <summary> How much further off this one of the two is drawn while it is pulled out. Only one of them moves:
+    /// the usual one, unless that would go down into the floor; then the other one goes up. </summary>
     public Vector3 Slide(Vector3 inward, bool gives, bool moved)
     {
         if (!(inward.LengthSquared() > 0.01f))
@@ -341,10 +310,8 @@ internal sealed class LastThrust
         low.Begin(clock, depth);
     }
 
-    /// <summary> One frame, before the animation is laid: the moment it is to show, or null for the one it would show anyway. </summary>
-    /// <param name="clock"> The moment shown last, and <paramref name="depth"/> how deep the plug was then, in metres; not a number while nothing is in. </param>
-    /// <param name="pace"> How fast the animation goes. </param>
-    /// <param name="round"> After how many of its seconds the animation begins again as it was (<see cref="AnimPlay.Round"/>); 0 where it never does. </param>
+    /// <summary> One frame, before the animation is laid: the moment to show, or null for the usual one. "clock" is the moment shown last and "depth" how deep the plug was then.
+    /// "round" is after how many seconds the animation repeats itself, 0 for never. </summary>
     public double? Step(double clock, float depth, in StrokeCue said, float pace, float dt, double round = 0.0)
     {
         var cue = said;
@@ -480,9 +447,8 @@ internal sealed class LastThrust
         return (float)((next - clock) / (JoinsAt * runs));
     }
 
-    /// <summary> The moment to show: where it is to be, gone to softly from where it is and as fast as it went. Whatever was learnt since the frame before made it another moment; that is
-    /// made up for as a weight on a spring would, so nothing of it is seen as a jolt. </summary>
-    /// <param name="at"> Where the round is: less than nothing so long before the climax, more so long into it. </param>
+    /// <summary> The moment to show: it goes softly to where it is to be, so a change of plan is never seen as a jolt.
+    /// "at" is where the round is: seconds before the climax (below 0) or into it. </summary>
     private double Follow(double clock, double at, float dt, double onFastest, float runs)
     {
         // The round went on by far more than this frame: time stood still for the two while the round's did not, or a frame took very long. What the plan went on by meanwhile is no
@@ -509,9 +475,8 @@ internal sealed class LastThrust
     private double Plan(double at, double now)
         => does == Does.Holds ? Held((float)Math.Max(at, 0.0), (float)Math.Max(heldFor - (now - at), 0.0)) + arrived * (at < 0.0 ? at : at * Math.Exp(-ComesToRest * at)) : Coming((float)-at);
 
-    /// <summary> Chooses the end of a stroke it stays at, and lays out the way there from where it is and as fast as it goes. False where it is to go on by itself: for now, as a stroke that
-    /// fits better is near, or for good. </summary>
-    /// <param name="anyhow"> It is on its way already and only the end is another: there is no waiting. </param>
+    /// <summary> Chooses the end of a stroke to stay at, and plans the way there from the present pace. False when it should just go on for now.
+    /// "anyhow": it is on its way already, so it does not wait for a better one. </summary>
     private bool Aims(double clock, double speed, in StrokeCue cue, float runs, float dt, double round, bool anyhow)
     {
         var by = round >= Quickest && Repeats(round) ? round : 0.0;
@@ -596,10 +561,8 @@ internal sealed class LastThrust
         return true;
     }
 
-    /// <summary> In deep and further than a stroke that ends at rest goes without haste (<see cref="Sweet"/>): how much of its pace it still has as it is there, only as much as keeps
-    /// it from being faster on the way; and by how many seconds it is late for what is further still, rather than faster than a quarter above its pace. </summary>
-    /// <param name="way"> How far it is to there, in the animation's seconds, and <paramref name="left"/> the seconds until the climax. </param>
-    /// <param name="speed"> How fast it goes now. From less than the animation's pace, as while it waited outside, it would have to be faster in the middle for it: then it is later rather than that. </param>
+    /// <summary> For a deep end that is too far to reach calmly: how much pace it may still have as it arrives, and how many seconds late it comes for the rest.
+    /// "way" is how far it is and "left" the seconds until the climax. From a slow start it comes later rather than faster. </summary>
     private static (double Keeps, float Late) Haste(double way, float left, float runs, double speed)
     {
         var share = way / Math.Max(left * (double)runs, 1e-6);
@@ -708,10 +671,8 @@ internal sealed class LastThrust
         }
     }
 
-    /// <summary> On its way to where it is deepest, and as it comes to be there: what it sees of the plug goes before what it expected. A deep end it passes is where it stays if that is
-    /// the one it was going to, and says when the next ones are if it was not (<see cref="Passed"/>); and there and not yet as deep as the strokes went, it goes on by
-    /// <paramref name="on"/> for as long as that takes it deeper. </summary>
-    /// <param name="till"> So long until the climax, in seconds; 0 once that is on. </param>
+    /// <summary> On its way to the deepest point, what it sees of the plug counts more than what it expected: a deep end it passes is where it stays, or corrects the plan.
+    /// Not deep enough yet, it goes on by "on" while that helps. "till" is the seconds until the climax. </summary>
     private void Nears(double clock, float depth, double on, float till, float runs, float dt)
     {
         // Its last way in begins: from where the stroke it ends on is least deep, or from where it is as the climax begins.
@@ -785,9 +746,8 @@ internal sealed class LastThrust
         (seeks, sought, pressBack) = (false, 0.0, EasesBack());
     }
 
-    /// <summary> It has just passed a deep end of a stroke, as it sees by the plug. The one it was going to: that is where it stays, and it goes back the little it went past. One of the
-    /// strokes before that one: when the next ones are deep is reckoned from this one, which is nearer than what it went by. And where it is neither (the strokes are not what they were
-    /// taken for, and it would come to rest somewhere on the way), it goes on to the next that it can still be at in time, or else back to this one. </summary>
+    /// <summary> It has just passed a deep end. If that is the one it was going to, it goes back the little it went past.
+    /// If it came earlier, the next ones are reckoned from here; if none can be reached in time, it comes back to this one. </summary>
     private void Passed(double clock, float till, float runs, float dt)
     {
         var (at, way, period) = (high.At, most - least, Period);
@@ -960,10 +920,8 @@ internal sealed class LastThrust
         if (seeks)
             return most;
 
-        // By how deep it is and not by the clock: one animation is at its deepest for a moment, another for half a stroke, and before that many go in all at once. So it never eases back further
-        // than to where it was that much less deep, and what goes on moving does so on the deep side of that: it is how far it eases back that sways, so at a pulse it is in all the way
-        // and comes to be there as softly as the pulse itself does.
-        // And once the last pulse is over they sink together again: half of that is gone while they rest.
+        // How far it eases back between two pulses goes by depth and not by the clock, as one animation is deepest for a moment and another for half a stroke.
+        // After the last pulse half of it is gone while they rest.
         var back = Math.Clamp(pressBack, 0.04 * way, 0.3 * way) * (1.0 - 0.5 * DeformMath.SmoothStep(Climax.ClimaxFor, Climax.ClimaxFor + SinksFor, since));
         // Come to rest with no pulse to begin with, it eases back as softly.
         if (!float.IsNaN(joins))
@@ -981,10 +939,8 @@ internal sealed class LastThrust
         return most - (eased + (swing * Rocks(since - Climax.ClimaxFor) - eased) * rocks);
     }
 
-    /// <summary> While they rest and it goes in and back: where the plug is less deep by that than between the pulses, it goes back less far from here on. How far back that is on
-    /// the animation's clock was reckoned from its way in, and that was not always seen, or was another way than this. Against how deep it was when it was last in all the way, as
-    /// a plug that stays goes on settling. How deep it is goes with about the square of how far back it is, near where it is deepest. </summary>
-    /// <param name="since"> How far into the climax the moment was that <paramref name="depth"/> is of. </param>
+    /// <summary> While they rest, it corrects how far back it goes: when the plug turns out too shallow by it, it goes back less from then on.
+    /// Compared with how deep it was when it was last all the way in. "since" is how far into the climax that was. </summary>
     private void Learns(float depth, float since)
     {
         if (!float.IsFinite(depth) || since < Climax.ClimaxFor)

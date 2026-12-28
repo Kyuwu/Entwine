@@ -11,13 +11,8 @@ namespace Entwine.Tests;
 
 internal static partial class EnteringTests
 {
-    /// <summary> "anims-look FOLDER [each=N] [skip=N] [scene=N] [other=N] [first] [seconds=N] [name=TEXT] [for=N] [most=N] [swaps] [redraw] [trace] [dips] [heads]": the animations for two on the bodies
-    /// of a saved scene, each of the two looking at the other as one who targets them does. Each for one whole round of it after its way in, and <c>for</c> seconds at the least, <c>most</c>
-    /// at the most. All in degrees, each with its middle over the frames and its worst frame, and the animation and the moment that is in:
-    /// how far the eyes are from straight ahead as the animation lays them, before the engine; how far off the face the other one is; how far the head ends from where the animation lays
-    /// it, and of that how much the look's own is (against the same run without the look); how far the eyes miss the other one's; and how fast head and eyes turn from one frame to the
-    /// next, against how fast the animation turns them. "swaps": each is gone over to from the one before, two and a half seconds in, as the tab does it. "redraw": the other one is drawn
-    /// anew for three quarters of a second in the middle. It says when it stops for time. </summary>
+    /// <summary> "anims-look FOLDER [each= skip= scene= other= seconds= name= for= most=] [first] [swaps] [redraw] [trace] [dips] [heads]": how two in an animation look at each other.
+    /// Per animation, in degrees: how far the head leaves its pose, how far the eyes miss, and how fast both turn. "swaps" goes from one to the next. </summary>
     internal static int AnimsLook(string folder, string[] args)
     {
         string Word(string name) => args.FirstOrDefault(a => a.StartsWith(name + "=", StringComparison.Ordinal))?[(name.Length + 1)..] ?? string.Empty;

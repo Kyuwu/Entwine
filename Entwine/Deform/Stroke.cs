@@ -294,9 +294,8 @@ internal sealed partial class LinkEngine
     /// each of those off to its own side would have the line go sideways there, and a hand turn over and back at every stroke. </summary>
     private const float ShaftLineSlope = 0.6f;
 
-    /// <summary> Puts the middle line of a shaft in the middle of its skin and gives its thickness there, where that was measured: the skin does not lie evenly round the line of its bones, and past the
-    /// last of them it goes on, narrows and ends. The points of the chain come first in <paramref name="model"/>, those of its end after them; <paramref name="round"/> stays 0 where the skin was not
-    /// measured over and under the line. Returns how many points there are. </summary>
+    /// <summary> Puts the middle line of a shaft in the middle of its skin, with the thickness there, as skin does not lie evenly round the bones.
+    /// "model" has the chain's points first and those of its end after them. "round" stays 0 where nothing was measured. Gives how many points there are. </summary>
     private static int OnItsSkin(PlugState plug, BodySurface skin, ReadOnlySpan<Quaternion> turned, Vector3 last, float end, Span<Vector3> model, Span<float> girth, Span<float> round)
     {
         var n = turned.Length;

@@ -6,11 +6,8 @@ using Entwine.Cum;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// What one animation file shows, in a few numbers: enough to say who belongs with whom without opening it again. <paramref name="Why"/> is the reason it can not be shown, null when
-/// it can. <paramref name="Key"/> is where its preview is kept, and the same for two files with the same content. <paramref name="Shaft"/> and <paramref name="Open"/> say how much
-/// it does with the bones only bodies for adults have: degrees, and centimetres.
-/// </summary>
+/// <summary> What one animation file shows, in a few numbers, so it need not be opened again. "Why" says why it cannot be shown, null when it can.
+/// "Key" is where its preview is kept. "Shaft" and "Open" say how much it moves the bones for adults. </summary>
 internal sealed record ClipFacts(string? Why, string Key, float Seconds, int Model, float Shaft, float ShaftMoves, float Open)
 {
     private static readonly string[] ShaftBones = ["iv_ochinko_a", "iv_ochinko_b", "iv_ochinko_c", "iv_ochinko_d", "iv_ochinko_e", "iv_ochinko_f"];
@@ -40,10 +37,8 @@ internal sealed record ClipFacts(string? Why, string Key, float Seconds, int Mod
 
     private static ClipFacts Not(string why, string key = "") => new(why, key, 0f, 0, 0f, 0f, 0f);
 
-    /// <summary>
-    /// Reads a file, and keeps its preview. <paramref name="bodyOf"/> gives the bones of a body by its model (801 for c0801), null for one that is not known.
-    /// <paramref name="again"/>: the file could not be opened this time, which says nothing about it, so it is worth another look later.
-    /// </summary>
+    /// <summary> Reads a file and keeps its preview. "bodyOf" gives the bones of a body by its model (801 for c0801), null when unknown.
+    /// "again": the file could not be opened this time, so it is worth another look later. </summary>
     public static ClipFacts Read(ClipReader reader, string path, Func<int, ClipBody?> bodyOf, PreviewCache previews, out bool again)
     {
         again = false;

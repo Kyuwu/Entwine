@@ -3,9 +3,8 @@ using Entwine.Companions;
 
 namespace Entwine.Deform;
 
-/// <summary> What somebody who is in a round says of it to the pairs near them who are not in it (kind 24): the same as the two say to each other (<see cref="IntimateWire"/>), and with
-/// it what only their own screen knows: that it is they who give, that it is pulled out, that the hips rock by themselves, and who it is with, named as a hand on a third one is.
-/// Plugins from before skip it. It never begins a round anywhere: whoever reads it only shows the body of whoever wrote it. </summary>
+/// <summary> What somebody in a round tells the pairs near who are not in it (kind 24): what the two tell each other, plus who gives,
+/// whether it is pulled out, whether the hips rock, and with whom. It never begins a round; it only shows on the body of who sent it. </summary>
 internal static class RoundWire
 {
     public const byte Kind = 24, Version = 1;
@@ -140,9 +139,8 @@ internal sealed class WatchedRound
         (Has, Pick, Aim, Paused, WithIndex, WithId) = (has, said.Socket, said.Aim, said.Paused, withIndex, withId);
     }
 
-    /// <summary> One frame. What their body shows, and whether their plug is kept out now. False once nothing of it is left. </summary>
-    /// <param name="mouth"> It is a mouth they are with: Outside holds nothing out there. </param>
-    /// <param name="allowed"> This screen shows such things at all right now. </param>
+    /// <summary> One frame: what their body shows, and whether their plug is kept out now. False once nothing is left of it.
+    /// "mouth": they are with a mouth, where Outside does nothing. "allowed": this screen shows such things right now. </summary>
     public bool Step(long now, float dt, bool mouth, bool allowed, out ClimaxBody body, out bool keepsOut)
     {
         var heard = on && heardAt != long.MinValue && now - heardAt <= Kept;

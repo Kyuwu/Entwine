@@ -16,10 +16,8 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// What it takes to have an animation played by whole plugins: each has its own settings, its own Animations tab and pairing, both bodies and its own way to one made-up mailbox. They run by the clock on
-/// the wall, as pairing does, so many evenings go on side by side: what takes thirty seconds takes them for all of them together.
-/// </summary>
+/// <summary> Animations played by two or more whole plugins, each with its own settings, tab, pairing and bodies, and one made-up mailbox.
+/// They run in real time, so many evenings go on side by side: thirty seconds are thirty for all of them together. </summary>
 internal static partial class Shots
 {
     /// <summary> One computer's way to the mailbox: what it puts or asks takes a while to get there, and the answer as long to come back. </summary>

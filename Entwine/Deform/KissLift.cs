@@ -208,9 +208,8 @@ internal sealed partial class LinkEngine
     /// <summary> True while a body stands on its feet, whatever its hips are joined to: what its legs do for a kiss may stay. </summary>
     private static bool StaysUp(Member member) => member.Editor is { } editor && StandsOnBoth(member, editor, editor.DirectionToModel(Vector3.UnitY), written: false, joined: false) > 0.2f;
 
-    /// <summary> How far the legs of two go for a kiss as the two stand now: up on the toes (above zero) or down in the knees, in metres. Of what their mouths are apart in height
-    /// beyond what necks do easily the legs take a share: half each, and what one cannot do the other adds. Once what the hips do for hands on things is <paramref name="written"/>, it is
-    /// left out: a body comes up from that for a kiss. </summary>
+    /// <summary> How far the legs of two go for a kiss, in metres: up on the toes (above 0) or down in the knees. Half each, and one makes up for what the other cannot do.
+    /// "written": the hips already went down for a hand on a thing, and that is left out. </summary>
     private static (float A, float B) LegsFor(Member a, Member b, bool written = false)
     {
         if (a.Editor is not { } ea || b.Editor is not { } eb || !MouthOf(ea, out var mouthA, out _, out _) || !MouthOf(eb, out var mouthB, out _, out _))

@@ -54,11 +54,8 @@ internal sealed record ModGroup(string Name, string Description, ModGroupKind Ki
     };
 }
 
-/// <summary>
-/// What a Penumbra mod's own list files say: its name, its author, and which file stands for which of the game's, by option. Nothing else of the mod is
-/// opened. Reads the layout of today (FileVersion 4: all of it in meta.json) and the one before (3: meta.json, default_mod.json and group_*.json).
-/// Mods are made by strangers: whatever is odd in one is left out, and what cannot be read at all is null.
-/// </summary>
+/// <summary> What a Penumbra mod's own lists say: its name, its author, and which file stands for which of the game's, by option.
+/// Reads the layout of today (version 4) and the one before (3). Odd entries are left out; null when nothing can be read. </summary>
 internal sealed record ModFiles(string Folder, string Name, string Author, string Description, ModOption Default, IReadOnlyList<ModGroup> Groups)
 {
     /// <summary> The words its author filed it under: "NSFW", "Animation". </summary>
@@ -74,10 +71,8 @@ internal sealed record ModFiles(string Folder, string Name, string Author, strin
     /// <summary> A few at a time: enough to be quick, and the game keeps its processors. </summary>
     internal static readonly ParallelOptions AFew = new() { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 4, 1, 4) };
 
-    /// <summary>
-    /// Every mod under Penumbra's folder that has a file whose game path ends in <paramref name="ending"/>, in the order of the folders' names.
-    /// Takes a while (about half a second for a thousand mods): never on the game's own thread. <paramref name="shut"/> is told of every list that could not be opened this time.
-    /// </summary>
+    /// <summary> Every mod under Penumbra's folder that has a file whose game path ends in "ending", in the order of the folder names.
+    /// About half a second for a thousand mods, so never on the game's thread. "shut" hears of lists that could not be opened. </summary>
     public static List<ModFiles> ReadAll(string root, string ending = ".pap", CancellationToken stop = default, Action<string>? shut = null)
     {
         string[] folders;
@@ -104,10 +99,8 @@ internal sealed record ModFiles(string Folder, string Name, string Author, strin
         return read.OfType<ModFiles>().ToList();
     }
 
-    /// <summary>
-    /// A number for the mods as they are: another one as soon as a mod comes, goes or has its lists written again. Only looks at names, sizes and dates, which takes a few
-    /// hundredths of a second. The animation files themselves are not looked at: who changes one of those without its mod's lists is making a mod. 0 when the folder itself is not there.
-    /// </summary>
+    /// <summary> A number that changes as soon as a mod comes, goes or has its lists written again; 0 when the folder is not there.
+    /// Looks only at names, sizes and dates, not at the animation files. </summary>
     public static ulong Print(string root)
     {
         DirectoryInfo[] folders;

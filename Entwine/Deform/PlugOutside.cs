@@ -354,10 +354,8 @@ internal sealed partial class LinkEngine
     /// <summary> How far past the ball round the head the head's own skin still counts for a straight shaft, in metres on a body of usual size: its jaw and chin. </summary>
     private const float HeadReachPast = 0.03f;
 
-    /// <summary> What a straight shaft is measured by. In its own body's space: its editor, its root, and the two ways it points between, the first turned none
-    /// and the second a right angle on from it. In the world, in metres: the mouth it keeps out of and how far, the skin it keeps off and how far, the ball round
-    /// the head the bones give (what it keeps off where the skin says nothing, and never turns further than for), and how far round the ball's middle the head's
-    /// own skin counts. </summary>
+    /// <summary> What a straight shaft is measured by. In its body's space: its root, and the two ways it swings between. In the world, in metres:
+    /// the mouth and the skin it keeps off, and a ball round the head for where the skin says nothing. </summary>
     private readonly record struct StraightWay(PoseEditor Editor, Vector3 Root, Vector3 Ahead, Vector3 Across, Vector3 Mouth, float MouthKeep, TouchSkin? Skin, float Want,
         Vector3 Ball, float BallKeep, float HeadReach)
     {
@@ -365,10 +363,8 @@ internal sealed partial class LinkEngine
         public Vector3 Goes(float swing) => Ahead * MathF.Cos(swing) + Across * MathF.Sin(swing);
     }
 
-    /// <summary> Keeps a plug straight beside a mouth: laid straight from its root to where the animation has its tip, as long as it is, each bone turned from
-    /// the way the animation has it point; the whole turned at its root toward a cheek, as little as keeps it out of the mouth and off the face (its real skin,
-    /// through the hair; a ball round the head where that says nothing). The turn comes up at once and holds through the strokes, so the shaft only goes as
-    /// the animation's tip goes. </summary>
+    /// <summary> Keeps a plug straight beside a mouth: turned at its root toward a cheek, only as far as keeps it off the mouth and the face.
+    /// The turn holds through the strokes, so the shaft only moves as the animation does. </summary>
     private bool StandOut(PlugState plug, SocketState socket, PoseEditor body, PoseEditor editor, ReadOnlySpan<Xform> rest, float tip, float thick, bool fresh, float dt, out bool onSkin)
     {
         onSkin = false;
@@ -490,9 +486,8 @@ internal sealed partial class LinkEngine
         }
     }
 
-    /// <summary> What a straight shaft has to turn to keep out: the least turn that keeps it off the real skin, but never more than keeps it off the ball round the
-    /// head, so what the skin says wrongly (a hat its root is deep in, as the animation has it) does not throw it aside; where the skin is not known, the ball's.
-    /// And whether it went by the skin. </summary>
+    /// <summary> How far a straight shaft has to turn: just off the real skin, but never more than off the ball round the head,
+    /// so a wrong skin, such as a hat, does not throw it aside. Also whether the skin decided it. </summary>
     private static (float Need, bool BySkin) NeedOf(in StraightWay way, ReadOnlySpan<float> places)
     {
         var ball = LeastSwing(way with { Skin = null }, places);
@@ -505,9 +500,8 @@ internal sealed partial class LinkEngine
         return float.IsFinite(skin) && skin <= ball ? (skin, true) : (ball, false);
     }
 
-    /// <summary> The least turn at its root that keeps a straight shaft out, in radians: none where the animation has it out already; else where it first comes
-    /// clear, turned ever further; where it never does, the turn that keeps it out best. Places in at no turn and still in at the most, that no turn gets out,
-    /// are left out; NaN where that leaves none. </summary>
+    /// <summary> The least turn at the root that keeps a straight shaft out, in radians: 0 when it is out already, else the first one that clears it, or the best there is.
+    /// Places that no turn gets out are left out; NaN when only those remain. </summary>
     private static float LeastSwing(in StraightWay way, ReadOnlySpan<float> places)
     {
         Span<bool> stuck = stackalloc bool[places.Length];

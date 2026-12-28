@@ -6,24 +6,15 @@ using Entwine.Deform;
 
 namespace Entwine.Anims;
 
-/// <summary> Somebody who is to play a part. </summary>
-/// <param name="Motion"> What they do. </param>
-/// <param name="MadeOn"> The bones of the body it was made on, or null when those are not known: then it is laid by the height of the hips alone. </param>
-/// <param name="Wearer"> Their own bones. </param>
-/// <param name="Size"> How large they are drawn: the scale of their root. </param>
-/// <param name="Everyday"> The animation is an everyday one. </param>
+/// <summary> Somebody who is to play a part: what they do, the body it was made on (null when unknown), their own bones and how large they are drawn. </summary>
 internal readonly record struct AnimRole(BoneMotion Motion, ClipBody? MadeOn, ClipBody Wearer, float Size = 1f, bool Everyday = false)
 {
     /// <summary> The way into it, made on this body; null for none. </summary>
     public (BoneMotion Motion, ClipBody MadeOn)? Lead { get; init; }
 }
 
-/// <summary>
-/// A movement made to measure for one body among those it plays with. Each bone turns as far from its rest as it does in the movement: at rest a woman's hips and feet are turned a few
-/// degrees otherwise than a man's (<see cref="Bone"/>). Where the body is as a whole is set right for its build: what stands on the floor or lies on something in the movement does so here
-/// (<see cref="lifts"/>), and two who touch stay together (<see cref="Aside"/>), which bodies of unlike height would not by themselves.
-/// Worked out once, on a worker: it goes through the whole movement. Never changes after that.
-/// </summary>
+/// <summary> A movement made to measure for one body among those it plays with: every bone turns as far from its rest as in the original,
+/// what stands on the floor does so here, and two who touch stay together. Worked out once, on a worker. </summary>
 internal sealed class FittedMotion
 {
     public BoneMotion Motion { get; }
@@ -68,10 +59,8 @@ internal sealed class FittedMotion
     /// <summary> For each bone of the movement what is turned before and after the turn it has there, for a body that is turned otherwise at rest; null for one that is not. </summary>
     private readonly (Quaternion Before, Quaternion After)[]? ways;
 
-    /// <summary> Where a bone is against the one it hangs on, and how it is turned, on this body. </summary>
-    /// <param name="k"> Which bone, in the order of the movement. </param>
-    /// <param name="bone"> How the movement has it now. </param>
-    /// <param name="rest"> Where it is at rest on this body, and <paramref name="restTurn"/> how it is turned then. </param>
+    /// <summary> Where bone k is against the one it hangs on, and how it is turned, on this body.
+    /// "bone" is how the movement has it now; "rest" and "restTurn" are how it lies at rest here. </summary>
     public (Vector3 At, Quaternion Turn) Bone(int k, in BoneTurn bone, Vector3 rest, Quaternion restTurn)
     {
         if (ways == null)
@@ -135,10 +124,8 @@ internal sealed class FittedMotion
         return stands * 2 > Moments;
     }
 
-    /// <summary> Where the hips go at a moment of the movement (in its own seconds) that has them at a place: the bone everything hangs on, in the space of the body. </summary>
-    /// <param name="apart"> How far the user set this one off by hand from where the movement has it (<see cref="AnimApart"/>), in metres and against the one who stays: all of the body as one piece, turned on
-    /// its own spot. </param>
-    /// <param name="size"> How large the body is drawn, so that a centimetre is one. </param>
+    /// <summary> Where the hips go at a moment of the movement. "apart" is how far the user set this one off by hand, as one piece turned on its own spot.
+    /// "size" is how large the body is drawn, so that a centimetre is one. </summary>
     public (Vector3 At, Quaternion Turn) Put(float time, Vector3 at, Quaternion turn, in LineUpOffset apart = default, float size = 1f)
     {
         at.Y += Lift(time);
@@ -169,9 +156,8 @@ internal sealed class FittedMotion
 
     // ---- making them ----
 
-    /// <summary> Everybody of one animation, made to measure for each other. <paramref name="opposite"/>: how far in front of each other the two stand, when they are made for spots of
-    /// their own (<see cref="PairView.Opposite"/>). <paramref name="still"/> is who stays where the movement has them while the others come to them: the user. Null for a body that has no part
-    /// in animations at all (<see cref="Bodies.TakesNoPart"/>), and then there is none for anybody. Goes through whole movements: for a worker. </summary>
+    /// <summary> Everybody of one animation, made to measure for each other. "opposite" is how far apart they stand when each has a spot of their own.
+    /// "still" stays where the movement has them: the user. Null when somebody takes no part. For a worker. </summary>
     public static FittedMotion[]? For(IReadOnlyList<AnimRole> roles, float? opposite = null, int still = 0)
     {
         var made = new FittedMotion[roles.Count];
@@ -299,9 +285,8 @@ internal sealed class FittedMotion
     /// <summary> How much lower than the other's a trunk has to be to be under it and bear it, in metres. </summary>
     private const float Under = 0.1f;
 
-    /// <summary> How far the second has to stand aside for the places where the two touch to be together as they are in the movement; null when they never touch. And how much they touch.
-    /// Up and down goes only who does not stand on the floor by itself, for the floor is as true as the other one: that can be the first, who sits on the lap of somebody large. How deep the two
-    /// are in each other has no say in it: whoever was moved for that lost more of what touches than they won (tried on the saved bodies). </summary>
+    /// <summary> How far the second has to move for the two to touch as they do in the movement, and how much they touch; null when they never do.
+    /// Only somebody who does not stand on the floor goes up or down. How deep the two are in each other does not count. </summary>
     private static (float Much, float Up, Vector3 Aside)? Meeting(in AnimRole one, FittedMotion first, in AnimRole two, FittedMotion second)
     {
         if (one.MadeOn is not { } madeOne || two.MadeOn is not { } madeTwo)

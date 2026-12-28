@@ -467,9 +467,8 @@ internal sealed partial class LinkEngine
         foot.Thing = new ThingFoot { Sole = sole, Facing = facing, Share = Math.Clamp(share, 0f, 1f), Going = going, FromAct = true, Step = stepCount };
     }
 
-    /// <summary> How far a foot's sole stays from a point on a thing facing that way, in metres, with the hips going after it as they would: the leg's own
-    /// reach from where the hips would then be, clear of the other leg as that then is; the leg from where it is where the hips may not follow. <paramref name="alone"/>: as if there
-    /// were no other leg. Between steps, as the body was last read. </summary>
+    /// <summary> How far a foot's sole would end from a point on a thing, in metres, with the hips following as far as they can and clear of the other leg.
+    /// "alone": as if there were no other leg. By the body as it was last read. </summary>
     internal static float ThingShort(HandState foot, Vector3 point, Vector3 facing, (Vector3 Point, Vector3 Normal, WallBehind Wall)? beside = null, bool alone = false)
     {
         Span<StanceLeg> legs = stackalloc StanceLeg[2];

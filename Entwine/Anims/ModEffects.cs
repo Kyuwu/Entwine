@@ -14,10 +14,8 @@ internal sealed record ModEffect(IReadOnlyList<EffectPart> Parts, IReadOnlyList<
 /// <summary> What goes to one attach point: the game path to ask for, which is Entwine's own; which files on this computer are behind that path and the others it needs; and how long it lasts. </summary>
 internal sealed record EffectPart(string Path, IReadOnlyDictionary<string, string> Files, int Point, float Seconds);
 
-/// <summary>
-/// The effect files the animations in the mods ask for: out of the mod itself, then out of any other, then the game's own. The mods are only read: a copy goes into Entwine's own folder, under a
-/// path that nobody else uses, so nothing of the game or of a mod is replaced for anybody. Everything is read aside; the game's thread only asks.
-/// </summary>
+/// <summary> The effect files an animation asks for: from its own mod, then from any other, then from the game.
+/// Mods are only read: a copy goes into Entwine's own folder under a path of its own, so nothing is replaced for anybody. </summary>
 internal sealed class ModEffects(string mods, string folder, Func<string, byte[]?>? game)
 {
     /// <summary> The paths of Entwine's own effects and pictures begin with this. </summary>
@@ -41,9 +39,8 @@ internal sealed class ModEffects(string mods, string folder, Func<string, byte[]
         }
     }
 
-    /// <summary> The effect with this game path, for an animation file (against the folder of its mod). </summary>
-    /// <param name="choice"> What is picked in that mod, for an animation of it. </param>
-    /// <param name="exactly"> The very file in it that is meant; empty for whichever it is. </param>
+    /// <summary> The effect with this game path, for an animation file. "choice" is what is picked in that mod,
+    /// and "exactly" the very file that is meant, empty for any. </summary>
     public Task<ModEffect?> Get(string mod, string file, string path, TileChoice? choice = null, string exactly = "")
     {
         // Another picture in it is another effect.

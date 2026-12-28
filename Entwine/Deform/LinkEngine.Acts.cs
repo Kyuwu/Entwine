@@ -172,9 +172,8 @@ internal sealed partial class LinkEngine
         => SelfWhyNot(hand, spot, keep: margin > 1f) == null
            && (Reaches(hand, OwnPoint(hand, spot, point), margin, lean: false) || OwnBendReaches(hand, spot, OwnPoint(hand, spot, point), margin));
 
-    /// <summary> True when the little bend a back makes for fingers between its own legs (see <see cref="OwnFingerLean"/>) brings this hand to a point there.
-    /// Only where fingers would play: no other place on itself is reached by bending. And not with the body's other hand on a thing: the back is that hand's
-    /// then and does not bend for the fingers as well, so a hand that needs the bend would hang in the air before its place. </summary>
+    /// <summary> True when bending the back a little brings this hand to a place between its own legs. Only for fingers that would play there.
+    /// Not while the other hand is on a thing, as the back is busy with that one. </summary>
     private static bool OwnBendReaches(HandState hand, SpotState spot, Vector3 point, float margin, ActKind kind = ActKind.Hold)
     {
         var owner = hand.Owner;
@@ -1916,9 +1915,8 @@ internal sealed partial class LinkEngine
                 else if (member.LeanWanted != Vector3.Zero)
                     member.LeanLow += (member.LeanLowWanted - member.LeanLow) * (dt > 0f ? 1f - MathF.Exp(-dt / LeanSpine.LowTime) : 0f);
 
-                // For a pet softly over, the deeper the longer. For a hold as quick as ever, and so back up: the arm settles by where the body is, and one that
-                // settled on a body still on its way wrings its wrist when it lets go.
-                // For a hand on a thing in the time the hips and the bow take, so the back does not bend double before they come.
+                // A pet leans softly. A hold leans quickly, as an arm that settles on a body still on its way wrings its wrist.
+                // A hand on a thing takes as long as the hips do, so the back does not bend double first.
                 var quick = member.LeanHolds || member.LeanWanted.LengthSquared() < member.Lean.LengthSquared();
                 var pace = 4.74f / (HandOnThing(member) ? MathF.Max(LeanSpine.TimeFor(member.LeanWanted.Length()) + ThingLeanSlower, member.ReachGoes ? member.ReachTime : 0f)
                     : quick ? LeanSpine.QuickTime : LeanSpine.TimeFor(member.LeanWanted.Length()));

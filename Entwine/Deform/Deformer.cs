@@ -1906,10 +1906,8 @@ internal sealed unsafe class Deformer
     /// <summary> The animation whose first moment a round was begun for already, by its number (<see cref="Anims.AnimLayer.Turn"/>). </summary>
     private int outsideTurn = -1;
 
-    /// <summary> Whether the animation the user is in stands still, and tells it so: from its first moment until one of the two picks a place, with the plug where the animation has it, and whenever Outside
-    /// is picked, with the plug kept out. Whoever the user is in it with then, or null. A round the user left, or one with somebody else, holds nothing. A climax asked for before a place was picked
-    /// is a beginning too: it goes on for that, so the strokes toward it, the last thrust and the rest are as ever. </summary>
-    /// <param name="rising"> A climax was asked for and builds up over a longer time first: that is a beginning as well. </param>
+    /// <summary> Whether the user's animation stands still, and tells it so: from its first moment until a place is picked, and while Outside is picked.
+    /// Gives whom the user is in it with, or null. A climax asked for before a pick ("rising" too) lets it go on. </summary>
     private SceneMember? StandsOutside(IntimateState state, SceneMember? own, bool allowed, long now, bool rising = false)
     {
         if (own == null || !allowed || !Anims.MayPause || Find(Anims.With) is not { } with)
@@ -1935,9 +1933,8 @@ internal sealed unsafe class Deformer
         return stands ? with : null;
     }
 
-    /// <summary> Who of the user and this one is outside while an animation of theirs stands still, by name: whoever it has give, where that one can go into the other somewhere that can be picked, and
-    /// else the other one where they can. Null where it never stands still: its switch, adult content or intimate mode is off, one of the two takes no part, or there is nothing to pick between them.
-    /// With the gate held. </summary>
+    /// <summary> Who of the two is outside while their animation stands still, by name: the giver, or else the other one if only they can go in.
+    /// Null where it never stands still: a switch is off, somebody takes no part, or there is nothing to pick. </summary>
     internal string? OutsideOf(string with, string gives)
     {
         var config = plugin.Configuration;
@@ -2105,9 +2102,8 @@ internal sealed unsafe class Deformer
             rounds.Remove(key);
     }
 
-    /// <summary> For a round whose other one nobody here can name: the body the giver's own plug is in, or lies along, on this screen, kept for as long as the plug is still with it
-    /// (kept out, it counts as in nothing for a moment). Never the user's body, nor the one the user's own round is with, nor one that takes no part or has left the scene.
-    /// With the gate held. </summary>
+    /// <summary> For a round of others whose other one is not named: the body the giver's plug is in or lies along, on this screen.
+    /// Never the user, their own partner, or a body that takes no part or is gone. </summary>
     private Member? LinkedOf(WatchedRound round, Member giver, IntimateState own)
     {
         if (LinkEngine.IntimateLinkOf(giver) is { In: true, Gives: true, Partner: { } found })
@@ -2153,9 +2149,8 @@ internal sealed unsafe class Deformer
         }
     }
 
-    /// <summary> The couples among the pairs near who are in a round with each other and whose round this screen shows: both in the scene, and each of the two names the other in their
-    /// own word, so nobody's animation moves by what somebody else says. For Sync of their two looping animations (PartnerTools.FrameWatched). Never the user, nor whoever the user's
-    /// own round is with. Each couple once, the one earlier in the game's table first. With the gate held, after <see cref="WatchRounds"/>. </summary>
+    /// <summary> The couples among the pairs near who are in a round with each other and are shown here. Each has to name the other themself.
+    /// Never the user or their own partner. Each couple once, after WatchRounds. </summary>
     internal void WatchedCouples(List<WatchedCouple> into)
     {
         into.Clear();
@@ -2404,9 +2399,8 @@ internal sealed unsafe class Deformer
     /// <summary> For the offline checks: how many pulses of a climax of others had their sound from their round since the plugin started, and how many moans were asked for with rounds of others. </summary>
     internal int WatchedPulses, WatchedMoans;
 
-    /// <summary> What is heard here of one round of others, once a frame: the strokes of the one who gives, where no animation of the tab has them heard already; a gush for each pulse
-    /// of its climax; a moan now and then. Alone: their own hand along their own shaft, and the moans. All as the user's own round sounds, from this screen's own sounds, files and
-    /// switches, and only by the word of whoever's round it is: no body is moved by it. Nothing while <paramref name="who"/> is null: it is not shown here, or over. With the gate held. </summary>
+    /// <summary> The sounds of a round of others, once a frame: the giver's strokes, a gush for each pulse and a moan now and then, or their own hand when alone.
+    /// With this screen's own sounds and switches. Nothing while "who" is null. </summary>
     private void RoundSounds(WatchedRound round, Member? who, Member? other, float dt)
     {
         var voice = round.Voice;
@@ -2521,9 +2515,8 @@ internal sealed unsafe class Deformer
         (voice.Of, voice.With, voice.Pulses) = (who, mate, alone ? times.Phase == IntimatePhase.Climax : coming);
     }
 
-    /// <summary> The pulses of a climax this body is in have their sound here from the round itself right now, by a pair's word of it (see <see cref="RoundSounds"/>): whatever else
-    /// shows them, as the cum, plays no sound of its own for them. With the gate held. </summary>
-    /// <param name="told"> What shows them is the climax of a round with somebody, as they said it. Alone it is told as a press of Cum is, so there it counts either way. </param>
+    /// <summary> True when the round itself plays the sound of this body's climax, so whatever else shows it, such as the cum, stays silent.
+    /// "told": it is the climax of a round with somebody. Alone it counts either way. </summary>
     internal bool RoundHeard(Member body, bool told)
     {
         foreach (var round in rounds.Values)
@@ -2566,9 +2559,8 @@ internal sealed unsafe class Deformer
                 sounds?.Play(Sound.SoundKind.Cum, due[k].Strength, soundAt);
         }
 
-        // The stroke as the pose has it, the one the body takes its hit from: what one hears is what lands, as hard and at the same moment, and never changes with how far the
-        // hips go along. Where the bodies' answer to strokes is off, the strokes are told from the plug's depth as ever. One that lands as the plug lets go is heard in the
-        // socket it landed in, though the link has none by now.
+        // The stroke one hears is the one that lands on the body, as hard and at the same moment, however far the hips go along.
+        // Without the bodies' answer to strokes it goes by the plug's depth. One that lands as the plug lets go is heard where it landed.
         var said = LinkEngine.StrokeHeard(link, ref soundSocket);
         var socket = said.Socket;
 
@@ -2944,9 +2936,8 @@ internal sealed unsafe class Deformer
         return act.On + new System.Numerics.Vector2(System.Numerics.Vector3.Dot(moved, across), System.Numerics.Vector3.Dot(moved, along));
     }
 
-    /// <summary> A hand or foot that holds or pets something right now, for the page of what pairs get. Of the user's own: <paramref name="Kept"/> says why pairs are not told of it, empty when they are. Of a
-    /// pair's: <paramref name="Shows"/> says whether it is there on this screen, and <paramref name="Kept"/> why not. <paramref name="Closed"/>: at a place of the user's own that others may not touch,
-    /// which does not come with their setup. </summary>
+    /// <summary> A hand or foot that holds or pets something now, for the page of what pairs get. "Kept" says why pairs are not told of it, or why a pair's does not show here.
+    /// "Closed": at a place of the user's that others may not touch. </summary>
     internal readonly record struct LimbNow(bool Holds, bool OnThing, bool OnSelf, bool OnUser, int TargetIndex, ulong TargetId, bool Adult, bool Closed, bool Shows, string Kept);
 
     /// <summary> Why pairs are not told of a hand of the user's. </summary>

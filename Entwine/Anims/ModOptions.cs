@@ -4,10 +4,8 @@ using System.Linq;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// Which file of a mod stands behind a game path, for what is picked in it: the same answer Penumbra gives. Groups with a higher priority go first, of two with the same one the later; in a group of
-/// switches the option with the higher priority; and what the mod has without any option comes last. Only animations, sounds, effects and their pictures are known here.
-/// </summary>
+/// <summary> Which file of a mod stands behind a game path for what is picked in it, by Penumbra's own rules: the higher priority first,
+/// of two alike the later group, and files without an option last. Knows only animations, sounds, effects and their pictures. </summary>
 internal sealed class ModOptions
 {
     private static readonly string[] Counts = [".pap", ".scd", ".avfx", ".atex"];

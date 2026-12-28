@@ -6,10 +6,8 @@ using Entwine.Pairing;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// What two of the user's pairs play together, shown on both of their bodies here. Each of the two says it of themself, so nobody's body moves by what somebody else says; and whoever is paired with one of
-/// them alone sees nothing of it. As on their own screens the one is only drawn where the other stands.
-/// </summary>
+/// <summary> What two of the user's pairs play together, shown here on both of their bodies. Each of the two has to say it themself,
+/// and only somebody paired with both can see it. </summary>
 internal sealed partial class AnimService
 {
     /// <summary> What two pairs play together, on this screen. </summary>
@@ -39,9 +37,8 @@ internal sealed partial class AnimService
         public void Forget() => (Bodies, Made, Work, Plays) = (null, null, null, -1);
     }
 
-    /// <param name="Cast"> Null where it cannot be laid on these two. </param>
-    /// <param name="Apart"> How they were set apart when it was looked at. </param>
-    /// <param name="Out"> The moment at which the one who gives is just out: where it stands still while the two say that theirs does (<see cref="OutMoment"/>). Null for none. </param>
+    /// <summary> One made ready for two who are watched: null where it cannot be laid on them, how they were set apart when it was looked at,
+    /// and the moment it stands still at while the giver is outside (null for none). </summary>
     private sealed record WatchedMade(FittedMotion[]? Cast, int HostPart, bool Adult, LineUpOffset Apart, double? Out = null);
 
     private readonly Dictionary<(uint Couple, string Host, string Guest), Watched> watched = new();

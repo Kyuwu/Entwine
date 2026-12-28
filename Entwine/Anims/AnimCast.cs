@@ -8,20 +8,16 @@ using Entwine.Pairing;
 
 namespace Entwine.Anims;
 
-/// <summary> Somebody an animation is opened for. </summary>
-/// <param name="Bones"> Their bones as they stand there (<see cref="AnimPose.BonesOf"/>). </param>
-/// <param name="Size"> How large they are drawn: the scale of their root. </param>
-/// <param name="TakesPart"> False for a body that has no part in animations, however it is known: then there is none for anybody. </param>
+/// <summary> Somebody an animation is opened for: their bones, how large they are drawn, and whether they take part.
+/// If one body takes no part in animations, there is none for anybody. </summary>
 internal readonly record struct AnimBody(ClipBody Bones, float Size, bool TakesPart);
 
 /// <summary> Opens an animation for the bodies that are to play it: finds everybody's file, reads the movement out of it and makes it to measure. Everything slow is here, so this is for a
 /// worker; what comes of it is given to <see cref="AnimPlay"/> as it is. </summary>
 internal static class AnimCast
 {
-    /// <summary> What each body does, in the order of the bodies; null when it cannot be played, with why in a few words for the log. </summary>
-    /// <param name="parts"> Which part of the animation each body plays; the two of a pair change parts with the numbers the other way round. The first body, the user, stays where the
-    /// movement has it, and the others come to it. </param>
-    /// <param name="bodyOf"> The bones of a body by its model, as the library was given them: whose clip it is says which. Asked from several threads at once. </param>
+    /// <summary> What each body does, in the order of the bodies. The first one, the user, stays where the movement has it, and the others come to it.
+    /// Null when it cannot be played, with why in a few words. "bodyOf" is asked from several threads at once. </summary>
     public static IReadOnlyList<FittedMotion>? Open(AnimLibrary library, AnimTile tile, IReadOnlyList<AnimBody> bodies, IReadOnlyList<int> parts, Func<int, ClipBody?> bodyOf, out string why)
     {
         why = string.Empty;
@@ -244,11 +240,8 @@ internal static class AnimCast
     /// <summary> And what comes with those takes no more than this, in bytes, or they stay here. </summary>
     private const int MostWithThem = 160;
 
-    /// <summary> An animation as it is sent to a pair: both movements, as near as they go into what may be sent, with the tail and the skirt where there is room for them. Null when it cannot be, with why
-    /// in a few words for the log, which is <see cref="AnimTogether.TooLong"/> where it is only that. </summary>
-    /// <param name="races"> The bodies the two parts are played by, in the order of the parts. </param>
-    /// <param name="mine"> Which part the user, who asks, plays. </param>
-    /// <param name="cancel"> Nobody waits for it any more. Looked at between the tries. </param>
+    /// <summary> An animation as it is sent to a pair: both movements, as exact as fits, with tail and skirt where there is room.
+    /// Null when it cannot be sent, with why in a few words. "mine" is the part of the user, who asks. </summary>
     public static AnimParcel? Pack(AnimLibrary library, AnimTile tile, int[] races, int mine, Func<int, ClipBody?> bodyOf, out string why, CancellationToken cancel = default)
     {
         var choice = library.ChoiceOf(tile, (races[0], races[1]));

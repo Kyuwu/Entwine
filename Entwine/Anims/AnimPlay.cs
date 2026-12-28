@@ -5,13 +5,8 @@ using Entwine.Deform;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// An animation that plays: who does what, and the one clock they all go by. Nobody can drift from the others, however fast or slowly it is let run, because there is nothing else that
-/// says how far anybody is.
-/// <para> Each frame: <see cref="Step"/> once, then <see cref="Lay"/> for every body right after its editor began. What a body plays then is what the animation has it do for all
-/// that comes after, as if the game had played it as a loop. </para>
-/// With the gate held; makes nothing new in a frame.
-/// </summary>
+/// <summary> An animation that plays: who does what, and the one clock they all go by, so nobody can drift from the others.
+/// Each frame call Step once, then Lay for every body right after its editor began. </summary>
 internal sealed class AnimPlay
 {
     /// <summary> The most people one animation is for. </summary>
@@ -302,9 +297,8 @@ internal sealed class AnimPlay
     /// <summary> What a posing tool has otherwise on somebody's body (<see cref="AnimPose.Edits"/>). </summary>
     public (int Count, string Most, float Degrees) EditsOn(int person) => poses[person].Edits;
 
-    /// <summary> Tells the engine what a body is shown in this frame, after it was laid or was not. </summary>
-    /// <param name="waits"> It stands still with nothing begun yet: its faces wait with it, and begin as it does. </param>
-    /// <param name="still"> It stands still, whatever has begun. </param>
+    /// <summary> Tells the engine what a body is shown in this frame. "waits": it stands still and nothing has begun, so its faces wait too.
+    /// "still": it stands still, whatever has begun. </summary>
     public void Tell(int person, Member member, bool laid, bool waits = false, bool still = false)
     {
         var motion = laid ? poses[person].Motion?.Motion : null;

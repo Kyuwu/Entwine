@@ -10,15 +10,12 @@ internal readonly record struct GazeFrame(Vector3 Forward, Vector3 Up, Vector3 L
     public static readonly GazeFrame Model = new(Vector3.UnitZ, Vector3.UnitY, Vector3.UnitX);
 }
 
-/// <summary> What a character that looks at something has to go by this frame, all in its own model space, from its pose as the animation left it. </summary>
-/// <param name="Laid"> The body is in an animation laid on it: then the look is only ever a turn away from how that holds the head (<see cref="Gaze.LaidMost"/>), whatever the chest does. </param>
-/// <param name="Shoulders"> The way the bone the neck hangs on faces; where that is not known, nothing, and the chest's is taken. </param>
+/// <summary> What a character that looks at something goes by this frame, in its own model space, from the pose of the animation.
+/// "Laid": it is in one of Entwine's animations, so the look only turns the head a little from there. "Shoulders" is the way the neck's base faces. </summary>
 internal readonly record struct GazeInput(GazeFrame Chest, Vector3 HeadForward, Vector3 HeadUp, Vector3 Head, Vector3 Eyes, Vector3 Target, bool Laid = false, Vector3 Shoulders = default);
 
-/// <summary> The turns that make a character look at its target, as rotations in model space, each about its own bone. </summary>
-/// <param name="Eyes"> The eyes' own turn on top of where the face points, as far as the look is on. </param>
-/// <param name="EyeYaw"> Where the eyes look in the head once the look is fully on, as angles from the face's own front in radians (yaw to its left, pitch up). </param>
-/// <param name="Share"> How much of that the eyes have, 0 to 1: at 1 they are there whatever else turned them. </param>
+/// <summary> The turns that make a character look at its target, each about its own bone, in model space.
+/// "EyeYaw" and "EyePitch" are where the eyes look in the head, in radians; "Share" is how much of that they take, 0 to 1. </summary>
 internal readonly record struct GazeTurn(Quaternion Body, Quaternion Neck, Quaternion Head, Quaternion Eyes, float EyeYaw = 0f, float EyePitch = 0f, float Share = 0f)
 {
     public static readonly GazeTurn None = new(Quaternion.Identity, Quaternion.Identity, Quaternion.Identity, Quaternion.Identity);
@@ -214,9 +211,8 @@ internal static class Gaze
     /// <summary> In one, somebody further off the face than this is looked at less and less, and from <see cref="LaidOffTo"/> on not at all: head and eyes together would not get there. </summary>
     public const float LaidOffFrom = 60f * Degrees, LaidOffTo = 90f * Degrees;
 
-    /// <summary> And how far off the face somebody is, for that, goes by the middle of where they have been over this long, in seconds (<see cref="GazeState.Offs"/>): a nod or two. A
-    /// nod with every stroke has the same middle each time, where the look would come and go with every one. When the pose itself changes, as from one animation to the next,
-    /// the middle goes half way to where they are at once: somebody behind the head by now is not looked at after, and somebody before the face is looked at at once. </summary>
+    /// <summary> How far off the face somebody is, is averaged over this many seconds, so a nod with every stroke does not switch the look on and off.
+    /// When the pose itself changes, the average goes half way there at once. </summary>
     public const float LaidOffFor = 1.5f;
 
     /// <summary> But never further below the most of that time than a head nods to either side of where it is on the whole, in radians: somebody who goes behind the head is not looked
@@ -237,9 +233,8 @@ internal static class Gaze
     /// further. What the animation itself has is left as it is. </summary>
     public const float LaidRound = 90f * Degrees;
 
-    /// <summary> In one, the face turns for the look less and less as the way the look goes is further off it this frame than the first, and not at all at the second, in radians.
-    /// A body that turns right round, as from one animation into the next, has the one it looks at pass behind its face for a moment, and a turn toward them would go over to
-    /// the other side in one frame there: by then none of it is left. Over all of that way, so the look lets go as softly as a head that turns so fast can. </summary>
+    /// <summary> Between these angles off the face, in radians, the look turns the face less and less, down to nothing.
+    /// So when somebody passes behind the head, the turn never flips to the other side in one frame. </summary>
     public const float LaidBehindFrom = 90f * Degrees, LaidBehindTo = 180f * Degrees;
 
     /// <summary> How much of the turn for the look is left with the way it goes this far off the face this frame, in radians (<see cref="LaidBehindFrom"/>). </summary>
@@ -494,10 +489,8 @@ internal static class Gaze
         return new GazeTurn(body, neck, head, EyesTurn(up, faced, state.EyeYaw * state.Weight, state.EyePitch * state.Weight), state.EyeYaw, state.EyePitch, state.Weight);
     }
 
-    /// <summary> A turn of the face from <paramref name="shown"/>, held back as far as it would take the face further round against <paramref name="ahead"/>, the way the shoulders face, than
-    /// <see cref="LaidRound"/>, or than the animation has it where that is further already. Only that much goes, toward <paramref name="ahead"/>: what the turn does to the side stays. It
-    /// goes by the pose of this frame and by nothing kept, so a head that the animation nods past there and back is held back as smoothly as it nods: never all of the look at once,
-    /// as when the whole turn was let go of for a degree of it. </summary>
+    /// <summary> Holds a turn of the face back where it would go further round from the shoulders than LaidRound, or than the animation has it already.
+    /// Only the part that is too far goes, and only by this frame's pose, so it moves as smoothly as the head. </summary>
     internal static Quaternion WithinRound(Quaternion rest, Vector3 shown, Vector3 ahead)
     {
         var turned = Vector3.Transform(shown, rest);

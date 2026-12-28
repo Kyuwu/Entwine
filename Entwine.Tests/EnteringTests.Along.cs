@@ -272,9 +272,8 @@ internal static partial class EnteringTests
         public float Went(string bone, int partial = 0) => Vector3.Dot(SceneKit.Off(Taker, bone, partial), Way);
     }
 
-    /// <summary> How far a point of a leg is from where it is with the hips still, in metres: where the animation has it, with the thighs opened as "Body reacts" has always
-    /// done. That turns a whole leg about its hip joint, the foot with it, so how far is told by how the foot is turned; and a leg that stands opens about its hip as the
-    /// animation has that, wherever the hips have gone. </summary>
+    /// <summary> How far a point of a leg is from where it would be with the hips still, in metres.
+    /// Thighs that "Body reacts" opens turn the whole leg about its hip, so that part is taken off first. </summary>
     private static float LegOff(FakeCharacter body, string bone, string side)
     {
         var opened = Quaternion.Normalize(body.Now($"j_asi_d_{side}").Rot * Quaternion.Conjugate(body.Rest($"j_asi_d_{side}").Rot));
@@ -454,10 +453,8 @@ internal static partial class EnteringTests
             said[0].Contains("the skins came together") && said[0].Contains("guessed from the bones") && said[2].Contains("the skins came within "));
     }
 
-    /// <summary> A base that goes past the entrance is past it, and not on its way out again: the depth the pose has never falls while the base still comes in, and it goes
-    /// on rising for as long as it does, so such a stroke turns once, where the base turns, and lands once. In line with the entrance and with its way leading under it,
-    /// near and far; with frames that land just short of its level; with a plug that points up from its travel, toward the entrance; on small bodies; at another pace
-    /// of frames. </summary>
+    /// <summary> A base that goes past the entrance is past it, not on its way out again: the depth keeps rising while it comes in, and each stroke turns and lands once.
+    /// Tried near and far, with a slanted plug, on small bodies and at other frame rates. </summary>
     private static void PastTheEntrance(T t)
     {
         var cases = new (string What, float Under, float Shallow, float Deep, float Tilt, float Fps, float Size)[]
@@ -482,9 +479,8 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> Strokes that go past the entrance's level: the base is brought to where they begin, this far under the entrance, too slowly to be a stroke or to count as
-    /// the way the two go, and then goes in and out, with the plug pointing so many degrees up from its travel. What is told of them: how many strokes and hits, how far
-    /// the depth the pose has fell while the base still came in, in metres, and when the strokes were told, counted from where the base turns, in seconds. </summary>
+    /// <summary> Strokes that go on past the entrance, starting this far under it. Gives how many strokes and hits were told,
+    /// how far the depth fell while the base still came in (metres), and how long after the turn they were told (seconds). </summary>
     private static (int Told, int Landed, float Fell, float Soonest, float Latest) StrokesPastLevel(float under, float shallow, float deep, float tilt, float fps, float size, int strokes, float seconds = 0.8f)
     {
         using var s = Taken(Stance.BentOver, (_, b) => b.Setup.Reacts = false, size: size);
@@ -526,9 +522,8 @@ internal static partial class EnteringTests
         return (told, landed, fell, soonest, latest);
     }
 
-    /// <summary> "strokes-past [list]": strokes that come by the entrance's level in many ways: in line with it and up to 10 cm under it, turning before it and up to 8 cm
-    /// past it, with the plug pointing up to 20 degrees off its travel, on bodies of three sizes, at three paces of frames and two of strokes. Says of how many each
-    /// stroke is told once, a moment after the base turns, and what is wrong with the others; with "list", every one of those. </summary>
+    /// <summary> "strokes-past [list]": strokes beside and past the entrance, on three sizes of body and at several paces and frame rates.
+    /// Says how many were told once, a moment after the base turned, and what was wrong with the others; "list" names those. </summary>
     public static int StrokesPast(string[] args)
     {
         const int strokes = 5;
@@ -564,9 +559,8 @@ internal static partial class EnteringTests
         return right == runs ? 0 : 1;
     }
 
-    /// <summary> The hips' own rocking is a stroke as any other, also where it takes the base past the entrance: the pose stands still, the depth never falls while the
-    /// hips still push in, and each rock is told and lands once. With the way leading under the entrance, and in line with it on small bodies, where "close to the
-    /// entrance" is less far. What this guards is that the push is no part of the line, nor of what counts as past: with the push in either, each rock is told twice. </summary>
+    /// <summary> The hips' own rocking counts as a stroke, also where it takes the base past the entrance: each rock is told and lands once.
+    /// This guards that the push of the hips is left out of the depth: with it in, each rock would be told twice. </summary>
     private static void RocksPastTheEntrance(T t)
     {
         foreach (var (what, under, gap, size) in new[] { ("its way 3 cm under the entrance, the base 5 mm past it", 0.03f, -0.005f, 1f), ("in line with it and level, on bodies drawn at 0.7 of the usual size", 0f, 0f, 0.7f) })
@@ -608,9 +602,8 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> While the two rest after a climax the hips of the one whose plug is in draw back a little and come in again, every couple of seconds, by the round's own time. What
-    /// is in slides out by it and in again: the other one does not go along with it, and it is no stroke, so nothing lands for it. Never in one frame, at any frame rate; nothing of
-    /// it for a plug kept out, with no rest told, or through a one-off emote; and gone softly once the two go on. </summary>
+    /// <summary> While the two rest after a climax, the giver's hips draw back a little and come in again every couple of seconds.
+    /// It is no stroke: nothing lands and the other one does not go along. It never jumps, and ends softly once the two go on. </summary>
     private static void TheRestThrustsALittle(T t)
     {
         foreach (var (stance, how) in new[] { (Stance.BentOver, "bent over"), (Stance.OnBack, "on the back") })
@@ -934,9 +927,8 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> Legs as they stand. A body that is held up, its feet in the air, takes its legs along: nothing is under them to stay on. One that stands in a stride leans into the
-    /// foot before it, the knee there giving, and the knee behind is never pulled straight for it. With both knees locked nothing gives, so the hips stay rather than a knee
-    /// snapping out. </summary>
+    /// <summary> How the legs of a body react. Feet in the air go along with it. In a stride the front knee gives, and the back one is never pulled straight.
+    /// With both knees locked the hips stay where they are. </summary>
     private static void LegsAsTheyStand(T t)
     {
         using (var held = Taken(Stance.HeldUp, (_, b) => b.Setup.Jiggles = false))
@@ -989,9 +981,8 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> Knees and arms as they are. Nobody kneels quite evenly: with one knee before the other and out to its side the hips still go along, and straight on, where
-    /// two knees that each held their hip fast would turn them aside between them. Arms that are stretched out stay so and turn about their hands, where bent ones give in
-    /// the elbow: no elbow flies out for a hand to stay. </summary>
+    /// <summary> Kneeling unevenly, the hips still go straight along with a stroke and are not turned aside between the knees.
+    /// Stretched arms stay stretched and turn about their hands; bent ones give in the elbow. </summary>
     private static void KneesAndArmsAsTheyAre(T t)
     {
         var even = 0f;

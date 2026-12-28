@@ -4,10 +4,8 @@ using Entwine.Deform;
 
 namespace Entwine.Anims;
 
-/// <summary> Somebody who is to play a part, as far as it says which one. </summary>
-/// <param name="Race"> Whose body it is (801 for c0801); 0 while that is not known. </param>
-/// <param name="Role"> What they do (see <see cref="PlayRole"/>), and <paramref name="Picked"/> whether somebody picked that for them. </param>
-/// <param name="Body"> What their body has for adults, as far as it could be read. </param>
+/// <summary> Somebody who is to play a part: the race of their body (0 while unknown), their role and whether somebody picked it,
+/// and what their body has for adults, as far as that could be read. </summary>
 internal readonly record struct AnimSide(int Race, PlayRole Role, bool Picked, BodyHas Body);
 
 /// <summary> Who of two plays which part of an animation, so that nobody has to be asked. </summary>
@@ -16,10 +14,8 @@ internal static class AnimParts
     /// <summary> Names that are less sure than this only guess who gives: then whom the files are made for says more. </summary>
     private const float Told = 0.4f;
 
-    /// <summary>
-    /// The part the user plays: 0 for the first, who gives as far as that is known (<see cref="AnimTile"/>). By the roles somebody picked, then by what the two bodies have, then by whom the
-    /// files are made for; and where nothing tells, the first.
-    /// </summary>
+    /// <summary> The part the user plays; 0 is the first, who gives as far as that is known. Goes by the picked roles,
+    /// then by what the bodies have, then by whom the files are made for. </summary>
     public static int Of(AnimTile tile, in AnimSide me, in AnimSide other)
     {
         // Made for a man and a woman, say: as many points as it fits better this way round than the other.

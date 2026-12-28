@@ -6,10 +6,8 @@ using Entwine.Anims;
 
 namespace Entwine.Interop;
 
-/// <summary>
-/// Shows the effects of the Animations tab in the game. The game finds their files through Penumbra: a temporary mod with nothing but paths of Entwine's own in it, so nothing of the game or of the
-/// user's mods is replaced, for nobody. Before an effect is asked for, Penumbra has to say that its path leads to that very file. On the game's main thread.
-/// </summary>
+/// <summary> Shows the effects of the Animations tab in the game. Penumbra finds the files through a temporary mod with only Entwine's own paths,
+/// so nothing of the game or the user's mods is replaced. On the game's main thread. </summary>
 internal sealed class GameEffects(GameVfx vfx) : IEffectOut, IDisposable
 {
     private const string Tag = "Entwine effects";

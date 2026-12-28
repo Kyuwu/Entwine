@@ -66,9 +66,8 @@ internal sealed class StrokeBeat
         return hard;
     }
 
-    /// <summary> The stroke turns here, whatever the depth does after: its way in was ended by something other than the plug going back, as where an animation's last thrust is
-    /// held at its deepest and the hips press on into the climax. How hard it landed as <see cref="Step"/> tells it, 0 for none; to be asked after that, in the same frame.
-    /// What comes in after it is a stroke of its own. </summary>
+    /// <summary> The stroke ends here, whatever the depth does next, as when a last thrust is held at its deepest. Gives how hard it landed, 0 for none.
+    /// What comes in after it is a new stroke. </summary>
     public float Turn()
     {
         if (!started)

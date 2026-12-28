@@ -8,14 +8,12 @@ namespace Entwine.Companions;
 /// Into: it goes into an opening tip first, so it lies with its up (+y) along the way in, and past the point by as deep as it is asked to go. </summary>
 internal readonly record struct Dock(Vector3 At, Vector3 Out, Vector3 Front, bool Into = false);
 
-/// <summary> What the round's climax asks of the floating friend's strokes: one is coming, and how long till it begins, in seconds; it is on, and how long since it began; whether it
-/// pulls out for it, and how far before the opening it hovers then, in metres (below 0); and whether it pulls out to fly to a place it is aimed at, out of the opening in time to
-/// be there as the climax begins. Nothing of it, as by default, is no climax. </summary>
+/// <summary> What the climax asks of the floating friend: whether one is coming or on, and since or until when, in seconds.
+/// Also whether it pulls out, how far before the opening it hovers then (below 0, metres), and whether it flies to an aimed place. </summary>
 internal readonly record struct StrokeCue(bool Coming = false, float Till = 0f, bool On = false, float Since = 0f, bool PullOut = false, float Hover = -0.07f, bool Aimed = false);
 
-/// <summary> How deep the floating friend is in one of the user's openings in a round alone: in slowly to the middle of its strokes, then in and out with the pace, and out again
-/// when it is no longer to be there. Toward a climax its last stroke is slow and long, back to just inside, and it rams in deep as the climax begins; it stays deep then, pressing in
-/// with each pulse, or pulls out just before the first and hovers before the opening. Pure arithmetic: no game, no window. </summary>
+/// <summary> How deep the floating friend is in an opening in a round alone: slowly in, then in and out with the pace. Toward a climax it goes back slowly,
+/// rams in deep as it begins, and presses in with each pulse, or pulls out and hovers before the opening. </summary>
 internal sealed class InAndOut
 {
     /// <summary> How fast it goes in to begin with and comes out at the end, in metres a second; and how long its strokes are, as a share of how far it may go in, and at the least and the most, in metres. </summary>
@@ -27,9 +25,8 @@ internal sealed class InAndOut
     /// <summary> How far out it hovers at the most, in metres. </summary>
     public const float HoverMost = 0.15f;
 
-    /// <summary> Its last stroke begins at the deep end of a thrust from this long before the climax, in seconds (a whole thrust before the latest, at a slow pace longer), and this
-    /// long before at the latest, carrying on the thrust's own motion; it is back by a short rest before the ram, which takes it from there to deep in as fast as this, in metres
-    /// a second, so that it is deep as the climax begins. </summary>
+    /// <summary> How long before the climax its last stroke begins, and at the latest, in seconds; how long it rests before the ram,
+    /// and how fast that goes, in metres a second, so that it is deep as the climax begins. </summary>
     public const float LastFor = 2.4f, LastLatest = 1.1f, RestBefore = 0.15f, RamFastest = 1.8f;
 
     /// <summary> How long before the climax its last stroke may begin at this pace: a whole thrust and a bit before the latest, so there is always the deep end of one to begin at. </summary>
@@ -227,12 +224,8 @@ internal sealed class Flight
     /// <summary> Back on its round at once. </summary>
     public void Reset() => (Share, Left, Closed, hurried, Hurries, docked, lost, slip) = (0f, Before, 0f, 0f, false, false, false, 0f);
 
-    /// <summary> One frame. Gives where the thing's grip goes and how the thing is turned, from its place and turn on the round. </summary>
-    /// <param name="dock"> Where it goes; null when no hand has a place for it, and it goes back to its round. </param>
-    /// <param name="user"> Where the user stands: a dock that went is kept from there while it flies off. </param>
-    /// <param name="middle"> The middle of its round, which it keeps clear of. </param>
-    /// <param name="turn"> How it is turned when it lies there with its way along +y and its front along +z. </param>
-    /// <param name="deep"> At an opening: how far past its point it goes in, in metres. Asked for only once it is <see cref="Seated"/>, and back to 0 before it leaves. </param>
+    /// <summary> One frame: where the thing goes and how it is turned. "dock" is where it is to go, null for back to its round, whose "middle" it keeps clear of.
+    /// "deep" is how far it goes into an opening, in metres: only once it is seated, and back to 0 before it leaves. </summary>
     public (Vector3 Place, Quaternion Turn) Step(Dock? dock, Vector3 user, Vector3 middle, Vector3 place, Quaternion turn, bool wanted, float seconds, float deep = 0f)
     {
         var dt = float.IsFinite(seconds) ? Math.Clamp(seconds, 0f, 0.1f) : 0f;

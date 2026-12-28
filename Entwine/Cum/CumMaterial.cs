@@ -154,9 +154,8 @@ internal static class CumMaterial
         }
     }
 
-    /// <summary> One paint of a model with several: a row of the colour table. </summary>
-    /// <param name="Colour"> As a colour picker shows it (sRGB, 0 to 1). </param>
-    /// <param name="Glow"> How much of its colour it shines with by itself: 0 is none. </param>
+    /// <summary> One paint of a model with several, a row of the colour table. The colour is as a colour picker shows it (sRGB, 0 to 1);
+    /// "Glow" is how much of it shines by itself, 0 for none. </summary>
     public readonly record struct Paint(Vector3 Colour, float Glow = 0f, float Roughness = 0.35f, float Metal = 0f, float Specular = 0.8f);
 
     /// <summary> Builds the material file for one colour from the game's template.

@@ -7,10 +7,8 @@ using System.Threading.Tasks;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// Entwine's own animations among those of the mods: they are in no file, and are worked out for the bodies that play them (<see cref="OwnMotion"/>). Everything else goes the same way as with
-/// one out of a mod: laid, sent to a pair, swapped, set apart. In a folder of their own, and only with Developer tools on, until they are good enough for everybody.
-/// </summary>
+/// <summary> Entwine's own animations. They are in no file but worked out for the bodies that play them; the rest goes as with those from mods.
+/// Only there with Developer tools on, until they are good enough for everybody. </summary>
 internal static partial class OwnAnims
 {
     /// <summary> What stands for the mod they come from, and what a file of theirs begins with. </summary>

@@ -9,10 +9,8 @@ using Entwine.Pairs;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// The Overview tab: what the user does right now and with whom, as a moving picture where an animation plays, and who else is near. Only what goes on is shown, never what could: a word in the colour of
-/// a warning stands only where something does not get through. The others are a tile each (<see cref="DrawNear"/>), and what is the user's own lies in one line under them.
-/// </summary>
+/// <summary> The Overview tab: what the user does now and with whom, as a moving picture where an animation plays, and who else is near as small tiles.
+/// Only shows what is going on. The colour of a warning is for what does not get through. </summary>
 internal sealed partial class MainWindow
 {
     /// <summary> What the large card is about. </summary>

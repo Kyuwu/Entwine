@@ -6,11 +6,8 @@ using Entwine.Intimate;
 
 namespace Entwine;
 
-/// <summary>
-/// The good shot, from wherever it is asked for: the intimate menu, the Animations tab, a key or /entwine shot. It is on for as long as an animation plays on the user or a round goes on, whichever was
-/// there: a round that ends while the animation goes on leaves it, and it is over a moment after the last animation. While it is on, the keys that move the character turn the camera (in group pose the
-/// game does that itself). On the game's main thread.
-/// </summary>
+/// <summary> The good shot, for the menu, the Animations tab, a key and /entwine shot. It ends a moment after the last animation, or with a round that had none.
+/// While it is on, the movement keys turn the camera. On the game's main thread. </summary>
 internal sealed class ShotControl(Plugin plugin)
 {
     /// <summary> What a key, the command and a toast call it. </summary>

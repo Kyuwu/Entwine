@@ -7,10 +7,8 @@ using Entwine.Pairing;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// What somebody plays alone, for those they are paired with: the user's own dance or pose goes to the pairs near them, and what a pair plays is laid on that pair's body here. Nobody is asked, as it
-/// moves nobody but whoever plays it; and it is only there while they say that it is. Their body stays where the game has it.
-/// </summary>
+/// <summary> What somebody plays alone, shown to those they are paired with. Nobody is asked, as it only moves the body of who plays it,
+/// and it ends as soon as they stop saying that it is on. </summary>
 internal sealed partial class AnimService
 {
     /// <summary> What goes on between the user and their pairs of this; null where there is no pairing. </summary>

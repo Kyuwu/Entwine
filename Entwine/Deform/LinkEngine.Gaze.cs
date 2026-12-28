@@ -149,9 +149,8 @@ internal sealed partial class LinkEngine
         return on;
     }
 
-    /// <summary> The eyes of those who look at somebody, once the faces are written: they end where the look has them (<see cref="GazeState.EyeYaw"/>), from straight ahead in the head as it is
-    /// by then, and not on top of whatever turned them before. A face that rolls the eyes up came after the look, and the eyes were then that much above whom they looked at; and what the
-    /// game itself has the eyes do under an animation laid on the body is for another pose than the one that shows. As far as the look is on: with none of it the eyes are left alone. </summary>
+    /// <summary> Puts the eyes of those who look at somebody where the look has them, counted from straight ahead in the head, after the faces are written.
+    /// Else a face that rolls the eyes up, or the game's own pose, would be added on top. Without a look the eyes are left alone. </summary>
     private static void GazeEyes(List<Member> members)
     {
         foreach (var member in members)

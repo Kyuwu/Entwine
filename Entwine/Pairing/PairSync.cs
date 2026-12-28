@@ -56,10 +56,8 @@ internal readonly record struct PairStatus(bool Published, long PublishedAt, str
     public static readonly PairStatus Nothing = new(false, 0, null, 0, string.Empty);
 }
 
-/// <summary> How the user's box for a pair and theirs stand, for the page of what pairs get. </summary>
-/// <param name="Any"> The user has anything to say in it now; and <paramref name="Went"/>: the box holds just that. </param>
-/// <param name="SentAt"> When it was written last, in this one's ticks; <see cref="BoxNotes.Never"/> for never. </param>
-/// <param name="Said"> What theirs says, null for nothing read; and how long ago they wrote it, in milliseconds, by their own clock and never less than since it was read. </param>
+/// <summary> How the user's box for a pair and theirs stand, for the page of what pairs get. "Any": there is something to say, and "Went": the box holds just that.
+/// "SentAt" is when it was written last. "Said" is what theirs says, null for nothing, and "SaidAgo" how long ago, in milliseconds. </summary>
 internal readonly record struct BoxStanding(bool Any, bool Went, long SentAt, string? Said, long SaidAgo, string Problem)
 {
     public static readonly BoxStanding Nothing = new(false, false, BoxNotes.Never, null, 0, string.Empty);

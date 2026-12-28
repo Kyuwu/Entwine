@@ -9,10 +9,8 @@ namespace Entwine.Windows;
 /// <summary> What a preview's people are drawn in: the colour of the user, of everybody else and of what they sit on, and which of them is the user. </summary>
 internal readonly record struct FigureLook(Vector4 Me, Vector4 Others, Vector4 Seat, int Mine);
 
-/// <summary>
-/// One moment of a preview as ImGui's own corners, counted from the upper left of its place. Kept, so that it can be shown again where it is now without being worked out again:
-/// of a wall full of previews only some move on in each frame.
-/// </summary>
+/// <summary> One moment of a preview as ImGui's own corners, counted from the upper left of its place, so it can be drawn again elsewhere.
+/// On a wall full of previews only some move on in each frame. </summary>
 internal sealed unsafe class FigureShape
 {
     private const int MostCorners = 8;
@@ -37,10 +35,8 @@ internal sealed unsafe class FigureShape
         (low, high) = (new Vector2(float.MaxValue), new Vector2(float.MinValue));
     }
 
-    /// <summary>
-    /// A flat piece that bulges outward everywhere, of at most <see cref="MostCorners"/> corners. A side whose bit is set in <paramref name="soft"/> fades out over the pixel beyond it: most
-    /// bones are but a few pixels wide, and fading within they would hardly be there. One that touches the next piece stays hard, so no seam shows.
-    /// </summary>
+    /// <summary> A flat piece that bulges outward, of at most MostCorners corners. Sides with their bit in "soft" fade out over the pixel beyond them,
+    /// as most bones are only a few pixels wide. A side that touches the next piece stays hard, so no seam shows. </summary>
     [SkipLocalsInit]
     public void Add(ReadOnlySpan<Vector2> points, int soft, uint colour)
     {
@@ -196,10 +192,8 @@ internal sealed unsafe class FigureShape
     }
 }
 
-/// <summary>
-/// Draws the people of a preview as figures of solid eight-sided bones, lit from one side, with a soft shadow on the floor and the bench they sit on. One picture at a time, on the
-/// thread that draws; its memory is used again for the next. Everything is worked out as the eye has it: X to its right, Y up, and Z away from it.
-/// </summary>
+/// <summary> Draws the people of a preview as solid eight-sided bones, lit from one side, with a shadow on the floor and the bench they sit on.
+/// One at a time, on the thread that draws. X is to the viewer's right, Y up, and Z away from them. </summary>
 internal static class Figures
 {
     private struct Side

@@ -112,9 +112,8 @@ internal static class StanceSolve
         return new StanceAim(aside, sink, beyond);
     }
 
-    /// <summary> How far the hips go down, moved along the ground by aside, for each leg to reach its ankle a little bent: at tight 0 no leg need be
-    /// more bent than the animation has it, at 1 none is longer than ReachShare of it. A hip joint a bow moves goes by so much more (<paramref name="turned"/>).
-    /// Far more than any leg gets when one cannot reach at all. </summary>
+    /// <summary> How far the hips go down, moved by "aside", for each leg to reach its ankle a little bent. "tight" 0: no leg bends more than the animation has it; 1: as long as they may be.
+    /// "turned" is what a bow adds to each hip joint. Very large when a leg cannot reach. </summary>
     public static float SinkFor(ReadOnlySpan<StanceLeg> legs, Vector3 up, Vector3 aside, float tight, ReadOnlySpan<Vector3> turned = default)
     {
         var sink = 0f;

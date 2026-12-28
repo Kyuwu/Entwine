@@ -89,9 +89,7 @@ internal sealed class AnimEnds
         meGone = otherGone = settles = 0f;
     }
 
-    /// <summary> Why it is over, empty while it goes on. </summary>
-    /// <param name="plays"> The two play it; false while it is only chosen and somebody is waited for. </param>
-    /// <param name="adult"> It is one for adults. </param>
+    /// <summary> Why it is over; empty while it goes on. "plays" is false while the user still waits for somebody. </summary>
     public string Why(in AnimSees now, float dt, bool plays, bool adult)
     {
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f;

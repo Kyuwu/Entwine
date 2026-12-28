@@ -30,10 +30,8 @@ internal sealed record ClipAsks(IReadOnlyList<string> Sounds, IReadOnlyList<stri
     public static readonly ClipAsks Nothing = new([], []);
 }
 
-/// <summary>
-/// What is picked in the mod of an animation, as far as it matters for that one: which of its settings do, which make of it plays, and which of the mod's files its sounds and effects are. Whether a
-/// setting matters is not guessed from names: every option is tried, and only what changes the movement, a sound or an effect of this animation for these bodies is a setting of it.
-/// </summary>
+/// <summary> What is picked in the mod of an animation, as far as it matters for that one: which make plays, and which files its sounds and effects are.
+/// Every option is tried, and only what really changes something for these bodies counts as a setting. </summary>
 internal sealed class TileChoice
 {
     /// <summary> Reads what lies in the mod's folder, both by the place a file has in it. </summary>

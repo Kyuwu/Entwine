@@ -5,9 +5,8 @@ using Entwine.Intimate;
 
 namespace Entwine.Deform;
 
-/// <summary> Where Adjust or Line up draws the body of the one who says this, for their pairs near who are not in it. With <paramref name="Moves"/> they are the one who moves, and
-/// <paramref name="Offset"/> is where they are drawn against where the other one is drawn, in that one's frame (<see cref="LineUpState.Rows"/>). Without it they are the one who stays, and it is where
-/// they are drawn against where the game has them, in their own frame (<see cref="LineUpState.Still"/>). It says nothing of where anybody else is drawn. </summary>
+/// <summary> Where Adjust or Line up draws the body of the one who says this, for pairs near who are not in it. "Moves": against where the other one is drawn, in that one's frame.
+/// Otherwise against where the game has them, in their own frame. It says nothing of anybody else. </summary>
 internal readonly record struct SpotSaid(bool On, bool Moves, LineUpOffset Offset);
 
 /// <summary> Reads and writes that record (kind 25). Bytes 0 to 3 stay 0, so plugins from before skip it; it is never the line-up with whoever reads it (that is kind 17). </summary>
@@ -123,9 +122,8 @@ internal sealed class WatchedSpot
             Shown = LineUpOffset.FromLocal(Vector3.Transform(Shown.Local, LineUpMath.YawTurn(-by)), Shown.Turn - by * 180f / MathF.PI);
     }
 
-    /// <summary> One frame. False once nothing of it is left. </summary>
-    /// <param name="wanted"> This screen shows it right now, and nobody of it walks. </param>
-    /// <param name="target"> Where they are to be drawn against where the game has them, in their own frame; null to stay as they are drawn. </param>
+    /// <summary> One frame; false once nothing is left of it. "wanted": this screen shows it now, and nobody of it walks.
+    /// "target" is where they are to be drawn against where the game has them; null to stay as they are. </summary>
     public bool Step(long now, float dt, bool wanted, LineUpOffset? target)
     {
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f;

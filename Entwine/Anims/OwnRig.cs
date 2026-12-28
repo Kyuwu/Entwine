@@ -5,10 +5,8 @@ using Entwine.Cum;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// Puts a figure of a few points on the bones of a body: where the hips are for how it stands, sits or lies, knees and elbows bent about the one axis they have, hands on the skin of whoever
-/// they are on, and the feet on the floor. Measured on the game's own skeletons and emotes. For one body at a time; not for two threads at once.
-/// </summary>
+/// <summary> Puts a figure of a few points on the bones of a body: hips, knees and elbows, hands on the skin of whoever they touch, and feet on the floor.
+/// For one body at a time, and not for two threads at once. </summary>
 internal sealed class OwnRig
 {
     /// <summary> How far a trunk, a head, a leg and an arm reach round their bones, in metres on a body of the usual size: to the sides and to the front for the trunk. </summary>

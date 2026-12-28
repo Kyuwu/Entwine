@@ -11,10 +11,8 @@ namespace Entwine.Tests;
 
 internal static partial class EnteringTests
 {
-    /// <summary> "friend-fly FOLDER... [obj=PATH] [model=ID] [sockets=...] [seconds=S] [each=N]": the floating friend on a saved real body as the game runs it, frame by frame and in the
-    /// game's order: the engine's step on what was asked a frame before, then what the friend's service does with its answer (the dock, the strokes, the flight, as in
-    /// OrbiterService.FlyIn), the toy posed by its model and bent by the chain (OrbiterModel.Bend), and the next ask. Measured against the body as it is drawn after the step:
-    /// how far the toy's middle line misses the opening where it crosses it, at what slant, how deep it goes, and how often the engine had no answer or it was not seated. </summary>
+    /// <summary> "friend-fly FOLDER... [obj=PATH] [model=ID] [sockets=...] [seconds=S] [each=N]": the floating friend on a saved real body, in the game's own order of steps.
+    /// Measures how well its middle meets the opening, its slant, its depth, and how often the engine had no answer. </summary>
     internal static int FriendFly(string[] args)
     {
         string? Said(string key) => args.FirstOrDefault(a => a.StartsWith(key + "=", StringComparison.Ordinal)) is { } a ? a[(key.Length + 1)..] : null;
@@ -72,9 +70,8 @@ internal static partial class EnteringTests
         return all.Count > 0 ? 0 : 1;
     }
 
-    /// <summary> What came of one flight in: when it first lay seated, the shares of frames after that with an answer, seated and stroking; how deep its drawn tip went past the
-    /// opening at the most and usually; where its drawn middle line crosses the opening's plane, off the opening (usually, at the most), its slant there against the way in,
-    /// and how far its root is from the engine's own root (the frame between them). </summary>
+    /// <summary> What came of one flight in: when it was seated, and for what share of the frames after that it was seated and stroking.
+    /// Also how deep its tip went, how far off the opening its middle line crosses it and at what slant, and how far its root is off. </summary>
     private sealed record Flown(float SeatedAt, float Answered, float Seated, float Stroking, float Deepest, float UsualDepth, float Miss, float MissMost, float Slant, float SlantMost, float Lag, float Centred, float CentredMost, float CentredShallower);
 
     private static Flown? FlyOnce(SavedScene scene, int who, FriendSocket which, OrbiterModel model, OrbiterFit fit, Random random, float seconds)

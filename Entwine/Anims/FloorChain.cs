@@ -4,12 +4,8 @@ using Entwine.Deform;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// A chain of bones that hangs on a body, a tail or a panel of a skirt. Where it would go into the floor it lies on it, each bone on the next.
-/// <para> A bone that points down has to go some way along the floor, and no rule for which way is without a leap somewhere: from straight down all ways are as near. So the way each one
-/// lies is remembered. Where that would be quite another one all at once it stays, and goes there over the floor. </para>
-/// Makes nothing new in a frame.
-/// </summary>
+/// <summary> A chain of bones that hangs on a body, such as a tail or a skirt panel, and lies on the floor where it would go into it.
+/// Which way each bone lies is remembered, as a bone that points straight down could lie any way and would flip. </summary>
 internal sealed class FloorChain(int[] chain)
 {
     /// <summary> How far above the floor the bones of what lies on it are, in metres. </summary>
@@ -35,11 +31,8 @@ internal sealed class FloorChain(int[] chain)
     /// <summary> Nobody saw how it lay before. </summary>
     public void Forget() => known = false;
 
-    /// <summary> Lays it on the floor. </summary>
-    /// <param name="pose"> The pose, which has each bone against the one before; those that are not there are left out by <paramref name="here"/>. </param>
-    /// <param name="on"> The bone the chain hangs on, in the space of the body, whose floor is at 0. </param>
-    /// <param name="share"> How much of it, 0 to 1: so far up to the floor from where its lowest bone is, and it lies there just the same. </param>
-    /// <param name="dt"> How long ago the last time was, in seconds. </param>
+    /// <summary> Lays the chain on the floor. "on" is the bone it hangs on, in the space of the body, whose floor is at 0.
+    /// "share" (0 to 1) is how far it is lifted out of the floor; "dt" the seconds since the last time. </summary>
     public void Lay(Xform[] pose, bool[] here, Xform on, float share, float dt)
     {
         if (!here[chain[0]] || !(share > 0f))

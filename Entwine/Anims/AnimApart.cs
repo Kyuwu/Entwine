@@ -5,18 +5,12 @@ using Entwine.Deform;
 
 namespace Entwine.Anims;
 
-/// <summary> Which part of an animation for two the user has, whether it is they who are only drawn where the other one stands, and how the two are set apart in it from its first moment on. The user may
-/// set either of the two (<paramref name="Either"/>), and <paramref name="Host"/> is where the one whose spot it is was put against where the animation has them. </summary>
-/// <param name="Out"> The moment at which it stands still while the one who gives is to be outside (<see cref="OutMoment"/>); null for one that never does. </param>
-/// <param name="Held"> And there it begins, held until a place is picked. </param>
-/// <param name="Gives"> Who of the two that is, by name. </param>
+/// <summary> The user's part in an animation for two, whether it is they who are only drawn at the other one's spot, and how the two are set apart.
+/// "Out" is the moment it stands still at while the giver is outside; "Held" begins it there, until a place is picked. </summary>
 internal readonly record struct AnimSpots(int Mine, bool IMove, LineUpOffset Apart, bool Either = false, LineUpOffset Host = default, double? Out = null, bool Held = false, string? Gives = null);
 
-/// <summary>
-/// How two who play an animation are set apart by hand (Adjust), on top of how it has them. One offset for the two: where the second part is against the first, in the animation's own frame. So it says the
-/// same after a swap, on either screen and whoever the user is. By it the one goes who came to the other's spot, the guest. The user may move the one whose spot it is as well, the host
-/// (<see cref="Choose(LineUpWho)"/>), who has an offset of their own for that (<see cref="Host"/>), or both as one piece. With the deformer's gate held; makes nothing new in a frame.
-/// </summary>
+/// <summary> How two in an animation are set apart by hand (Adjust). The guest is moved against the host, in the animation's own frame,
+/// so it means the same after a swap and on both screens. The host has an offset of their own, and both can move as one. </summary>
 internal sealed class AnimApart
 {
     /// <summary> The furthest the two go apart, whichever way across the ground, and up or down, in metres. </summary>

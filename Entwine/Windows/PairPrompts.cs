@@ -115,10 +115,8 @@ internal sealed class PairPrompts : IDisposable
         return toast.Id;
     }
 
-    /// <summary> A pair would like to play an animation with the user: the toast that asks. Only its title is known of it. </summary>
-    /// <param name="adult"> It is for adults, by the user's own Entwine: that is said, as a title need not. </param>
-    /// <param name="answer"> Gets the answer, null when it ran out. </param>
-    /// <param name="not"> What was in the way when Accept was pressed; empty for nothing. </param>
+    /// <summary> The toast that asks whether to play an animation with a pair. "adult" is said too, as the title may not show it.
+    /// "answer" gets null when time runs out. "not" is what was in the way when Accept was pressed. </summary>
     internal static Toast ToPlay(string id, string name, string title, bool adult, Action<bool?> answer, string not = "") => new()
     {
         Id = id,

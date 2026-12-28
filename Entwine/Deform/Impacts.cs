@@ -36,9 +36,8 @@ internal sealed partial class EnterState
     public Vector3 PoseWayOwn, PoseTo;
     public bool PoseToSeen;
 
-    /// <summary> What the way is told by: how far the base has gone against the entrance lately, in metres, along each direction and along each two of them together, in the axes of
-    /// the body the plug goes into. A table of three by three that reads the same either way round, so six numbers: x, y and z by themselves, and x with y, x with z, y with z.
-    /// In and out are the same in it. </summary>
+    /// <summary> How far the plug's base has moved against the entrance lately, along each axis and each two together, in metres: this tells the way the strokes go.
+    /// In the axes of the body it goes into. In and out count the same. </summary>
     public Vector3 WayGone, WayGoneMixed;
 
     /// <summary> What this plug's strokes asked of the hips when they were last told, in the world, in metres: of the body it goes into, and of its own. They are asked the same
@@ -62,9 +61,8 @@ internal sealed partial class EnterState
     /// <summary> How hard a stroke landed in this step, 0 to 1 as its beat has it; 0 for none. The sound takes its plap from here too, so what is heard is what lands. </summary>
     public float Hit;
 
-    /// <summary> What the strokes that landed lately still kick the hips on with, and how much of that the hips are asked on by now: on softly after each hit and off softly
-    /// again, so the body bounces off it and nothing of its own frame jolts. 1 at its top for one hit as hard as they come whose skins come all the way together and do
-    /// not press into each other. </summary>
+    /// <summary> How much the last hits still kick the hips on, and how much of that the hips follow by now, so it comes and goes softly.
+    /// 1 is the most, for a hard hit whose skins come all the way together. </summary>
     public float BounceKick, Bounce;
 }
 
@@ -90,14 +88,12 @@ internal sealed partial class LinkEngine
     /// <summary> How far apart two skins are near no more, in metres on a body of usual size: at zero they meet, and the hit is all there. </summary>
     public const float SkinsFar = 0.05f;
 
-    /// <summary> The way the strokes go. How far the base has to be from the entrance for the line between them to say on which side the entrance lies, in metres on a body of usual
-    /// size. How fast the two have to come together or part for that to count as a stroke, in metres a second: slower is a body swaying where it is, and tells nothing. Over how much
-    /// of that travel the way follows it, in metres. And the least the way keeps of the line to the entrance while the base is well before it, so it never turns from the entrance. </summary>
+    /// <summary> For telling the way of the strokes: how far the base has to be from the entrance, how fast the two have to move (slower is only swaying),
+    /// over how much travel the way follows, and how much of the line to the entrance it always keeps. In metres and metres a second. </summary>
     private const float WayFrom = 0.03f, WaySlow = 0.03f, WayOver = 0.06f, WayLeast = 0.15f;
 
-    /// <summary> The way is the one the two have mostly gone against each other lately: over how much travel what was is forgotten, in metres on a body of usual size, so a body that
-    /// bobs up and down by itself between two strokes does not turn it. How much travel the first guess counts as. And the least the way keeps of where the plug points, so it never
-    /// comes to point out of the body it goes into. </summary>
+    /// <summary> Over how much travel the way of the strokes forgets, so a bob between two strokes does not turn it; what the first guess counts as;
+    /// and how much of the plug's own direction it always keeps, so it never points out of the body. </summary>
     private const float WayRecalls = 0.6f, WayFirst = 0.06f, WayByPlug = 0.1f;
 
     /// <summary> Where the skin that stands in the base's way is looked for: where that way meets the entrance, no further beside it than this; from this far inside the body, this far
@@ -158,9 +154,8 @@ internal sealed partial class LinkEngine
                     continue;
                 }
 
-                // One of the two is not drawn for a moment, as while the game makes a body anew, and the plug keeps its socket: the hips of both are asked what this plug's
-                // strokes last asked of them, so they stay where those had them, and what comes after begins anew, so the time between is no stroke. Not for longer than a
-                // plug keeps its socket at all.
+                // One of the two is not drawn for a moment, as when the game makes a body anew: the hips stay where the last strokes had them,
+                // and what comes after begins anew, so the gap is no stroke. Only for as long as a plug keeps its socket.
                 if (on && KeptPlug(socket, members) is { } kept && (e.AlongKept += MathF.Max(dt, 0f)) <= PlugAwayGrace)
                 {
                     member.AlongWanted += e.AlongAsked;
@@ -191,13 +186,8 @@ internal sealed partial class LinkEngine
         }
     }
 
-    /// <summary> The stroke one hears, for the plug that is in as intimate mode has it. Where the bodies' answer to strokes tells them: how deep the pose has the plug, and how
-    /// hard a stroke landed on the body in the step before this, 0 for none. So what one hears is the hit itself. Elsewhere the depth as it was solved and nothing told: the
-    /// sound tells its strokes from that.
-    /// A stroke lands by how the plug was held a step ago, and by now the plug may count as in no more, as one whose hold on the body wavers just then: intimate mode has no
-    /// socket for it then. So the socket the sounds were in is asked once more on the one step after: a stroke that landed there is heard where it landed, as the mouth or
-    /// the body it landed in. <paramref name="wasIn"/> is that socket, kept by whoever asks from one step to the next. A plug that only lies beside a socket hears nothing of
-    /// what another's plug lands there. </summary>
+    /// <summary> The stroke one hears for the plug that is in: its depth, and how hard a stroke landed on the body in the last step. Without the bodies' answer, only the depth.
+    /// "wasIn" is the socket of the step before: a stroke that lands as the plug lets go is still heard there. </summary>
     public static StrokeSaid StrokeHeard(in IntimateLink link, ref SocketState? wasIn)
     {
         var socket = link.Socket;
@@ -275,11 +265,8 @@ internal sealed partial class LinkEngine
         var along = Vector3.Dot(to, e.PoseWay);
         e.PoseShort = along - push;
 
-        // How much of the plug is still outside is by the line to the entrance, however far beside the entrance its way leads. Close to the entrance that line says little,
-        // and it is by how far the base is short along its way. And one that goes past is past, and not on its way out again: where the pose has the base past the
-        // entrance's level, the line is how far beside it the way leads and no more, as it is where the base is level with it, and every bit the base goes further is a
-        // bit deeper, however far beside. The hips' own push is no part of the line, nor of what counts as past. So the depth never falls while the base still comes in,
-        // nor while the hips still push in, and it does not stand still for them either: a stroke turns where the base turns.
+        // Close to the entrance and past it, the depth goes by how far the base is along its way, and not by the straight line.
+        // So it keeps rising while the base comes in, and a stroke turns where the base turns. The hips' own push does not count.
         var line = along < 0f ? (to - e.PoseWay * along).Length() : far;
         var byLine = DeformMath.SmoothStep(WayFrom * size, 2f * WayFrom * size, line);
         e.PoseOutside = along < 0f ? e.PoseShort + line * byLine : e.PoseShort + (line - push - e.PoseShort) * byLine;
@@ -307,10 +294,8 @@ internal sealed partial class LinkEngine
         e.PoseStood = float.IsFinite(was) && e.PoseDepth > was ? 0f : MathF.Min(e.PoseStood + MathF.Max(dt, 0f), 10f);
         e.PoseWas = e.PoseDepth;
 
-        // A stroke is told a moment after it has turned: how near the skins came is that of its way in, not of where the plug is by then. And only one of a plug that is in is
-        // a stroke at all, as intimate mode counts that and as the sound does: one that turns before the opening lands on nobody. That is by how deep the plug was solved a step
-        // ago, which is all there is of it this early in the step, with what the hips have gone apart taken off it again: so it is by the depth the animation has, and hips
-        // that are still off from the last hit never make the next stroke count as out. How hard, when and how near are by the pose alone.
+        // A stroke is told a moment after it turned, so how near the skins came is that of its way in. It only counts for a plug that is in,
+        // by the depth of the last step without what the hips moved, so hips that are still off never make a stroke count as out.
         var sinceLast = e.Strokes.Since + MathF.Max(dt, 0f);
         var hard = e.Strokes.Step(e.PoseDepth, dt);
         // An animation's last thrust is held where it is deepest, and the hips press on from there into the climax: so the depth goes on rising, and the hit would only be
@@ -328,9 +313,8 @@ internal sealed partial class LinkEngine
         }
         else
         {
-            // Off a hit the body bounces: by how hard it was and how near the two skins came. Not where they press into each other: there the body is pushed, in time with
-            // the stroke, and a kick on top of that would only have it later and further off. Less the faster the strokes come, or the body would never be back for the
-            // next one and only stand off. And only for a stroke that turned: one that came to a stop is told long after, when all stands still.
+            // Off a hit the body bounces, by how hard it was and how near the skins came; not where they press, as the press already pushes it.
+            // Less when strokes come fast, or the body would never be back in time. Only for strokes that turned.
             if (GoesAlong(body))
             {
                 var free = 1f - DeformMath.SmoothStep(0f, BounceUnder * size, pressed);
@@ -349,11 +333,8 @@ internal sealed partial class LinkEngine
         return true;
     }
 
-    /// <summary> The way the strokes go: the way the base travels as the two come together and part, as the pose has them. Two bodies of different sizes are seldom in line, and the
-    /// base may come to a stop well beside the entrance, or pass under it: the line between the two then swings with every stroke, and the way they really move does not. Nor is
-    /// every move a stroke: a body may bob up and down by itself while the other holds still. So the way is the one the two have mostly gone lately, out as much as in, and it
-    /// turns only as they travel. Which end of it is in, is by where the plug points and where the entrance lies. All of it is kept in the axes of the body the plug goes
-    /// into: two who turn together where they stand, or are turned, keep their way, where one kept in the world would point where they no longer are. </summary>
+    /// <summary> The way the strokes go: how the base mostly travelled lately, in the axes of the body it goes into, so a turn of both keeps it.
+    /// The line to the entrance would swing with every stroke when two sizes do not line up. The plug and the entrance tell which end is in. </summary>
     private static void SeeWay(SocketState socket, PlugState plug, PoseEditor editor, PoseEditor own, Vector3 to, float far, float size, float dt)
     {
         var e = socket.Enter;
@@ -611,9 +592,8 @@ internal sealed partial class LinkEngine
         }
     }
 
-    /// <summary> What of a hit is carried into the back. Across the spine <paramref name="part"/> leans about where the hit was, as a stiff body does. A body bent over or lying is
-    /// hit along its spine, and nothing leans for that: there <paramref name="shoved"/> is pushed along the back's own length, with all that is on it, and springs back. So the wave
-    /// goes up the back however the body is, and it never takes the shoulders off to a side. </summary>
+    /// <summary> Carries a hit into the back. Across the spine "part" leans near the hit; along it "shoved" is pushed on in length and springs back.
+    /// So the wave goes up the back in any pose, and never takes the shoulders aside. </summary>
     private void KickBack(Member body, PoseEditor editor, SoftPart part, SoftPart shoved, Vector3 at, Vector3 push, float amount)
     {
         GivesFor(body, part, string.Empty, giveScratch);

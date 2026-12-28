@@ -6,18 +6,15 @@ using Entwine.Pairing;
 
 namespace Entwine.Anims;
 
-/// <summary> What the user's own Entwine makes of an animation that a pair sent. </summary>
-/// <param name="Adult"> It is for adults. </param>
-/// <param name="Holds"> Both bodies stay whole in it, and near the spot it is played at. Otherwise it is played on nobody. </param>
+/// <summary> What the user's own Entwine makes of an animation a pair sent. "Holds": both bodies stay whole in it and near the spot.
+/// If not, it is played on nobody. </summary>
 internal readonly record struct AnimLooked(bool Adult, bool Holds);
 
 /// <summary> Looks at how the two move in one that was sent. The sender chooses every number and every word of it, so what they say of it is worth nothing and only what it does counts. </summary>
 internal static partial class AnimTogether
 {
-    /// <summary>
-    /// How far the joints from the middle of the body to the end of a limb may be shifted apart all together, in metres on a body whose hips are a metre high, and the same for a tail or a skirt; and how
-    /// far from the spot the hips may ever be, in metres. In the 292 for two in the mods here it is 0.96, 1.61 and 3.5 at the most, and nearly always nothing at all: bones turn.
-    /// </summary>
+    /// <summary> How far the joints of a limb may be shifted apart in all, the same for a tail or skirt, and how far the hips may be from the spot.
+    /// In metres. The 292 animations for two that were tried stay within 0.96, 1.61 and 3.5. </summary>
     private const float MostStretch = 1.1f, MostHanging = 1.7f, MostOff = 5f;
 
     /// <summary> By how much the body a movement says it was made on may be larger or smaller than that body is here, as with a skeleton mod; and between what its hips are high when that is not known. </summary>
@@ -52,11 +49,8 @@ internal static partial class AnimTogether
     private const float Close = 0.7f, Within = 8f;
     private const int Often = 6;
 
-    /// <summary>
-    /// Whether the hips of the one go to and fro against the hips or the head of the other for a while, close to them. Everyday ones do not: two who sit, lie or rock in each other's arms move together, and
-    /// two who dance do it in steps or further apart. Tried on all in the mods here: of 262 for adults it finds 200, of 14 everyday ones none, two dances among them. The others are as still as a cuddle,
-    /// and where neither a name nor a bone says so nothing tells those from one.
-    /// </summary>
+    /// <summary> Whether one's hips go to and fro against the other's hips or head for a while, close by. Everyday animations do not do that.
+    /// Found 200 of 262 for adults, and none of 14 everyday ones. The others are as still as a cuddle. </summary>
     private static bool ToAndFro(AnimParcel parcel, ClipBody first, ClipBody second, LineUpOffset apart)
     {
         var (one, two) = (new Figure(parcel.First, first), new Figure(parcel.Second, second));

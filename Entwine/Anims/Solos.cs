@@ -4,10 +4,8 @@ using System.Linq;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// Makes one tile of what one person plays in many files: for each body one, with every face and tail, in the mod itself and in a pack. The very same movement is one whatever it is called; within a
-/// mod also what hardly differs, and what has the same name.
-/// </summary>
+/// <summary> Makes one tile of what one person plays in many files, such as one for each body or face.
+/// The very same movement is one, whatever it is called; within a mod also what hardly differs or has the same name. </summary>
 internal static class Solos
 {
     /// <summary> One find with the clip it is shown with. </summary>

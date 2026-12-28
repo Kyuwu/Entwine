@@ -4,10 +4,8 @@ using System.Linq;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// Makes one tile of an animation that is there several times: in two mods, once for the bed and once for the floor, or under two names. Any make of one being the very same movement as any
-/// make of the other is enough, whatever they are called; what only has the same name has to move about the same.
-/// </summary>
+/// <summary> Makes one tile of an animation that is there several times: in two mods, for the bed and the floor, or under two names.
+/// The very same movement is enough; what only has the same name has to move about the same. </summary>
 internal static class Once
 {
     private const int MostMakes = 256;

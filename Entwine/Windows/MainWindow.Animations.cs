@@ -1154,10 +1154,8 @@ internal sealed partial class MainWindow
 
     private static Vector4 LitEnd(in AnimNow now) => now.Waiting ? Theme.Line : now.Alone || now.On is { Solo: true } ? now.Mine(now.On) : now.Theirs(now.On);
 
-    /// <summary>
-    /// The two of a tile, or the one, as large as it lets them be: blue for the giver, pink for the receiver. <paramref name="lit"/> dims both, <paramref name="there"/> only the other one, who has not come yet;
-    /// the bones stay solid. <paramref name="lively"/>: moves on in every frame. False while there is nothing to draw yet.
-    /// </summary>
+    /// <summary> The figures of a tile, as large as fits: blue for the giver, pink for the receiver. "lit" dims both, and "there" only the one who has not come yet.
+    /// "lively": they move on in every frame. False while there is nothing to draw yet. </summary>
     private bool DrawAnimFigure(in AnimNow now, ImDrawListPtr list, AnimTile tile, int place, Vector2 min, Vector2 room, float lit, float there, bool lively, float scale)
     {
         var frame = ImGui.GetFrameCount();

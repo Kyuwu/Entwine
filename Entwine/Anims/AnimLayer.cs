@@ -5,11 +5,8 @@ using Entwine.Deform;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// The animation that plays on bodies of the scene: which body has which place in it, and how fast its clock goes. The service (<c>AnimService</c>) says what is to play from the game's
-/// main thread, and the deformer has it laid in the render hook before anything else looks at the bodies. Bodies are known by their names, so one that is drawn anew, or made anew as in
-/// group pose, goes on where the others are. Every call with the deformer's gate held; nothing new is made in a frame.
-/// </summary>
+/// <summary> The animation that plays on the bodies of the scene: who has which part, and how fast its clock goes.
+/// The service says what to play, and the deformer lays it in the render hook. Bodies go by name, so one that is drawn anew goes on. </summary>
 internal sealed partial class AnimLayer
 {
     /// <summary> What Sync, Line up and the menu say while they leave the two alone. </summary>
@@ -123,9 +120,8 @@ internal sealed partial class AnimLayer
 
     // ---- playing ----
 
-    /// <summary> Plays this from now on in place of what plays: everybody goes there from how they are shown. <paramref name="who"/> has whom each part of the cast is for and <paramref name="bodies"/>
-    /// what it was made to measure for. <paramref name="goesOn"/>: the same animation with the parts or the bodies changed, so it goes on where it is; otherwise it begins
-    /// <paramref name="at"/> so many of its seconds. <paramref name="spots"/>: who of two has which part, and how they are set apart as one begins: one that goes on keeps that. </summary>
+    /// <summary> Plays this instead of what plays; everybody goes there softly from how they are shown.
+    /// "goesOn": the same animation with other parts or bodies, so it stays at its moment. Otherwise it begins "at" so many seconds. </summary>
     public void Begin(IReadOnlyList<FittedMotion> cast, string[] who, AnimBody[] bodies, bool goesOn = false, double? at = null, AnimSpots spots = default)
     {
         if (Failure != null)
@@ -345,9 +341,8 @@ internal sealed partial class AnimLayer
 
     private Quaternion userTurn = Quaternion.Identity;
 
-    /// <summary> Which of the two the way in is kept against, as it turns with the two: the user, unless the user is the one of a pair who is only drawn where the other one stands
-    /// (<see cref="AnimGuest"/>). That one is turned with how the other faces every frame, whatever the user's own character does, and is placed there only after this; so it is
-    /// the other one there, as the game has them. On the other one's screen, and a watcher's, it is that one anyhow. </summary>
+    /// <summary> Whose facing the way in is kept against: the user's, unless the user is only drawn at the pair's spot. Then it is the pair's,
+    /// as the user is turned along with them every frame. </summary>
     private Member? Kept()
     {
         if (Guest.Shows && Guest.Name.Length > 0 && names[0] == Guest.Name && on[1] is { } host)
@@ -362,10 +357,8 @@ internal sealed partial class AnimLayer
         if (play.Leads)
             thrust.Reset();
 
-        // With a pair each screen makes its own, from the same climax and the same strokes: the clock the two share goes on meanwhile, and is gone back to afterwards
-        // (AnimService.PlayDuo). Switched off in the middle of one, it lets go softly.
-        // Nor in slow motion, slower than any pace it reckons with: only a standstill is waited out.
-        // The two who rest go on resting through it: they stand still anyhow. And what was on during the climax was that, however slow it went for a while.
+        // With a pair each screen makes its own last thrust, and goes back to their shared clock after it. Switched off halfway, it lets go softly.
+        // Not in slow motion. Two who rest after the climax go on resting through it.
         var says = LastThrusts ? Coming : default;
         var resting = says.On && says.Since >= Climax.ClimaxFor;
         came = says.Coming || says.On && (came || !resting) || came && Afterwards;
@@ -497,9 +490,8 @@ internal sealed partial class AnimLayer
             Speed = Rest + (PaceModel.Clamp(pace) - Rest) * share;
     }
 
-    /// <summary> Once a frame, right after the editors began: time goes on, and everybody it plays on is laid as they have it now. <paramref name="time"/>: how fast the game's own time goes
-    /// for the user, 0 while group pose holds everything still. </summary>
-    /// <param name="other"> This is one of a pair's, after the user's own (<see cref="Deformer.Others"/>): whoever that one has already is left to it. </param>
+    /// <summary> Once a frame, right after the editors began: moves the clock on and lays everybody as the animation has them now.
+    /// "time" is how fast the game goes, 0 in a still group pose. "other": this one is a pair's, so bodies that are taken already are left alone. </summary>
     public void Frame(IReadOnlyList<Member> members, float dt, float time = 1f, bool other = false)
     {
         step = 0.0;

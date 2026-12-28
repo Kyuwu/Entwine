@@ -4,19 +4,15 @@ using System.Numerics;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// The moment of an animation for two at which the one who gives is furthest out: where it stands still while Outside is picked, or nothing yet (<see cref="OutHold"/>). By the hips of the two, as both are made to
-/// measure: the first moment at which they are about as far apart as the strokes take them. Not the furthest of all: a long one has them walk up to each other, or change places. Measured under the hips
-/// (<see cref="Under"/>) and not from bone to bone, as it is the pelvis that tilts in a stroke. Pure arithmetic, for a worker.
-/// </summary>
+/// <summary> Finds the moment at which the giver is furthest out, where the animation stands still for Outside: the first at which the hips are about as far apart
+/// as the strokes take them. Not the furthest of all, as a long one may have them walk about. For a worker. </summary>
 internal static class OutMoment
 {
     /// <summary> Moments a second that are looked at, and how much of it, in seconds: its first strokes. </summary>
     internal const float PerSecond = 30f;
 
-    /// <summary> How far apart the two are is measured between these places: under the hips and a little before them as a body stands at rest, in metres on one whose hips are 0.9 high.
-    /// They turn with the pelvis. From hip bone to hip bone a pelvis that tilts counts for nothing, and on real animations the moment was then up to 8 cm deeper than the least deep one
-    /// they have, and 0.8 cm on average; by these it is up to 3 and 0.3. Who of the two gives is not known here, so it is the same place on both. </summary>
+    /// <summary> The place under and a little before the hips that the distance of the two is measured from, on a body whose hips are 0.9 high.
+    /// It turns with the pelvis: measured from hip bone to hip bone the moment came out up to 8 cm too deep. </summary>
     private static readonly Vector3 Under = new(0f, -0.10f, 0.04f);
     private const float Looked = 12f;
 

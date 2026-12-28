@@ -67,18 +67,12 @@ internal sealed class ShotBody
     }
 }
 
-/// <summary> What a shot needs of a frame: the one, the other (null alone), where they meet, and which way it goes in there (zero when that is not known). </summary>
-/// <param name="Whole"> There is no such place, as in a dance or a hug: the shot shows all of them, and their faces. </param>
-/// <param name="Turn"> Another number for every animation that begins. </param>
-/// <param name="Going"> The two are still on their way into it. </param>
+/// <summary> What a shot needs of a frame: the user, the other one (null alone), where they meet, and which way it goes in there (zero when unknown).
+/// "Whole": show all of them, as in a dance. "Turn" changes with every animation, and "Going" is true while they are on their way into it. </summary>
 internal readonly record struct ShotSight(ShotBody One, ShotBody? Two, Vector3 At, Vector3 Into, bool Whole = false, int Turn = 0, bool Going = false);
 
-/// <summary>
-/// A good shot of two: from outside, near, at the place where they meet, from where no thigh, arm or back is before it, and rather from the side; of a dance or a hug all of them, and their faces. A ring of
-/// places round them is looked over a few a frame and what each shows is kept as an average over about a second, so a stroke changes nothing; it goes to another place only when that has been much better
-/// for a while, gliding, and never once the user turned the view themselves. The mouse turns it round that place as the game's own camera turns round the character, zooming goes nearer and further, and the
-/// keys do what they do in group pose. Knows nothing of the game.
-/// </summary>
+/// <summary> Finds a good shot from outside: near where the two meet with no limb before it, or all of them in a dance or a hug.
+/// It averages what each angle shows, moves only for a clearly better one, and never by itself once the user turned the view. </summary>
 internal sealed class ShotLook
 {
     /// <summary> The places looked over: so many round, at each of these heights in degrees; and how many of them a frame. </summary>

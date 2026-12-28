@@ -4,9 +4,8 @@ using Entwine.Deform;
 
 namespace Entwine.Companions;
 
-/// <summary> The floating friend, pulled out, on its way from before the opening to an aimed place on the user's body, there, and back. It leaves along its own line, keeps its distance
-/// from the body with its tip toward it, so the rest of it is further out than its tip, and comes to the place from outside. As it sets off it takes the way that is clearest of trunk, arms and
-/// legs, and keeps to it there and back. The body moves meanwhile: where that way leads is worked out anew every frame, and only how far along it is is kept. Pure arithmetic. </summary>
+/// <summary> The way of the pulled-out floating friend from the opening to an aimed place on the body, and back, with its tip toward the skin.
+/// It picks the clearest way round trunk, arms and legs once. The body may move meanwhile. </summary>
 internal sealed class AimFlight
 {
     /// <summary> How far from the place its tip hovers, and how far out it comes from, in metres at its own size. </summary>

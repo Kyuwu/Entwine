@@ -2,11 +2,8 @@ using System;
 
 namespace Entwine.Deform;
 
-/// <summary>
-/// The breath of somebody who is worn out, from one moment to the next. A body that breathes is no clock: no breath is as long or as deep as the one before it, now and then there are two short
-/// ones in a row or one that is drawn all the way in and let go with a sigh, and it is never let out quite as far. The chest leads, the shoulders come after it, the head sinks and
-/// lifts later still, and the whole of the upper body drifts a little meanwhile. Hard and quick at first, calmer after a while, and never gone. Pure arithmetic, nothing new made in a frame.
-/// </summary>
+/// <summary> The breath of somebody who is worn out. No two breaths are alike: now and then two short ones, or a deep one with a sigh.
+/// The chest leads, then the shoulders, then the head. Quick at first, calmer later, and never quite gone. </summary>
 internal struct Breather
 {
     /// <summary> How many breaths a second at first and once it has calmed down, and how long it takes to get about there, in seconds. </summary>

@@ -17,10 +17,8 @@ internal sealed record AnimPicture(string Title, bool Adult, AnimTile? Tile = nu
     public AnimPlace Place => Tile?.Anim.Place ?? AnimPlace.Free;
 }
 
-/// <summary> One that played and is over. </summary>
-/// <param name="With"> Who it was played with; nobody for one the user played alone. </param>
-/// <param name="Why"> Why it ended, in a few words that go on after "ended:"; empty when the user ended it themself. </param>
-/// <param name="Mine"> Which part the user had, and whether that is the giver's. </param>
+/// <summary> An animation that played and is over: with whom, which part the user had, and why it ended.
+/// The reason goes on after "ended:", and is empty when the user stopped it. </summary>
 internal sealed record AnimLast(AnimPicture Picture, AnimPerson With, string Why, int Mine, bool Gives);
 
 /// <summary> A pair asks the user to play this. <paramref name="Not"/>: what was in the way as the user said yes; empty for nothing. </summary>

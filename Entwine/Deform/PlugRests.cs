@@ -37,10 +37,8 @@ internal sealed partial class LinkEngine
     /// background), in seconds. Past that it lies by that body's bones, as for one whose skin is never known. </summary>
     internal const float RestBlindMost = 6f;
 
-    /// <summary> Keeps a plug before a body's opening as the animation has it: neither laid along the body nor bent. It is turned at its root as a whole, and only as far as
-    /// keeps it out of that body's real skin: none where the animation has it out already. Which way it turns is taken once: the way the skin faces where it is in its way,
-    /// over the side of the body it is on, or toward its head, whichever asks the least. Hair is none of that skin. Neither body is moved for it. False where the real
-    /// skin is not known, and was not a moment ago. </summary>
+    /// <summary> Keeps a plug before an opening as straight as the animation has it: turned at its root as a whole, only as far as keeps it out of the real skin.
+    /// It picks the easiest way to turn once: the way the skin faces, over the side, or toward the head. False where the skin is not known. </summary>
     private bool RestBefore(PlugState plug, SocketState socket, PoseEditor body, PoseEditor editor, ReadOnlySpan<Xform> rest, float tip, float thick, bool fresh, float dt)
     {
         var n = rest.Length;
@@ -130,9 +128,8 @@ internal sealed partial class LinkEngine
         for (var i = 0; i < count; i++)
             clear &= off[i] >= soft[i];
 
-        // The ways it may turn, each square to the way it points: the way the skin faces where it is in its way (taken once, and kept as that body has it), over the
-        // side of the body it is on (its front, or its back), or toward its head.
-        // Which of them is taken anew each time it has come back to as the animation has it: the next thing in its way may be another.
+        // The ways it may turn: the way the skin faces, over the front or back of the body, or toward its head.
+        // Picked anew each time it is back as the animation has it, as something else may be in its way then.
         if (fresh || (clear && plug.OutSwing < 0.01f))
             (plug.OutTurnPick, plug.OutTurnWay) = (0, Vector3.Zero);
         if (!clear && plug.OutTurnPick == 0)
@@ -164,9 +161,8 @@ internal sealed partial class LinkEngine
         if (!clear)
         {
             var middle = RestTurn(skin, editor, root, ahead, turns, chain, along, hard, reach, 0f, StraightTurnMost);
-            // Its whole thickness too, where a little more turn gets all of it clear: the nearer that comes to the most it may take, the less of it is taken, down to
-            // none. So it never flicks between the two as the other body sways, and where it lies pressed between thighs or buttocks it stays snug there.
-            // Against what was looked through: near the most it may turn at all that is less, and it fades to none there as well.
+            // A little more turn for its whole thickness, where that clears it. The nearer to the most it may turn, the less of that is taken,
+            // so it never flicks to and fro, and stays snug between thighs or buttocks.
             var room = MathF.Max(MathF.Min(RestSoftMore, StraightTurnMost - middle.Turn), 0f);
             var whole = RestTurn(skin, editor, root, ahead, turns, chain, along, soft, reach, middle.Turn, middle.Turn + room);
             var more = whole.Clears ? Math.Clamp(whole.Turn - middle.Turn, 0f, room) : room;

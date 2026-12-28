@@ -11,9 +11,8 @@ namespace Entwine.Pairing;
 /// <summary> Where two characters meet on the mailbox while they pair: a box each for a promise, and a box each for a key. </summary>
 internal readonly record struct MeetAddresses(string PromiseMine, string PromiseTheirs, string KeyMine, string KeyTheirs);
 
-/// <summary> What a setup box holds once it is opened. </summary>
-/// <param name="Knows"> What the writer's Entwine knows: in a setup box only, and nothing from one before 1.9. </param>
-/// <param name="Grown"> The writer has adult content on with everyone: in the setup box of a light pair only. </param>
+/// <summary> What a setup box holds once it is opened. "Knows" is what the writer's Entwine can do, nothing before 1.9.
+/// "Grown": they have adult content on with everyone, only in the box of a light pair. </summary>
 internal readonly record struct BoxContent(long Time, string From, string Setup, bool Knock = false, ToolsWire.Knows Knows = ToolsWire.Knows.None, bool Grown = false);
 
 /// <summary> The arithmetic behind pairing. </summary>

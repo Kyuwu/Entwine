@@ -235,9 +235,8 @@ internal static partial class AnimsPlayTests
         var outsHeld = outs.TakeJolt();
         t.Check($"last thrust: pulled out it comes to rest where it is least deep ({deepest * 100f:F1} cm at the most) without going back ({outsBack / Dt:F2}) or a jolt ({outsComing:F1} a second on the way, {outsHeld:F1} in the climax), what is still in is told ({clears * 100f:F1} cm), and it goes on moving ({(clockHigh - clockLow) * 1000.0:F0} ms of the animation)",
             outs.Thrust.On && outs is { WaysIn: 0, Lands: 0 } && deepest < least + 0.01f && outsBack == 0.0 && outsComing < 6.0 && outsHeld < 6.0 && clears is > 0.03f and < 0.05f && clockHigh - clockLow > 0.03);
-        // What the plugin hands the engine for it (LastThrust.Draw): how far the hips of each would have to go for it to be out, back along the way in for the one who gives and
-        // on along it for the one who takes, whichever way that goes. Who of the two draws, and that nobody sinks into the floor or the seat for it, is the engine's to say
-        // (EnteringTests.DrawsBack: "seated, the way 15 degrees down", "down, seated").
+        // What the plugin tells the engine for a pull-out: how far each one's hips would have to go. Back along the way in for the giver, on along it for the taker.
+        // Who of the two draws back, and that nobody sinks into the floor, is up to the engine (EnteringTests.DrawsBack).
         var (steep, flatWay) = (new Vector3(0f, -1f, 0f), new Vector3(0f, 0f, 1f));
         var (givesSteep, takesSteep) = (outs.Thrust.Draw(steep, gives: true), outs.Thrust.Draw(steep, gives: false));
         var (givesLevel, takesLevel) = (outs.Thrust.Draw(flatWay * 2f, gives: true), outs.Thrust.Draw(flatWay, gives: false));

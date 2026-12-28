@@ -6,10 +6,8 @@ using Entwine.Cum;
 
 namespace Entwine.Anims;
 
-/// <summary> hkaSplineCompressedAnimation: the clip is cut into blocks of up to 256 frames, and in each block every track's place, turn and size is left out, one value,
-/// or a curve (a B-spline of degree 1 to 3, with its knots counted in frames) through points squeezed into a few bits.
-/// <para> A block begins with four bytes per track (how its numbers are squeezed, then what there is of its place, turn and size) and one per float track;
-/// then the tracks follow one after another. Where a track begins is only known by going past all before it, so that is done once per block and kept. </para> </summary>
+/// <summary> Reads hkaSplineCompressedAnimation: blocks of up to 256 frames, with each track's place, turn and size left out, as one value, or as a curve.
+/// Where a track begins is only known by going past all before it, so that is done once per block. </summary>
 internal sealed class SplineTracks : IClipTracks
 {
     private const int MostDegree = 3;

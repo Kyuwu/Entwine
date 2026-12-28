@@ -30,11 +30,8 @@ internal sealed record SentCues(IReadOnlyList<SoundSent> Sounds, IReadOnlyList<E
     public static readonly SentCues None = new([], [], [null, null]);
 }
 
-/// <summary>
-/// Reads and writes what comes with the movements in an <see cref="AnimParcel"/>: faces, sounds and effects by name and moment, never a file. The names come first, each once; then for every movement its
-/// faces, its sounds, its effects, and what its hands hold. Moments are in hundredths of a second, places in millimetres. Reading believes nothing: an <see cref="InvalidDataException"/> for whatever
-/// nobody writes.
-/// </summary>
+/// <summary> Reads and writes what comes with the movements of an animation: faces, sounds and effects by name and moment, never a file.
+/// Moments in hundredths of a second, places in millimetres. Anything nobody would write throws InvalidDataException. </summary>
 internal static class AnimExtras
 {
     /// <summary> As much of each goes along at the most, for one movement. </summary>

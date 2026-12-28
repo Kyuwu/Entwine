@@ -8,10 +8,8 @@ using System.Threading.Tasks;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// One tile of the tab: an animation for two or more, or for one, and the clips its preview is drawn from, one for each person. Of two the first is who gives, as far as that is known
-/// (<see cref="AnimPart.SideSure"/>). <paramref name="OwnSpots"/>: they are made to stand on a spot each, one opposite the other, and not on the same one as all others.
-/// </summary>
+/// <summary> One tile of the tab: an animation and the clips its preview is drawn from, one for each person, the giver first where that is known.
+/// "OwnSpots": the two are made to stand opposite each other, not on one spot. </summary>
 internal sealed record AnimTile(FoundAnim Anim, IReadOnlyList<ClipFacts> Clips, bool OwnSpots)
 {
     public string Id => Anim.Id;
@@ -33,11 +31,8 @@ internal sealed record AnimTile(FoundAnim Anim, IReadOnlyList<ClipFacts> Clips, 
     public bool Is(string id) => Anim.Id == id || Anim.SameIds.Contains(id);
 }
 
-/// <summary>
-/// The animations for two and more in the player's mods, and those for one, as the tab shows them. <see cref="Refresh"/> looks for them in the background and <see cref="Tiles"/> is the list, whole or
-/// not there yet; those for one come a moment after the others. Every animation file is opened once: what it shows is kept on disk, and nothing at all is done while no mod and no skeleton changed.
-/// <para> Reads the mods and writes only into its own folder. The game's thread may ask it anything at any time. </para>
-/// </summary>
+/// <summary> The animations in the player's mods, as the tab shows them. Looks for them in the background; those for one person come last.
+/// Each file is opened once and kept on disk. Reads the mods only, and may be asked from the game's thread at any time. </summary>
 internal sealed partial class AnimLibrary : IDisposable
 {
     /// <summary> Previews that stay in memory, some screens full; and what is said about one look at the mods. </summary>
@@ -362,10 +357,8 @@ internal sealed partial class AnimLibrary : IDisposable
         return true;
     }
 
-    /// <summary>
-    /// A find with what its clips say. Every file of every make is looked at: one that is not there or cannot be played is left out, a make that lacks somebody's as well, and makes that move
-    /// in another way than the one shown are animations of their own. Empty when no make has all of its files.
-    /// </summary>
+    /// <summary> A find after a look at all of its files. Files that are missing or cannot be played are left out, with every make that needs them.
+    /// Makes that move in another way become animations of their own. Empty when no make is whole. </summary>
     private List<AnimTile> Seen(FoundAnim found, Sight sight, ClipReader reader)
     {
         var makes = new List<(AnimVariant Make, ClipFacts[] Clips)>();
@@ -444,12 +437,8 @@ internal sealed partial class AnimLibrary : IDisposable
     /// <summary> Where a file of a part is on the disk. </summary>
     public string PathOf(AnimPart part, string file) => Path.Combine(mods, part.Mod, file);
 
-    /// <summary>
-    /// The files two or more bodies play, given in the order of the parts (who gives first), out of the make that fits them best; null for a body that has none. All of them are null when one
-    /// of the bodies has no part in this (<see cref="Bodies.TakesNoPart"/>): a Lalafell or a child. Only files that were looked at are given, and for an everyday one none that shows what
-    /// only those for adults do, or could.
-    /// </summary>
-    /// <param name="choice"> What is picked in its mod; what was worked out last where none is given. </param>
+    /// <summary> The files the bodies play, in the order of the parts, out of the make that fits them best. Null for a body without one,
+    /// and for all when one of them takes no part. An everyday animation never gives a file that could be for adults. </summary>
     public (AnimVariant Make, string?[] Files) FilesFor(AnimTile tile, ReadOnlySpan<int> races, TileChoice? choice = null)
     {
         var make = (choice ?? LastChoice(tile))?.Make(races) ?? tile.Anim.For(races);
@@ -504,10 +493,8 @@ internal sealed partial class AnimLibrary : IDisposable
         return sight.Files[path] = facts;
     }
 
-    /// <summary>
-    /// True when a file, as it was read just now, is the one that was looked at for the list. A mod can be updated in place, and what lies there since then nobody has seen, so it is not to be
-    /// played as what it was: it is looked at anew the next time.
-    /// </summary>
+    /// <summary> True when a file is still the one that was looked at for the list. A mod can be updated in place,
+    /// and nobody has seen the new file yet, so it is looked at again before it plays. </summary>
     public bool IsSeen(AnimTile tile, string path, ReadOnlySpan<byte> bytes, int animation)
     {
         if (tile.Files.GetValueOrDefault(path) is { } facts && PreviewCache.Key(bytes, animation, facts.Bones) == facts.Key)
@@ -568,10 +555,8 @@ internal sealed partial class AnimLibrary : IDisposable
     /// <summary> By the clips themselves, not by the tile's id: after a mod changed the same animation can have others. </summary>
     private readonly Dictionary<object, Shelf> shelf = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>
-    /// What to draw for a tile, a clip for each person; null for the moment it takes to get it from the disk, and for one that cannot be drawn. For the thread that draws: ask for the
-    /// tiles that are on the screen, every frame, and nothing else.
-    /// </summary>
+    /// <summary> What to draw for a tile, a clip for each person; null while it is still loading or cannot be drawn.
+    /// Ask every frame, and only for the tiles on the screen. </summary>
     public IReadOnlyList<PreviewClip>? Preview(AnimTile tile)
     {
         if (OwnAnims.Is(tile))

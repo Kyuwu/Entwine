@@ -20,21 +20,8 @@ internal enum AnimReply : byte
     Later,
 }
 
-/// <summary>
-/// What one screen says to a pair of an animation the two play or may play: how things are here, all of it each time, so a record that got lost is made good by the next one.
-/// </summary>
-/// <param name="Plays"> The number of the one that is on here, or begins as <paramref name="Beat"/> says; 0 for none. </param>
-/// <param name="Asks"> The number of the one the user here would like next, 0 for none, with how many boxes it lies in and its mark (<see cref="AnimParcel"/>). </param>
-/// <param name="Answers"> The number of a question of the pair's, and <paramref name="Reply"/> what is said to it. </param>
-/// <param name="Turn"> Goes up by one whenever the one who does not lead changes the pace or the parts, and <paramref name="Leads"/> from then on: the other screen goes by that one's clock, pace and
-/// parts. What the one who leads changes needs no new number, as a pace that glides would use them up. </param>
-/// <param name="Swapped"> The parts are the other way round than <see cref="AnimParcel.AskerPlays"/> has them. </param>
-/// <param name="Beat"> How far <paramref name="Plays"/> is here, and the pace; while there is only a question, the pace it would begin at. </param>
-/// <param name="Here"> It is played where the one who says this stands. Whoever asked goes by what the one who said yes has: only they know whether this is the first one of a yes. </param>
-/// <param name="Apart"> How the two are set apart by hand (<see cref="AnimApart.Kept"/>), led like the pace and the parts: in the one they ask for, as it is to begin, or without a question in the one that
-/// plays. Null from an Entwine that knows nothing of it. </param>
-/// <param name="Host"> Where the one whose spot it is was put in the one that plays (<see cref="AnimApart.Host"/>), led like the rest; it has a record of its own (<see cref="HostWire"/>). Null beside a question,
-/// and from an Entwine that knows nothing of it. </param>
+/// <summary> What one screen tells a pair about the animation they play or may play, all of it each time, so a lost record does no harm. Plays, Asks and Answers are numbers, 0 for none.
+/// A new Turn means that who sent it Leads: the other goes by their clock, pace and parts. Apart and Host are Adjust's, null from an older Entwine. </summary>
 internal readonly record struct AnimShared(ushort Plays, ushort Asks = 0, byte Boxes = 0, uint Mark = 0, ushort Answers = 0, AnimReply Reply = AnimReply.None, byte Turn = 0, bool Leads = false,
     bool Swapped = false, AnimBeat Beat = default, bool Here = false, LineUpOffset? Apart = null, LineUpOffset? Host = null)
 {
@@ -48,9 +35,8 @@ internal readonly record struct AnimShared(ushort Plays, ushort Asks = 0, byte B
         => (byte)(theirs - mine) is var off && off is 0 or 0x80 ? theirsWinsTies : off < 0x80;
 }
 
-/// <summary> A newer live box of a pair's was read: what it says of an animation, null for nothing, which means that nothing is on there. </summary>
-/// <param name="Written"> When the mailbox got it, by this computer's clock. </param>
-/// <param name="Run"> Which run of their plugin wrote it: one that began anew counts its numbers anew. </param>
+/// <summary> A newer live box of a pair was read. "Said" is what it says of an animation, null when nothing is on there.
+/// "Written" is when the mailbox got it, and "Run" which run of their plugin wrote it, as each counts anew. </summary>
 internal readonly record struct AnimIn(string From, AnimShared? Said, long Written, uint Run, bool TheirsWinsTies);
 
 /// <summary> Reads and writes the record of an animation two pairs play (kind 21) in a live box. Bytes 0 to 3 stay 0, so plugins from before skip it and never take it for a pet: what a pet has in the last bytes

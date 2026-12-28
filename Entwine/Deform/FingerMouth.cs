@@ -33,9 +33,6 @@ internal sealed partial class EnterState
 
 internal sealed partial class LinkEngine
 {
-    /// <summary> From how far below the mouth the hold is asked for, the fingertips rest on the lower lip; from there up to the mouth the two fingers go in. In metres up a face of usual size. </summary>
-    private const float LipRestBelow = 0.03f;
-
     /// <summary> How much of the index finger's length goes into a mouth at the most. </summary>
     private const float MouthInMost = 0.45f;
 

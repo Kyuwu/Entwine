@@ -40,12 +40,8 @@ internal enum LoneSigns : ushort
     All = Away | Aside | Hangs | Moves | Dances | Calm | Lively | Grown | Round | Gentle | Swift,
 }
 
-/// <summary> How somebody alone is over the time of their preview, in metres and seconds. </summary>
-/// <param name="Off"> How far off their spot the hips are over the floor on average, and <paramref name="Far"/> at the most. </param>
-/// <param name="Low"> How high over the floor the lowest joint is at its lowest. </param>
-/// <param name="Beside"> How far the hips are beside everything of them that is on the floor, while they are up. </param>
-/// <param name="Moves"> Metres a joint moves in a second, on average. </param>
-/// <param name="Hands"> For how much of the time a hand is between the legs, 0 to 1; and <paramref name="Knees"/> how far these are apart. </param>
+/// <summary> How somebody alone moves over the time of their preview, in metres and seconds: how far off their spot, how low, how far the hips are beside what is on the floor,
+/// how much they move, how long a hand is between the legs (0 to 1), and how far apart the knees are. </summary>
 internal readonly record struct LoneLook(AnimKind.Pose Pose, float Off, float Far, float Low, float Beside, float Moves, float Hands, float Knees)
 {
     private const int Moments = 32;
@@ -110,10 +106,8 @@ internal readonly record struct LoneLook(AnimKind.Pose Pose, float Off, float Fa
         static Vector2 Floor(Vector3 at) => new(at.X, at.Z);
     }
 
-    /// <summary>
-    /// Whether a clip goes round, and is not over like a wave: it ends where it began, and either goes on moving over the end or is no way of standing about there, where the game's own emotes
-    /// begin and end. False for a file that cannot be read.
-    /// </summary>
+    /// <summary> Whether a clip loops, and is not over like a wave: it ends where it began, and does not just come back to standing about.
+    /// False for a file that cannot be read. </summary>
     public static bool GoesRound(ClipReader reader, string path, Func<int, ClipBody?> bodyOf)
     {
         try

@@ -4,12 +4,8 @@ using Dalamud.Hooking;
 
 namespace Entwine.Interop;
 
-/// <summary>
-/// Tells just before and just after posing tools (LivePose, Brio) put their changes on the bones. Those do it right after the game's own step for hanging bones, once a frame, long before the
-/// render hook; an animation of the Animations tab that is laid there would take their changes away, so it has to know them (<see cref="Deform.PoseEditor.SeeEdits"/>).
-/// <para> Only there while such a tool is loaded, and made anew whenever plugins come or go: the hook that was made last is around all others, and only from around theirs both sides are seen.
-/// Whatever goes wrong here only leaves a tool's changes out while an animation plays. On the game's main thread, but for the news of plugins. </para>
-/// </summary>
+/// <summary> Tells just before and after posing tools (LivePose, Brio) change the bones, so an animation that is laid later does not take their changes away.
+/// Only there while such a tool is loaded, and made anew when plugins come or go, as it has to lie around their hooks. </summary>
 internal sealed class PosingHook : IDisposable
 {
     /// <summary> The one both tools hook themselves. </summary>

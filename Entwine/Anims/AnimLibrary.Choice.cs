@@ -6,10 +6,8 @@ using System.Threading.Tasks;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// What is picked in the mods, and what that means for each animation (<see cref="TileChoice"/>). The game's thread says what is picked and asks about the tiles on the screen; the files are read by one
-/// worker, the tile asked for last first, and only for as long as somebody asks.
-/// </summary>
+/// <summary> What is picked in the mods, and what that means for each animation. The game's thread asks for the tiles on the screen,
+/// and one worker reads the files, the tile asked for last first. </summary>
 internal sealed partial class AnimLibrary
 {
     /// <summary> What is picked in one mod; another object as soon as that is something else. </summary>

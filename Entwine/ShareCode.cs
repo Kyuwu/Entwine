@@ -99,9 +99,8 @@ internal static class ShareCode
     public static string EncodeForPairs(CharacterSetup setup, bool adult = true, bool intimate = true, CumShare? cum = null, bool noPart = false)
         => EncodeKept(Trimmed(setup, adult, intimate, cum, noPart));
 
-    /// <summary> A setup as it goes to other players: see <see cref="EncodeForPairs"/>. <paramref name="cum"/>: the player's cum look, null while their cum is off; it goes only with adult content and intimate mode on.
-    /// <paramref name="noPart"/>: the body is one that takes no part in anything for adults. Every screen sees that of a body for itself, but an Entwine from before 1.8 knows
-    /// fewer such bodies and kept none out of a kiss: so what this one never does goes out as off. </summary>
+    /// <summary> A setup as it goes to other players. "cum" is the player's look, null while it is off; it only goes with adult content and intimate mode on.
+    /// "noPart": a body that takes no part in anything for adults. What it never does goes out as off, for an Entwine from before 1.8. </summary>
     internal static CharacterSetup Trimmed(CharacterSetup setup, bool adult, bool intimate = true, CumShare? cum = null, bool noPart = false)
     {
         var climax = adult && intimate;

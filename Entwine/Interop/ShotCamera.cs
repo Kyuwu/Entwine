@@ -11,13 +11,8 @@ using SceneCameras = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CameraManage
 
 namespace Entwine.Interop;
 
-/// <summary>
-/// The game draws a good shot of the two (<see cref="ShotLook"/>) instead of what its own camera sees. It works out its view anew every frame, and only that result is written over: a frame in
-/// which which this writes nothing is the usual camera again. The game's camera itself goes on behind the character, held still, and what the user turns and zooms there is the shot's (<see cref="HeldCamera"/>); it
-/// gets back what it had.
-/// <para> Written twice a frame. Right after the game set its view, from where the two were the frame before, for whatever decides early what is in sight; and once more from the render hook, when the
-/// bones are where they are drawn. On the game's main thread. </para>
-/// </summary>
+/// <summary> Has the game draw a good shot instead of what its own camera sees. Only the view of each frame is written over, so a frame without that is the usual camera.
+/// Written twice a frame: right after the game sets its view, and once more when the bones are in place. </summary>
 internal sealed unsafe class ShotCamera : IShotView, IDisposable
 {
     /// <summary> The game's step that sets the view of the camera in use, once a frame before anything is animated or drawn. </summary>

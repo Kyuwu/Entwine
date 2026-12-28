@@ -29,9 +29,8 @@ internal static partial class EnteringTests
         StraightBesideAMouth(t);
     }
 
-    /// <summary> Pulled out of a mouth, the plug stays straight: its bones as the animation has them, the whole turned at its root past a cheek, as little as
-    /// keeps it out of the mouth and off the face, and held so while the face comes and goes as in strokes. By the bones and by the face's real skin, at 30, 60
-    /// and 144 fps; let back in, it goes into the mouth again. </summary>
+    /// <summary> Pulled out of a mouth, the plug stays straight and turns at its root past a cheek, only as far as keeps it off the face.
+    /// It holds that while the face moves, at 30, 60 and 144 fps. Let back in, it goes into the mouth again. </summary>
     private static void StraightBesideAMouth(T t)
     {
         var said = new List<string>();
@@ -360,9 +359,8 @@ internal static partial class EnteringTests
         return (least, most);
     }
 
-    /// <summary> How deep the middle of a plug as it is drawn is under a real skin at the most, in metres (below 0: out of it everywhere), measured within the frame and by
-    /// nothing the engine itself says: each bone of it and two places between, walked out from its root, where deep in a body no skin is near and it is still under it.
-    /// Only from this far along it, and how many places that were. </summary>
+    /// <summary> How deep the middle of a drawn plug is under real skin at the most, in metres (below 0: outside everywhere), and at how many places that was looked at.
+    /// Measured apart from the engine, bone by bone out from the root. </summary>
     private static (float Deepest, int Places) UnderSkin(World world, FakeCharacter plugBody, TouchSkin measure, PoseEditor of, long stamp, float from)
     {
         var (deepest, places) = (float.MinValue, 0);

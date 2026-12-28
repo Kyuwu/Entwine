@@ -66,9 +66,8 @@ internal sealed partial class Member
     /// <summary> That one stands still (Anims.OutHold), whatever has begun: nothing strokes now. </summary>
     public bool Still;
 
-    /// <summary> A pull-out in an animation of the tab, where the animation has it still in: how far this body's hips would have to go for it to be out, in the world, in metres
-    /// (Anims.LastThrust.Draw). Back out for the one who gives, on the other way for the one who takes. Said every frame by what plays the animation, and nothing while no pull-out is on.
-    /// Nobody is moved as a whole for it: one of the two draws the hips back, with feet, shoulders and hands where the animation has them (<see cref="LinkEngine.DrawBack"/>). </summary>
+    /// <summary> How far this body's hips would have to go for a pull-out where the animation is still in, in the world, in metres: back for the giver, on along the way for the taker.
+    /// Told every frame while it lasts. Only one of the two draws back (see DrawBack). </summary>
     public Vector3 DrawnWay;
 
     /// <summary> In that: this one is the one who gives. And the other of the two. </summary>
@@ -332,9 +331,8 @@ internal sealed partial class LinkEngine
         return (vagina, anus);
     }
 
-    /// <summary> The same while an animation stands still: both can be picked, as it goes there with the first stroke. Whether it gets there shows then. Where the plug is
-    /// meanwhile is said only while it is kept out: outside. Else it is in none of them yet, wherever the animation has it: nothing is lit in the menu, and whichever place is
-    /// clicked is the one it goes on in. A place the plug happens to stand in is not said: a menu takes that for chosen and would not let it be clicked. </summary>
+    /// <summary> The same while an animation stands still: both places can be picked, and whether it gets there shows with the first stroke.
+    /// Unless it is kept out, no place is lit, as the menu would take a lit one for chosen and not let it be clicked. </summary>
     public static PickSockets SocketsToPick(Member? giver, Member? taker)
     {
         if (giver == null || taker == null || giver.NoAdult || taker.NoAdult || PlugToPick(giver) is not { } plug)

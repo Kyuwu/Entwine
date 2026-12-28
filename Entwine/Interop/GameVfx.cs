@@ -9,43 +9,26 @@ using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
 
 namespace Entwine.Interop;
 
-/// <summary> Shows one of the game's visual effects (.avfx) at a place in the world for a moment. Only this computer shows it. </summary>
-/// <remarks>
-/// The effect stands in the world and belongs to no character: one that hangs on a character crashes the game when that character is deleted first.
-/// Its functions are found through FFXIVClientStructs, then by their call sites, then by their first bytes; the first effect made must be laid out as
-/// expected. When a game patch changed any of it, effects are off for the session and one line in the log says why.
-/// <see cref="Spawn"/> only queues: everything that touches the game happens in <see cref="Tick"/>, on its main thread. Every effect goes after its time,
-/// as Entwine unloads, and as soon as a zone change or logout begins; what is still listed once the new zone is there is forgotten, not touched.
-/// </remarks>
+/// <summary> Shows one of the game's effects (.avfx) at a place in the world, on this computer only. It hangs on no character, as that crashes the game when one is deleted.
+/// Spawn only queues; Tick does the work on the main thread. If a game patch changed the functions, effects are off and the log says why. </summary>
 internal sealed unsafe class GameVfx : IDisposable
 {
-    /// <summary>
-    /// Where the game's layout code calls the make function, and keeps the effect it gets back. The call's target
-    /// is the function.
-    /// </summary>
+    /// <summary> Where the game's layout code calls the make function and keeps the effect it gets. The call's target is the function. </summary>
     internal const string MakeCallSignature = "E8 ?? ?? ?? ?? 0F B6 93 ?? ?? ?? ?? 48 8B C8 C0 EA 04 80 E2 01 48 89 43 30";
 
-    /// <summary>
-    /// Where the game starts two effects in a row, each with (0, -1). The first call's target is the start function.
-    /// </summary>
+    /// <summary> Where the game starts two effects in a row, each with (0, -1). The first call's target is the start function. </summary>
     internal const string StartCallSignature = "E8 ?? ?? ?? ?? 48 8B 8B 90 00 00 00 41 B8 FF FF FF FF 0F 57 C9 E8 ?? ?? ?? ?? C6 83 88 00 00 00 02";
 
-    /// <summary>
-    /// The first bytes of the make function, the last way to find it. It allocates 0x390 bytes, the size of
-    /// VfxObject, so a change of the object's size stops this from matching.
-    /// </summary>
+    /// <summary> The first bytes of the make function, the last way to find it. They hold the size of a VfxObject (0x390),
+    /// so this stops matching when that changes. </summary>
     internal const string MakeSignature = "48 89 5C 24 08 57 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B F9 BA 90 03 00 00 41 B8 10 00 00 00";
 
-    /// <summary>
-    /// The first bytes of the start function (FFXIVClientStructs calls it VfxObject.Update), the last way to find
-    /// it. It marks the effect's flags at +0x248 and reads its instance at +0x2A0.
-    /// </summary>
+    /// <summary> The first bytes of the start function (VfxObject.Update in FFXIVClientStructs), the last way to find it.
+    /// It marks the effect's flags at +0x248 and reads its instance at +0x2A0. </summary>
     internal const string StartSignature = "48 89 5C 24 10 48 89 74 24 20 57 48 81 EC 90 00 00 00 0F 29 B4 24 80 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 70 83 89 48 02 00 00 40 41 8B F0 48 8B B9 A0 02 00 00";
 
-    /// <summary>
-    /// The first bytes of the effect's own virtual function 1, which takes it out of the scene and lets go of its
-    /// instance at +0x2A0. Only used to check the first effect's table; it is never called through this address.
-    /// </summary>
+    /// <summary> The first bytes of the effect's virtual function 1, which takes it out of the scene and lets go of its instance at +0x2A0.
+    /// Only used to check the first effect's table, never to call it. </summary>
     internal const string TakeAwaySignature = "40 53 48 83 EC 20 48 8B D9 48 8B 89 A0 02 00 00 48 85 C9 74 ?? 33 D2 E8 ?? ?? ?? ?? 48 8B 8B A0 02 00 00 48 85 C9 74 ?? 48 8B 01 BA 01 00 00 00 FF 10";
 
     // At most this many at once, and this many waiting for the next frame: enough for any scene, and a runaway caller
@@ -422,10 +405,8 @@ internal sealed unsafe class GameVfx : IDisposable
     /// <summary> True for an effect that still has the table every effect of the game has. </summary>
     private bool Ours(nint address) => address != 0 && table != 0 && *(nint*)address == table;
 
-    /// <summary>
-    /// A table in the game's read-only data whose functions 0 and 1 lie in the game's code, and whose function 1 is
-    /// the take-away function when its signature was found.
-    /// </summary>
+    /// <summary> True for a table in the game's read-only data whose functions 0 and 1 lie in the game's code,
+    /// and whose function 1 is the take-away function when that was found. </summary>
     private bool Checked(nint candidate)
     {
         if (candidate < rdataStart || candidate + 2 * sizeof(nint) > rdataEnd)
@@ -439,10 +420,8 @@ internal sealed unsafe class GameVfx : IDisposable
 
     // ---- finding the game's functions ----
 
-    /// <summary>
-    /// One function: where FFXIVClientStructs resolved it, else the target of its call site, else its first bytes;
-    /// 0 when none gives a place in the game's code. Says which was used, and logs it when the first two disagree.
-    /// </summary>
+    /// <summary> Finds one function: by FFXIVClientStructs, else by its call site, else by its first bytes; 0 when none of them lies in the game's code.
+    /// Says which one was used, and logs it when the first two disagree. </summary>
     private nint Locate(string name, nint known, string callSite, string firstBytes, out string from)
     {
         var resolved = InText(known) ? known : 0;
@@ -466,11 +445,8 @@ internal sealed unsafe class GameVfx : IDisposable
         return Scan(firstBytes);
     }
 
-    /// <summary>
-    /// The place one signature gives in the game's code, or 0. It must match exactly one place. A signature that
-    /// starts at a call gives the function called, as Dalamud's scanner resolves it. Dalamud scans its own copy of
-    /// the game made before any plugin loaded, so a hook another plugin put in does not change what matches.
-    /// </summary>
+    /// <summary> The one place a signature matches in the game's code, or 0. One that starts at a call gives the function that is called.
+    /// Dalamud scans a copy of the game from before any plugin loaded, so other plugins' hooks change nothing. </summary>
     private nint Scan(string signature)
     {
         try
@@ -549,10 +525,8 @@ internal sealed unsafe class GameVfx : IDisposable
         }
     }
 
-    /// <summary>
-    /// As Entwine unloads: everything that is out goes, on the game's main thread (here, or handed to it and waited
-    /// for up to two seconds). Nothing new is shown after it. Safe to call twice.
-    /// </summary>
+    /// <summary> Takes away every effect as Entwine unloads, on the game's main thread; from another thread it waits up to two seconds for that.
+    /// Nothing new is shown after it. Safe to call twice. </summary>
     public void Dispose()
     {
         if (disposed)

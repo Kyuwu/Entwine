@@ -1439,9 +1439,8 @@ internal sealed partial class LinkEngine
         HasWeight = any;
     }
 
-    /// <summary> A body's own space is turning round after an animation that turned the body (see <see cref="PoseEditor.FaceAsBody"/>), and round its character: a body may stand a metre from that. What is
-    /// carried there from step to step, as a place, a way or a pace, stays where it is meanwhile: taken along, a hand that holds the body would swing off it, and what is told from how far something
-    /// has gone since the last step, as how the soft parts swing, would be told of a body that stands still. </summary>
+    /// <summary> Keeps what is remembered in a body's own space in place while that space turns round after its animation.
+    /// Else a hand on the body would swing off it, and soft parts would swing on a body that stands still. </summary>
     private static void StayPut(Member member, List<Member> members, Quaternion stays)
     {
         void Stay(ref Vector3 kept) => kept = Vector3.Transform(kept, stays);
@@ -3400,10 +3399,8 @@ internal sealed partial class LinkEngine
         if (flat < 1e-4f)
             return null;
 
-        // Straight below the chest, or above it, there is no "round the body": a hand between its own legs is a few centimetres to one side of a line down the body
-        // that is forty centimetres long, and to which side goes by how the hips happen to be held. On saved real bodies the right hand was let go of there as "across
-        // its own body" with its fingers in, for lying four centimetres past the middle, and on one it never took hold. So the further down the body a point lies, the
-        // further past the middle it has to be: there a forearm swings across before the belly, where at the chest the whole arm would have to go through it.
+        // Further down the body a hand may lie further past the middle before it counts as reaching across: a forearm swings freely before the belly.
+        // With one limit for all, a hand between its own legs was let go of for lying four centimetres past it.
         var deep = (from - side * lateral - front * forward).Length();
         return (-lateral / MathF.Max(flat, AcrossDeep * deep), lateral, forward);
     }
@@ -8061,11 +8058,8 @@ internal sealed partial class LinkEngine
         }
     }
 
-    /// <summary> Which side the elbow of a hand that goes to a place goes, for the shoulder, the forearm and the wrist to have it easiest: as one lifts or drops an elbow without a thought.
-    /// All in model space, across <paramref name="line"/>. </summary>
-    /// <param name="own"> The side the animation has it on. </param>
-    /// <param name="before"> The side it went to a step ago, before anything steered it out of a body; zero where it did not. </param>
-    /// <param name="settle"> The side found is the one this step shows: where the elbow is and how fast it goes is kept for the next. </param>
+    /// <summary> The side the elbow takes that is easiest for shoulder, forearm and wrist, in model space across "line". "own" is the animation's side,
+    /// "before" that of the last step (zero for none). "settle": this is the side that shows, so it is remembered. </summary>
     private static Vector3 EasySide(HandState hand, in ArmEase ease, Vector3 line, Vector3 own, Vector3 before, float dt, long step, bool settle)
     {
         if (!ease.Any || own.LengthSquared() < 0.5f)

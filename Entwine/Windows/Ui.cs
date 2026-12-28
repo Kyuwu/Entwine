@@ -1459,9 +1459,8 @@ internal static class Ui
     /// <summary> Where a part of a choice bar begins: the parts lie inside the bar's edge. </summary>
     public static Vector2 ChoiceAt(in TileRow row, int place) => row.At(place) + new Vector2(PillInset * S, 0f);
 
-    /// <summary> One part of a choice bar: its icon and name, lit in its colour when it is the picked one; true when clicked. End the bar with <see cref="EndTiles"/>. </summary>
-    /// <param name="may"> It can be picked: else it is dim. </param>
-    /// <param name="sign"> How large the icon is against usual, for a bar with little room. </param>
+    /// <summary> One part of a choice bar: icon and name, lit when it is the picked one; true when clicked. End the bar with EndTiles.
+    /// "may": it can be picked, else it is dim. "sign" is the size of the icon against usual. </summary>
     public static bool Choice(in TileRow row, int place, FontAwesomeIcon icon, string name, int picked, Vector4 colour, bool may = true, float sign = 1f)
     {
         var inset = PillInset * S;

@@ -12,11 +12,8 @@ namespace Entwine.Tests;
 
 internal static partial class EnteringTests
 {
-    /// <summary> "anims-pullout FOLDER [each=N] [skip=N] [scene=N] [other=N] [first] [seconds=N] [name=TEXT] [trace]": a pull-out at the climax in the animations for two, on the bodies of a
-    /// saved scene with their real skins. Three times each: with all of one body moved for it, as it was; with the hips drawing back; and with nobody drawing, all else alike, to tell
-    /// what the draw itself does from all the engine does besides (a kiss, a hold, the strokes' own going along). For each spot of each body, how far it is from where the animation has
-    /// it while it is held out, and how far the draw alone moved it; who draws and how far of what was asked; how far the chest and the head went against the hips; how suddenly
-    /// anything moves on the way, knees and elbows too, and how fast those bend; and how deep the plug's line is under the other's skin there. It says when it stops for time. </summary>
+    /// <summary> "anims-pullout FOLDER [each= skip= scene= other= seconds= name=] [first] [trace]": a pull-out in the animations for two, on a saved scene with real skins.
+    /// Runs each three times (whole body moved, hips drawn back, nobody moved), and says how far each part went, how suddenly, and how deep the plug still is. </summary>
     internal static int AnimsPullOut(string folder, string[] args)
     {
         string Word(string name) => args.FirstOrDefault(a => a.StartsWith(name + "=", StringComparison.Ordinal))?[(name.Length + 1)..] ?? string.Empty;

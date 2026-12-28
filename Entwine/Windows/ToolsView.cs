@@ -70,9 +70,6 @@ internal sealed class ToolsView
             LineUp.Toggle?.Invoke();
     }
 
-    /// <summary> What was said last is about Adjust, not about Sync. </summary>
-    public bool NoteIsAdjusts => LastMove is IntimateMove.Adjusts or IntimateMove.LinedUp or IntimateMove.LetGo;
-
     /// <summary> The Touch card's short status: "with Mira", "synced with Mira", "adjusting with Mira", "lined up with Mira", "nobody close". </summary>
     public string Status()
     {

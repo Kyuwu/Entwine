@@ -3,10 +3,8 @@ using System.Collections.Generic;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// The settings a mod has for its animations. They are Penumbra's own: what is picked there counts here, and what is picked here is picked there. Asked for the mods of what is on the screen and of what
-/// plays, about once a second, so a change on either side shows on the other. What plays follows it: a dance begins again with its other song, and two who are in one go on where they are.
-/// </summary>
+/// <summary> The settings a mod has for its animations. They are Penumbra's own: a change on either side shows on the other within about a second.
+/// A dance begins again with its new song; two in an animation go on where they are. </summary>
 internal sealed partial class AnimService
 {
     /// <summary> How often one mod is asked about, in milliseconds. </summary>

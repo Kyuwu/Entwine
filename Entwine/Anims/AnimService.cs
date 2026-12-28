@@ -15,11 +15,8 @@ using Entwine.Pairing;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// The Animations tab in the game: finds the animations in the user's mods, and plays one on the user and a companion of theirs, or a pair. It reads the movement out of the mod's files itself and has
-/// it laid on the two bodies as they are drawn (<see cref="AnimLayer"/>); the game loads nothing, plays no emote and is told nothing. The user's place and facing are never written: the companion
-/// comes to them, and a pair is only drawn there. On the game's main thread; whatever opens a file does so on a worker.
-/// </summary>
+/// <summary> The Animations tab in the game: finds the animations in the user's mods, and plays one on the user and a companion or pair.
+/// It reads the movement itself: the game loads nothing and plays no emote, and the user's own place is never written. </summary>
 internal sealed partial class AnimService : IAnimStage, IDisposable
 {
     private const string NeedsPenumbra = "Needs Penumbra: the animations are those in your mods.";
@@ -1101,11 +1098,8 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
     private static string WaitsWords(in AnimSpots spots)
         => spots is { Held: true, Out: { } at } ? FormattableString.Invariant($"; it stands still {at:F2} s in, {spots.Gives} as the animation has it there, until a place is picked") : string.Empty;
 
-    /// <summary> How two begin it where it can stand still outside (<see cref="OutHold"/>): held there until a place is picked, unless one is picked between them already and they only go over to
-    /// another animation. Where it cannot, as it was. With the gate held. </summary>
-    /// <param name="at"> The moment at which the one who gives is just out; null for an animation that has none. </param>
-    /// <param name="gives"> Who the animation has give. </param>
-    /// <param name="both"> With a pair: their screen stands still too. </param>
+    /// <summary> How two begin an animation that can stand still outside: held there until a place is picked, unless one is picked already.
+    /// "at" is that moment, null for none. "both": with a pair, their screen stands still too. </summary>
     private AnimSpots StandsOut(AnimSpots spots, double? at, string with, string gives, bool both = true)
     {
         if (at == null || with.Length == 0 || !both || deformer.OutsideOf(with, gives) is not { } outside)

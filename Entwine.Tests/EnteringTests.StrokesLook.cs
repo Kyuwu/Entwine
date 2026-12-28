@@ -10,9 +10,8 @@ namespace Entwine.Tests;
 /// <summary> The saved-scene run of the body's answer to strokes, drawn: the real bodies from the side, as the animation has them and with the answer, frame by frame. </summary>
 internal static partial class EnteringTests
 {
-    /// <summary> "strokes-saved FOLDER draw=INTO [from=SECONDS] [for=SECONDS] [every=N]": a picture for every so many frames of a stretch of the run, as INTO\WORD-000.png and on.
-    /// The two bodies of the first plug that strokes, from the side: left as the animation has them, right with the answer to strokes, and over that in white lines where
-    /// the animation alone has them; above the two whole, below their hips from near. The eye stays where it is, so all that moves in a row of pictures is the bodies. </summary>
+    /// <summary> "strokes-saved FOLDER draw=INTO [from=] [for=] [every=N]": draws a stretch of the run as numbered pictures, seen from the side.
+    /// Left as the animation has the two, right with the answer to strokes; whole above, the hips from near below. </summary>
     private sealed unsafe class StrokesDrawn(SavedTogether stage, string into, string word, int from, int until, int every)
     {
         private const int Cell = 380, Top = 14;
@@ -195,10 +194,8 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> "scene-after FOLDER [draw=INTO] [every=N]": what a saved scene has of this plugin's own work in the game. For each body how far its hips, shoulders, head,
-    /// hands and feet were from where the animation had them, how still each stayed in the world, and how far it was bent: so a hand that was put on a thing, and a body
-    /// that leant to it, are told from the poses alone. With "draw=INTO" the user's own body and the one nearest it are drawn from the side for every so many frames: left
-    /// as the animation had them, right as they were seen. No name is printed. </summary>
+    /// <summary> "scene-after FOLDER [draw=INTO] [every=N]": how far each body of a saved scene was moved from its animation: hips, shoulders, head, hands and feet.
+    /// That tells a hand put on a thing, or a body that leans, from the poses alone. "draw" makes pictures of before and after. </summary>
     public static void SavedBeforeAfter(string folder, string? into, int every)
     {
         var scene = ReadScene(folder);

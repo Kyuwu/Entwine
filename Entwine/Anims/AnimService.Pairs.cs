@@ -10,11 +10,8 @@ using Entwine.Windows;
 
 namespace Entwine.Anims;
 
-/// <summary>
-/// The Animations tab with a pair: a click asks them, their question comes up as a toast here, and once somebody said yes both screens lay the same two movements at the same moment, where the one who
-/// asked stands. The other one is only drawn there (<see cref="AnimGuest"/>): nobody's place, facing or emote is touched. Who may ask what and when it is over for both is up to
-/// <see cref="IAnimPairs"/>; what a body may play, and everything that is seen, is up to this.
-/// </summary>
+/// <summary> The Animations tab with a pair: a click asks them, and after a yes both screens lay the same movements at the same moment.
+/// The other one is only drawn at the spot; nobody's real place, facing or emote is touched. </summary>
 internal sealed partial class AnimService
 {
     private const string TooFar = "Too far away. Stand closer.", NotDrawn = "Not while they are not drawn.", NotThere = "They are not on your Overview.", NotTheirs = "Not for their body.", OtherBody = "One of you has another body now.",
@@ -753,11 +750,8 @@ internal sealed partial class AnimService
 
         lock (deformer.Gate)
         {
-            // Held still in group pose it is where it is, on this screen alone; the other one goes on.
-            // On its last thrust toward a climax, which each screen makes by itself, the clock of the two goes on as it went, at the round's pace: where this screen stays meanwhile is
-            // nothing the other one is to follow. And for a moment after it, in which this screen comes back to that clock, faster than else.
-            // But where the two rested after the climax, that clock is set to where they go on from, and nobody hurries after it: they begin again slowly.
-            // And the same where the two stood still outside: whoever of them picked a place says where both go on from, at once, and nobody hurries after that either.
+            // A screen that is held in group pose, or is busy with its own last thrust, stays at its moment while the shared clock goes on; it catches up after.
+            // But where the two rested or stood still, the clock is set to where they go on from, so nobody hurries.
             var (thrusts, rested, stands) = (layer.Thrusts, layer.Rested, layer.PausedOrStarts);
             if (thrusts)
                 thrustAt = rested ? long.MinValue / 2 : now;

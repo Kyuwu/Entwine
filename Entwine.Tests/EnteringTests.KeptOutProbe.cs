@@ -11,9 +11,8 @@ namespace Entwine.Tests;
 
 internal static partial class EnteringTests
 {
-    /// <summary> "anims-keptout FOLDER [each=N] [skip=N] [scene=N] [other=N] [first] [seconds=N] [name=TEXT] [go] [trace]": the animations for two on the bodies of a saved scene, standing still
-    /// at the moment they wait outside at, with the plug kept out: how deep the pose has it there and where in the animation it is least deep, how far it is turned at its root and which way,
-    /// how sharply it bends and how deep its line is under the other's real skin. With "go" the animation goes on meanwhile; with "trace" every tenth of a second is said. </summary>
+    /// <summary> "anims-keptout FOLDER [each= skip= scene= other= seconds= name=] [first] [go] [trace]": animations for two that stand still with the plug kept out, on a saved scene.
+    /// Says how far it is turned at its root, how sharply it bends and how deep it is under the skin. "go" lets the animation run on. </summary>
     internal static int AnimsKeptOut(string folder, string[] args)
     {
         string Word(string name) => args.FirstOrDefault(a => a.StartsWith(name + "=", StringComparison.Ordinal))?[(name.Length + 1)..] ?? string.Empty;

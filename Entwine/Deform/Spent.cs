@@ -66,12 +66,8 @@ internal sealed partial class LinkEngine
     internal static float SpentFace(Member member)
         => member.React.Spent > 0f && member.Setup is { Faces: true, ClimaxFace: true } ? SpentShown(member) * (1f - Math.Clamp(member.React.Peak, 0f, 1f)) : 0f;
 
-    /// <summary> While the two rest after a climax the one whose plug is in goes on a little: the hips draw back by this at the most and come in again, in metres. A small thrust every
-    /// couple of seconds, no two quite alike (<see cref="Anims.LastThrust.Rocks"/>), by the round's own time, so both screens and whoever watches see the same. It comes in as the
-    /// rest begins and the body gets worn out (<see cref="RestThrustIn"/> seconds), goes softly once the two go on (<see cref="RestThrustOut"/>), and whatever makes what is asked
-    /// jump, the hips never go faster for it than a slow thrust does (<see cref="RestThrustFastest"/>, in metres a second).
-    /// <para> By the hips and not by the animation's clock: going back on the clock by so little moved the plug by millimetres, and where the two skins press the other body's hips
-    /// went along with most of that. This is no part of what the strokes are followed by (<see cref="HipsPush"/>), so nothing goes along with it: what is in slides out by it, and in. </para> </summary>
+    /// <summary> How far the giver's hips draw back in the small thrusts while the two rest after a climax, in metres. By the round's own time, so all screens see the same.
+    /// By the hips and not by the animation's clock, as so little of that moved the plug by only a few millimetres. </summary>
     public const float RestThrust = 0.022f;
 
     /// <summary> And never by more than this share of how deep the pose has it: what is only just in stays in, and is not drawn out and let in again with every turn. </summary>

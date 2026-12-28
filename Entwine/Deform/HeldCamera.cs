@@ -6,10 +6,8 @@ namespace Entwine.Deform;
 /// after the game's first person. In metres and radians. </summary>
 internal readonly record struct CameraHas(float Distance, float Tilt, float Right, float Up, float Twist, float AfterInside);
 
-/// <summary>
-/// The game's own camera while a shot is drawn instead of what it sees. It is held in the middle of what it can do, and whatever the user zooms and turns there since the last frame goes to the shot: so no key,
-/// wheel or stick is ever at an end, wherever the shot looks. What the user had before is given back after it, outside group pose and in it each its own. Knows nothing of the game.
-/// </summary>
+/// <summary> Holds the game's own camera still while a shot is drawn, and gives what the user zooms and turns there to the shot, so no key or wheel ever reaches an end.
+/// Afterwards the user has their own camera back, one for group pose and one for outside. </summary>
 internal sealed class HeldCamera(ShotLook shot)
 {
     /// <summary> Where it is held: so far off, in metres, or as near to that as the game lets it with room to zoom either way; and looking so far up, in radians, half way between the ends. </summary>
@@ -74,9 +72,8 @@ internal sealed class HeldCamera(ShotLook shot)
     /// <summary> The game has it as far off as it was held. </summary>
     public bool IsHome(float distance) => MathF.Abs(distance - home) < Same;
 
-    /// <summary> The user's since the last frame, and what the game's camera is to have now. </summary>
-    /// <param name="least"> How near and how far the game lets it be. </param>
-    /// <param name="restored"> The game itself put it back in this frame to how far off it was before, as it does when group pose ends, some frames before it says so. </param>
+    /// <summary> Takes what the user did with the camera since the last frame, and gives what it is to have now. "least" and "most" are the game's own limits.
+    /// "restored": the game itself put it back in this frame, as when group pose ends. </summary>
     public CameraHas Take(in CameraHas now, float least, float most, bool restored)
     {
         var to = least + RoomToZoom < most - RoomToZoom ? Math.Clamp(Home, least + RoomToZoom, most - RoomToZoom) : float.IsFinite(least + most) ? (least + most) * 0.5f : Home;

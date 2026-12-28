@@ -7,10 +7,8 @@ namespace Entwine.Preview;
 
 internal static partial class Shots
 {
-    /// <summary>
-    /// As many animations as somebody with many mods has for two, 289 of them, with as many in each folder and as many of each kind in it as there were on a real computer. Every figure and every
-    /// name is an everyday one that nobody has; only the fourteen cuddles say that they are, or all would be cuddles. The plugin's own code sorts them, so what a choice leaves is what is seen.
-    /// </summary>
+    /// <summary> A list as long as that of somebody with many mods: 289 animations for two, spread over the folders and kinds as on a real computer.
+    /// All names and figures are made up. The plugin's own code sorts them. </summary>
     private sealed class ManyAnims
     {
         private const AnimWays Sides = AnimWays.Facing | AnimWays.Behind, Paces = AnimWays.Calm | AnimWays.Lively;
@@ -92,11 +90,8 @@ internal static partial class Shots
                 "Big spoon: Warm blanket, Counting sheep, Do not get up, Extra pillow");
         }
 
-        /// <summary>
-        /// <paramref name="cells"/> is how many there are of each kind: "5*3" is three that are face to face and calm. A line is a figure and the names it goes by, behind the bar those it has when
-        /// it is quick; the figures take turns, so the same one does not come again before all the others were there. Where a figure moves too little or too much for what is wanted it is made slower
-        /// or quicker.
-        /// </summary>
+        /// <summary> Fills a folder. "cells" says how many there are of each kind: "5*3" is three that are face to face and calm.
+        /// A line is a figure and its names; those behind the bar are for when it is quick. The figures take turns. </summary>
         private void Fill(AnimFolder folder, string cells, params string[] lines)
         {
             var figures = lines.Select(line => line.Split(": ")).Select((l, rank) =>

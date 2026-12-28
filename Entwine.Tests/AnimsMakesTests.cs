@@ -9,10 +9,8 @@ using Entwine.Anims;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// What every file of an animation has to say, not only the two that are shown: who is who in each make, which makes are another animation, what is for adults, which bodies get nothing at
-/// all, and what one bad file or a skeleton that changed does to the list. On made-up mods with clips written here.
-/// </summary>
+/// <summary> What every file of an animation has to say, not only the two that are shown: who is who, what is another animation, what is for adults,
+/// and what one bad file does to the list. On made-up mods. </summary>
 internal static class AnimsMakesTests
 {
     private const string Head = "chara/human/c0101/animation/a0001/bt_common/emote/";

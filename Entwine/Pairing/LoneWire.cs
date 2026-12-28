@@ -4,17 +4,12 @@ using Entwine.Deform;
 
 namespace Entwine.Pairing;
 
-/// <summary> What the user plays alone, as their pairs' live boxes say it: which one it is, counted up with each; in how many boxes it lies and how those are known; and how far it is. </summary>
-/// <param name="Duo"> They play it with somebody (<see cref="DuoWire"/>); null for alone. Then there is no number: the couple's changes with each. </param>
-/// <param name="MayWalk"> It goes on while they walk. An Entwine from before does not look at this, and shows it whenever they stand. </param>
+/// <summary> What the user plays alone, as their pairs' live boxes say it: its number, in how many boxes it lies, and how far it is.
+/// "Duo": they play it with somebody. "MayWalk": it goes on while they walk; an older Entwine does not look at that. </summary>
 internal readonly record struct LoneSaid(ushort Number, byte Boxes, uint Mark, AnimBeat Beat, DuoSaid? Duo = null, bool MayWalk = false);
 
-/// <summary> What one of two who play together says of it to those who only watch. </summary>
-/// <param name="Couple"> The same from both of the two and in no other animation, made of what only they share: it brings the two together for whoever hears of both, and tells everybody else nothing of who the other one is. </param>
-/// <param name="Second"> The one who says this has the second of the two movements. </param>
-/// <param name="Here"> It is played where the one who says this stands. </param>
-/// <param name="Apart"> How the two are set apart by hand (<see cref="Anims.AnimApart.Kept"/>). </param>
-/// <param name="Host"> Where the one whose spot it is was put (<see cref="Anims.AnimApart.Host"/>); nothing from an Entwine from before 1.10.0. </param>
+/// <summary> What one of two who play together tells those who only watch. "Couple" is the same from both, and tells nobody else who the other one is.
+/// "Second": they have the second movement. "Here": it is at their spot. "Apart" and "Host" are Adjust's (Host since 1.10.0). </summary>
 internal readonly record struct DuoSaid(uint Couple, bool Second, bool Here, LineUpOffset Apart, LineUpOffset Host = default);
 
 /// <summary> Reads and writes that record (kind 22). Bytes 0 to 3 stay 0, so plugins from before skip it. </summary>

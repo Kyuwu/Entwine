@@ -39,9 +39,8 @@ internal struct OrbitInput
     public float Docked;
 }
 
-/// <summary> Works out where the thing that circles the user is in each frame: a leaning round about the chest that wanders slowly, bobs,
-/// hangs back a little as they run, and spirals in and out as it comes and goes. </summary>
-/// <remarks> Only what is relative to the user is smoothed, never the place in the world, so it is not a frame behind them and a teleport needs nothing special. </remarks>
+/// <summary> Where the thing that circles the user is in each frame: a leaning round about the chest that bobs and hangs back a little when they run.
+/// Smoothed only against the user, so it never lags behind them, not even after a teleport. </summary>
 internal sealed class Orbit
 {
     /// <summary> How narrow the round is the other way, how far it leans, and the seconds of one round and of one slow turn of that lean. </summary>

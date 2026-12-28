@@ -395,10 +395,8 @@ internal sealed partial class LinkEngine
         var slantMost = FingerSlantMost * DeformMath.RadiansPerDegree;
         var slant = Math.Clamp(MathF.Atan2(Vector3.Dot(comes, across), MathF.Max(Vector3.Dot(comes, fingers), 1e-4f)), -slantMost, slantMost);
 
-        // No further that way than the wrist lets the hand turn. A hand's fingers go on from its forearm, and a wrist bends little to a side: with the elbow out, as it
-        // is for a hand between its own legs, the forearm comes from the side, the fingers do not point the way they are asked, and their tips end centimetres from
-        // where they are meant to be: on a real body the rub was not felt at all. So once the hand is there it is asked to lie as its fingers were shown to point on
-        // the last step and a little further toward the way its arm comes: as near that as the wrist gives, with the fingertips where they belong.
+        // A wrist bends little to the side, so with the elbow out the fingertips would end centimetres from where they should be, and the rub was not felt.
+        // So once there, the hand lies as its fingers really pointed on the last step, as near to what was asked as the wrist gives.
         var lies = !fresh && act.FromShare <= 0f && hand.ShownStep == stepCount - 1 && hand.ShownFingersModel != Vector3.Zero && float.IsFinite(act.FingerSlant)
             ? editor.DirectionToWorld(hand.ShownFingersModel)
             : Vector3.Zero;
@@ -440,9 +438,8 @@ internal sealed partial class LinkEngine
         if (!float.IsFinite(at.X + at.Y + at.Z))
             return false;
 
-        // Fingers that rub go with the body as fingers that are in do: with the clitoris itself, once they have played there for a moment. Left to the hold's own
-        // lag, they were one to two centimetres off a real body that moves, and over three at the most: past where it feels them. The moment counts from when the
-        // hand is at its place (see where the ride is taken), so a hold that comes over from elsewhere is not pulled the last of its way in a frame or two.
+        // Fingers that rub ride along with the body like fingers that are in, once they have played there for a moment.
+        // With the usual lag they were one to three centimetres off a real body that moves, too far to be felt.
         var rides = DeformMath.SmoothStep(0f, FingerRideIn, act.FingerRides);
         play = new FingerPlay(at, palm, fingers, tip + OnBody(curled), most, gripAsked, rides, into * (full - depth));
         return true;

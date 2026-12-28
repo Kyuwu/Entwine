@@ -11,10 +11,8 @@ using Entwine.Anims;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// "anims-makes FOLDER": for every tile for two and every two bodies, is what would be played the movement that is shown, and with the same person as who gives? Measured on the skeleton itself with sums of its
-/// own, not with the ones the list is made by. Writes tiles.json and makes.json into the folder. Reads the mods only.
-/// </summary>
+/// <summary> "anims-makes FOLDER": checks for every tile for two, and every two bodies, that what would play is what the picture shows, with the same giver.
+/// Measures by its own sums. Reads the mods, and writes tiles.json and makes.json into the folder. </summary>
 internal static class AnimsMakes
 {
     private static readonly string[] Bones = ["j_kosi", "j_sebo_b", "j_kubi", "j_kao", "j_ude_a_l", "j_ude_b_l", "j_te_l", "j_ude_a_r", "j_ude_b_r", "j_te_r", "j_asi_a_l", "j_asi_b_l", "j_asi_d_l", "j_asi_a_r", "j_asi_b_r", "j_asi_d_r"];

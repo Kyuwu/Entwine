@@ -169,18 +169,14 @@ internal sealed partial class LinkEngine
     private static string TooFar(HandState limb, Vector3 point, Vector3 normal, float margin, (Vector3 Point, Vector3 Normal, WallBehind Wall)? beside = null)
         => limb.Foot && !ThingGets(limb, point, normal, margin, beside) && ThingGets(limb, point, normal, margin, beside, alone: true) ? LegInWay : TooFar(limb);
 
-    /// <summary> True when a hug, a kiss or joined hips have the body: it does not go after a hand or a foot then. </summary>
-    internal static bool BodyTaken(Member member) => InArms(member) || HipsJoined(member) > 0f;
-
     /// <summary> Where a limb goes out from, asked of the body as it stands with nothing done for its hands: the shoulder, or the hip of a leg. </summary>
     internal static Vector3 RootStands(HandState limb) => limb.Foot || !(limb.Owner.ReachStands.Spine.Count > 0) ? limb.ShoulderPlain : limb.ShoulderStands;
 
     /// <summary> True for a body that stands on its own legs and may go after its limbs. </summary>
     internal static bool StandsFree(Member member) => member.StanceRead && member.StanceMay > 0f;
 
-    /// <summary> True when a limb gets to a point on a thing: a hand leaning over, its hips, knees and toes helping; a foot with the hips going after it (see ThingShort).
-    /// A hand being put there may not take the body away from what the other hand is on, or is put on with it (<paramref name="beside"/>); not asked with <paramref name="alone"/>,
-    /// nor of one that stays. </summary>
+    /// <summary> True when a limb gets to a point on a thing: a hand with the body leaning over, a foot with the hips following (ThingShort).
+    /// A new hand may not pull the body away from what the other one is on ("beside"), unless asked with "alone". </summary>
     internal static bool ThingReaches(HandState limb, Vector3 point, Vector3 normal, float margin, bool body = true, bool alone = false, (Vector3 Point, Vector3 Normal, WallBehind Wall)? beside = null,
         bool strict = false, WallBehind wall = default)
     {

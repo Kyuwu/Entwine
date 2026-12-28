@@ -9,9 +9,8 @@ using FFXIVClientStructs.FFXIV.Client.System.Input;
 
 namespace Entwine.Interop;
 
-/// <summary> Keeps the user's own character where it stands while they ask for it: the game is told that the keys to walk, turn and jump are not down,
-/// and that its walking adds up to nothing. Nothing of the character is written, and whoever keeps trying to move is let go.
-/// While a shot from outside is on, those keys move that instead (<see cref="Steers"/>). </summary>
+/// <summary> Keeps the user's character in place while they ask for it: the game is told that the keys to walk, turn and jump are not down.
+/// Whoever keeps trying to move is let go. While a shot is on, those keys turn the shot instead. </summary>
 internal sealed unsafe class MoveLock : IStayPut, ISteers, IDisposable
 {
     /// <summary> Frames without being asked after which it lets go by itself; and how long its own watch may be silent before the keys count again, in milliseconds. </summary>
