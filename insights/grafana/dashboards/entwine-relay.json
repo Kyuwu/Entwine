@@ -649,7 +649,7 @@
       "id": 12,
       "type": "timeseries",
       "title": "Online by Entwine version",
-      "description": "A plugin checks in about once a minute, so check-ins a minute is about plugins online. \"other\" is anything that does not name a plain version.",
+      "description": "A plugin checks in about once a minute, so check-ins a minute is about plugins online. \"other\" is anything that does not name a plain version. The list starts with the version most are on now.",
       "datasource": {
         "type": "prometheus",
         "uid": "entwine-prometheus"
@@ -684,13 +684,19 @@
       },
       "options": {
         "legend": {
-          "displayMode": "list",
+          "displayMode": "table",
           "placement": "bottom",
-          "showLegend": true
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "sortBy": "Last *",
+          "sortDesc": true
         },
         "tooltip": {
           "mode": "multi",
-          "sort": "desc"
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
