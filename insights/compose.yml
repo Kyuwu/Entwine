@@ -42,6 +42,8 @@ services:
     depends_on:
       - prometheus
     environment:
+      # Go only frees memory once it nears this, so keep it under mem_limit or it swaps.
+      - GOMEMLIMIT=480MiB
       - GF_SERVER_ROOT_URL=https://${INSIGHTS_HOST:-insights.entwine.kyuwu.com}
       - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
       # Only used the first time it starts; after that, change it in Grafana itself.
@@ -61,7 +63,7 @@ services:
     networks:
       - web
       - inside
-    mem_limit: 384m
+    mem_limit: 640m
     cap_drop:
       - ALL
     security_opt:
