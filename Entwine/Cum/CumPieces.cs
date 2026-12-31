@@ -72,6 +72,9 @@ internal sealed partial class CumSim
         public bool Placed, Far;
 
         public ulong Shooter;
+
+        /// <summary> Whose it was, where it ran out of an opening others filled: the shooter is then the one it came out of. Nobody for the shooter's own. </summary>
+        public Givers Of;
         public Vector3 At, Speed, Launch, Normal, Lay;
 
         /// <summary> Its radius now, landed from, and spread to (m); stretched along <see cref="Lay"/> by <see cref="Stretch"/>. </summary>
@@ -210,9 +213,13 @@ internal sealed partial class CumSim
             if (!blob.Clear && Vector3.DistanceSquared(blob.At, blob.Launch) > blob.ClearAfter * blob.ClearAfter)
                 blob.Clear = true;
 
-            if (HitSkin(blob.Shooter, blob.Clear, from, blob.At, 0.006f + blob.Radius, out var b, out var point, out var hit))
+            if (HitSkin(blob.Shooter, blob.Of, blob.Clear, from, blob.At, 0.006f + blob.Radius, out var b, out var point, out var hit))
             {
-                LandOnSkin(k, b, point, hit);
+                // A face it may not go on: gone as it gets there, rather than out at the back of the head.
+                if (KeptBare(blob.Shooter, blob.Of, b, point))
+                    EndBlob(k);
+                else
+                    LandOnSkin(k, b, point, hit);
                 continue;
             }
 
@@ -229,14 +236,14 @@ internal sealed partial class CumSim
     }
 
     /// <summary> The first skin a flying piece hits, among the bodies this cum may land on.
-    /// Passes through hair, and through the shooter's own skin close to the tip. </summary>
-    private bool HitSkin(ulong shooter, bool clear, Vector3 from, Vector3 to, float radius, out int body, out int point, out Vector3 hit)
+    /// Passes through hair, and through the shooter's own skin close to the tip. What ran out of the shooter ("of") lands on nobody who wants nothing of whoever left it there. </summary>
+    private bool HitSkin(ulong shooter, in Givers of, bool clear, Vector3 from, Vector3 to, float radius, out int body, out int point, out Vector3 hit)
     {
         (body, point, hit) = (-1, -1, default);
         if (Vector3.DistanceSquared(from, to) < 1e-10f)
             return false;
 
-        var takes = Takes(shooter);
+        var takes = Takes(shooter) & ~Never(of, out _);
         var best = float.MaxValue;
         for (var b = 0; b < bodyCount; b++)
         {
@@ -452,11 +459,11 @@ internal sealed partial class CumSim
 
     /// <summary> Puts a splat straight onto the nearest skin, for a leak or what is left at an opening.
     /// Next to a mouth (socket 2) it never goes inside the mouth. </summary>
-    private bool SplatOn(int b, ulong shooter, int look, float stays, Vector3 at, Vector3 facing, float radius, int socket = -1, in CumOpening opening = default)
-        => SplatAt(b, shooter, look, stays, at, facing, radius, socket, opening) >= 0;
+    private bool SplatOn(int b, ulong shooter, int look, float stays, Vector3 at, Vector3 facing, float radius, int socket = -1, in CumOpening opening = default, in Givers of = default)
+        => SplatAt(b, shooter, look, stays, at, facing, radius, socket, opening, of) >= 0;
 
     /// <summary> As <see cref="SplatOn"/>; the splat's index, -1 for none. </summary>
-    private int SplatAt(int b, ulong shooter, int look, float stays, Vector3 at, Vector3 facing, float radius, int socket = -1, in CumOpening opening = default)
+    private int SplatAt(int b, ulong shooter, int look, float stays, Vector3 at, Vector3 facing, float radius, int socket = -1, in CumOpening opening = default, in Givers of = default)
     {
         if (!Posed(b))
             return -1;
@@ -474,6 +481,7 @@ internal sealed partial class CumSim
         if (k < 0)
             return -1;
 
+        blobs[k].Of = of;
         LandOnSkin(k, b, in landing);
         if (blobs[k].Stage != BlobStage.Skin)
             return -1;
@@ -590,8 +598,8 @@ internal sealed partial class CumSim
         if (next == blob.Anchor.Point || !world.PointAt(b, next, out var p, out var pn) || !ToWorld(b, blob.Anchor, blob.LayLocal, out var lay))
             return;
 
-        // Skin it does not stay on below (hair, the shooter's own penis): it stops here.
-        if (world.Excluded(b, next, blob.Shooter))
+        // Skin it does not stay on below (hair, the shooter's own penis, a face it may not go on): it stops here.
+        if (world.Excluded(b, next, blob.Shooter) || KeptBare(blob.Shooter, blob.Of, b, next))
         {
             (blob.RunUntil, blob.Why) = (0, StoppedNoSkin);
             return;

@@ -37,6 +37,7 @@
     <Compile Include="*.cs" />
     <Compile Include="..\Entwine\**\*.cs" Exclude="..\Entwine\bin\**;..\Entwine\obj\**" LinkBase="Plugin" />
     <Compile Include="..\Entwine.Preview\FakeGame.cs" Link="Preview\FakeGame.cs" />
+    <Compile Include="..\Entwine.Preview\FakeWardrobe.cs" Link="Preview\FakeWardrobe.cs" />
     <Compile Include="..\Entwine.Tests\Fakes.cs" Link="Tests\Fakes.cs" />
     <Compile Include="..\Entwine.Tests\PairingFakes.cs" Link="Tests\PairingFakes.cs" />
     <Compile Include="..\Entwine.Tests\CumStandInFakes.cs" Link="Tests\CumStandInFakes.cs" />

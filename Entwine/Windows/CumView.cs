@@ -23,6 +23,12 @@ internal sealed class CumView
     /// <summary> The user's own body is filled and nothing is in it: Push out shows at the bottom of the menu. </summary>
     public bool MayPushOut { get; set; }
 
+    /// <summary> The user's own body has an opening that can hold something: Push out has its place on the menu then, also while there is nothing to let out. </summary>
+    public bool Holds { get; set; }
+
+    /// <summary> Why there is nothing to push out now, in one sentence; empty where there is. </summary>
+    public string PushNot { get; set; } = string.Empty;
+
     /// <summary> Six pulses from the user's own penis or pussy, with no build-up. </summary>
     public Action? Cum { get; set; }
 

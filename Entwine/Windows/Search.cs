@@ -68,6 +68,9 @@ internal static partial class Search
         rowFrame = -1;
     }
 
+    /// <summary> Which search it is that is pointed at, by the frame it began in. </summary>
+    internal static int Asked => wantedFrame;
+
     /// <summary> Stops pointing. </summary>
     internal static void Forget() => (wantPlace, wantCard, wantLabel, scrollLeft) = (string.Empty, string.Empty, string.Empty, 0);
 
@@ -90,7 +93,9 @@ internal static partial class Search
     /// <summary> A named thing was just drawn, as the item drawn last; one in a row of settings counts as wide as its row. </summary>
     internal static void Named(string label, string? hint = null, bool row = false, bool title = false)
     {
-        if (Seen == null && wantPlace.Length == 0)
+        var listed = nextIs;
+        nextIs = string.Empty;
+        if (Ui.Unseen || Seen == null && wantPlace.Length == 0)
             return;
 
         if (Place.Length == 0 || label.Length == 0)
@@ -98,7 +103,7 @@ internal static partial class Search
 
         Seen?.Add(new SearchSeen(label, hint ?? string.Empty, Place, Ui.CardId, title));
         // A tab or page that was looked for is no row: a switch of the same name in one of its cards is not it.
-        if (wantLabel != label || !Here || (wantCard.Length > 0 ? Ui.CardId != wantCard : Ui.CardId.Length > 0 && !title))
+        if (wantLabel != label && wantLabel != listed && (!Theirs.TryGetValue(label, out var mine) || wantLabel != mine) || !Here || (wantCard.Length > 0 ? Ui.CardId != wantCard : Ui.CardId.Length > 0 && !title))
             return;
 
         var frame = ImGui.GetFrameCount();
@@ -111,8 +116,8 @@ internal static partial class Search
             max.X = MathF.Max(max.X, ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X);
         (rowMin, rowMax, rowFrame) = (min, max, frame);
 
-        // Not in a card: the page itself is being drawn, so it can be moved from here.
-        if (Ui.CardId.Length == 0 && scrollLeft > 0)
+        // Not in a card, or in a part of the page that scrolls by itself: what is being drawn can be moved from here.
+        if ((Ui.CardId.Length == 0 || Ui.InPane) && scrollLeft > 0)
         {
             scrollLeft--;
             ImGui.SetScrollHereY(0.3f);
@@ -122,10 +127,28 @@ internal static partial class Search
         Mark(min, max, list.GetClipRectMin(), list.GetClipRectMax(), true);
     }
 
+    /// <summary> What a row, a part or a page is called on somebody else, with the name the user's own has: that is the one the search lists. </summary>
+    private static readonly Dictionary<string, string> Theirs = new()
+    {
+        [PartsEditor.TheirMouth] = PartsEditor.MyMouth,
+        [PartsEditor.TheirTongue] = PartsEditor.MyTongue,
+        [PartsEditor.TheirParts] = TopicPages.Name(Topic.Parts),
+        [PartsEditor.ReactionsName] = TopicPages.Name(Topic.Reactions),
+        [PartsEditor.ItselfTile] = PartsEditor.SelfTile,
+        [PartsEditor.AddException] = PartsEditor.AddNever,
+        [PartsEditor.TheirPlaces] = TopicPages.Name(Topic.TouchPlaces),
+    };
+
+    // The name the search lists the next named thing by, when it has somebody's name in it.
+    private static string nextIs = string.Empty;
+
+    /// <summary> The next row may have somebody else's name in it: the search lists it by this one, which the user's own has. </summary>
+    internal static void NextIs(string label) => nextIs = label;
+
     /// <summary> True when the card about to be drawn is the one looked for and the page still has to be brought to it. </summary>
     internal static bool ScrollsTo(string card)
     {
-        if (scrollLeft <= 0 || wantCard != card || !Here || ImGui.GetFrameCount() - rowFrame <= 1)
+        if (Ui.Unseen || scrollLeft <= 0 || wantCard != card || !Here || ImGui.GetFrameCount() - rowFrame <= 1)
             return false;
 
         scrollLeft--;
@@ -139,10 +162,13 @@ internal static partial class Search
     internal static bool Opens(string? card = null)
         => wantCard.Length > 0 && (card ?? Ui.CardId) == wantCard && Here && ImGui.GetFrameCount() - wantedFrame <= OpenFrames;
 
+    /// <summary> True in the first frames after something that is in no card was looked for on the page being drawn: the page that has it opens. </summary>
+    internal static bool OpensPage => wantPlace.Length > 0 && wantCard.Length == 0 && Here && ImGui.GetFrameCount() - wantedFrame <= OpenFrames;
+
     /// <summary> A card is done and the page is being drawn again: bring the row found in it into view, or mark the card when its row is not there. </summary>
     internal static void CardDone(string card, bool drawn, Vector2 min, Vector2 max)
     {
-        if (wantCard != card || !Here)
+        if (Ui.Unseen || wantCard != card || !Here)
             return;
 
         var list = ImGui.GetWindowDrawList();
@@ -163,6 +189,16 @@ internal static partial class Search
             ImGui.SetScrollY(MathF.Max(0f, ImGui.GetScrollY() + (rowMin.Y + rowMax.Y - seenMin.Y - seenMax.Y) * 0.5f));
     }
 
+    /// <summary> A part of the page that scrolls by itself is done: marked as a whole when what is looked for is in it, but not there now. </summary>
+    internal static void PaneDone(string pane, Vector2 min, Vector2 max)
+    {
+        if (wantCard != pane || !Here || rowFrame == ImGui.GetFrameCount())
+            return;
+
+        var list = ImGui.GetWindowDrawList();
+        Mark(min, max, list.GetClipRectMin(), list.GetClipRectMax(), false);
+    }
+
     /// <summary> The guide's marker around a place, as much of it as can be seen. </summary>
     private static void Mark(Vector2 min, Vector2 max, Vector2 seenMin, Vector2 seenMax, bool row)
     {
@@ -174,6 +210,69 @@ internal static partial class Search
         Marked = (from, to, ImGui.GetFrameCount(), row);
         GuideWindow.Outline(from, to, Environment.TickCount64);
     }
+
+    /// <summary> Words people say for a setting that are not in its name or in what it does. </summary>
+    internal static readonly Dictionary<(string Place, string Label), string> Said = new()
+    {
+        [("Body", "Bulge")] = "too big small belly throat",
+        [("Body", "Opens up")] = "gape stretch tight loose",
+        [("Body", "How wide")] = "gape stretch tight loose too",
+        [("Body", "Butt")] = "ass bounce physics more less jiggle",
+        [("Body", "Thighs")] = "legs bounce physics more less jiggle",
+        [("Body", "Belly")] = "bounce physics more less jiggle",
+        [("Body", "Chest")] = "boobs breasts bounce physics more less jiggle",
+        [("Body", "When moving")] = "bounce physics jiggle",
+        [("Body", "On thrusts")] = "bounce ass jiggle",
+        [("Body", "Clothes")] = "undress strip naked nude take off outfit glamour glamourer",
+        [("Body", "Top")] = "undress strip naked shirt chest glamour outfit",
+        [("Body", "Bottom")] = "undress strip naked pants trousers skirt legs glamour outfit",
+        [("Body", "Get dressed")] = "undress naked back on outfit",
+        [("Body", "Who may pull")] = "undress strip consent permission",
+        [("Body", "Animation speed")] = "emotes too fast slow faster slower",
+        [("Body", "Trembles")] = "shake shiver",
+        [("Body", "Keep penis size")] = "big small length animation shrink",
+        [("Body", "At the climax")] = "face orgasm no",
+        [("Body", "Back up")] = "copy paste code share export",
+        [("Body", "It goes into others")] = "strap-on strapon tail toy dildo mod",
+        [("Touch", "Keep mouse on")] = "pet click without key alt",
+        [("Touch", "Holds stay")] = "keep hand place pin",
+        [("Touch", "Hugs")] = "hug cuddle arms embrace",
+        [("Touch", "From behind")] = "hug cuddle spoon",
+        [("Touch", "Side by side")] = "hug cuddle arm",
+        [("Touch", "Rest a hand")] = "reach touch by itself automatic",
+        [("Touch", "Keeps going")] = "stroke automatic handjob",
+        [("Touch", "Slap")] = "spank hit",
+        [("Touch", "Nobody may touch my")] = "block forbid consent private permission",
+        [("Touch", "Move a place")] = "hand wrong offset adjust clips",
+        [("Intimate", "Lead-up to climax")] = "longer shorter build-up faster slower sooner later time",
+        [("Intimate", "Climax by itself")] = "automatic timer auto",
+        [("Intimate", "My climax")] = "bigger smaller orgasm stronger",
+        [("Intimate", "Drips out")] = "slower faster leak",
+        [("Intimate", "Stays")] = "longer shorter time",
+        [("Intimate", "Clean up")] = "remove wash gone",
+        [("Intimate", "Plap sounds")] = "no noise quiet loud slap",
+        [("Intimate", "Slides")] = "no noise quiet loud wet",
+        [("Intimate", "Mouth sounds")] = "no noise quiet loud",
+        [("Intimate", "Climax sounds")] = "no noise quiet loud",
+        [("Intimate", "Moans")] = "own files my voice noise",
+        [("Intimate", "Volume")] = "quiet loud louder",
+        [("Intimate", "The menu")] = "new menu old full compact strip",
+        [("Intimate", "Full")] = "old menu back",
+        [("Intimate", "Compact")] = "old menu small slim strip",
+        [("Pairs", "Pairing on or off")] = "turn switch start stop",
+        [("Pairs", "Your pairs")] = "remove unpair delete bin list friends",
+        [("Pairs", "How you pair")] = "more ways stage with whom",
+        [("Pairs", "By asking")] = "by hand request friend",
+        [("Pairs", "Synced people too")] = "auto-ask auto-pair",
+        [("Pairs", "Anyone near too")] = "everyone strangers venue",
+        [("Pairs", "18+ with people I just met")] = "adult content everyone strangers",
+        [("Pairs", "Others may ask me")] = "accept pair requests",
+        [("Pairs", "Others can find me")] = "findable nearby",
+        [("Pairs", "Everyone else")] = "what they may do default new pairs",
+        [("Pairs", "Kept away")] = "block blocked ignore ban unblock removed let back",
+        [("Pairs", "What others can see")] = "privacy shared mailbox online",
+        [("Pairs", "Use another server")] = "mailbox address",
+    };
 
     private static readonly char[] Spaces = [' ', '\t', ','];
 
@@ -203,6 +302,8 @@ internal static partial class Search
                     score = Score(entry.Under, word, 6);
                 if (score < 0)
                     score = Score(place, word, 6);
+                if (score < 0 && Said.TryGetValue((entry.Place, entry.Label), out var said))
+                    score = Score(said, word, 8);
                 if (score < 0 && entry.Hint.Contains(word, StringComparison.OrdinalIgnoreCase))
                     score = 10;
                 if (score < 0)

@@ -117,13 +117,13 @@ internal sealed partial class PairService
         => State switch
         {
             MailboxState.Off => "Pairing is off: nothing goes to anybody.",
-            MailboxState.BadAddress => "The mailbox's address is wrong: nothing goes to anybody.",
-            MailboxState.Unreachable => "The mailbox does not answer: nothing gets through right now.",
+            MailboxState.BadAddress => "The server address is wrong: nothing goes to anybody.",
+            MailboxState.Unreachable => "The Entwine server does not answer: nothing gets through right now.",
             _ when Identity.Length == 0 => "Log in to a character first.",
-            _ when !(config.Links ?? []).Exists(link => link.IsFor(Identity) && !config.Rests(link)) => "You have no pairs: nothing goes to anybody.",
+            _ when lights.Count == 0 && !(config.Links ?? []).Exists(link => link.IsFor(Identity) && !config.Rests(link)) => "You have no pairs: nothing goes to anybody.",
             _ when !config.Works && config.Enabled => $"Entwine waits while you're {config.Paused}. Your pairs keep your setup and see nothing else.",
             _ when !config.Works => "Entwine is switched off. Your pairs keep your setup and see nothing else.",
-            MailboxState.Reachable when live is { Carried: false } => "This mailbox only carries setups and companions.",
+            MailboxState.Reachable when live is { Carried: false } => "This server only carries setups and companions.",
             _ => string.Empty,
         };
 
@@ -198,9 +198,9 @@ internal sealed partial class PairService
             { Problem.Length: > 0 } => ("not connected", setup.Problem),
             { Said: null } => ("not heard", $"Nothing from {first} yet: pairing may be off there."),
             { Said.Length: 0 } => ("left", $"{first} switched pairing off or left the pair."),
-            _ when look.ClocksApart => ("clocks differ", "Your clock and theirs are over a minute apart: only setups and companions get through."),
+            _ when look.ClocksApart => ("clocks differ", "Their clock is over a minute off: only setups and companions get through until they have a newer Entwine."),
             _ when heardAgo > SilentAfter => ("silent", $"Nothing from {first} for {PairReport.Ago(heardAgo)}: their game or their pairing may be off."),
-            _ when Answer() == false => ("no mailbox", string.Empty),
+            _ when Answer() == false => ("no server", string.Empty),
             _ => ("connected", string.Empty),
         };
         card.Connected = card is { Standing: "connected" };
@@ -229,8 +229,8 @@ internal sealed partial class PairService
 
     /// <summary> Why a box for them does not have what is on. </summary>
     private string WhyUnsent(in LiveLook look, BoxParts part)
-        => live is { Carried: false } ? "This mailbox does not carry it."
-            : Answer() == false || look.Failed ? "The mailbox did not take it."
+        => live is { Carried: false } ? "This server does not carry it."
+            : Answer() == false || look.Failed ? "The Entwine server did not take it."
             : (look.To.Newest.Left & part) != 0 ? "Too much at once for one box."
             : "It has not gone out yet.";
 
@@ -251,7 +251,7 @@ internal sealed partial class PairService
         var line = card[PairThing.Setup];
         if (setup.Went)
             line.ToSince = BoxNotes.Never;
-        line.To = setup.Went ? Went(now - setup.SentAt) : Missing(ref line.ToSince, now, NotSentWord, setup.Problem.Length > 0 ? setup.Problem : "The mailbox did not take it.");
+        line.To = setup.Went ? Went(now - setup.SentAt) : Missing(ref line.ToSince, now, NotSentWord, setup.Problem.Length > 0 ? setup.Problem : "The Entwine server did not take it.");
 
         // Another character may be at the place in the game's memory by now.
         var unread = applied.TryGetValue(seen.ObjectIndex, out var was) && was.GameObjectId == seen.GameObjectId && !was.Ok;
@@ -263,7 +263,7 @@ internal sealed partial class PairService
         var line = card[PairThing.Companions];
         if (!box.Any || box.Went)
             line.ToSince = BoxNotes.Never;
-        line.To = !box.Any ? PairWay.Quiet : !box.Went ? Missing(ref line.ToSince, now, NotSentWord, "The mailbox did not take it.")
+        line.To = !box.Any ? PairWay.Quiet : !box.Went ? Missing(ref line.ToSince, now, NotSentWord, "The Entwine server did not take it.")
             : lookSync?.Stuck(card.Identity) == true ? Stays(InPartWord, "The exact look of one did not get there: they see a plain one.") : Went(now - box.SentAt);
 
         line.From = string.IsNullOrEmpty(box.Said) ? PairWay.Quiet : Went(box.SaidAgo);
@@ -518,6 +518,8 @@ internal sealed partial class PairService
             return Stays(NotSentWord, sync?.KnowsOf(who) == null && live?.KnowsOf(who) == null ? "Nothing was heard of their Entwine yet." : "Their Entwine is from before 1.9.1, so they can't see the two of you.");
         if (!duoPals.Contains(partner.Identity))
             return Stays(NotShownWord, $"{first}'s Entwine is from before 1.9.1. It takes the word of both of you.");
+        if (lones.TooLongFor(who))
+            return Stays(NotSentWord, "It is a long one, and their Entwine is from before 1.11.");
         if (!lones.Goes(who))
             return Missing(ref since, now, NotSentWord, "It is not in their box yet.");
         since = BoxNotes.Never;
@@ -549,7 +551,7 @@ internal sealed partial class PairService
         if (theirs.Plays == mine.Plays && !unasked)
             line.FromSince = BoxNotes.Never;
         line.From = theirs.Plays != 0 ? new PairWay(WayState.Went, "plays")
-            : unasked ? Missing(ref line.FromSince, now, NotShownWord, "Your Entwine does not ask you: it can't play it now, or you turned one down a moment ago.")
+            : unasked ? Missing(ref line.FromSince, now, NotShownWord, "Your Entwine does not ask you: it can't play it now, you turned one down a moment ago, or you picked Never for them.")
             : theirs.Asks != 0 ? new PairWay(WayState.Went, "asks") : PairWay.Quiet;
 
         // Nothing between the two: then what each of them plays alone, or with somebody else.

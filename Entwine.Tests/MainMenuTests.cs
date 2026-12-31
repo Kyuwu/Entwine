@@ -9,10 +9,10 @@ internal static class MainMenuTests
 {
     public static void Run(T t)
     {
-        var usual = new[] { MainItem.Overview, MainItem.Touch, MainItem.Body, MainItem.Intimate, MainItem.Animations, MainItem.Companions };
-        t.Check("main menu: nothing chosen shows the six usual tabs, in the usual order: Overview, Touch, Body, Intimate, Animations, Companions", MainMenu.Shown(null, null, adult: true).SequenceEqual(usual));
+        var usual = new[] { MainItem.Overview, MainItem.Touch, MainItem.Body, MainItem.Intimate, MainItem.Animations, MainItem.Companions, MainItem.Pairs };
+        t.Check("main menu: nothing chosen shows the seven usual tabs, in the usual order: Overview, Touch, Body, Intimate, Animations, Companions, Pairs", MainMenu.Shown(null, null, adult: true).SequenceEqual(usual));
         t.Check("main menu: without adult content there is no Intimate tab", MainMenu.Shown(null, null, adult: false).SequenceEqual(usual.Where(item => item != MainItem.Intimate)));
-        t.Check("main menu: the pages of the settings are off until switched on", MainMenu.All.Count(entry => entry.OnByDefault) == 6);
+        t.Check("main menu: the other pages of the settings are off until switched on", MainMenu.All.Count(entry => entry.OnByDefault) == 7);
         t.Check("main menu: the first tab is called Overview, and Body is Body", MainMenu.Label(MainItem.Overview) == "Overview" && MainMenu.Label(MainItem.Body) == "Body");
 
         var chosen = new Dictionary<string, bool> { ["Companions"] = false, ["Pairs"] = true, ["Toys"] = true };
@@ -39,7 +39,7 @@ internal static class MainMenuTests
             !MainMenu.IsOn(oldOff, MainItem.Overview) && MainMenu.IsOn(oldOff, MainItem.Body) && MainMenu.IsOn(oldOff, MainItem.Pairs)
             && MainMenu.Shown(before, oldOff, adult: true).SequenceEqual([MainItem.Companions, MainItem.Body, MainItem.Touch, MainItem.Intimate, MainItem.Animations, MainItem.Pairs]));
         var nobodyLost = MainMenu.Shown(before, null, adult: true);
-        t.Check("main menu: nobody loses a tab: an old order with nothing switched shows the same ones and Animations", nobodyLost.Count == 6 && usual.All(nobodyLost.Contains));
+        t.Check("main menu: nobody loses a tab: an old order with nothing switched shows the same ones, and Animations and Pairs", nobodyLost.Count == 7 && usual.All(nobodyLost.Contains));
         var switched = MainMenu.Switched(oldOff, MainItem.Overview, true);
         t.Check("main menu: switching a tab saves it under its new name and lets the old one go",
             switched.TryGetValue("Overview", out var on) && on && !switched.ContainsKey("Scene") && switched["Mine"] && MainMenu.IsOn(switched, MainItem.Overview));
@@ -59,10 +59,10 @@ internal static class MainMenuTests
         var allOff = MainMenu.All.ToDictionary(entry => entry.Item.ToString(), _ => false);
         t.Check("main menu: with everything off the Overview tab still shows", MainMenu.Shown(null, allOff, adult: true).SequenceEqual([MainItem.Overview]));
 
-        var onlyOverview = new Dictionary<string, bool> { ["Companions"] = false, ["Body"] = false, ["Touch"] = false, ["Intimate"] = false, ["Animations"] = false };
+        var onlyOverview = new Dictionary<string, bool> { ["Companions"] = false, ["Body"] = false, ["Touch"] = false, ["Intimate"] = false, ["Animations"] = false, ["Pairs"] = false };
         t.Check("main menu: the last tab shown cannot be switched off",
             !MainMenu.CanSwitchOff(null, onlyOverview, adult: true, MainItem.Overview) && MainMenu.CanSwitchOff(null, null, adult: true, MainItem.Overview));
         t.Check("main menu: Intimate left alone without adult content does not count as shown",
-            !MainMenu.CanSwitchOff(null, new Dictionary<string, bool> { ["Companions"] = false, ["Body"] = false, ["Touch"] = false, ["Animations"] = false }, adult: false, MainItem.Overview));
+            !MainMenu.CanSwitchOff(null, new Dictionary<string, bool> { ["Companions"] = false, ["Body"] = false, ["Touch"] = false, ["Animations"] = false, ["Pairs"] = false }, adult: false, MainItem.Overview));
     }
 }

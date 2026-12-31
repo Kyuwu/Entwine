@@ -32,12 +32,14 @@ internal sealed partial class PartsEditor
         public float WhoEnds, BesideBegins;
     }
 
+    internal const string SpeedRow = "Animation speed";
+
     /// <summary> How fast this character's looping animations play, on Body: set here for the user and their own companions, out or not. </summary>
     private void DrawSpeedRow(CharacterSetup setup, bool mine, bool live)
     {
         var percent = setup.AnimSpeed * 100f;
         ImGui.BeginDisabled(!live);
-        if (Ui.SliderRow("Animation speed", mine
+        if (Ui.SliderRow(SpeedRow, mine
                     ? "How fast your looping emotes play. Pairs see it too. Intimate mode sets its own pace."
                     : "How fast this companion's looping emotes play. Your pairs see it too.",
                 ref percent, CharacterSetup.MinAnimSpeed * 100f, CharacterSetup.MaxAnimSpeed * 100f, "%.0f %%", 100f, out var done))

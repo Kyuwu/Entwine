@@ -32,11 +32,13 @@ internal sealed class PairPrompts : IDisposable
         this.plugin = plugin;
         pairedAt = plugin.Pairing.JustPairedAt;
         Plugin.ContextMenu.OnMenuOpened += OnMenuOpened;
+        plugin.Pairing.PauseOver += SayOver;
     }
 
     public void Dispose()
     {
         Plugin.ContextMenu.OnMenuOpened -= OnMenuOpened;
+        plugin.Pairing.PauseOver -= SayOver;
         foreach (var (id, _) in asking.Values)
             plugin.Toasts.Dismiss(id);
         asking.Clear();
@@ -116,8 +118,8 @@ internal sealed class PairPrompts : IDisposable
     }
 
     /// <summary> The toast that asks whether to play an animation with a pair. "adult" is said too, as the title may not show it.
-    /// "answer" gets null when time runs out. "not" is what was in the way when Accept was pressed. </summary>
-    internal static Toast ToPlay(string id, string name, string title, bool adult, Action<bool?> answer, string not = "") => new()
+    /// "answer" gets null when time runs out. "not" is what was in the way when Accept was pressed. "always": the tick that says yes to the next ones too. </summary>
+    internal static Toast ToPlay(string id, string name, string title, bool adult, Action<bool?> answer, string not = "", ToastTick? always = null) => new()
     {
         Id = id,
         Title = adult ? "Play together (18+)" : "Play together",
@@ -131,13 +133,43 @@ internal sealed class PairPrompts : IDisposable
             new ToastAction { Label = "Decline", Icon = FontAwesomeIcon.Times, OnClick = () => answer(false) },
         ],
         RanOut = () => answer(null),
+        Tick = always,
+    };
+
+    /// <summary> The tick on <see cref="ToPlay"/>: never on by itself. </summary>
+    internal static ToastTick Always(string name, bool adult) => new()
+    {
+        Label = "Next time without asking",
+        Tip = $"{(adult ? $"All of {name.Split(' ')[0]}'s animations with you just start from now on, 18+ ones too." : $"{name.Split(' ')[0]}'s everyday animations with you just start from now on. They still ask for 18+ ones.")}\nThe next ones follow at once until one of you stops. After that you get 3 seconds to stop each one.",
+    };
+
+    /// <summary> The toast that says an animation of a pair begins by itself, by the yes the user gave them: for as long as its bar runs they can stop it. </summary>
+    internal static Toast Starts(string id, string name, string title, bool adult, Action stop, Action ask) => new()
+    {
+        Id = id,
+        Title = $"{name.Split(' ')[0]} starts {title}{(adult ? " (18+)" : string.Empty)}",
+        Kind = ToastKind.Request,
+        Icon = FontAwesomeIcon.Film,
+        Duration = AnimSession.AskedFor,
+        Left = 1f,
+        Actions =
+        [
+            new ToastAction { Label = "Stop", Icon = FontAwesomeIcon.Stop, Primary = true, OnClick = stop },
+            new ToastAction { Label = "Ask me again", Icon = FontAwesomeIcon.Undo, OnClick = ask },
+        ],
+    };
+
+    /// <summary> What stands there until <see cref="ToPlay"/> can: an animation of theirs is on its way. </summary>
+    internal static Toast Comes(string id, string name) => new()
+    {
+        Id = id, Title = $"Animation from {name.Split(' ')[0]}", Kind = ToastKind.Request, Icon = FontAwesomeIcon.Film, Duration = AnimSession.AskedFor, Load = 0f,
     };
 
     /// <summary> The toast of an auto-pair. The two sides do different things: the yes of the first sends the request, and only then the other one is asked. </summary>
     /// <param name="asks"> The user is the one who sends the request (<see cref="AutoPairs.Asks"/>). </param>
     internal static Toast ToAutoPair(string id, string name, string via, bool asks, Action yes, Action no) => asks
-        ? ToPair(id, "Auto-pair", $"{name} (synced through {via}) also uses Entwine. Send them a pair request?", "Send request", "No", yes, no)
-        : ToPair(id, "Pair request", $"{name} (synced through {via}) wants to pair with you in Entwine.", "Accept", "Decline", yes, no);
+        ? ToPair(id, $"Ask {ToolsView.FirstName(name)} to pair?", $"{name} (synced through {via}) has Entwine too. Without an answer they are kept away.", "Ask to pair", "Keep away", yes, no)
+        : ToPair(id, "Pair request", $"{name} (synced through {via}) wants to pair with you in Entwine. Without an answer they are kept away.", "Accept", "Keep away", yes, no);
 
     private static Toast ToPair(string id, string title, string message, string yesWord, string noWord, Action yes, Action no) => new()
     {
@@ -201,24 +233,66 @@ internal sealed class PairPrompts : IDisposable
             if (Plugin.ClientState.IsPvPExcludingDen || Plugin.ClientState.IsGPosing)
                 return;
 
-            var them = PairService.See(player);
-            if (!plugin.Pairing.CanAsk(them, out _))
-                return;
-
-            args.AddMenuItem(new MenuItem
+            foreach (var (name, press) in MenuFor(PairService.See(player)))
             {
-                Name = "Send Entwine Pair Request",
-                PrefixChar = 'E',
-                UseDefaultPrefix = false,
-                PrefixColor = PrefixColour,
-                OnClicked = _ => Ask(them),
-            });
+                args.AddMenuItem(new MenuItem
+                {
+                    Name = name,
+                    PrefixChar = 'E',
+                    UseDefaultPrefix = false,
+                    PrefixColor = PrefixColour,
+                    OnClicked = _ => press(),
+                });
+            }
         }
         catch (Exception e)
         {
             Plugin.Log.Error(e, "Could not add Entwine to the game's menu.");
         }
     }
+
+    /// <summary> What the game's menu on a player has of Entwine: a pair request, or for a pair the pause and the page about the two.
+    /// One who is paused has the way back, also when they are no pair any more. </summary>
+    internal List<(string Name, Action Press)> MenuFor(Seen them)
+    {
+        var (pairing, entries) = (plugin.Pairing, new List<(string, Action)>());
+        if (!pairing.Running)
+            return entries;
+
+        var mine = pairing.Identity;
+        if (pairing.IsPaused(them.Identity))
+        {
+            entries.Add(("Resume in Entwine", () =>
+            {
+                pairing.Resume(mine, them.Identity);
+                SayOver(them.Name);
+            }));
+        }
+        else if (pairing.IsPaired(them.Identity))
+        {
+            entries.Add(("Pause in Entwine", () => Pause(plugin, mine, them.Identity, null)));
+        }
+
+        if ((plugin.Configuration.Links ?? []).Find(link => link.Identity == them.Identity && link.IsFor(mine)) is { } pair)
+            entries.Add(("You two in Entwine", () => plugin.OpenPair(pair.Mine, pair.Identity)));
+        else if (pairing.CanAsk(them, out _))
+            entries.Add(("Send Entwine Pair Request", () => Ask(them)));
+        return entries;
+    }
+
+    /// <summary> Pauses a pair, for so long or until the user resumes with null, and says so. </summary>
+    internal static void Pause(Plugin plugin, string mine, string identity, TimeSpan? howLong)
+    {
+        plugin.Pairing.Pause(mine, identity, howLong);
+        plugin.Toasts.Say($"{ToolsView.FirstName(plugin.Pairing.NameOf(identity))} is paused", PausedWords, ToastKind.Info, TimeSpan.FromSeconds(6));
+    }
+
+    internal const string PausedWords = "Nothing goes to them and nothing comes from them.";
+
+    /// <summary> Somebody's pause is over, by its time or by a press where nothing else shows it. </summary>
+    private void SayOver(string name) => Say(ResumedWords(name), "Everything you picked for them is as it was.", ToastKind.Info, TimeSpan.FromSeconds(6));
+
+    internal static string ResumedWords(string name) => $"{ToolsView.FirstName(name)} is no longer paused.";
 
     /// <summary> Asks a player nearby to pair, and says so. </summary>
     public void Ask(Seen them)

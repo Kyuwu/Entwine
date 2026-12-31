@@ -6,7 +6,7 @@ using Entwine.Deform;
 namespace Entwine.Pairing;
 
 /// <summary> The rules of an animation played with a pair: who asked whom, whether a yes covers it, which one is on and when it is over. One pair at a time.
-/// A pair's question never begins anything by itself: that takes the user's own yes, or their own question. </summary>
+/// A pair's question never begins anything by itself: that takes the user's own yes, one they gave that pair for good (<see cref="Plays"/>), or their own question. </summary>
 internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>? first = null) : IAnimPairs
 {
     /// <summary> From a yes to the beginning on both screens: time for the other one to hear of it. </summary>
@@ -146,6 +146,13 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
         public long? LooksAt;
         public bool Judged, May, Adult;
         public long? ShownAt;
+
+        /// <summary> The user is asked whatever yes they gave for good, as they are at something else; and so is every single one, with adult content off. </summary>
+        public bool AsksFirst, Each;
+
+        /// <summary> Nobody is asked: it begins by itself in so many milliseconds, last counted at that moment. </summary>
+        public bool Starts;
+        public long Left, CountedAt;
     }
 
     private readonly Dictionary<string, Peer> peers = new(StringComparer.Ordinal);
@@ -161,6 +168,9 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
     private IReadOnlyList<PairLink> links = [];
     private IReadOnlyDictionary<string, string> whyNot = Nobody;
 
+    /// <summary> Whose Entwine plays a long one too. </summary>
+    private IReadOnlySet<string>? longs;
+
     /// <summary> The one anything is on with: a question either way, or what plays. </summary>
     private Peer? with;
     private Mine? asks;
@@ -175,7 +185,8 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
     /// <summary> What lies in the user's boxes: the last one asked with, for as long as anything may come of it or it plays. </summary>
     private AnimParcel? lies;
 
-    /// <summary> What the yes covers on this side, by what the user said yes to or asked for: nothing, everyday ones, those for adults too. </summary>
+    /// <summary> What the yes covers on this side, by what the user said yes to or asked for: nothing, everyday ones, those for adults too.
+    /// Their yes for good covers nothing here: that is looked at anew for each one. </summary>
     private int covers;
     private const int Everyday = 1, Adults = 2;
 
@@ -206,7 +217,7 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
 
     /// <summary> How things are, every look around: who the user is, whom they are paired with, who of those is in sight, and why some of them cannot be asked: their Entwine is older, or has not been heard
     /// of. Whoever is no longer a pair, or a user who is no longer there, ends it at once; whoever is out of sight a little later (<see cref="Step"/>). </summary>
-    public void See(string identity, byte[] key, IReadOnlyList<PairLink> pairs, IReadOnlyList<AnimPal> pals, IReadOnlyDictionary<string, string> why)
+    public void See(string identity, byte[] key, IReadOnlyList<PairLink> pairs, IReadOnlyList<AnimPal> pals, IReadOnlyDictionary<string, string> why, IReadOnlySet<string>? takeLong = null)
     {
         var now = ticks();
         if (identity != me)
@@ -222,7 +233,7 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
             }
         }
 
-        (me, device, links, whyNot) = (identity, key, pairs, why);
+        (me, device, links, whyNot, longs) = (identity, key, pairs, why, takeLong);
         foreach (var peer in peers.Values)
             peer.InSight = false;
         foreach (var pal in pals)
@@ -409,10 +420,17 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
     {
         peer.Here.Asked(now);
 
-        // While something is on, their next one may be covered by the yes: that is only known once it was looked at.
-        if (Duet == null && Kept(peer, now) is var kept and not AnimReply.None)
+        // While something is on, their next one may be covered by the yes, and so may any by a yes for good: that is only known once it was looked at.
+        if (Duet == null && Allowed(peer) <= PairPlays.Ask && Kept(peer, now) is var kept and not AnimReply.None)
         {
             Reply(peer, said.Asks, kept);
+            return;
+        }
+
+        // Somebody who may start none keeps nobody from asking them.
+        if (asks != null && Allowed(peer) == PairPlays.Never)
+        {
+            Reply(peer, said.Asks, AnimReply.Cannot);
             return;
         }
 
@@ -437,6 +455,7 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
         Aim(boxes);
         if (with is { } peer)
         {
+            SeePicks(peer);
             var unseen = !peer.InSight && now - peer.SeenAt > Milliseconds(SilentFor);
             if (Duet != null && (unseen || now - Math.Max(peer.HeardAt, beganAt) > Milliseconds(SilentFor)))
                 End(confirmed ? AnimEnding.Gone : AnimEnding.Silent);
@@ -455,6 +474,10 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
 
         lately.RemoveAll(was => now - was.At > Milliseconds(SilentFor));
         Aim(boxes);
+
+        // One that the user is not to be asked for yet is on its way without a word.
+        Sending = asks is { SaidAt: null } goes ? new AnimWay(boxes?.Sent ?? 0, goes.Parcel.Bytes.Length) : default;
+        Receiving = with is { } from && theirs is { Parcel: null } comes && (from.Waits(now) == 0 || Allowed(from) > PairPlays.Ask) && Allowed(from) != PairPlays.Never ? new AnimComes(from.Pal, comes.Number, new AnimWay(boxes?.Got ?? 0, comes.Boxes * AnimParcel.BoxBytes)) : null;
     }
 
     /// <summary> Says what is to lie in the user's boxes, and what is wanted out of theirs. </summary>
@@ -499,6 +522,18 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
         if (question.ShownAt is { } shown)
         {
             peer.ShownAt = now;
+            if (!Lets(peer, question.Adult))
+            {
+                Refuse(peer, question, AnimReply.Cannot, now, answered: true);
+                return;
+            }
+
+            if (question.Starts)
+            {
+                StepStarts(peer, question, now);
+                return;
+            }
+
             if (now - shown <= Milliseconds(AskedFor))
                 return;
             peer.Here.RanOut(now);
@@ -514,11 +549,11 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
         }
 
         // Too soon after the last one was shown. With nothing on it is not even looked at before that is over: a refusal that comes at once would tell whoever asks how the user has set things, and the
-        // user would see nothing of it.
-        var waits = peer.Waits(now) > 0;
+        // user would see nothing of it. Of a pair with a yes for good that is looked at first: neither a no nor a wait keeps back what is not asked.
+        var (waits, starts) = (peer.Waits(now) > 0, ByItself(peer, question));
         if (question.LooksAt is not { } looks)
         {
-            if (waits && Duet == null)
+            if (waits && Duet == null && Allowed(peer) <= PairPlays.Ask)
                 return;
             question.LooksAt = now;
             Question = new AnimQuestion(peer.Pal, question.Number, here, false, question.Apart);
@@ -528,11 +563,11 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
             if (now - looks > Milliseconds(WordWithin))
                 Refuse(peer, question, AnimReply.Cannot, now);
         }
-        else if (Kept(peer, now) is var kept and not AnimReply.None)
+        else if (!starts && Kept(peer, now) is var kept and not AnimReply.None)
         {
             Refuse(peer, question, kept, now);
         }
-        else if (!waits)
+        else if (starts ? now - startedAt >= Milliseconds(BetweenStarts) : !waits)
         {
             if (!question.May)
             {
@@ -541,7 +576,9 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
             }
 
             (question.ShownAt, peer.ShownAt) = (now, now);
-            Question = new AnimQuestion(peer.Pal, question.Number, here, true, question.Apart);
+            if (starts)
+                (question.Starts, question.Left, question.CountedAt, startedAt) = (true, Milliseconds(StartsAfter), now, now);
+            Question = new AnimQuestion(peer.Pal, question.Number, here, true, question.Apart, starts);
         }
     }
 
@@ -582,7 +619,7 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
             return;
 
         lately.Clear();
-        (with, covers, lies) = (null, 0, null);
+        (with, covers, lies, allowed) = (null, 0, null, default);
     }
 
     /// <summary> All of it is over, and the yes with it. With <paramref name="why"/> the user is told, when it was theirs to lose. </summary>
@@ -599,7 +636,7 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
             Refuse(peer, question, AnimReply.Cannot, ticks());
         else if (Duet is { } on && !confirmed)
             Reply(peer, on.Number, AnimReply.Cannot);
-        (Duet, Beat, asks, otherSince, confirmed, unheard) = (null, default, null, null, false, false);
+        (Duet, Beat, asks, otherSince, confirmed, unheard, unasked, byThem) = (null, default, null, null, false, false, false, false);
         Settle();
     }
 
@@ -610,6 +647,7 @@ internal sealed partial class AnimSession(Func<long>? ticks = null, Func<ushort>
         (turn, leads, swapped, Beat, Apart, Host) = (counted, lead, other, at, apart, host);
         (confirmed, unheard, otherSince, begun, beganAt) = (confirmed || mine, false, null, false, ticks());
         covers = Math.Max(covers, adult ? Adults : Everyday);
+        (unasked, byThem) = (false, !mine);
         fresh = Duet == null;
         Duet = new AnimDuet(peer.Pal, number, parcel, (mine ? parcel.AskerPlays : 1 - parcel.AskerPlays) ^ (other ? 1 : 0), atMine);
         lately.RemoveAll(was => was.Question.Number == number);

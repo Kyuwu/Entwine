@@ -160,6 +160,14 @@ internal sealed unsafe class Screen
         ImGui.Render();
     }
 
+    /// <summary> The last frame as numbers, to compare with another. </summary>
+    public byte[] Picture()
+    {
+        raster.Backdrop(new Vector3(0.20f, 0.23f, 0.30f), new Vector3(0.11f, 0.12f, 0.16f));
+        raster.Draw(ImGui.GetDrawData(), textures);
+        return raster.ToRgba();
+    }
+
     /// <summary> Saves the last frame over a soft backdrop that stands in for the game behind the windows. </summary>
     public void Save(string path)
     {

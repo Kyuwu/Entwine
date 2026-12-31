@@ -15,10 +15,10 @@ internal enum SocketPick : byte
     Outside = 3,
 }
 
-/// <summary> The two sockets of the body entered, as the plug that is in has them this frame: what intimate mode's menu shows and goes by. </summary>
-/// <remarks> Side: over which side of that body a plug kept out lies (1 its front, -1 its back). Mouth: the plug is in, or beside, its mouth. Finishes: a penis is with that body. </remarks>
+/// <summary> The two sockets of the body entered, as the plug that is in has them this frame, for intimate mode's menu. Side: which side of it a plug kept out lies over (1 its front, -1 its back).
+/// Mouth: the plug is in, or beside, its mouth. Finishes: a penis is with that body. GivesBack: and one of that body's is with whoever gives. </summary>
 internal readonly record struct PickSockets(string Vagina, string Anus, SocketPick In, bool VaginaInReach, bool AnusInReach, bool Elsewhere = false,
-    int Side = 0, bool Mouth = false, bool Finishes = false)
+    int Side = 0, bool Mouth = false, bool Finishes = false, bool GivesBack = false)
 {
     public const string OutsideName = "Outside";
 
@@ -65,6 +65,9 @@ internal sealed partial class Member
 
     /// <summary> That one stands still (Anims.OutHold), whatever has begun: nothing strokes now. </summary>
     public bool Still;
+
+    /// <summary> How much its legs walk in that one, 0 to 1, as it carries somebody (Anims.Strides): neither foot holds the hips where they are, nor stands for long. </summary>
+    public float Strides;
 
     /// <summary> How far this body's hips would have to go for a pull-out where the animation is still in, in the world, in metres: back for the giver, on along the way for the taker.
     /// Told every frame while it lasts. Only one of the two draws back (see DrawBack). </summary>

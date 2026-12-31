@@ -25,6 +25,12 @@ internal interface ICumWorld
     /// <summary> Whether cum from <paramref name="shooter"/> may land on this body (its own, a partner's, an agreed pair's; never a Lalafell). </summary>
     bool Takes(int body, ulong shooter);
 
+    /// <summary> How far a shooter's cum may go on a body where it may land at all: less than anywhere is not on its face, less than inside fills nothing. </summary>
+    Pairing.PairCum UpTo(int body, ulong shooter);
+
+    /// <summary> True for a skin point of the face or anything else of the head. </summary>
+    bool OnFace(int body, int point);
+
     /// <summary> Takes the body's bones as they are this frame, so single points can be placed (cheap); false without a skin. </summary>
     bool BeginSkin(int body);
 
@@ -53,8 +59,8 @@ internal interface ICumWorld
     /// <summary> From a point over its neighbours toward a place: the point the walk comes to. </summary>
     int Toward(int body, int point, Vector3 target);
 
-    /// <summary> True for skin this cum does not stay on: hair, tails, and the shooter's own penis and balls.
-    /// Cum passes through it to the skin behind. </summary>
+    /// <summary> True for skin this cum does not stay on: hair, tails, the shooter's own penis and balls, and a face it may not go on.
+    /// Cum passes through it to the skin behind; on such a face it is gone. </summary>
     bool Excluded(int body, int point, ulong shooter);
 
     /// <summary> Goes up when the body's skin is read anew (an outfit or a body mod changed): points of the old one mean nothing on it. </summary>

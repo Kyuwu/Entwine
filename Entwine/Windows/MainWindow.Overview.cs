@@ -4,6 +4,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Entwine.Anims;
+using Entwine.Cum;
 using Entwine.Deform;
 using Entwine.Pairs;
 
@@ -242,6 +243,18 @@ internal sealed partial class MainWindow
             if (card != null)
                 card.MenuAt = Middle();
             DrawPersonMenu("now-menu", now.Member, own, card);
+            if (now.Member.FromCompanion)
+            {
+                right0 -= frame;
+                ImGui.SetCursorPos(new Vector2(right0, 7f * scale));
+                if (Ui.IconButton("now-edit", FontAwesomeIcon.UserEdit, CompanionEditWords))
+                {
+                    var whose = now.Member.Name;
+                    later = () => GoToCharacter(whose);
+                }
+
+                EditsSeen?.Add((now.Member.Name, Middle()));
+            }
         }
 
         if (now.Member is { } person && RoleShown(person, own) is var (does, word) && word.Length > 0)
@@ -353,6 +366,9 @@ internal sealed partial class MainWindow
             return (words, ink);
         }
 
+        // Alone, what the user holds is said in the place of that nothing goes on.
+        if (HeldShows(own) && HeldLoads() is > 0f and var loads)
+            return (HeldWords.You(loads), Theme.Lilac);
         return (nearNone.Count > 0 || nearTiles.Count > 0 ? "Nothing going on." : "Nobody else is near.", Theme.Muted);
     }
 
@@ -385,9 +401,9 @@ internal sealed partial class MainWindow
             }, -1f));
         if (ReferenceEquals(me.KissPartner, them) && me.KissWeight > 0.01f)
             goesOn.Add((FontAwesomeIcon.KissWinkHeart, "kissing", -1f));
-        if (Config.AdultContent && !me.NoAdult && Together.Inside(me, them, out var mine) is { } plug)
+        if (Config.AdultContent && !me.NoAdult && InLately(me, other, out var mine, out var plug))
             goesOn.Add((FontAwesomeIcon.Heart, mine ? phrases.Get(107, first, string.Empty, static (a, _) => $"you are in {a}") : phrases.Get(108, first, string.Empty, static (a, _) => $"{a} is in you"),
-                Words.IsInside(plug) ? plug.DepthFraction : 0f));
+                plug != null && Words.IsInside(plug) ? plug.DepthFraction : 0f));
         if (goesOn.Count == 0 && Touches(me, them))
             goesOn.Add((FontAwesomeIcon.HandPaper, phrases.Get(109, first, string.Empty, static (a, _) => $"touching {a}"), -1f));
         else if (goesOn.Count == 0 && Touches(them, me))
@@ -596,12 +612,16 @@ internal sealed partial class MainWindow
     private void DrawTrouble(SceneMember member, SceneMember own, bool tries, OverviewSeen.PersonSeen? card)
     {
         var (me, them) = (own.Runtime, member.Runtime);
-        if (!Config.AdultContent || me.NoAdult || !member.Present || member.Source == SetupSource.None || IsMirror(member) || tries && !AreTrying(own, member) || Together.Inside(me, them, out _) != null)
+        if (!Config.AdultContent || me.NoAdult || !member.Present || member.Source == SetupSource.None || IsMirror(member) || tries && !AreTrying(own, member))
+            return;
+
+        var lately = InLately(me, member, out _, out var inside);
+        if (inside != null)
             return;
 
         var pair = member.Source == SetupSource.Pair;
         var why = Together.WhyNot(me, them, pair ? them.Setup.Adult : Config.AdultContent, pair, plugin.Deformer.MayLink(own, member), tries ? Together.Apart(me, them) : MathF.Min(Together.Apart(me, them), Together.WhyNotWithin));
-        if (why == WhyNotIn.None || why is WhyNotIn.TurnedAway or WhyNotIn.TooFar && !AreTrying(own, member))
+        if (why == WhyNotIn.None || why is WhyNotIn.TurnedAway or WhyNotIn.TooFar && (lately || !AreTrying(own, member)))
             return;
 
         var scale = Theme.Scale;
@@ -650,6 +670,10 @@ internal sealed partial class MainWindow
                 figure.Take(clips, picture.OwnSpots, picture.Place);
             if (figure.View is not { } view)
                 return false;
+
+            // Only laid out: a figure made now would keep the colours nobody can see.
+            if (Ui.Unseen)
+                return true;
 
             var now = (lit, there, gives, mine, Theme.Blue);
             if (moves || figure.Made < 0 || figure.There < 1f || figure.Room != room || looks != now)

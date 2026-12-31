@@ -23,8 +23,11 @@ internal static partial class AnimsPairTests
         Rough(t);
         Odd(t);
         Older(t);
+        Longs(t);
         Apart(t);
         GoesFrom(t);
+        ByItself(t);
+        Clocks(t);
     }
 
     private static readonly AnimShared Full = new(65535, 1, 3, 0xDEADBEEF, 40000, AnimReply.Cannot, 255, true, true, new AnimBeat(5000, 12.345, 1.7f), true);
@@ -59,7 +62,7 @@ internal static partial class AnimsPairTests
 
         var refused = new[]
         {
-            With(r => r[0] = 1), With(r => r[4] = 20), With(r => r[5] = 2), With(r => r[7] = 6), With(r => r[14] = 4), With(r => r[14] = 0), With(r => (r[10], r[11]) = (0, 0)), With(r => r[20] = 19), With(r => r[20] = 171),
+            With(r => r[0] = 1), With(r => r[4] = 20), With(r => r[5] = 2), With(r => r[7] = 6), With(r => r[14] = AnimParcel.MostBoxes + 1), With(r => r[14] = 0), With(r => (r[10], r[11]) = (0, 0)), With(r => r[20] = 19), With(r => r[20] = 171),
             With(r => BinaryPrimitives.WriteInt32LittleEndian(r.AsSpan(21), -20_001)), With(r => BinaryPrimitives.WriteInt32LittleEndian(r.AsSpan(21), int.MaxValue)), record[..29],
         }.Count(r => !AnimWire.TryRead(r, 0, out _));
         t.Check($"animation record: not read with a pet's number, another kind or version, or a number no Entwine writes ({refused} of 12)", refused == 12);

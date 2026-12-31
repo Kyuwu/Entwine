@@ -165,6 +165,7 @@ internal sealed partial class ActInput
 
         Bead(list, rightHand, dimRight, keptRight, now);
         Bead(list, leftHand, dimLeft, keptLeft, now);
+        DrawTug(list);
     }
 
     /// <summary> True while a pet of the user's own is under way right at a point: its marks are there, so the mouse's own wait. </summary>

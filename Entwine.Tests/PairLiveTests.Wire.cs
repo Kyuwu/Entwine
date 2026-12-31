@@ -275,9 +275,9 @@ internal static partial class PairLiveTests
         var box = new byte[PairCrypto.LiveBytes];
         ToolsWire.WriteTail(box, ToolsWire.ThisBuild);
         var junk = new byte[PairCrypto.LiveBytes];
-        junk[ToolsWire.TailAt] = 0xFF;
-        t.Check("wire: the last three bytes say all seven things this one knows, an old box (0 there) neither, a short box neither, and bits nobody knows are left unread",
-            ToolsWire.ReadTail(box) == ToolsWire.ThisBuild && box[ToolsWire.TailAt] == 255 && box[ToolsWire.TailAt + 1] == 0 && box[ToolsWire.TailAt + 2] == 0
+        junk[ToolsWire.TailAt] = junk[ToolsWire.TailAt + 1] = 0xFF;
+        t.Check("wire: the last three bytes say all things this one knows, an old box (0 there) neither, a short box neither, and bits nobody knows are left unread",
+            ToolsWire.ReadTail(box) == ToolsWire.ThisBuild && box[ToolsWire.TailAt] == 255 && box[ToolsWire.TailAt + 1] == 3 && box[ToolsWire.TailAt + 2] == 0
             && ToolsWire.ReadTail(new byte[PairCrypto.LiveBytes]) == ToolsWire.Knows.None && ToolsWire.ReadTail(new byte[100]) == ToolsWire.Knows.None
             && ToolsWire.ReadTail(junk) == ToolsWire.ThisBuild);
     }
@@ -337,7 +337,7 @@ internal static partial class PairLiveTests
         PressRecord().CopyTo(more, 17 + (count + 1) * 30);
         more[16] = (byte)(count + 2);
         var old = (byte[])plain.Clone();
-        old[ToolsWire.TailAt] = 0;
+        old[ToolsWire.TailAt] = old[ToolsWire.TailAt + 1] = 0;
         var (asWritten, withMore, asOld) = (HeardFrom(plain), HeardFrom(more), HeardFrom(old));
         t.Check($"wire: Mira's screen hears the same from the box with kinds 17 and 18 added ({asWritten.Heard}); Aria knows both, and a box of before knows neither",
             asWritten.Heard.Length > 0 && asWritten.Heard == withMore.Heard && asWritten.Heard == asOld.Heard

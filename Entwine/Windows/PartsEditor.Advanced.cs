@@ -175,7 +175,7 @@ internal sealed partial class PartsEditor
             "How close a socket must be before the plug reacts, in chain lengths from its base.");
         Slider("Widest angle", plug.MaxAngle, 10f, 150f, "%.0f deg", Fresh(plug).MaxAngle, v => plug.MaxAngle = v,
             "How far to the side of where the chain points a socket may be.");
-        Slider("Softness", plug.Softness, 0f, 1f, "%.2f", Fresh(plug).Softness, v => plug.Softness = v,
+        Slider("Trails behind", plug.Softness, 0f, 1f, "%.2f", Fresh(plug).Softness, v => plug.Softness = v,
             "0 follows exactly. Higher trails behind, which reads as weight.");
         Slider("Bend per joint", plug.MaxBend, 5f, 180f, "%.0f deg", Fresh(plug).MaxBend, v => plug.MaxBend = v,
             "The most each joint may bend. Lower keeps the chain from folding sharply.");

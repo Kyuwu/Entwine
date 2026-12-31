@@ -213,6 +213,25 @@ internal sealed class GameCumWorld : ICumWorld
         return from >= 0 && CumConsent.Takes(slots[body].Who, slots[from].Who);
     }
 
+    /// <summary> How far the cum of somebody who is not here any more may go on the user: what they left behind still goes by it. </summary>
+    public Func<ulong, Pairing.PairCum>? Gone;
+
+    public Pairing.PairCum UpTo(int body, ulong shooter)
+    {
+        var from = IndexOf(shooter);
+        return from >= 0 ? CumConsent.UpTo(slots[body].Who, slots[from].Who) : slots[body].Who.Local && Gone != null ? Gone(shooter) : Pairing.PairCum.Anywhere;
+    }
+
+    public bool OnFace(int body, int point)
+    {
+        ref var slot = ref slots[body];
+        if (slot.Kept.Skin is not { } skin || point < 0 || point >= skin.Count)
+            return false;
+
+        var marks = ExcludedOf(ref slot, skin);
+        return point < marks.Length && (marks[point] & FaceMark) != 0;
+    }
+
     public bool BeginSkin(int body)
     {
         ref var slot = ref slots[body];
@@ -262,7 +281,7 @@ internal sealed class GameCumWorld : ICumWorld
     public int NearestFor(int body, Vector3 at, float within, Vector3 facing, ulong shooter)
     {
         ref var slot = ref slots[body];
-        return slot.Kept.Skin is { } skin ? skin.Nearest(at, within, facing, ExcludedOf(ref slot, skin), Marks(in slot, shooter)) : -1;
+        return slot.Kept.Skin is { } skin ? skin.Nearest(at, within, facing, ExcludedOf(ref slot, skin), StaysOff(body, shooter)) : -1;
     }
 
     public float Under(int body, Vector3 at, Vector3 facing, float deepest, int own, ulong shooter)
@@ -283,12 +302,16 @@ internal sealed class GameCumWorld : ICumWorld
             return false;
 
         var excluded = ExcludedOf(ref slot, skin);
-        return point < excluded.Length && (excluded[point] & Marks(in slot, shooter)) != 0;
+        return point < excluded.Length && (excluded[point] & StaysOff(body, shooter)) != 0;
     }
 
     /// <summary> Marks on skin points. Any: no cum stays (hair, tail). Own: the body's own cum does not stay (penis, balls).
-    /// Under: cum lands here, but it lifts nothing beside it (tongue). </summary>
-    private const byte AnyMark = 1, OwnMark = 2, UnderMark = 4;
+    /// Under: cum lands here, but it lifts nothing beside it (tongue). Face: the head and what is on it, for cum that may not go there. </summary>
+    private const byte AnyMark = 1, OwnMark = 2, UnderMark = 4, FaceMark = 8;
+
+    /// <summary> The marks of the skin a shooter's cum is never laid on: what it goes through, and the face where it may not go there. </summary>
+    private byte StaysOff(int body, ulong shooter)
+        => (byte)(Marks(in slots[body], shooter) | (UpTo(body, shooter) < Pairing.PairCum.Anywhere ? FaceMark : 0));
 
     /// <summary> The marks a shooter's cum goes through on this body: its own penis and balls only when it is the shooter's own body. </summary>
     private static byte Marks(in Slot slot, ulong shooter) => slot.Who.Key == shooter ? (byte)(AnyMark | OwnMark) : AnyMark;
@@ -315,6 +338,7 @@ internal sealed class GameCumWorld : ICumWorld
                 bones[b] |= name.StartsWith(start, StringComparison.Ordinal) ? OwnMark : (byte)0;
             foreach (var start in UnderStarts)
                 bones[b] |= name.StartsWith(start, StringComparison.Ordinal) ? UnderMark : (byte)0;
+            bones[b] |= TouchSkin.OfHead(name) || name.StartsWith("n_ear", StringComparison.Ordinal) ? FaceMark : (byte)0;
             foreach (var plug in member.Plugs)
             {
                 if (plug.Setup.Template == PartTemplates.Plug && Array.IndexOf(plug.Names, name) >= 0)

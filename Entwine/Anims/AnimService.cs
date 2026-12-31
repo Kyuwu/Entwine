@@ -76,6 +76,9 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         public string Pair = string.Empty;
         public Task<(AnimParcel? Parcel, string Not)>? Pack;
         public CancellationTokenSource? Packs;
+
+        /// <summary> The pair's Entwine plays a long one too (<see cref="IAnimPairs.TakesLong"/>), as it was packed. </summary>
+        public bool Longer;
         public bool Sent;
 
         /// <summary> Which part the user plays, and in what was opened last. </summary>
@@ -167,7 +170,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
     private readonly Dictionary<AnimTile, string> fits = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<AnimTile> unreadable = new(ReferenceEqualityComparer.Instance);
     private string notNow = string.Empty, words = string.Empty;
-    private (AnimTile? Tile, AnimState State, bool There, string With) wordsFor;
+    private (AnimTile? Tile, AnimState State, bool There, string With, (int, int) Way) wordsFor;
 
     /// <param name="keeps"> The folder what was seen of the mods is kept in. </param>
     public AnimService(Plugin plugin, string keeps)
@@ -452,10 +455,11 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
     public void Pick(AnimPerson person)
     {
         if ((person.Name != with.Name || person.Pair != with.Pair) && !GoesOnAlone(person))
-            StopAll("somebody else was picked");
+            StopAll("somebody else was picked", byHand: false);
         if (last != null && (last.With.Name != person.Name || last.With.Pair != person.Pair))
             last = null;
         (with, picked, sorry) = (person, true, null);
+        pickedBeside = besideNow;
         look = true;
         See();
     }
@@ -489,11 +493,68 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         if (!same)
             people = gathered.ToArray();
 
-        // Who was picked stays, also when they went away or came: the same companion. Somebody nobody picked gives way to one who is there, but never to a pair: a click would ask them by surprise.
+        // Who was picked stays, also when they went away or came: the same companion. Without a pick it is whoever the user is with, and only then a companion.
         var at = PlaceOf(with);
-        if (round == null && !picked && (at < 0 || people[at].Joins != AnimJoins.AtOnce) || at < 0)
-            (at, picked) = (Likeliest(), picked && at >= 0);
+        var free = round == null && (coming ?? duo) == null;
+        if (free && Beside(out var joined) is >= 0 and var beside)
+        {
+            // A pick from before they came gives way to them, but that of another pair only once the two are in intimate mode.
+            besideNow = (people[beside].Name, people[beside].Pair, joined);
+            if (picked && besideNow != pickedBeside && (joined || at < 0 || people[at].Joins != AnimJoins.SaysYes))
+                picked = false;
+            at = picked ? at : beside;
+        }
+        else if (free)
+        {
+            besideNow = default;
+            if (!picked && at >= 0 && people[at].Joins != AnimJoins.AtOnce)
+                at = Likeliest();
+        }
+
+        if (at < 0)
+            (at, picked) = (Likeliest(), false);
+        look |= people[at] != with;
         with = people[at];
+    }
+
+    /// <summary> A pair this near is who the user is with, and stays it up to the second, in metres: a step back changes nothing. </summary>
+    private const float BesideReach = ToolsWho.Reach, BesideKeeps = 5f;
+
+    /// <summary> Who the user was with last, and who that was when they picked somebody themself. </summary>
+    private (string Name, string Pair, bool Joined) besideNow, pickedBeside;
+
+    /// <summary> Where among the people the one is that the user is with: in intimate mode ("joined"), or else the pair nearest to them. -1 for nobody. With the gate held. </summary>
+    private int Beside(out bool joined)
+    {
+        joined = false;
+        var partner = plugin.Intimate?.State is { Active: true, Partner: Member of } ? of : null;
+        var own = deformer.Find(deformer.LocalName);
+        var (best, near, stays) = (-1, BesideReach, -1);
+        for (var i = 0; i < people.Length; i++)
+        {
+            var person = people[i];
+            var pair = person.Joins == AnimJoins.SaysYes;
+            if (!pair && partner == null || person.Joins == AnimJoins.Alone || BodyOf(person) is not { } body)
+                continue;
+
+            // One who cannot be asked at all is not chosen; one who is chosen stays while they wait after a no.
+            var same = pair && person.Pair == with.Pair;
+            if (pair && !same && (PalOf(person.Pair) is not { } pal || Pairs?.WhyNot(pal) is not { Length: 0 }))
+                continue;
+            if (ReferenceEquals(body.Runtime, partner))
+            {
+                joined = true;
+                return i;
+            }
+
+            var far = pair && own != null ? System.Numerics.Vector3.Distance(own.Place, body.Place) : float.NaN;
+            if (same && !picked && far <= BesideKeeps)
+                stays = i;
+            if (far <= near)
+                (best, near) = (i, far);
+        }
+
+        return stays >= 0 ? stays : best;
     }
 
     /// <summary> Who is out and nearest; with nobody out who it was the last time, or else the first there is to summon. Nobody at all only where there is no companion, or none but those who took
@@ -637,10 +698,12 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             return notNow;
         if (pairNot.Length > 0)
             return pairNot;
+        if (tile.Adult && WhyNotGrown(with) is { Length: > 0 } grown)
+            return grown;
         if (unreadable.Contains(tile))
             return NotReadable;
-        if (with.Joins == AnimJoins.SaysYes && tooLong.Contains(tile))
-            return AnimTogether.TooLong;
+        if (with.Joins == AnimJoins.SaysYes && tooLong.TryGetValue(tile, out var forAll) && (forAll || Pairs?.TakesLong(with.Pair) != true))
+            return forAll ? AnimTogether.TooLong : AnimTogether.TooLongForOlder;
         if (!fits.TryGetValue(tile, out var why))
             fits[tile] = why = library != null && RacesFor(tile, Mine(tile)) != null ? string.Empty : NotTheseBodies;
         return why;
@@ -723,11 +786,13 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
                 return sorry?.Why ?? ((coming ?? duo) is { } both ? both.Held.Length > 0 ? both.Held : both.Says : string.Empty);
 
             var there = chosen.Pair.Length == 0 && AllThere(chosen);
-            var now = (chosen.Tile, State, there, chosen.With);
+            var way = WayOf(chosen);
+            var now = (chosen.Tile, State, there, chosen.With, way?.Kilobytes ?? (-1, -1));
             if (now != wordsFor)
             {
                 wordsFor = now;
-                words = now.State == AnimState.Waiting ? there ? StandStill : $"Waiting for {chosen.First}"
+                words = way is { } goes ? goes.All > 0 ? $"Sending {goes.Words}" : "Getting ready"
+                    : now.State == AnimState.Waiting ? there ? StandStill : $"Waiting for {chosen.First}"
                     : chosen.With.Length > 0 ? $"{chosen.Tile.Name} with {chosen.With}" : chosen.Tile.Name;
             }
 
@@ -781,10 +846,12 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             StopAll("stopped by hand");
     }
 
-    public void StopAll(string why)
+    public void StopAll(string why) => StopAll(why, byHand: true);
+
+    private void StopAll(string why, bool byHand)
     {
         End(why);
-        EndDuo(why);
+        EndDuo(why, byHand: byHand);
     }
 
     /// <summary> It is over: both go back softly, or <paramref name="atOnce"/>, and the companion to where it stood. </summary>
@@ -1190,7 +1257,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
     }
 
     /// <summary> Something in here went wrong: what plays ends, and the rest goes on. </summary>
-    public void Fail() => StopAll("an error");
+    public void Fail() => StopAll("an error", byHand: false);
 
     public void Dispose()
     {

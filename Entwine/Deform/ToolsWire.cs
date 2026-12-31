@@ -16,7 +16,7 @@ internal static class ToolsWire
 
     /// <summary> What the sender's Entwine knows. </summary>
     [Flags]
-    public enum Knows : byte
+    public enum Knows : ushort
     {
         None = 0,
         Sync = 1,
@@ -40,10 +40,16 @@ internal static class ToolsWire
 
         /// <summary> In an animation two pairs play either of the two can be moved by hand, also the one whose spot it is (HostWire, since 1.10.0). </summary>
         Movers = 128,
+
+        /// <summary> Plays and shows an animation for two that takes more than the usual three boxes (AnimParcel.UsualBoxes, since 1.11.0). </summary>
+        Longs = 256,
+
+        /// <summary> Keeps the player's cum where the setup it got says it may go on that body (CharacterSetup.CumUpTo, since 1.11.0). </summary>
+        CumUpTo = 512,
     }
 
     /// <summary> What this plugin knows: all of it. </summary>
-    public const Knows ThisBuild = Knows.Sync | Knows.LineUp | Knows.Anims | Knows.Lones | Knows.Duos | Knows.Rounds | Knows.Pauses | Knows.Movers;
+    public const Knows ThisBuild = Knows.Sync | Knows.LineUp | Knows.Anims | Knows.Lones | Knows.Duos | Knows.Rounds | Knows.Pauses | Knows.Movers | Knows.Longs | Knows.CumUpTo;
 
     /// <summary> What a press says its sender knows: these two only, in the same bits as intimate mode's record has them. </summary>
     private const Knows WithPress = Knows.Sync | Knows.LineUp;
@@ -54,12 +60,12 @@ internal static class ToolsWire
     /// <summary> Writes the box's last three bytes. </summary>
     public static void WriteTail(Span<byte> box, Knows knows)
     {
-        box[TailAt] = (byte)(knows & ThisBuild);
-        box[TailAt + 1] = box[TailAt + 2] = 0;
+        var said = (ushort)(knows & ThisBuild);
+        (box[TailAt], box[TailAt + 1], box[TailAt + 2]) = ((byte)said, (byte)(said >> 8), 0);
     }
 
     /// <summary> What the box's last three bytes say; nothing from a box too short to have them, and from a plugin from before (they are 0 there). </summary>
-    public static Knows ReadTail(ReadOnlySpan<byte> box) => box.Length >= TailAt + TailBytes ? (Knows)box[TailAt] & ThisBuild : Knows.None;
+    public static Knows ReadTail(ReadOnlySpan<byte> box) => box.Length >= TailAt + TailBytes ? (Knows)(box[TailAt] | box[TailAt + 1] << 8) & ThisBuild : Knows.None;
 
     /// <summary> The press record (kind 18): a press of Sync this many milliseconds ago. </summary>
     public static void WritePress(Span<byte> record, byte number, int msAgo, Knows knows)

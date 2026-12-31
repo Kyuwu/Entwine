@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using System.Reflection;
 using Entwine.Companions;
 using Entwine.Windows;
 
@@ -10,43 +9,43 @@ namespace Entwine.Preview;
 
 internal static partial class Shots
 {
-    /// <summary> Long lists stay short: the pairs come a page at a time. And a companion that is a copy of the user says its look is synced. </summary>
+    /// <summary> A long list scrolls by itself, and the page stays as it is. And a companion that is a copy of the user says its look is synced. </summary>
     private static void ListChecks(Action<string, bool> check)
     {
-        const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
         var game = Populated();
         game.Config.PairingEnabled = true;
-        var few = (game.Config.Links ?? []).Count(link => !link.Auto);
+        for (var i = (game.Config.Links ?? []).Count; i < 3; i++)
+            game.Paired($"Friend {i} Test", 40, "Phoenix");
+        var few = game.Config.Links!.Count;
         var settings = new SettingsWindow(game.Plugin);
         SetPage(settings, SettingsWindow.Page.Pairs, "Aria Vale");
-        Ui.PagerSeen = string.Empty;
-        RowsOf(settings, new Vector2(800, 900));
+        var now = SettingsWindow.PairsNow = new();
+        RowsOf(settings, new Vector2(800, 580));
         check($"the foot of the settings' side menu is the way to the Discord (\"{SettingsWindow.FootSeen}\", {SettingsWindow.DiscordUrl}), not a second main switch",
             SettingsWindow.FootSeen == SettingsWindow.DiscordLabel && SettingsWindow.DiscordUrl.StartsWith("https://discord.gg/", StringComparison.Ordinal));
-        check($"a few pairs ({few}): all of them on the list, with no page turner (\"{Ui.PagerSeen}\")", SettingsWindow.PairRowsSeen.Count == few && Ui.PagerSeen.Length == 0);
+        check($"a few pairs ({few}): all of them on the list, and nothing to look for one with", SettingsWindow.PairRowsSeen.Count == few && !now.At.ContainsKey("find"));
 
         for (var i = 1; i <= 23; i++)
             game.Paired($"Pair {i:00} Test", 40, i % 2 == 0 ? "Twintania" : "Phoenix");
         var all = few + 23;
-        RowsOf(settings, new Vector2(800, 900));
-        check($"{all} pairs: the list shows {SettingsWindow.PairsPerPage} of them and a page turner under them (\"{Ui.PagerSeen}\"; {string.Join(", ", SettingsWindow.PairRowsSeen.Take(3))}...)",
-            SettingsWindow.PairRowsSeen.Count == SettingsWindow.PairsPerPage && Ui.PagerSeen == $"1 to {SettingsWindow.PairsPerPage} of {all}");
-        Shoot("settings-pairs-pages", settings, new Vector2(800, 760));
+        var rig = new PairRig(settings, new Vector2(800, 580));
+        check($"{all} pairs: all of them on one list, which scrolls by itself, with no page turner ({SettingsWindow.PairRowsSeen.Count}, {rig.Scroll("pairlist").Most:0} px)",
+            SettingsWindow.PairRowsSeen.Count == all && rig.Scroll("pairlist").Most > 0f && rig.Scroll("settings").Most == 0f && now.At.ContainsKey("find"));
+        rig.Save("settings-pairs-many");
+        var (lastAt, away) = (now.Rows[^1].At.Y, now.Rows.First(row => row.Group == "Away").At);
+        rig.Wheel(away, -40f);
+        check($"...and turned to its end the last one is in view ({now.Rows[^1].Name}, {lastAt:0} to {now.Rows[^1].At.Y:0})", lastAt > 600f && now.Rows[^1].At.Y < 590f);
+        rig.Wheel(away, 40f);
 
-        typeof(SettingsWindow).GetField("pairsPage", hidden)!.SetValue(settings, 99);
-        RowsOf(settings, new Vector2(800, 900));
-        var lastFrom = (all - 1) / SettingsWindow.PairsPerPage * SettingsWindow.PairsPerPage;
-        check($"a page past the end is the last page, with what is left (\"{Ui.PagerSeen}\", {SettingsWindow.PairRowsSeen.Count} rows)",
-            Ui.PagerSeen == $"{lastFrom + 1} to {all} of {all}" && SettingsWindow.PairRowsSeen.Count == all - lastFrom);
-
-        typeof(SettingsWindow).GetField("pairsFind", hidden)!.SetValue(settings, "pair 07");
-        Ui.PagerSeen = string.Empty;
-        RowsOf(settings, new Vector2(800, 900));
-        check($"the box finds one by name, capitals or not ({string.Join(", ", SettingsWindow.PairRowsSeen)}), and one row needs no page turner",
-            SettingsWindow.PairRowsSeen.SequenceEqual(["Pair 07 Test"]) && Ui.PagerSeen.Length == 0);
-        typeof(SettingsWindow).GetField("pairsFind", hidden)!.SetValue(settings, "phoenix");
-        RowsOf(settings, new Vector2(800, 900));
-        check($"...and by world ({SettingsWindow.PairRowsSeen.Count} rows, \"{Ui.PagerSeen}\")", SettingsWindow.PairRowsSeen.Count == SettingsWindow.PairsPerPage && Ui.PagerSeen == $"1 to {SettingsWindow.PairsPerPage} of 12");
+        Put(settings, "findOpen", true);
+        Put(settings, "pairsFind", "pair 07");
+        rig.Frames(2);
+        check($"the box finds one by name, capitals or not ({string.Join(", ", SettingsWindow.PairRowsSeen)})", SettingsWindow.PairRowsSeen.SequenceEqual(["Pair 07 Test"]));
+        Put(settings, "pairsFind", "twintania");
+        rig.Frames(2);
+        check($"...and by world ({SettingsWindow.PairRowsSeen.Count} rows)", SettingsWindow.PairRowsSeen.Count == game.Config.Links!.Count(link => link.World == "Twintania"));
+        PairRig.Done();
+        SettingsWindow.PairsNow = null;
 
         // What a companion's page says of what its pairs see.
         List<(string Name, string Pill, string Synced)> Rows(FakeGame scene, float width = 620f)

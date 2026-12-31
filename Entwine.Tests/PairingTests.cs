@@ -625,7 +625,7 @@ internal static class PairingTests
 
         var refusing = new MemoryMailbox { PutAnswer = (kind, _) => kind == MailKind.Meet ? PutResult.Refused : (PutResult?)null };
         var turnedAway = new PairingSession(refusing, Device(), Aria, Mira, "Mira Sol", "Twintania");
-        t.Check("pairing, refused: says so at once", RunToEnd(turnedAway) && turnedAway.Stage == PairingStage.Failed && turnedAway.Problem.Contains("refused") && turnedAway.Secret == null);
+        t.Check("pairing, refused: says so at once", RunToEnd(turnedAway) && turnedAway.Stage == PairingStage.Failed && turnedAway.Problem.Contains("did not take it") && turnedAway.Secret == null);
 
         var odd = new MemoryMailbox { OnRead = (_, _, _) => throw new InvalidOperationException("Something odd.") };
         odd.Plant(MailKind.Meet, meet.PromiseTheirs, new byte[PairCrypto.PromiseLength]);
@@ -770,7 +770,7 @@ internal static class PairingTests
 
         var offCurve = Against(genuine.ExportSubjectPublicKeyInfo()[..^64].Concat(RandomNumberGenerator.GetBytes(64)).ToArray());
         t.Check("in the middle, a key that does not hold together: the attempt ends, and nothing escapes",
-            RunToEnd(offCurve) && offCurve.Stage == PairingStage.Failed && offCurve.Problem == "What came back from the mailbox made no sense. Press Pair again." && offCurve.Secret == null);
+            RunToEnd(offCurve) && offCurve.Stage == PairingStage.Failed && offCurve.Problem == "What came back from the Entwine server made no sense. Ask again." && offCurve.Secret == null);
 
         var echoing = new MemoryMailbox();
         echoing.Plant(MailKind.Meet, meet.PromiseTheirs, new byte[PairCrypto.PromiseLength]);

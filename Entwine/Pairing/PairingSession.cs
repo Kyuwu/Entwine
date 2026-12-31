@@ -69,6 +69,9 @@ internal sealed class PairingSession
 
     public string TheirWorld { get; }
 
+    /// <summary> When the attempt began, in Environment.TickCount64: the other side has <see cref="Patience"/> from then on. </summary>
+    public long StartedAt { get; } = Environment.TickCount64;
+
     /// <summary> Started from an auto-pair toast: a failure goes quietly, and the pair it makes is an auto-pair. </summary>
     public bool Auto { get; init; }
 
@@ -171,12 +174,12 @@ internal sealed class PairingSession
         catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException)
         {
             Failed(e);
-            Set(PairingStage.Failed, "What came back from the mailbox made no sense. Press Pair again.");
+            Set(PairingStage.Failed, "What came back from the Entwine server made no sense. Ask again.");
         }
         catch (Exception e)
         {
             Failed(e);
-            Set(PairingStage.Failed, $"Something unexpected went wrong ({e.GetType().Name}). Press Pair again.");
+            Set(PairingStage.Failed, $"Something unexpected went wrong ({e.GetType().Name}). Ask again.");
         }
         finally
         {
@@ -220,9 +223,9 @@ internal sealed class PairingSession
             var now = Environment.TickCount64;
             if (now > deadline)
             {
-                Set(PairingStage.Failed, shown ? "The words were up too long. Press Pair again."
-                    : theirPromise == null ? $"No answer from {TheirName}. They need pairing switched on in Entwine, with pair requests on or pressing Pair too."
-                    : "The mailbox took too long. Press Pair again.");
+                Set(PairingStage.Failed, shown ? "It took too long. Ask again."
+                    : theirPromise == null ? $"No answer from {TheirName}. Maybe pairing is off for them, or they let nobody ask."
+                    : "The Entwine server took too long. Ask again.");
                 return;
             }
 
@@ -241,7 +244,7 @@ internal sealed class PairingSession
 
                 if (theirPromise == null && promiseBox.Data is { Length: 1 } answer && answer[0] == Declined[0])
                 {
-                    Set(PairingStage.Failed, $"{TheirName} said no. If that was a slip, they can send you a request instead.");
+                    Set(PairingStage.Failed, $"{TheirName} said no. If that was a slip, they can ask you.");
                     return;
                 }
 
@@ -253,7 +256,7 @@ internal sealed class PairingSession
                     }
                     else
                     {
-                        Set(PairingStage.Failed, "They cancelled or started again. Press Pair again, both of you.");
+                        Set(PairingStage.Failed, "They cancelled or started again. Ask them again.");
                         return;
                     }
                 }
@@ -322,13 +325,13 @@ internal sealed class PairingSession
                     Set(PairingStage.Failed, "Somebody else is pairing under your character's name with this character right now. Wait a few minutes and try again.");
                     return false;
                 case PutResult.Refused:
-                    Set(PairingStage.Failed, "The mailbox refused. It may be full; try again in a little while.");
+                    Set(PairingStage.Failed, "The Entwine server did not take it. It may be full. Try again in a little while.");
                     return false;
             }
 
             if (Environment.TickCount64 > deadline)
             {
-                Set(PairingStage.Failed, "The mailbox cannot be reached.");
+                Set(PairingStage.Failed, "The Entwine server cannot be reached.");
                 return false;
             }
 

@@ -33,6 +33,9 @@ internal sealed class PairMirror
     /// <summary> How far that is gone by: as far as its owner's own. </summary>
     public Pairs.Trust Trust;
 
+    /// <summary> How close the user lets its owner come, and so the companion too. </summary>
+    public Pairing.PairClose Close = Pairing.PairClose.All;
+
     /// <summary> The look it was given here, by the game's own numbers; null for the plain copy of its owner it started as. </summary>
     public GameLook? Worn;
 
@@ -159,14 +162,17 @@ internal sealed unsafe partial class CompanionService
                 : $"companions: what your pairs near you are told from now: {summary}");
         }
 
-        return CompanionShare.Encode(list, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        return CompanionShare.Encode(list, TimeNow);
     }
+
+    /// <summary> The time that pairs go by. </summary>
+    private long TimeNow => plugin.Pairing?.Time ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     /// <summary> What pairs were last told of each of the user's own companions, until it is dismissed or the zone changes. </summary>
     private readonly Dictionary<string, SharedCompanion> lastTold = new(StringComparer.Ordinal);
 
     /// <summary> One of the user's own that is taken away for a moment, or made anew and not ready to be told of yet. </summary>
-    private bool ComingBack(string name)
+    internal bool ComingBack(string name)
         => comeBack.Exists(entry => entry.Name == name) || afterGPose.Exists(entry => entry.Name == name)
            || summoned.Exists(companion => companion.Pair == null && companion.Quiet && companion.Name == name);
 
@@ -613,7 +619,7 @@ internal sealed unsafe partial class CompanionService
     private void Plan(IReadOnlyList<OwnerInSight> owners)
     {
         var plan = MirrorPlan.Decide(owners, Config.PairsCompanionsMost, hiddenMirrors, Taken, mirrorNames,
-            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), SceneOf, ClientNames.Rule);
+            TimeNow, SceneOf, ClientNames.Rule);
         foreach (var row in mirrorRows)
         {
             if (row.Status == MirrorStatus.NotShown)
@@ -811,6 +817,7 @@ internal sealed unsafe partial class CompanionService
                 Modded = wish.Modded,
                 Scene = wish.Scene,
                 Trust = wish.Trust,
+                Close = wish.Close,
                 KnownOnce = wish.State.OnceSerial,
             };
 
@@ -912,9 +919,9 @@ internal sealed unsafe partial class CompanionService
         var owner = wish.OwnerName;
         (pair.OwnerIndex, pair.OwnerId) = (wish.OwnerIndex, wish.OwnerId);
 
-        if (pair.Scene != wish.Scene || pair.Trust != wish.Trust)
+        if (pair.Scene != wish.Scene || pair.Trust != wish.Trust || pair.Close != wish.Close)
         {
-            (pair.Scene, pair.Trust) = (wish.Scene, wish.Trust);
+            (pair.Scene, pair.Trust, pair.Close) = (wish.Scene, wish.Trust, wish.Close);
             pair.SceneSaid = false;
             LeaveScene(companion);
             companion.SceneRetryAt = 0;
@@ -1166,7 +1173,7 @@ internal sealed unsafe partial class CompanionService
             return;
         }
 
-        if (!plugin.Deformer.ReceiveFromLink(companion.ObjectIndex, pair.Scene, out var problem, pair.Trust))
+        if (!plugin.Deformer.ReceiveFromLink(companion.ObjectIndex, pair.Scene, out var problem, pair.Trust, pair.Close, pair.Owner))
         {
             companion.SceneRetryAt = tick + 5000;
             Say(pair.Key, $"companions: {companion.Name} ({pair.OwnerName}'s) cannot take part in the scene: {problem}");

@@ -82,6 +82,7 @@ internal sealed partial class CumSim
 
         ref var rope = ref ropes[r];
         rope.Owner = rope.Shooter = blob.Shooter;
+        rope.Of = blob.Of;
         rope.Thick = LookAt(blob.Look).Thick;
         rope.Stays = blob.Stays;
         rope.Ends = blob.Ends;
@@ -151,7 +152,7 @@ internal sealed partial class CumSim
     }
 
     /// <summary> More drool where a strand of this body already begins: its bead grows a little and runs on. False for none there. </summary>
-    private bool FeedStrand(ulong body, int look, Vector3 at, float runs, float thick, float stays)
+    private bool FeedStrand(ulong body, int look, Vector3 at, float runs, float thick, float stays, in Givers of)
     {
         for (var r = 0; r < ropes.Length; r++)
         {
@@ -161,6 +162,7 @@ internal sealed partial class CumSim
                 continue;
 
             ref var blob = ref blobs[k];
+            blob.Of = rope.Of = With(blob.Of, of);
             blob.Wide = MathF.Max(blob.Wide, MathF.Min(blob.Wide * 1.12f, BeadWidest * thick));
             blob.Ends = rope.Ends = Now + stays;
             if (!blob.Hangs && rope.Count < StrandPoints)

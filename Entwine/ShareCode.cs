@@ -85,6 +85,10 @@ internal static class ShareCode
             node.AsObject().Remove(nameof(CharacterSetup.Cum));
         if (!setup.MouthLean)
             node.AsObject().Remove(nameof(CharacterSetup.MouthLean));
+        if (setup.CumUpTo == CharacterSetup.CumAnywhere)
+            node.AsObject().Remove(nameof(CharacterSetup.CumUpTo));
+        if (setup.Loose == 0)
+            node.AsObject().Remove(nameof(CharacterSetup.Loose));
 
         node["SlapMost"] = OldSlapMost;
         var json = JsonSerializer.SerializeToUtf8Bytes(node, Options);
@@ -200,6 +204,42 @@ internal static class ShareCode
         static Vector3 Near(Vector3 offset) => Vector3.Clamp(offset, new Vector3(-0.05f), new Vector3(0.05f));
     }
 
+    /// <summary> What of a setup is left for somebody who may only come this close. Theirs is cut the same way as it arrives, so it holds whatever their Entwine does. </summary>
+    internal static CharacterSetup CutFor(CharacterSetup setup, Pairing.PairClose close)
+    {
+        if (close >= Pairing.PairClose.All)
+            return setup;
+
+        if (close == Pairing.PairClose.Everyday)
+        {
+            var everyday = Trimmed(setup, adult: false, intimate: false);
+            everyday.Name = setup.Name;
+            return everyday;
+        }
+
+        var cut = ForStrangers(setup);
+        cut.FeetToo = false;
+        if (close == Pairing.PairClose.HandsOff)
+        {
+            (cut.Spots, cut.Hands) = ([], []);
+            cut.Hugs = cut.HugSide = cut.Holding = false;
+        }
+
+        return cut;
+    }
+
+    /// <summary> The code for somebody who may only come this close, or whose cum may only go this far. "loose": what they may do to the player's clothes. </summary>
+    public static string EncodeFor(CharacterSetup setup, Pairing.PairClose close, Pairing.PairCum cum, bool adult = true, bool intimate = true, CumShare? look = null, bool noPart = false,
+        Clothes.Loose loose = Clothes.Loose.None)
+    {
+        var sent = Trimmed(setup, adult, intimate, look, noPart);
+        if (close < Pairing.PairClose.All)
+            sent = CutFor(sent, close);
+        else if (adult)
+            (sent.CumUpTo, sent.Loose) = ((int)cum, noPart ? 0 : (int)loose);
+        return EncodeKept(sent);
+    }
+
     /// <summary> The code of a setup for somebody the user does not know (<see cref="ForStrangers"/>). </summary>
     public static string EncodeForStrangers(CharacterSetup setup) => EncodeKept(ForStrangers(setup));
 
@@ -210,7 +250,8 @@ internal static class ShareCode
         return copy;
     }
 
-    private const int KeptCodes = 4;
+    /// <summary> As many as go out at once: the usual one, the cut ones and those with less cum (<see cref="EncodeFor"/>), with room for a slider being dragged. </summary>
+    private const int KeptCodes = 12;
 
     private sealed class KeptCode
     {

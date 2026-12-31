@@ -443,7 +443,10 @@ internal sealed partial class LinkEngine
         {
             for (var i = 0; i < 2; i++)
             {
-                var carries = Carries(member.Feet[i], up, out alongFeet[i].Kneels);
+                // Legs that walk do not hold the hips: those would go to and fro with every step.
+                var carries = Carries(member.Feet[i], up, out alongFeet[i].Kneels) * (1f - member.Strides);
+                alongFeet[i].Kneels *= 1f - member.Strides;
+
                 // Hips that draw back for a pull-out leave every leg that carries anything where it is, all of it: with a stroke a leg that carries little goes along a little.
                 alongFeet[i].Stays = carries + (1f - carries) * drawn * DeformMath.SmoothStep(0f, 0.2f, carries);
 

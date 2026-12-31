@@ -78,8 +78,6 @@ internal sealed partial class SettingsWindow : Window
     private bool showMeasure;
     private bool showDiagnostics;
 
-    private bool showWhatIsShared;
-
     /// <summary> Draws the backup and every setting of a setup on Help and fixes. </summary>
     private PartsEditor? setupParts;
 
@@ -98,6 +96,7 @@ internal sealed partial class SettingsWindow : Window
         : base("Entwine Settings##EntwineSettings")
     {
         this.plugin = plugin;
+        finder = new Finder(plugin, GoTo);
         tools = new ToolsPanel(plugin);
         SizeConstraints = new WindowSizeConstraints
         {
@@ -112,7 +111,11 @@ internal sealed partial class SettingsWindow : Window
 
     public override void PreDraw() => Theme.Push();
 
-    public override void PostDraw() => Theme.Pop();
+    public override void PostDraw()
+    {
+        Ui.ForgetUnseen();
+        Theme.Pop();
+    }
 
     private Configuration Config => plugin.Configuration;
 
@@ -122,7 +125,10 @@ internal sealed partial class SettingsWindow : Window
     public void Show(Page? which = null)
     {
         if (which is { } asked)
-            (page, tabOpen, searchShown) = (asked, null, false);
+        {
+            (page, tabOpen, finder.Shown) = (asked, null, false);
+            ShowPairList();
+        }
         else if ((tabOpen ?? ItemOf(page)) is { } left && IsTab(left))
             ShowFirst();
 
@@ -141,7 +147,8 @@ internal sealed partial class SettingsWindow : Window
 
         // Like a tab brought to the front in the main window: on the user's own setup.
         tabs?.StopEditing();
-        (tabOpen, searchShown) = (item, false);
+        tabs?.FirstPages();
+        (tabOpen, finder.Shown) = (item, false);
         IsOpen = true;
         BringToFront();
     }
@@ -156,9 +163,8 @@ internal sealed partial class SettingsWindow : Window
     /// <summary> Opens Companions here on one of them. </summary>
     public void ShowCompanion(Entwine.Companions.CompanionConfig? companion)
     {
-        if (companion != null)
-            (tabs ??= new MainWindow(plugin, this)).ShowCompanion(companion);
         ShowTab(MainItem.Companions);
+        (tabs ??= new MainWindow(plugin, this)).ShowCompanion(companion);
     }
 
     /// <summary> Opens Help and fixes on one character's backup. </summary>
@@ -232,16 +238,17 @@ internal sealed partial class SettingsWindow : Window
         DrawPageHead();
 
         var moved = tabOpen;
+        Ui.BeforePages("settings-page");
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         var shown = ImGui.BeginChild("page", Vector2.Zero, false, ImGuiWindowFlags.None);
         ImGui.PopStyleVar();
-        var finding = searchShown;
+        var finding = finder.Shown;
         if (shown && finding)
         {
-            if (listToTop)
+            if (finder.ToTop)
                 ImGui.SetScrollY(0f);
-            listToTop = false;
-            DrawFound();
+            finder.ToTop = false;
+            finder.DrawFound();
             Ui.SeePage("settings");
         }
         else if (shown)
@@ -252,6 +259,7 @@ internal sealed partial class SettingsWindow : Window
             else
                 DrawPageBody(page);
             Ui.SeePage("settings");
+            Ui.AfterPages("settings-page");
         }
 
         ImGui.EndChild();
@@ -317,13 +325,16 @@ internal sealed partial class SettingsWindow : Window
             {
                 var entry = listed[i];
                 ListSeen[i] = entry.Label;
-                var open = !searchShown && (entry.Tab != null ? tabOpen == entry.Tab : tabOpen == null && page == entry.Page);
+                var open = !finder.Shown && (entry.Tab != null ? tabOpen == entry.Tab : tabOpen == null && page == entry.Page);
                 if (Ui.NavItem(entry.Label, entry.Icon, open, inner, tight))
                 {
                     // Leaving Body, Touch or Intimate for another page goes back to the user's own setup, as in the main window.
                     if (tabOpen is { } left && MainWindow.ShowsWho((MainWindow.Tab)left) && !(entry.Tab is { } next && MainWindow.ShowsWho((MainWindow.Tab)next)))
                         tabs?.StopEditing();
-                    (page, tabOpen, searchShown) = (entry.Page ?? page, entry.Tab, false);
+                    tabs?.FirstPages();
+                    (page, tabOpen, finder.Shown) = (entry.Page ?? page, entry.Tab, false);
+                    if (entry.Page == Page.Pairs)
+                        ShowPairList();
                 }
             }
 
@@ -345,9 +356,9 @@ internal sealed partial class SettingsWindow : Window
 
     private void DrawPageHead()
     {
-        if (searchShown)
-            Refound();
-        var (label, icon) = searchShown ? (foundTitle, FontAwesomeIcon.Search)
+        if (finder.Shown)
+            finder.Refound();
+        var (label, icon) = finder.Shown ? (finder.Title, FontAwesomeIcon.Search)
             : tabOpen is { } tab ? (MainMenu.Label(tab), MainWindow.IconOf(tab))
             : ItemOf(page) is { } item ? (MainMenu.Label(item), MainWindow.IconOf(item))
             : (AboutLabel, FontAwesomeIcon.InfoCircle);
@@ -364,14 +375,14 @@ internal sealed partial class SettingsWindow : Window
         var right = ImGui.GetContentRegionMax().X;
         var width = Math.Clamp(right - ImGui.GetCursorPosX() - 16f * S, 90f * S, 210f * S);
         ImGui.SetCursorPos(new Vector2(right - width, top));
-        DrawSearchBox(width);
+        finder.DrawBox(width);
         ImGui.PopStyleVar();
         Ui.GradientLine(0.8f);
         ImGui.Dummy(new Vector2(0f, 4f * S));
     }
 
-    /// <summary> A card with a title that folds open and shut when clicked; the main window's Companions tab has one too. </summary>
-    internal static bool BeginFold(string id, FontAwesomeIcon icon, string title, ref bool open, string? mark = null)
+    /// <summary> A card with a title that folds open and shut when clicked. </summary>
+    private static bool BeginFold(string id, FontAwesomeIcon icon, string title, ref bool open, string? mark = null)
     {
         // A search result under this fold opens it, also while it is out of view.
         if (Search.Opens(id))
@@ -497,71 +508,11 @@ internal sealed partial class SettingsWindow : Window
         DrawTabsFold();
     }
 
-    /// <summary> On the Pairs page, folded: what a sync plugin picked up, what pairs send, and what is passed on at all. </summary>
-    private void DrawSharing()
-    {
-        if (BeginFold("sharing", FontAwesomeIcon.ShareAlt, "What is shared", ref showWhatIsShared))
-        {
-            Bullet("Your parts, your companions, and what your hands and intimate mode do, to your pairs nearby, locked for each of them.");
-            Bullet("Entwine connects to nothing unless pairing is on. A sync plugin that supports Entwine passes your parts on by itself.");
-            Bullet("A pair's setup is only used for their character, and never saved.");
-
-            var deformer = plugin.Deformer;
-            lock (deformer.Gate)
-            {
-                Ui.RowLine();
-                ImGui.TextColored(Theme.Faint, "Through a sync plugin");
-                if (deformer.LastAskedForLocal == 0)
-                {
-                    Status("waiting", Theme.Faint, "No sync plugin has asked for your parts yet.");
-                }
-                else
-                {
-                    var mine = deformer.LocalName.Length > 0 ? Config.SavedSetup(deformer.LocalName) : null;
-                    Status("shared", Theme.Good, $"Picked up {Words.Ago(deformer.LastAskedForLocal)}: {(mine == null ? "the default parts" : Words.Summary(mine, Config.AdultContent))}");
-                }
-
-                Ui.RowLine();
-                ImGui.TextColored(Theme.Faint, "What my pairs send");
-                var count = 0;
-                foreach (var received in deformer.AllReceived())
-                {
-                    if (!received.Settled)
-                        continue;
-
-                    count++;
-                    var fresh = SyncFeedback.Strength(received.ChangedAt, Environment.TickCount64);
-                    Ui.Dot(Theme.Blue, framed: false);
-                    ImGui.SameLine(0f, 7f * S);
-                    ImGui.TextUnformatted(received.Name);
-                    ImGui.SameLine(0f, 8f * S);
-                    ImGui.TextColored(Theme.Muted, Words.Summary(received.Setup, Config.AdultContent));
-                    ImGui.SameLine(0f, 8f * S);
-                    if (fresh > 0f)
-                        Ui.Pill("updated", Theme.Blue with { W = fresh }, framed: false);
-                    else
-                        ImGui.TextColored(Theme.Faint, Words.Ago(received.ChangedAt));
-                }
-
-                if (count == 0)
-                    Status("nobody", Theme.Faint, "No pair nearby sends a setup.");
-            }
-        }
-
-        Ui.EndCard();
-    }
-
+    /// <summary> A word in its colour, and what it means beside it. </summary>
     private static void Status(string pill, Vector4 colour, string text)
     {
         Ui.Pill(pill, colour, framed: false);
         ImGui.SameLine(0f, 8f * S);
-        Ui.Wrapped(text);
-    }
-
-    private static void Bullet(string text)
-    {
-        Ui.Dot(Theme.Faint, framed: false);
-        ImGui.SameLine(0f, 7f * S);
         Ui.Wrapped(text);
     }
 
@@ -998,6 +949,8 @@ internal sealed partial class SettingsWindow : Window
 
                 Command("/entwine cum", "cums now, with or without intimate mode");
                 Command("/entwine cum push", "pushes out what fills you");
+                Command("/entwine plug", "keeps in what fills you, or lets it run out; also with vagina or anus");
+                Command("/entwine dress", "puts your clothes back on, and your companions'");
                 Command("/entwine clean", "cleans the cum off you");
                 Command("/entwine clean all", "cleans everything on your screen");
                 Command("/entwine toys stop", "stops every toy and the toy link");

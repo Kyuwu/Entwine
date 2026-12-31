@@ -12,7 +12,7 @@ namespace Entwine.Preview;
 /// <summary> The two folders for the user alone, Dances and Solo, in the Animations tab: their pictures, and everything in them pressed as a user would. </summary>
 internal static partial class Shots
 {
-    private static string[] Eleven => [.. Nine, "Dances", "Solo"];
+    private static string[] Twelve => [.. Ten, "Dances", "Solo"];
 
     /// <summary> "animtab [folder] alone": these pictures and checks and no others. </summary>
     public static int RunAnimAlone(string folder, string fontFolder)
@@ -126,13 +126,13 @@ internal static partial class Shots
             var stage = many.Stage(alone: true);
             var hand = Opened(stage, size);
             var pictures = hand.Seen.Pictures.ToDictionary(p => p.Folder, p => p.Name);
-            Check($"at {size.X} Dances and Solo are the last of eleven folders, all in sight ({string.Join(", ", Shown(hand))}; down to {hand.Seen.Tiles.Max(t => t.Max.Y):F0} of {20 + size.Y})", Shown(hand).SequenceEqual(Eleven) && hand.Seen.Tiles.All(t => t.Max.Y <= 20 + size.Y));
+            Check($"at {size.X} Dances and Solo are the last of twelve folders, all in sight ({string.Join(", ", Shown(hand))}; down to {hand.Seen.Tiles.Max(t => t.Max.Y):F0} of {20 + size.Y})", Shown(hand).SequenceEqual(Twelve) && hand.Seen.Tiles.All(t => t.Max.Y <= 20 + size.Y));
             Check($"at {size.X} each has one of its own for a picture ({pictures["Dances"]}, {pictures["Solo"]})", FolderOf(stage, pictures["Dances"]) == AnimFolder.Dances && FolderOf(stage, pictures["Solo"]) == AnimFolder.Solo && hand.Seen.Pictures.All(p => p.There));
-            Check($"at {size.X} every folder has its whole name and how many there are in it", hand.Seen.Named.Count == 11 && hand.Seen.Named.All(n => n.Name == n.Shown && n.Count.Length > 0));
+            Check($"at {size.X} every folder has its whole name and how many there are in it", hand.Seen.Named.Count == 12 && hand.Seen.Named.All(n => n.Name == n.Shown && n.Count.Length > 0));
         }
 
-        string[] kinds = ["Cuddles", "Standing", "Sitting", "One lying down", "Both lying down", "Chair or bench", "In bed"];
-        for (var gone = 0; gone < 7; gone++)
+        string[] kinds = ["Cuddles", "Standing", "Carrying", "Sitting", "One lying down", "Both lying down", "Chair or bench", "In bed"];
+        for (var gone = 0; gone < 8; gone++)
         {
             var stage = many.Stage(alone: true);
             stage.Shows = tile => tile.Solo || Array.IndexOf(kinds, tile.Adult ? KindNamed(tile.Kind.Folder) : "Cuddles") >= gone;
@@ -144,7 +144,7 @@ internal static partial class Shots
             }
         }
 
-        static string KindNamed(AnimFolder folder) => folder switch { AnimFolder.Standing => "Standing", AnimFolder.Sitting => "Sitting", AnimFolder.OneLies => "One lying down", AnimFolder.BothLie => "Both lying down", AnimFolder.Seat => "Chair or bench", _ => "In bed" };
+        static string KindNamed(AnimFolder folder) => folder switch { AnimFolder.Standing => "Standing", AnimFolder.Carrying => "Carrying", AnimFolder.Sitting => "Sitting", AnimFolder.OneLies => "One lying down", AnimFolder.BothLie => "Both lying down", AnimFolder.Seat => "Chair or bench", _ => "In bed" };
 
         // Inside: only its own, by how much they move and nothing else, and one figure in the user's colour.
         foreach (var (name, folder) in new[] { ("Dances", AnimFolder.Dances), ("Solo", AnimFolder.Solo) })

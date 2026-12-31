@@ -31,7 +31,7 @@ internal readonly record struct HotkeyAction(string Id, string Group, string Lab
 internal sealed class Hotkeys
 {
     public const string Toggle = "toggle", Hide = "hide", Window = "window", Touch = "touch", Feet = "feet", Slap = "slap", Wheel = "wheel", Menu = "intimate-menu",
-        Climax = "climax", Faster = "faster", Slower = "slower", Again = "again", Leave = "leave", Sync = "sync", Adjust = "adjust", LineUp = "lineup", CumNow = "cum", PushOut = "push-out", Shot = "shot";
+        Climax = "climax", Faster = "faster", Slower = "slower", Again = "again", Leave = "leave", Sync = "sync", Adjust = "adjust", LineUp = "lineup", CumNow = "cum", PushOut = "push-out", Plug = "plug", Dress = "dress", Shot = "shot";
 
     /// <summary> A part of the user's own character switched on or off: this, then the ready-made part's id. </summary>
     public const string PartPrefix = "part:";
@@ -80,6 +80,8 @@ internal sealed class Hotkeys
         new(Leave, GroupIntimate, "End the round", "Ends the round, its animation and the shot, as the cross on the menu and /entwine intimate off."),
         new(CumNow, GroupIntimate, "Cum now (just me)", "You cum now, with or without intimate mode. Needs cum on in the Intimate tab."),
         new(PushOut, GroupIntimate, "Push out", "Lets out the cum that fills you."),
+        new(Plug, GroupIntimate, "Plug in or out", "In, it keeps in what fills you, also once they are out."),
+        new(Dress, GroupIntimate, "Get dressed", "Puts back on what a hand pulled off, on you and your companions."),
     ];
 
     /// <summary> The ready-made parts that can have a key: not the places, which are on the Touch tab. </summary>
@@ -422,6 +424,12 @@ internal sealed class Hotkeys
             case PushOut when config.AdultContent && plugin.Cum != null:
                 if (plugin.Cum.PushOut() is var pushed && pushed != Cum.CumService.Pushing)
                     plugin.Toasts.Say("Push out", pushed, ToastKind.Info, TimeSpan.FromSeconds(3));
+                break;
+            case Plug when config.AdultContent && plugin.Cum != null:
+                plugin.Toasts.Say("Plug", plugin.Cum.Plug(), ToastKind.Info, TimeSpan.FromSeconds(3));
+                break;
+            case Dress when config.AdultContent && plugin.Clothes != null:
+                plugin.Toasts.Say("Clothes", plugin.Clothes.DressAgain(null), ToastKind.Info, TimeSpan.FromSeconds(3));
                 break;
             default:
                 if (id.StartsWith(PartPrefix, StringComparison.Ordinal))

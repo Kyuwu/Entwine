@@ -66,15 +66,12 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
     /// <summary> How the two are set apart is told no more often than this, in milliseconds. </summary>
     private const long ApartEvery = 1000;
 
-    /// <summary> Its boxes lie behind those of an animation for two. </summary>
-    private const int FirstBox = AnimParcel.MostBoxes;
-
     private sealed class Peer
     {
         public AnimPal Pal;
         public PairLink Link = null!;
         public byte[] Secret = [];
-        public bool Sees, SeesTwo;
+        public bool Sees, SeesTwo, SeesLong;
 
         /// <summary> A light pair with whom nothing for adults goes either way. </summary>
         public bool Everyday;
@@ -84,6 +81,9 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
         public IShownParcel? Laid;
         public int Full, Failed;
         public IShownParcel? FailedAt;
+
+        /// <summary> How many boxes of that one the mailbox took before it failed: the next try goes on from there. </summary>
+        public int Stored;
         public long TriedAt;
         public bool Puts;
         public LoneSaid? Told;
@@ -160,8 +160,18 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
         }
     }
 
+    /// <summary> What the user plays with somebody takes more boxes than this one's Entwine reads. With the gate held. </summary>
+    private bool TooLong(Peer peer) => duo != null && !peer.SeesLong && plays is { Boxes: > CoupleParcel.UsualBoxes };
+
+    /// <summary> The same for whoever asks from outside. </summary>
+    public bool TooLongFor(string identity)
+    {
+        lock (gate)
+            return peers.TryGetValue(identity, out var peer) && TooLong(peer);
+    }
+
     /// <summary> This one gets what the user plays now. With the gate held. </summary>
-    private bool Gets(string identity, Peer peer) => peer.Sees && (duo == null || peer.SeesTwo && identity != partner) && !(peer.Everyday && plays is not LoneParcel { Adult: false });
+    private bool Gets(string identity, Peer peer) => peer.Sees && (duo == null || peer.SeesTwo && identity != partner && !TooLong(peer)) && !(peer.Everyday && plays is not LoneParcel { Adult: false });
 
     public IReadOnlyCollection<LoneHeard> Heard => heard.Values;
     public IReadOnlyCollection<DuoHeard> HeardOfTwo => heardOfTwo;
@@ -190,8 +200,8 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
     }
 
     /// <summary> Every look around: who the user is, and which of their pairs in sight know of this, the nearest first.
-    /// "two": those who also know of what two play together. "everyday": those with whom nothing for adults goes either way. </summary>
-    public void See(string identity, byte[] key, IReadOnlyList<(AnimPal Pal, PairLink Link)> pals, IReadOnlySet<string>? two = null, IReadOnlySet<string>? everyday = null)
+    /// "two": those who also know of what two play together, "longs": also of a long one. "everyday": those with whom nothing for adults goes either way. </summary>
+    public void See(string identity, byte[] key, IReadOnlyList<(AnimPal Pal, PairLink Link)> pals, IReadOnlySet<string>? two = null, IReadOnlySet<string>? everyday = null, IReadOnlySet<string>? longs = null)
     {
         lock (gate)
         {
@@ -221,6 +231,7 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
                 if (peer == null)
                     peers[pal.Identity] = peer = new Peer { Full = left.Takes(secret, me) };
                 (peer.Pal, peer.Link, peer.Secret, peer.Sees, peer.SeesTwo, peer.Everyday) = (pal, link, secret, true, two?.Contains(pal.Identity) == true, everyday?.Contains(pal.Identity) == true);
+                peer.SeesLong = longs?.Contains(pal.Identity) == true;
             }
 
             foreach (var gone in peers.Where(static p => p.Value is { Sees: false, Full: 0, Puts: false, Told: null }).Select(static p => p.Key).ToArray())
@@ -419,24 +430,30 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
     {
         var (boxes, bytes) = (parcel?.Boxes ?? 0, parcel?.Bytes ?? []);
         var (fine, never) = (true, false);
+        var stored = 0;
         try
         {
             lock (gate)
-                (peer.Laid, peer.Full) = (ReferenceEquals(peer.Laid, parcel) ? parcel : null, Math.Max(boxes, clears));
-            for (var i = 0; fine && i < Math.Max(boxes, clears); i++)
             {
-                var address = PairCrypto.AnimAddress(peer.Secret, mine, FirstBox + i);
+                stored = peer.Failed > 0 && ReferenceEquals(peer.FailedAt, parcel) ? peer.Stored : 0;
+                (peer.Laid, peer.Full) = (ReferenceEquals(peer.Laid, parcel) ? parcel : null, Math.Max(boxes, clears));
+            }
+
+            for (var i = stored; fine && i < Math.Max(boxes, clears); i++)
+            {
+                var address = PairCrypto.AnimAddress(peer.Secret, mine, LoneParcel.Slot(i));
                 var from = i * AnimParcel.BoxBytes;
                 var piece = i < boxes ? bytes.AsSpan(from, Math.Min(AnimParcel.BoxBytes, bytes.Length - from)).ToArray() : [];
                 var put = await mailbox.PutAsync(peer.Link.Light ? MailKind.Brief : MailKind.Box, address, PairCrypto.SealAnim(peer.Secret, mine, address, piece), PairCrypto.WriteToken(key, address), cancel).ConfigureAwait(false);
                 (fine, never) = (put == PutResult.Stored, put is PutResult.NotYours or PutResult.Refused);
+                stored = fine ? i + 1 : stored;
             }
         }
         finally
         {
             lock (gate)
             {
-                peer.Puts = false;
+                (peer.Puts, peer.Stored) = (false, fine ? 0 : stored);
                 if (fine)
                     (peer.Laid, peer.LaidAt, peer.Full, peer.Failed, peer.FailedAt) = (parcel, ticks(), boxes, 0, null);
                 else
@@ -524,10 +541,10 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
         {
             var addresses = new string[said.Boxes];
             for (var i = 0; i < addresses.Length; i++)
-                addresses[i] = PairCrypto.AnimAddress(peer.Secret, peer.Pal.Identity, FirstBox + i);
+                addresses[i] = PairCrypto.AnimAddress(peer.Secret, peer.Pal.Identity, LoneParcel.Slot(i));
 
             var read = await mailbox.ReadAsync(MailKind.Box, addresses, null, cancel).ConfigureAwait(false);
-            var bytes = new List<byte>(LoneParcel.MostBytes);
+            var bytes = new List<byte>(said.Boxes * AnimParcel.BoxBytes);
             foreach (var address in addresses)
             {
                 if (read == null)
@@ -649,7 +666,7 @@ internal sealed class LoneShare(Func<long>? ticks = null) : ILonePairs
             {
                 while (one.From < one.Full)
                 {
-                    var address = PairCrypto.AnimAddress(one.Secret, one.Mine, FirstBox + one.From);
+                    var address = PairCrypto.AnimAddress(one.Secret, one.Mine, LoneParcel.Slot(one.From));
                     if (await mailbox.PutAsync(one.Light ? MailKind.Brief : MailKind.Box, address, PairCrypto.SealAnim(one.Secret, one.Mine, address, []), PairCrypto.WriteToken(one.Device, address), cancel).ConfigureAwait(false) == PutResult.Unreachable)
                         return;
                     one.From++;

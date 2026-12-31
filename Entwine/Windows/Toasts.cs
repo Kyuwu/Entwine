@@ -28,6 +28,16 @@ internal sealed class ToastAction
     public required Action OnClick { get; init; }
 }
 
+/// <summary> A tick under the text of a toast that asks something: one more thing the user may say with their answer. </summary>
+internal sealed class ToastTick
+{
+    public required string Label { get; init; }
+
+    /// <summary> What it does, for its tooltip. </summary>
+    public required string Tip { get; init; }
+    public bool On { get; set; }
+}
+
 /// <summary> One toast: a title, a line of text, and buttons if it asks something. </summary>
 internal sealed class Toast
 {
@@ -44,6 +54,15 @@ internal sealed class Toast
 
     /// <summary> Called once when the toast runs out unanswered; not when it is answered or taken away by code. </summary>
     public Action? RanOut { get; set; }
+
+    /// <summary> How much of something is here, 0 to 1, as a bar under the message. Such a toast makes no sound and never goes to the chat. Null for no bar. </summary>
+    public float? Load { get; set; }
+
+    /// <summary> A tick between the message and the buttons; null for none. </summary>
+    public ToastTick? Tick { get; set; }
+
+    /// <summary> How much is left of the time until what it says happens, 1 to 0, as a bar that runs down under the title. Null for a toast that only goes away by itself. </summary>
+    public float? Left { get; set; }
 
     internal DateTime CreatedAt = DateTime.UtcNow;
     internal float Shown;
@@ -79,6 +98,10 @@ internal sealed class ToastWindow : Window
     private const float Rounding = 10f;
     private const float BarWidth = 3f;
     private const float BarInset = 9f;
+    private const float LoadHeight = 4f;
+    private const float LeftHeight = 3f;
+    private const float TickGap = 9f;
+    private const float TickBox = 19f;
     private const int MaxShown = 5;
 
     private readonly List<Toast> toasts = new();
@@ -116,7 +139,8 @@ internal sealed class ToastWindow : Window
     /// <summary> Shows a toast, or updates the one already shown under the same id. The user's settings say whether it is a pop-up, a line in chat or neither. </summary>
     public Toast Show(Toast toast)
     {
-        var asks = toast.Actions.Count > 0;
+        var asks = toast.Actions.Count > 0 || toast.Load != null;
+        toast.Rung |= toast.Load != null;
         if (!asks)
             toast.Duration *= Settings.NotesTime;
 
@@ -131,7 +155,9 @@ internal sealed class ToastWindow : Window
             existing.Actions = toast.Actions;
             existing.RanOut = toast.RanOut;
             existing.CreatedAt = DateTime.UtcNow;
-            existing.Rung &= !existing.Leaving;
+            existing.Rung = toast.Rung || existing.Rung && !existing.Leaving && existing.Load == null;
+            existing.Load = toast.Load;
+            (existing.Tick, existing.Left) = (toast.Tick, toast.Left);
             existing.Leaving = false;
             existing.Answered = false;
             IsOpen = true;
@@ -140,8 +166,8 @@ internal sealed class ToastWindow : Window
 
         // What asks something always shows: chat has no buttons.
         var note = Settings.NoteOf(toast.Kind);
-        if (note.Where is NoteWhere.Both or NoteWhere.Chat)
-            Print?.Invoke($"[Entwine] {toast.Title}: {toast.Message}");
+        if (toast.Load == null && note.Where is NoteWhere.Both or NoteWhere.Chat)
+            Print?.Invoke(toast.Message.Length > 0 ? $"[Entwine] {toast.Title}: {toast.Message}" : $"[Entwine] {toast.Title}");
         if (!asks && note.Where is NoteWhere.Chat or NoteWhere.Off)
         {
             if (note.Where == NoteWhere.Chat && note.Sound > 0)
@@ -312,7 +338,7 @@ internal sealed class ToastWindow : Window
         var barBottom = pos.Y + size.Y - BarInset * S;
         var barMin = new Vector2(pos.X + 1f, barTop);
         var barMax = new Vector2(pos.X + 1f + BarWidth * S, barBottom);
-        var gone = Math.Clamp((float)((DateTime.UtcNow - toast.CreatedAt).TotalSeconds / toast.Duration.TotalSeconds), 0f, 1f);
+        var gone = toast.Left is { } still ? 1f - Math.Clamp(still, 0f, 1f) : Math.Clamp((float)((DateTime.UtcNow - toast.CreatedAt).TotalSeconds / toast.Duration.TotalSeconds), 0f, 1f);
         list.AddRectFilled(barMin, barMax, Theme.U32(accent, 0.22f), 2f * S);
         if (gone < 1f)
             list.AddRectFilled(barMin with { Y = barTop + (barBottom - barTop) * gone }, barMax, Theme.U32(accent), 2f * S);
@@ -327,7 +353,10 @@ internal sealed class ToastWindow : Window
         var lineY = pos.Y + PadY * S + titleHeight + LineGap * S;
         var from = Theme.U32(accent, 0.9f);
         var to = Theme.U32(accent, 0.12f);
-        list.AddRectFilledMultiColor(new Vector2(pos.X + PadX * S, lineY), new Vector2(pos.X + PadX * S + width, lineY + 2f * S), from, to, to, from);
+        if (toast.Left is { } left)
+            Ui.LoadBar(list, new Vector2(pos.X + PadX * S, lineY), new Vector2(width, LeftHeight * S), left, Theme.Full.Blue, Theme.Full.Pink);
+        else
+            list.AddRectFilledMultiColor(new Vector2(pos.X + PadX * S, lineY), new Vector2(pos.X + PadX * S + width, lineY + 2f * S), from, to, to, from);
 
         if (toast.Message.Length > 0)
         {
@@ -335,10 +364,37 @@ internal sealed class ToastWindow : Window
             Wrapped(toast.Message, width, Theme.Full.Muted);
         }
 
+        if (toast.Load is { } load)
+        {
+            var bar = new Vector2(pos.X + PadX * S, pos.Y + size.Y - (PadY + LoadHeight) * S);
+            Ui.LoadBar(list, bar, new Vector2(width, LoadHeight * S), load, Theme.Full.Blue, Theme.Full.Pink);
+        }
+
+        if (toast.Tick is { } tick)
+            DrawTick(toast, tick, size.Y, width);
         if (toast.Actions.Count > 0)
             DrawActions(toast, size.Y, width);
         else if (Settings.NotesClickCloses && ImGui.IsWindowHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
             toast.Leaving = toast.Answered = true;
+    }
+
+    /// <summary> The tick with its words, right above the buttons; a click on either flips it. It never sets the toast going by itself. </summary>
+    private static void DrawTick(Toast toast, ToastTick tick, float height, float width)
+    {
+        var line = ImGui.GetTextLineHeight();
+        ImGui.SetCursorPos(new Vector2(PadX * S, height - PadY * S - ImGui.GetFrameHeight() - ButtonsGap * S - line));
+        var min = ImGui.GetCursorScreenPos();
+        var words = Ui.Fit(tick.Label, width - TickBox * S);
+        if (ImGui.InvisibleButton($"{tick.Label}##{toast.Id}_tick", new Vector2(TickBox * S + ImGui.CalcTextSize(words).X, line)) && !toast.Leaving)
+            tick.On = !tick.On;
+        Search.Named(tick.Label, tick.Tip);
+        Seen?.Add((toast.Id, tick.Label, ImGui.GetItemRectMin(), ImGui.GetItemRectMax()));
+        var hovered = ImGui.IsItemHovered();
+        var list = ImGui.GetWindowDrawList();
+        MainWindow.Mark(list, min + new Vector2(6f * S, line * 0.5f), box: true, tick.On, S);
+        list.AddText(min + new Vector2(TickBox * S, 0f), Theme.U32(tick.On || hovered ? Theme.Full.Text : Theme.Full.Muted), words);
+        if (hovered)
+            Ui.Tooltip(tick.Tip);
     }
 
     private static void DrawActions(Toast toast, float height, float width)
@@ -392,8 +448,14 @@ internal sealed class ToastWindow : Window
         if (toast.Message.Length > 0)
             height += MessageGap * S + ImGui.CalcTextSize(toast.Message, false, ContentWidth()).Y;
 
+        if (toast.Tick != null)
+            height += TickGap * S + ImGui.GetTextLineHeight();
+
         if (toast.Actions.Count > 0)
             height += ButtonsGap * S + ImGui.GetFrameHeight();
+
+        if (toast.Load != null)
+            height += (ButtonsGap + LoadHeight) * S;
 
         height += PadY * S;
         return Math.Clamp(height, MinHeight * S, MaxHeight * S);

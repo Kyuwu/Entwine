@@ -100,6 +100,13 @@ internal static partial class PairingChecks
 
             Check($"everyone: of the user's companions they hear what is for everybody (\"{Companions()}\")", UntilAll(all, () => Companions() == "for everybody", 3000, Watch));
 
+            // What is picked for everyone else counts for them too, on their screen as well.
+            aria.Pairing.Pick(string.Empty, string.Empty, rule => rule.Close = PairClose.HandsOff);
+            Check("everyone, hands off for everyone else: their Entwine has nothing to touch, hug or hold",
+                UntilAll(all, () => Got(mira, AriaAt) is { Hugs: false, HugSide: false, Holding: false } none && (none.Spots ?? []).Count == 0 && (none.Hands ?? []).Count == 0, 4000, Watch));
+            aria.Pairing.Pick(string.Empty, string.Empty, rule => rule.Close = PairClose.All);
+            Check("everyone, hands off for everyone else: taken back they have what is for everybody", UntilAll(all, () => Small(Got(mira, AriaAt)) && Got(mira, AriaAt) is { Hugs: true, Holding: true }, 9000, Watch));
+
             // One switch alone changes nothing.
             aria.Config.EveryoneAdult = true;
             LiveAll(all, 700, Watch);
@@ -129,13 +136,13 @@ internal static partial class PairingChecks
                 && box.BriefSeen.Contains(PairCrypto.BoxAddress(aria.Pairing.LightsHere[0].Link.SecretBytes()!, aria.Identity)));
 
             // Kept away, and let back.
-            aria.Pairing.KeepAwayLight(mira.Identity);
+            aria.Pairing.KeepAway(mira.Identity, KeptWhy.SentAway);
             aria.PairingTick();
             Check("everyone: somebody kept away is gone at once", !aria.Pairing.IsLight(mira.Identity) && aria.Deformer.Links.Count == 0 && aria.Config.EveryoneSkip!.SequenceEqual([mira.Identity]));
             Check("everyone: and is given nothing any more", UntilAll(all, () => mira.Deformer.Links.Count == 0, 8000, Watch));
             LiveAll(all, 600, Watch);
             Check("everyone: and stays away", aria.Deformer.Links.Count == 0 && !asked);
-            aria.Pairing.LetBackLights();
+            aria.Pairing.LetBack(mira.Identity);
             Check("everyone: let back, they are there again", UntilAll(all, () => Got(aria, MiraAt) != null && Got(mira, AriaAt) != null, 8000, Watch));
 
             // Waiting in a duty.
@@ -154,7 +161,14 @@ internal static partial class PairingChecks
             Check("everyone: and no light one beside it", !aria.Pairing.IsLight(mira.Identity) && aria.Pairing.IsPaired(mira.Identity) && aria.Pairing.LightsHere.Count == 0);
             aria.Pairing.Remove(aria.Config.Links!.Single());
             mira.Pairing.Remove(mira.Config.Links!.Single());
-            Check("everyone: with the real one removed on both sides they are light pairs again", UntilAll(all, () => TrustOf(aria, MiraAt) == Trust.Stranger && TrustOf(mira, AriaAt) == Trust.Stranger, 8000));
+            LiveAll(all, 1500);
+            Check("everyone: a pair the user removed is kept away: they do not come back by themselves, though both are on Everyone and near",
+                aria.Pairing.LightsHere.Count == 0 && mira.Pairing.LightsHere.Count == 0 && aria.Pairing.KeptAway is [{ Why: KeptWhy.Removed } gone] && gone.Identity == mira.Identity && gone.World == FakeGame.HomeWorldName);
+            aria.Pairing.LetBack(mira.Identity);
+            LiveAll(all, 1200);
+            Check("everyone: let back by one of the two only, nothing goes between them, as the other one still keeps them away", aria.Pairing.KeptAway.Count == 0 && mira.Pairing.LightsHere.Count == 0 && aria.Deformer.Links.Count == 0 && mira.Deformer.Links.Count == 0);
+            mira.Pairing.LetBack();
+            Check("everyone: let back on both sides they are light pairs again", UntilAll(all, () => TrustOf(aria, MiraAt) == Trust.Stranger && TrustOf(mira, AriaAt) == Trust.Stranger, 8000));
 
             aria.Pairing.SetStage(PairStage.AutoAsk);
             var requested = false;
@@ -176,7 +190,18 @@ internal static partial class PairingChecks
             aria.Config.Enabled = true;
             Check($"everyone: a real pair is one on Everyone too, also while one of the two has Entwine off ({paired}, {stays})", paired && stays && UntilAll(all, () => TrustOf(mira, AriaAt) == Trust.Pair && Got(mira, AriaAt) != null, 8000, Asks));
 
+            // Removed by a slip, and taken back: the very same pair goes on, on both screens.
+            var slip = aria.Config.Links![0];
+            aria.Pairing.Remove(slip);
+            LiveAll(all, 600, Asks);
+            var again = aria.Pairing.PutBack(slip) && aria.Pairing.KeptAway.Count == 0 && ReferenceEquals(aria.Config.Links!.Single(), slip) && !aria.Pairing.PutBack(slip);
+            Check($"everyone: a removed pair put back is the same pair again on both screens, and nobody is asked ({again})", again && !requested
+                && UntilAll(all, () => TrustOf(aria, MiraAt) == Trust.Pair && TrustOf(mira, AriaAt) == Trust.Pair && Got(aria, MiraAt) != null && Got(mira, AriaAt) is { Adult: true }, 8000, Asks));
+
             aria.Pairing.Remove(aria.Config.Links![0]);
+            LiveAll(all, 1200, Asks);
+            Check("everyone: one ends a real pair, and is not given the other one by Everyone right after", aria.Pairing.LightsHere.Count == 0 && aria.Deformer.Links.Count == 0 && !requested);
+            aria.Pairing.LetBack(mira.Identity);
             var goes = UntilAll(all, () => Got(aria, MiraAt) != null && Got(mira, AriaAt) != null && TrustOf(aria, MiraAt) is Trust.Stranger or Trust.Light && TrustOf(mira, AriaAt) is Trust.Stranger or Trust.Light, 8000, Asks);
             LiveAll(all, 1200, Asks);
             var ended = mira.Config.Links is [var left] && mira.Pairing.StatusOf(left).Received is { Length: 0 };
@@ -203,6 +228,13 @@ internal static partial class PairingChecks
             var quiet = UntilAll(all, () => aria.Pairing.LightsHere is [_] && mira.Pairing.LightsHere is [_] && Got(mira, AriaAt) != null, 8000, Asks);
             LiveAll(all, 2500, Asks);
             Check($"everyone: nobody is asked about somebody Everyone has, though a sync plugin syncs the two ({quiet}, asked {requested})", quiet && !requested);
+
+            // Sent away from Everyone, nobody asks about them through the sync plugin either: it is one list.
+            aria.Pairing.KeepAway(mira.Identity, KeptWhy.SentAway);
+            LiveAll(all, 2500, Asks);
+            Check($"everyone: somebody sent away is not asked about through a sync plugin instead (asked {requested})", !requested && aria.Pairing.LightsHere.Count == 0 && aria.Config.AutoPairSkip!.Contains(mira.Identity));
+            aria.Pairing.LetBack(mira.Identity);
+            UntilAll(all, () => aria.Pairing.LightsHere is [_] && mira.Pairing.LightsHere is [_], 8000, Asks);
             nym.Pairing.SetStage(PairStage.AutoAsk);
             Check("everyone: about one who is on Auto-ask only the user is asked as ever", UntilAll(all, () => aria.Pairing.Requests.Exists(request => request.Auto && request.Identity == nym.Identity) || nym.Pairing.Requests.Exists(request => request.Auto && request.Identity == aria.Identity), 8000));
             nym.Pairing.SetStage(PairStage.ByHand);

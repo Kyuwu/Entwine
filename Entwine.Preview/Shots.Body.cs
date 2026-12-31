@@ -12,7 +12,7 @@ namespace Entwine.Preview;
 
 internal static partial class Shots
 {
-    /// <summary> The Body tab: the first question, what the user does with the role's line, Fine-tune with the parts the body has, Reset everything with Undo, the jiggle, faces and speed moved here, and the backup and every setting in Settings, Help and fixes. </summary>
+    /// <summary> The Body tab: the first question, what the user does with the role's line, My parts with the parts the body has, Reset everything with Undo, the jiggle, faces and speed moved here, and the backup and every setting in Settings, Help and fixes. </summary>
     private static int BodyShots()
     {
         var passed = 0;
@@ -31,6 +31,14 @@ internal static partial class Shots
 
         const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
         List<string> Rows(Window window) => RowsOf(window, new Vector2(900, 2600)).Select(r => r.Label).ToList();
+        List<string> AllRows(Window window)
+        {
+            Ui.AllMoreOpen = true;
+            var all = Rows(window);
+            Ui.AllMoreOpen = false;
+            return all;
+        }
+
         PartsEditor.BodySeen Look(Window window, string? shot = null, Vector2? size = null)
         {
             var seen = new PartsEditor.BodySeen();
@@ -48,7 +56,15 @@ internal static partial class Shots
         var mine = config.SetupFor("Aria Vale");
         var main = new MainWindow(game.Plugin);
         var parts = (PartsEditor)typeof(MainWindow).GetField("parts", Private)!.GetValue(main)!;
-        var fineTune = typeof(PartsEditor).GetField("fineTune", Private)!;
+        PartsEditor.BodySeen On(Topic topic, Window? window = null, string? shot = null)
+        {
+            var pages = PagesOf((MainWindow)(window ?? main)).Body;
+            pages.Open = topic;
+            var seen = Look(window ?? main, shot, new Vector2(470, 660));
+            pages.Open = Topic.Home;
+            return seen;
+        }
+
         var adjusting = typeof(PartsEditor).GetField("adjusting", Private)!;
         main.Show(MainWindow.Tab.Body);
 
@@ -57,7 +73,7 @@ internal static partial class Shots
         Check($"the tab is called Body ({string.Join(", ", MainWindow.TabsSeen)})", MainWindow.TabsSeen.Contains("Body") && !MainWindow.TabsSeen.Contains("My character"));
         Check($"a new player is asked once what they do, picked for a body with only a penis (\"{first.Guess}\")",
             first.Asked && !first.RoleCard && first.Guess == "Picked for your body: Giver (penis).");
-        Check("...with no Fine-tune and no parts until Done", !first.FineTune && first.Rows.Count == 0);
+        Check("...with the parts on their own page", !first.FineTune && first.Rows.Count == 0);
 
         // Alone, not in the scene (no pair close, no companion, no party mode): the body is still read, so the question has a pick.
         var alone = new FakeGame();
@@ -72,7 +88,7 @@ internal static partial class Shots
         alone.OwnSmall = true;
         var outsideSmall = Look(aloneMain, "body-lalafell-not-in-scene", new Vector2(470, 900));
         Check("...a Lalafell not in the scene gets the Lalafell line, not the question", outsideSmall.NoAdultLine && !outsideSmall.Asked && !outsideSmall.RoleCard);
-        var outsideRows = Rows(aloneMain);
+        var outsideRows = AllRows(aloneMain);
         Check($"...and nothing for adults on its jiggle and face ({string.Join(", ", outsideRows)})",
             outsideRows.Contains("Softness") && outsideRows.Contains("Resting face") && !outsideRows.Contains("When moving") && !outsideRows.Contains("On thrusts") && !outsideRows.Contains("While it goes on"));
         (alone.OwnSmall, alone.OwnBody) = (false, null);
@@ -83,13 +99,13 @@ internal static partial class Shots
         var role = Look(main, "body-role");
         Check($"after Done: What I do with the role's line, for this body only (\"{role.RoleLine}\")", role.RoleCard && !role.Asked && role.RoleLine == "You go into others with your penis.");
         Check($"...what is going on right now (\"{role.RightNow}\"), no warnings ({string.Join(" / ", role.Warnings)})", role.RightNow.Length > 0 && role.Warnings.Count == 0);
-        Check("...and Fine-tune closed as it comes", !role.FineTune && role.Rows.Count == 0);
-        var rows = Rows(main);
+        Check("...and the parts on a page of their own", !role.FineTune && role.Rows.Count == 0);
+        var rows = AllRows(main);
         string[] gone = ["Everything", "Hands only", "Nothing", "Moves with the body", "Keeps on", "Copy code", "Paste code", "Every setting"];
         Check($"no presets, no Copy or Paste code, no Every setting on Body ({string.Join(", ", rows)})", !Array.Exists(gone, rows.Contains));
         string[] here = ["When moving", "On thrusts", "Softness", "Resting face", "While it goes on", "At the climax", "Animation speed"];
         Check($"Body has the jiggle (when moving, on thrusts, softness), every face and the speed ({string.Join(", ", here.Where(r => !rows.Contains(r)))} missing)",
-            Array.TrueForAll(here, rows.Contains) && rows.IndexOf("Softness") < rows.IndexOf("Resting face") && rows.IndexOf("At the climax") < rows.IndexOf("Animation speed"));
+            Array.TrueForAll(here, rows.Contains) && rows.IndexOf("Softness") < rows.IndexOf("Resting face") && rows.IndexOf("Animation speed") < rows.IndexOf("When moving"));
 
         // Just touch: the line says nothing goes in.
         PartTemplates.SetRole(mine, PlayRole.Touch);
@@ -104,37 +120,40 @@ internal static partial class Shots
         Check($"Just touch: \"{touch.RoleLine}\"", touch.RoleLine == "Hands, hugs and petting. Nothing goes in.");
         PartTemplates.SetRole(mine, PlayRole.Give);
 
-        // Fine-tune open: the parts by what they do, only what the body has.
-        fineTune.SetValue(parts, true);
-        var tune = Look(main, "body-fine-tune", new Vector2(470, 1200));
-        Check($"Fine-tune: the penis, the two oral parts and the hands, nothing the body lacks ({string.Join(", ", tune.Rows)})",
-            tune.FineTune && tune.Rows.SequenceEqual(["Penis", "Penis in my mouth", "My tongue in them", "Right hand", "Left hand"]));
-        Check($"...the oral parts under As receiver, grey on Giver ({string.Join(" / ", tune.GroupLines)})", tune.GroupLines.SequenceEqual(["As receiver: Off while you are only a Giver."]));
-        Check("...and both picked for a new character", PartTemplates.MouthTakes(mine) && PartTemplates.TongueGives(mine) && !PartTemplates.IsOn(mine, PartTemplates.Mouth));
+        // My parts: the parts by what they do, only what the body has; the mouth and the tongue are on Mouth.
+        var tune = On(Topic.Parts, shot: "body-parts");
+        Check($"My parts: the penis and the hands, nothing the body lacks ({string.Join(", ", tune.Rows)})", tune.FineTune && tune.Rows.SequenceEqual(["Penis", "Right hand", "Left hand"]));
         Check($"...the parts the body lacks named in one line (\"{tune.Missing}\")", tune.Missing == "Not on this body: vagina, anus.");
-        Check($"...a link to add a part from a mod, Reset everything, and the way to the backup ({string.Join(", ", tune.Buttons)})",
-            tune.Buttons.Contains("+ Add a part from a mod (strap-on, tail, toy, extra arm)") && tune.Buttons.Contains("Reset everything") && tune.Buttons.Contains("Back up and more"));
+        Check($"...and a link to add a part from a mod ({string.Join(", ", tune.Buttons)})", tune.Buttons.Contains("+ Add a part from a mod (strap-on, tail, toy, extra arm)"));
+        var oral = On(Topic.Mouth, shot: "body-mouth");
+        Check($"Mouth: the two oral parts, left out on Giver but still to be set ({string.Join(", ", oral.Rows)}; {string.Join(" / ", oral.GroupLines)})",
+            oral.Rows.SequenceEqual(["Penis in my mouth", "My tongue in them"]) && oral.GroupLines.SequenceEqual(["Off while you are only a Giver."]));
+        Check("...and both picked for a new character", PartTemplates.MouthTakes(mine) && PartTemplates.TongueGives(mine) && !PartTemplates.IsOn(mine, PartTemplates.Mouth));
+        var end = Look(main);
+        Check($"Reset everything and the way to the backup are on the first page ({string.Join(", ", end.Buttons)})", end.Buttons.Contains("Reset everything") && end.Buttons.Contains(PartsEditor.BackUpLabel));
 
         // A part from a mod the role leaves out: the role stays, and Switch to Both is offered.
         var added = typeof(PartsEditor).GetMethod("Added", Private)!;
         var grip = PartTemplates.SocketOn("j_te_l", "Grip");
         mine.Sockets = new List<SocketSetup>(mine.Sockets ?? []) { grip };
         added.Invoke(parts, [mine, grip]);
-        var offered = Look(main, "body-added-offer-both", new Vector2(470, 1300));
+        var offered = On(Topic.Parts, shot: "body-added-offer-both");
         Check($"adding a socket from a mod on Giver keeps Giver (\"{offered.Message}\")",
             mine.Role == PlayRole.Give && offered.Message == "Added. It works when you pick Receiver or Both." && PartTemplates.IsWanted(grip) && !grip.Enabled);
         Check($"...and offers Switch to Both ({string.Join(", ", offered.Buttons)})", offered.Buttons.Contains("Switch to Both"));
         PartTemplates.SetRole(mine, PlayRole.Both);
-        Check("...gone once the role is Both", grip.Enabled && !Look(main).Buttons.Contains("Switch to Both"));
+        Check("...gone once the role is Both", grip.Enabled && !On(Topic.Parts).Buttons.Contains("Switch to Both"));
         mine.Sockets = mine.Sockets!.Where(s => !ReferenceEquals(s, grip)).ToList();
         PartTemplates.SetRole(mine, PlayRole.Give);
         parts.Reset();
 
         // Adjusting a hand: player words, no axes letters.
         var rightHand = mine.Hands!.First(hand => hand.Template == PartTemplates.RightHand);
+        PagesOf(main).Body.Open = Topic.Parts;
         adjusting.SetValue(parts, rightHand);
         PartsEditor.MeetSeen = string.Empty;
-        Shoot("body-adjust-hand", main, new Vector2(470, 1300));
+        Shoot("body-adjust-hand", main, new Vector2(470, 660));
+        PagesOf(main).Body.Open = Topic.Home;
         Check($"Adjust on a hand: \"Where it meets\" with up, left and forward (\"{PartsEditor.MeetSeen}\")",
             PartsEditor.MeetSeen == "Where it meets" && PartsEditor.MeetAxes.SequenceEqual(["Up / down", "Left / right", "Forward / back"]));
         adjusting.SetValue(parts, null);
@@ -153,7 +172,6 @@ internal static partial class Shots
         typeof(PartsEditor).GetMethod("Undo", Private)!.Invoke(parts, [mine]);
         Check("...and Undo puts it all back", mine.HeldFace == Expressions.All[0].Id && mine.Role == PlayRole.Give && Math.Abs(mine.AnimSpeed - 0.7f) < 1e-4f);
         (mine.HeldFace, mine.AnimSpeed) = (Expressions.None, 1f);
-        fineTune.SetValue(parts, false);
 
         // Once after the update: what was picked from the old setup, which had no oral parts on.
         PartTemplates.SetMouthTakes(mine, false);
@@ -170,17 +188,16 @@ internal static partial class Shots
 
         // Somebody who only gives on a body with nothing to give with: the receiving parts greyed with a line, and a warning.
         var brio = Editing(game.Plugin, "Brio Two");
-        var brioParts = typeof(MainWindow).GetField("parts", Private)!.GetValue(brio)!;
         var brioSetup = config.SetupFor("Brio Two");
         PartTemplates.SetRole(brioSetup, PlayRole.Give);
         PartTemplates.SetTongueGives(brioSetup, false);
-        fineTune.SetValue(brioParts, true);
-        var giver = Look(brio, "body-others-give-only", new Vector2(470, 1200));
-        Check($"another character who only gives: the receiving group says it is off ({string.Join(" / ", giver.GroupLines)})",
-            giver.GroupLines.Contains("As receiver: Off while it is only a Giver.") && giver.Rows.Contains("Vagina") && giver.Rows.Contains("Anus"));
+        var giver = Look(brio, "body-others-give-only", new Vector2(470, 660));
+        var giverParts = On(Topic.Parts, brio, "body-others-give-only-parts");
+        Check($"another character who only gives: the receiving group says it is off ({string.Join(" / ", giverParts.GroupLines)})",
+            giverParts.GroupLines.Contains("As receiver: Off while it is only a Giver.") && giverParts.Rows.Contains("Vagina") && giverParts.Rows.Contains("Anus"));
         Check($"...in its own words, and not claiming it goes into others with nothing to go in with (\"{giver.RoleLine}\", \"{giver.RightNow}\")", giver.RoleLine == "It has nothing to go into others with yet." && !giver.RightNow.Contains("your", StringComparison.Ordinal));
         Check($"...no penis on its body: named, and a warning that there is nothing to give with ({string.Join(" / ", giver.Warnings)})",
-            giver.Missing == "Not on this body: penis." && giver.Warnings.Contains("Nothing to give with. Add a part from a mod under Fine-tune."));
+            giverParts.Missing == "Not on this body: penis." && giver.Warnings.Contains("Nothing to give with. Add a part from a mod, under My parts."));
         // Only receiving with nothing to take in: the line says so, and a warning says how to fix it.
         PartTemplates.SetRole(brioSetup, PlayRole.Receive);
         var wantedBefore = (PartTemplates.IsWanted(brioSetup, PartTemplates.Vagina), PartTemplates.IsWanted(brioSetup, PartTemplates.Anus), PartTemplates.MouthTakes(brioSetup));
@@ -189,37 +206,34 @@ internal static partial class Shots
         PartTemplates.SetMouthTakes(brioSetup, false);
         var taker = Look(brio, "body-others-receive-nothing", new Vector2(470, 1200));
         Check($"another character who only receives with nothing on to take in: the line says so (\"{taker.RoleLine}\") with a warning ({string.Join(" / ", taker.Warnings)})",
-            taker.RoleLine == "Nothing can go into it yet." && taker.Warnings.Contains("Nothing to take in. Switch on Penis in the mouth under Fine-tune, or add a part from a mod."));
+            taker.RoleLine == "Nothing can go into it yet." && taker.Warnings.Contains("Nothing to take in. Switch on Penis in the mouth, under Mouth, or add a part from a mod."));
         PartTemplates.Set(brioSetup, PartTemplates.Vagina, wantedBefore.Item1);
         PartTemplates.Set(brioSetup, PartTemplates.Anus, wantedBefore.Item2);
         PartTemplates.SetMouthTakes(brioSetup, wantedBefore.Item3);
         PartTemplates.SetTongueGives(brioSetup, true);
         PartTemplates.SetRole(brioSetup, PlayRole.Unset);
-        fineTune.SetValue(brioParts, false);
 
         // Who is edited is one name for every window of the plugin: back to the user's own for what follows.
         game.Plugin.EditingWho = string.Empty;
 
-        // Adult content off: only the jiggle, the face and the speed, and Fine-tune for the hands.
+        // Adult content off: only the jiggle, the face, the speed and the hands.
         config.AdultContent = false;
         var everyday = Look(main, "body-everyday", new Vector2(470, 900));
-        var plain = Rows(main);
+        var plain = AllRows(main);
         Check("adult content off: no role card and no question", !everyday.RoleCard && !everyday.Asked);
         Check($"...Jiggle, Face and Speed ({string.Join(", ", plain)})",
             plain.Contains("When moving") && plain.Contains("Softness") && plain.Contains("Resting face") && plain.Contains("Animation speed")
             && !plain.Contains("On thrusts") && !plain.Contains("While it goes on") && !plain.Contains("At the climax"));
-        fineTune.SetValue(parts, true);
-        var everydayTune = Look(main, "body-everyday-fine-tune", new Vector2(470, 1100));
-        Check($"...and under Fine-tune only the hands ({string.Join(", ", everydayTune.Rows)})",
+        var everydayTune = On(Topic.Parts, shot: "body-everyday-parts");
+        Check($"...and under My parts only the hands ({string.Join(", ", everydayTune.Rows)})",
             everydayTune.Rows.SequenceEqual(["Right hand", "Left hand"]) && everydayTune.Buttons.Contains("+ Add a part from a mod (extra arm)"));
-        fineTune.SetValue(parts, false);
         config.AdultContent = true;
 
         // A Lalafell: no adult part of Body at all.
         var member = game.Deformer.Find("Aria Vale")!;
         member.Runtime.NoAdult = true;
         var small = Look(main, "body-lalafell", new Vector2(470, 900));
-        var smallRows = Rows(main);
+        var smallRows = AllRows(main);
         Check("a Lalafell: one line instead of the role", small.NoAdultLine && !small.RoleCard && !small.Asked);
         Check($"...softness and the resting face, nothing for adults ({string.Join(", ", smallRows)})",
             smallRows.Contains("Softness") && smallRows.Contains("Resting face") && !smallRows.Contains("When moving") && !smallRows.Contains("While it goes on") && !smallRows.Contains("On thrusts"));
@@ -231,7 +245,7 @@ internal static partial class Shots
         string[] notTouch = ["Animation speed", "Moves with the body", "When moving", "How soft", "Softness", "Keeps on", "Resting face"];
         Check($"Touch has no speed, jiggle or face any more ({string.Join(", ", onTouch.Where(notTouch.Contains))})", !Array.Exists(notTouch, onTouch.Contains));
         main.Show(MainWindow.Tab.Intimate);
-        var onIntimate = Rows(main);
+        var onIntimate = AllRows(main);
         string[] notIntimate = ["Face", "Jiggle", "Climax face", "Mouth face", "While it goes on", "At the climax", "Face strength"];
         Check($"Intimate has no faces or jiggle any more ({string.Join(", ", onIntimate.Where(notIntimate.Contains))})", !Array.Exists(notIntimate, onIntimate.Contains));
         main.Show(MainWindow.Tab.Body);
@@ -244,7 +258,7 @@ internal static partial class Shots
         Check($"Settings, Help and fixes: back up and restore the user's own setup (\"{SettingsWindow.SetupCardSeen}\")", SettingsWindow.SetupCardSeen == "Aria Vale: Copy code, Paste code");
         settings.ShowSetupTools("Brio Two");
         Shoot("settings-tools-setup-advanced", settings, new Vector2(800, 1600));
-        Check($"...Back up and more opens the backup on that character, the Advanced part editor still closed (\"{SettingsWindow.SetupCardSeen}\")",
+        Check($"...Back up opens the backup on that character, the Advanced part editor still closed (\"{SettingsWindow.SetupCardSeen}\")",
             SettingsWindow.SetupCardSeen == "Brio Two: Copy code, Paste code");
         SettingsWindow.SetupCardSeenOn = false;
 

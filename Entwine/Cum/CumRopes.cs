@@ -74,13 +74,17 @@ internal sealed partial class CumSim
         public ulong Owner;
         public int Socket;
 
-        /// <summary> Who it counts as from, for who it may land on (an opening's own body for what comes out of it). </summary>
+        /// <summary> Who it counts as from, for who it may land on (an opening's own body for what comes out of it); and whose it was then (nobody for their own). </summary>
         public ulong Shooter;
+        public Givers Of;
 
         /// <summary> Where it comes out and which way, this frame; a pull-out rope's other end, the tip. </summary>
         public Vector3 From, Way, To, Launch;
 
         public double Born, Ends, DropAt;
+
+        /// <summary> The step it was moved in last, by the simulation's clock. </summary>
+        public double Flew;
 
         /// <summary> When its owner was last in the scene. </summary>
         public double Seen;
@@ -263,7 +267,7 @@ internal sealed partial class CumSim
     }
 
     /// <summary> The tip drips for a while after coming outside: a thin string with a bead growing at its end, snapping off every few seconds. </summary>
-    private void StartTipDrip(ulong shooter, int look, float stays, Vector3 tip, Vector3 way, ref CumRandom random)
+    private void StartTipDrip(ulong shooter, int look, float stays, Vector3 tip, Vector3 way, ref CumRandom random, in Givers of = default)
     {
         for (var k = 0; k < ropes.Length; k++)
         {
@@ -274,13 +278,13 @@ internal sealed partial class CumSim
             }
         }
 
-        var r = StartDrip(shooter, -1, look, stays, tip, way, random.Next(), 4f, 7f);
+        var r = StartDrip(shooter, -1, look, stays, tip, way, random.Next(), 4f, 7f, of);
         if (r >= 0)
             ropes[r].Ends = Now + random.Range(20f, 40f);
     }
 
     /// <summary> A drip hanging from a tip (<paramref name="socket"/> -1) or an opening, laid out the way out of it and down to begin with (not into the body). </summary>
-    private int StartDrip(ulong owner, int socket, int look, float stays, Vector3 from, Vector3 way, uint seed, float least, float most)
+    private int StartDrip(ulong owner, int socket, int look, float stays, Vector3 from, Vector3 way, uint seed, float least, float most, in Givers of = default)
     {
         var r = NewRope(look, 1, RopeKind.Drip);
         if (r < 0)
@@ -288,6 +292,7 @@ internal sealed partial class CumSim
 
         ref var rope = ref ropes[r];
         rope.Owner = rope.Shooter = owner;
+        rope.Of = of;
         rope.Socket = socket;
         rope.From = rope.Launch = from;
         rope.Count = 6;
@@ -306,7 +311,7 @@ internal sealed partial class CumSim
             p.Clear = true;
 
             // Skin right there (something under the opening): the rest starts bunched up on it, and draws out from there.
-            if (i > 0 && HitSkin(owner, true, points[r * RopePoints + i - 1].At, p.At, 0.004f, out _, out _, out _))
+            if (i > 0 && HitSkin(owner, of, true, points[r * RopePoints + i - 1].At, p.At, 0.004f, out _, out _, out _))
                 p.At = p.Prev = points[r * RopePoints + i - 1].At;
         }
 
@@ -387,7 +392,7 @@ internal sealed partial class CumSim
         ref var end = ref points[r * RopePoints + rope.Count - 1];
         var k = StartDrop(rope.Owner, rope.Look, rope.Stays, end.At, (end.At - end.Prev) / lastStep, MathF.Max(rope.Bead * 1.3f * (rope.Fine ? FineString : 1f), 0.0012f), 0f, true);
         if (k >= 0)
-            blobs[k].Clear = true;
+            (blobs[k].Clear, blobs[k].Of) = (true, rope.Of);
         EndRope(r);
     }
 
@@ -462,8 +467,9 @@ internal sealed partial class CumSim
             Break(r, cut);
     }
 
-    /// <summary> Breaks a rope in two before point "cut": each half goes on by itself, thin where it tore. A half of one point is gone. </summary>
-    private void Break(int r, int cut)
+    /// <summary> Breaks a rope in two before point "cut": each half goes on by itself, thin where it tore. A half of one point is gone.
+    /// Gives the rope that begins at that point now, -1 for none. </summary>
+    private int Break(int r, int cut)
     {
         Counts.Broke++;
         var first = r * RopePoints;
@@ -477,7 +483,7 @@ internal sealed partial class CumSim
         }
 
         if (!ropes[r].On)
-            return; // it was the oldest, and made room for its own half
+            return other; // it was the oldest, and made room for its own half
 
         // Without a rope for the other half, the longer one stays.
         var keepEnd = other < 0 && count - cut > cut;
@@ -499,10 +505,36 @@ internal sealed partial class CumSim
         if (ropes[r].Count < 2)
         {
             EndRope(r);
-            return;
+            return other;
         }
 
         points[first + (keepEnd ? 0 : cut - 1)].Radius *= TornThin;
+        return keepEnd ? r : other;
+    }
+
+    /// <summary> A point of a flying rope is gone (it met a face it may not go on): the rope goes on without it, in two where it was in the middle. </summary>
+    private void LosePoint(int r, int i)
+    {
+        if (i > 0 && i < ropes[r].Count - 1)
+        {
+            // Now it is the first of what broke off, which has still to land this step.
+            var broke = Break(r, i);
+            if (broke < 0)
+                return;
+
+            LosePoint(broke, 0);
+            if (broke != r && ropes[broke].On)
+                Land(broke);
+            return;
+        }
+
+        var first = r * RopePoints;
+        ref var rope = ref ropes[r];
+        if (i == 0)
+            Array.Copy(points, first + 1, points, first, rope.Count - 1);
+        points[first + --rope.Count] = default;
+        if (rope.Count < 2)
+            EndRope(r);
     }
 
     /// <summary> How thin a torn end is, as a share of what it was. </summary>
@@ -544,9 +576,12 @@ internal sealed partial class CumSim
         for (var r = 0; r < ropes.Length; r++)
         {
             ref var rope = ref ropes[r];
-            if (!rope.On)
+
+            // Also not one that broke off another in this step, which had moved by then.
+            if (!rope.On || rope.Flew == Now)
                 continue;
 
+            rope.Flew = Now;
             var first = r * RopePoints;
             var damp = (Now - rope.Born > 6.0 ? 0.95f : 0.995f) * (h / lastStep);
             for (var i = 0; i < rope.Count; i++)
@@ -613,7 +648,7 @@ internal sealed partial class CumSim
             var from = p.Checked;
             p.Checked = p.At;
             Counts.KeptOut++;
-            if (!HitSkin(rope.Shooter, p.Clear, from, p.At, 0.004f + p.Radius, out var b, out var point, out _) || !world.PointAt(b, point, out var at, out var n))
+            if (!HitSkin(rope.Shooter, rope.Of, p.Clear, from, p.At, 0.004f + p.Radius, out var b, out var point, out _) || !world.PointAt(b, point, out var at, out var n))
                 continue;
 
             var under = p.Radius + 0.0008f - Vector3.Dot(p.At - at, n);
@@ -708,8 +743,18 @@ internal sealed partial class CumSim
                 continue;
             }
 
-            if (HitSkin(rope.Shooter, p.Clear, p.Prev, p.At, 0.006f + p.Radius, out var b, out var point, out var hit))
+            if (HitSkin(rope.Shooter, rope.Of, p.Clear, p.Prev, p.At, 0.006f + p.Radius, out var b, out var point, out var hit))
             {
+                if (KeptBare(rope.Shooter, rope.Of, b, point))
+                {
+                    // The points after it are at other places now: looked at anew. With one left there is no rope.
+                    LosePoint(r, i);
+                    if (!rope.On)
+                        return;
+                    i = -1;
+                    continue;
+                }
+
                 PinPoint(r, i, b, point, hit);
                 continue;
             }
@@ -1069,7 +1114,7 @@ internal sealed partial class CumSim
         ref var end = ref points[first + rope.Count - 1];
         var k = StartDrop(rope.Shooter, rope.Look, rope.Stays, end.At, (end.At - end.Prev) / lastStep, MathF.Max(end.Radius * 1.2f, 0.0012f), 0f, true);
         if (k >= 0)
-            blobs[k].Clear = true;
+            (blobs[k].Clear, blobs[k].Of) = (true, rope.Of);
         rope.Count--;
         rope.DropAt = 0;
         if (rope.Count < 2)
@@ -1110,7 +1155,7 @@ internal sealed partial class CumSim
         ref var end = ref points[first + rope.Count - 1];
         var k = StartDrop(rope.Owner, rope.Look, rope.Stays, end.At, (end.At - end.Prev) / lastStep, rope.Bead * 1.3f * fine, 0f, true);
         if (k >= 0)
-            (blobs[k].Launch, blobs[k].ClearAfter) = (rope.From, OpeningClear);
+            (blobs[k].Launch, blobs[k].ClearAfter, blobs[k].Of) = (rope.From, OpeningClear, rope.Of);
         rope.Snaps++;
         Counts.Dripped++;
         if (rope.Snaps >= rope.SnapsMost || Now >= rope.Ends - ShrinkFor)
@@ -1164,19 +1209,19 @@ internal sealed partial class CumSim
             Note($"cum: pull-out rope snapped at {length * 100f:F1} cm after {after:F1} s{(torn ? ", torn off the tip; the rest hangs a moment" : string.Empty)}");
 
         // The giver's half hangs from the tip and drips; the opening's falls back onto the rim, now or once it has hung a moment.
-        var (look, stays, random, giver, tip, away) = (rope.Look, rope.Stays, rope.Random, rope.Giver, rope.To, Whole(rope.To - rope.From, -Vector3.UnitY));
+        var (look, stays, random, giver, of, tip, away) = (rope.Look, rope.Stays, rope.Random, rope.Giver, rope.Of, rope.To, Whole(rope.To - rope.From, -Vector3.UnitY));
         if (!torn)
         {
             var (owner, socket, thick, born) = (rope.Owner, rope.Socket, rope.Thick, rope.Born);
             EndRope(r);
             if (BodyIndex(giver) >= 0)
-                StartTipDrip(giver, look, stays, tip, away, ref random);
-            FallBack(owner, socket, look, stays, thick, born, ref random);
+                StartTipDrip(giver, look, stays, tip, away, ref random, of);
+            FallBack(owner, socket, look, stays, thick, born, ref random, of);
             return;
         }
 
         if (BodyIndex(giver) >= 0)
-            StartTipDrip(giver, look, stays, tip, away, ref random);
+            StartTipDrip(giver, look, stays, tip, away, ref random, of);
 
         // A new drip may have taken this rope's tube.
         if (!rope.On)
@@ -1224,13 +1269,13 @@ internal sealed partial class CumSim
         if (after < rope.Hold + PullHangs)
             return;
 
-        var (body, socket, look, stays, thick, born, random) = (rope.Owner, rope.Socket, rope.Look, rope.Stays, rope.Thick, rope.Born, rope.Random);
+        var (body, socket, look, stays, thick, born, random, of) = (rope.Owner, rope.Socket, rope.Look, rope.Stays, rope.Thick, rope.Born, rope.Random, rope.Of);
         EndRope(r);
-        FallBack(body, socket, look, stays, thick, born, ref random);
+        FallBack(body, socket, look, stays, thick, born, ref random, of);
     }
 
     /// <summary> The opening's half of a pull-out rope (ended) falls back onto the rim: two splats there. </summary>
-    private void FallBack(ulong body, int socket, byte look, float stays, float thick, double born, ref CumRandom random)
+    private void FallBack(ulong body, int socket, byte look, float stays, float thick, double born, ref CumRandom random, in Givers of)
     {
         Counts.LastPullFor = (float)(Now - born);
         var b = BodyIndex(body);
@@ -1240,7 +1285,7 @@ internal sealed partial class CumSim
         var side = Across(opening.Out);
         for (var k = 0; k < 2; k++)
             SplatOn(b, body, look, stays, opening.At + side * random.Range(-0.012f, 0.012f) - Vector3.UnitY * random.Range(0f, 0.01f), opening.Out,
-                (socket == Mouth ? LipSplat : PullRadius * 1.4f) * thick, socket, opening);
+                (socket == Mouth ? LipSplat : PullRadius * 1.4f) * thick, socket, opening, of);
     }
 
     // ---- drawing ------------------------------------------------------------------------------------------------------------------------------------------

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Entwine.Deform;
 using Entwine.Intimate;
+using Entwine.Pairing;
 using Entwine.Windows;
 
 namespace Entwine.Tests;
@@ -64,6 +65,9 @@ internal sealed class IntimateRun
     public float ChangeFor = 1.2f;
     private float changing;
 
+    /// <summary> How far the partner's cum may go on the user, and the user's on the partner, as the engine would hand it over. </summary>
+    public PairCum OnMe = PairCum.Anywhere, OnThem = PairCum.Anywhere;
+
     /// <summary> Every press on the row of sockets that was taken or was out of reach: what the bridge reports. </summary>
     public readonly List<(SocketPick Pick, PickResult Result)> Picks = new();
 
@@ -72,8 +76,8 @@ internal sealed class IntimateRun
 
     private readonly IntimateFlow theirs = new();
 
-    /// <summary> Every pick of how the climax ends that was taken: what the bridge reports. </summary>
-    public readonly List<(bool PullOut, FinishAim Aim)> Finishes = new();
+    /// <summary> Every pick of how the climax ends that was taken: what the bridge reports, a place only where one was pressed. </summary>
+    public readonly List<(bool PullOut, FinishAim? Aim)> Finishes = new();
 
     public IntimateRun() => IntimateBridge.Wire(View, State, Gate, () => Micros, Reached.Add, (pick, result) => Picks.Add((pick, result)), (pullOut, aim) => Finishes.Add((pullOut, aim)));
 
@@ -98,6 +102,7 @@ internal sealed class IntimateRun
             State.Paused = StandsOut && seen.Allowed;
             State.Step(seen, Gives, Micros, dt);
             FollowPick(dt);
+            State.KeepTo(OnMe, OnThem, Micros);
             if (Paired && State.Partner != null)
                 State.Hear(IntimateWire.Says.On, FromPartner(State.Share(Micros)), Micros, false, Micros);
             Fill();

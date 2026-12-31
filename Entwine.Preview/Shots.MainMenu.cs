@@ -39,7 +39,9 @@ internal static partial class Shots
         plainMain.Show(MainWindow.Tab.Body);
         RowsOf(plainMain, new Vector2(470, 760));
         Check("nothing opened with Edit: no Editing bar, Body is the user's own", MainWindow.WhoSeen.Length == 0);
-        Check($"nothing chosen: the six usual tabs, Overview first ({string.Join(", ", MainWindow.TabsSeen)})", MainWindow.TabsSeen.SequenceEqual(["Overview", "Touch", "Body", "Intimate", "Animations", "Companions"]));
+        Check($"nothing chosen: the seven usual tabs, Overview first and Pairs last ({string.Join(", ", MainWindow.TabsSeen)})", MainWindow.TabsSeen.SequenceEqual(["Overview", "Touch", "Body", "Intimate", "Animations", "Companions", "Pairs"]));
+        Shoot("main-menu-usual", plainMain, new Vector2(470, 660));
+        Shoot("main-menu-usual-430", plainMain, new Vector2(430, 660));
 
         var game = Populated();
         game.Config.DebugSetups = true;
@@ -64,12 +66,6 @@ internal static partial class Shots
         Check("the Editing bar stays on the Touch tab", MainWindow.WhoSeen == MainWindow.EditingTitle("Brio Two"));
         Shoot("main-who-other-touch", main, new Vector2(470, 900));
 
-        PickTab(main, MainWindow.Tab.Intimate);
-        var intimate = RowsOf(main, new Vector2(470, 1600)).Select(r => r.Label).ToList();
-        Check($"on Intimate it shows only Brio Two's body, not the user's mode, sounds or shortcuts ({string.Join(", ", intimate)})",
-            intimate.Contains("Body reacts") && !intimate.Contains("Intimate mode") && !intimate.Contains("Sounds"));
-        Shoot("main-who-other-intimate", main, new Vector2(470, 900));
-
         var doneAt = Vector2.Zero;
         using (var doneRig = new ToolsRig(main, new Vector2(520, 960), new Vector2(20, 20), new Vector2(470, 900), 1f, Palette.Entwine))
         {
@@ -80,9 +76,17 @@ internal static partial class Shots
         }
 
         Check($"Done goes back to the user's own on the same tab (Done at {doneAt.X:F0},{doneAt.Y:F0}; bar \"{MainWindow.WhoSeen}\")",
-            doneAt != Vector2.Zero && MainWindow.WhoSeen.Length == 0 && (string)editingOf.GetValue(main)! == string.Empty && (MainWindow.Tab)tabOf.GetValue(main)! == MainWindow.Tab.Intimate);
+            doneAt != Vector2.Zero && MainWindow.WhoSeen.Length == 0 && (string)editingOf.GetValue(main)! == string.Empty && (MainWindow.Tab)tabOf.GetValue(main)! == MainWindow.Tab.Touch);
+
+        // Intimate is about the user's own rounds: a click on it ends editing somebody else, as any other tab does.
+        main.ShowCharacter("Brio Two");
+        RowsOf(main, new Vector2(470, 760));
+        PickTab(main, MainWindow.Tab.Intimate);
+        var intimate = RowsOf(main, new Vector2(470, 760)).Select(r => r.Label).ToList();
+        Check($"on Intimate it is the user's own again ({string.Join(", ", intimate)})", intimate.Contains("Intimate mode") && (string)editingOf.GetValue(main)! == string.Empty);
 
         main.ShowCharacter("Brio Two");
+        RowsOf(main, new Vector2(470, 760));
         PickTab(main, MainWindow.Tab.Overview);
         RowsOf(main, new Vector2(470, 760));
         PickTab(main, MainWindow.Tab.Body);

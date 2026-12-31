@@ -119,6 +119,20 @@ internal static partial class PairingChecks
             aria.Command("intimate off");
             var over = two.Until(() => mira.Deformer.RoundsWatched == 0, 4000);
             Check($"solo: and it is over there when Aria ends it ({mira.Deformer.RoundsWatched} watched)", over);
+
+            // The pause sign on the menu of a round: there with a pair only, and one press ends the round on both screens.
+            aria.Command("intimate");
+            two.Until(() => state.Solo, 1000);
+            two.Live(300);
+            var alone = aria.Plugin.Intimate.View.MayPause;
+            two.Together();
+            var pal = two.Until(() => state.Partner != null && theirs.Active && aria.Plugin.Intimate.View.MayPause, 20000);
+            aria.Plugin.Intimate.View.PausePair!();
+            var here = !state.Active;
+            var left = two.Until(() => !state.Active && !theirs.Active && !aria.Plugin.Intimate.View.MayPause, 15000);
+            var link = (aria.Config.Links ?? []).Find(one => one.Name == "Mira Sol");
+            Check($"solo: the menu of a round with a pair has a pause ({pal}; alone {alone}): a press ends it here at once and there soon after ({here}, {left}), and the pair is paused (\"{aria.Plugin.Toasts.All.LastOrDefault()?.Title}\")",
+                pal && !alone && here && left && link != null && aria.Config.IsPaused(link) && aria.Plugin.Toasts.All.LastOrDefault()?.Title == "Mira is paused");
         }
         finally
         {

@@ -101,6 +101,42 @@ internal static partial class Shots
         scene.Service.Stop();
         scene.Run(1.5f);
 
+        // Resting after a climax inside: Outside takes it out, to where it waits, and a place picked there puts it back in to rest.
+        plays = scene.Click(AnimJoined);
+        view.PickSocket?.Invoke(Entwine.Intimate.IntimateBridge.IndexOf(SocketPick.Vagina));
+        scene.Run(4f);
+        view.Climax?.Invoke();
+        var rested = scene.Until(() => intimate.State.Now.Phase == IntimatePhase.After && layer.Rests, 2400) >= 0;
+        scene.Run(1.5f);
+        var deep = In();
+        view.PickSocket?.Invoke(Entwine.Intimate.IntimateBridge.IndexOf(SocketPick.Outside));
+        var (step, was) = (0f, scene.Hips(scene.Aria));
+        scene.Each = () => (step, was) = (MathF.Max(step, System.Numerics.Vector3.Distance(was, scene.Hips(scene.Aria))), scene.Hips(scene.Aria));
+        scene.Run(3f);
+        var (shut, breathes) = (In(), scene.Aria.Member.Runtime.Spent);
+        AnimCheck(FormattableString.Invariant($"outside: resting after a climax inside ({rested}, {deep * 100f:F1} cm in) Outside takes it out ({shut * 100f:F1} cm), and it stands there, still out of breath ({breathes}), without a leap ({step * 1000f:F0} mm in a frame)"),
+            plays && rested && deep > 0.01f && shut < 0.01f && layer.Paused && breathes && step < 0.03f && intimate.State is { Paused: true, Now.Phase: IntimatePhase.After });
+        view.PickSocket?.Invoke(Entwine.Intimate.IntimateBridge.IndexOf(SocketPick.Vagina));
+        scene.Run(3f);
+        var backIn = In();
+        var settles = scene.Until(() => layer.Rests, 1500);
+        AnimCheck(FormattableString.Invariant($"outside: and the place picked again it goes back in ({backIn * 100f:F1} cm after three seconds), slowly, and rests there {settles / 60f:F0} s later ({In() * 100f:F1} cm, {intimate.State.Now.Phase}; {step * 1000f:F0} mm in a frame)"),
+            backIn > 0.01f && settles >= 0 && In() > 0.01f && !layer.Paused && layer.Rests && intimate.State.Now.Phase == IntimatePhase.After && step < 0.03f);
+
+        // Out once more, and then Again: it waits outside until a place is picked.
+        view.PickSocket?.Invoke(Entwine.Intimate.IntimateBridge.IndexOf(SocketPick.Outside));
+        scene.Run(2f);
+        view.Again?.Invoke();
+        scene.Run(2f);
+        var waits = layer.Paused && intimate.State.Now.Phase == IntimatePhase.Flow && In() < 0.01f;
+        view.PickSocket?.Invoke(Entwine.Intimate.IntimateBridge.IndexOf(SocketPick.Vagina));
+        scene.Run(4f);
+        scene.Each = null;
+        AnimCheck(FormattableString.Invariant($"outside: Again with it out: it waits there ({waits}) until a place is picked, and then goes on ({In() * 100f:F1} cm in)"), waits && !layer.PausedOrStarts && !layer.Rests && In() > 0f);
+        intimate.Leave();
+        scene.Service.Stop();
+        scene.Run(1.5f);
+
         // Intimate mode off, or an everyday one: as it always was.
         scene.Game.Config.IntimateMode = false;
         plays = scene.Click(AnimJoined);

@@ -69,7 +69,7 @@ internal static class GuideMarks
     /// <summary> A place, as much of it as lies within what can be seen. </summary>
     public static void Clipped(string key, Vector2 min, Vector2 max, Vector2 seenMin, Vector2 seenMax)
     {
-        if (!Active)
+        if (!Active || Ui.Unseen)
             return;
 
         var from = Vector2.Max(min, seenMin);
@@ -179,6 +179,12 @@ internal sealed class GuideWindow : Window
             GuideMarks.ScrollTo("mine-body");
         }
 
+        void ShowHowYouPair()
+        {
+            showSettings(SettingsWindow.Page.Pairs);
+            GuideMarks.ScrollTo("pairs-switch");
+        }
+
         void ShowMenu()
         {
             showMain(MainWindow.Tab.Intimate);
@@ -198,19 +204,19 @@ internal sealed class GuideWindow : Window
                 ["main-switch"], () => showMain(MainWindow.Tab.Overview), () => One(new("Entwine is on", "Entwine is off", Config.Enabled))),
 
             new(Chapter.Core, FontAwesomeIcon.UserFriends, "Pair with a friend",
-                () => "Target your friend, then press Pair with their name on Overview. They press Accept.",
+                () => "Click your friend in the game. Overview then has a button to ask them to pair. They press Accept.",
                 ["overview-pair", "overview-paired"], () => showMain(MainWindow.Tab.Overview), PairedChecks,
                 "What you share is locked: only you two can read it."),
 
             new(Chapter.Core, FontAwesomeIcon.HandHoldingHeart, "Hold hands and hug",
-                () => "Once paired, stand close: you both show up on Overview by yourselves. Hands that come close take hold. Face each other for a hug. With Kiss on you kiss when you stand closer still. The switches for all three are here; From behind and Side by side are on the Touch tab.",
+                () => "Once paired, stand close: you both show up on Overview by yourselves. Hands that come close take hold. Face each other for a hug. With Kiss on you kiss when you stand closer still. The switches for all three are here; From behind and Side by side are under Hugs, on the Touch tab.",
                 ["overview-hold", "overview-hug"], () => showMain(MainWindow.Tab.Overview), HoldChecks,
                 "Their card says what is going on, and why when something does not."),
 
             new(Chapter.More, FontAwesomeIcon.HandSparkles, "Pet and hold",
                 PetText,
-                ["touch-keepon", "touch-acts"], ShowTouch, PetChecks,
-                "Only where the other person allows it. You pick yours under How close others may get, from Nobody to everywhere."),
+                ["touch-keepon"], ShowTouch, PetChecks,
+                "Only where the other person allows it. Places nobody may touch are picked here, and how close each person may come on Pairs."),
 
             new(Chapter.More, FontAwesomeIcon.Thumbtack, "A hold that stays",
                 () => "Switch on Holds stay on the Touch tab, then hold someone with the mouse: your hand, or your foot, stays when you let go, until you take it off. Its key, held as you let go, does it for one hold. It works on yourself too.",
@@ -219,7 +225,7 @@ internal sealed class GuideWindow : Window
 
             new(Chapter.More, FontAwesomeIcon.ShoePrints, "Hands and feet on things",
                 ThingText,
-                ["touch-acts"], ShowTouch, ThingChecks,
+                ["touch-things"], ShowTouch, ThingChecks,
                 "Walk away, turn round or leave the zone and it lets go."),
 
             new(Chapter.More, FontAwesomeIcon.Crosshairs, "Sync and Adjust",
@@ -228,14 +234,14 @@ internal sealed class GuideWindow : Window
                 ["overview-emotes"], () => showMain(MainWindow.Tab.Overview), null,
                 "Your pair sees the same, and your other pairs near can see where Adjust has you."),
 
-            new(Chapter.More, FontAwesomeIcon.Globe, "How far pairing goes",
-                () => "The bar on the Pairs page of the settings says who you pair with. By hand: only whom you ask yourself. Auto-ask also asks people your sync plugin syncs you with. "
-                      + "Everyone pairs you with whoever near you picked it too, without a question, for as long as you are near each other.",
-                ["pairs-switch"], () => showSettings(SettingsWindow.Page.Pairs), () => One(new("Pairing is on", "Pairing is off", Config.PairingEnabled)),
-                "With Everyone, see what you show as public. You can keep somebody away, or pair with them for real."),
+            new(Chapter.More, FontAwesomeIcon.Globe, "How you pair",
+                () => "The cog on Pairs opens How you pair. By asking: you ask them, or they ask you. Synced people too: also people your sync plugin syncs you with, and you both say yes once. "
+                      + "Anyone near too: also whoever near you picked it as well, without a question, until you part.",
+                ["pairs-switch"], ShowHowYouPair, () => One(new("Pairing is on", "Pairing is off", Config.PairingEnabled)),
+                "On Anyone near, see what you show as public. Keep away sends somebody off, and Ask to pair makes them a pair that stays."),
 
             new(Chapter.More, FontAwesomeIcon.Walking, "Companions",
-                () => "On Companions, press New for a character of your own. It follows you, holds your hand and sits where you sit. Click it in the list for its page; Edit body, under Body there, sets its body and touch.",
+                () => "On Companions, press New for a character of your own. It follows you, holds your hand and sits where you sit. Click it in the list for its page. The figure with a pen beside it, here and on Overview, sets its body and touch.",
                 ["companions-new", "companions-edit"], ShowCompanions, CompanionChecks,
                 "Your pairs see your companions. They work in GPose too."),
 
@@ -247,33 +253,33 @@ internal sealed class GuideWindow : Window
                 "Walk away or press Stop and it is over. The camera beside Stop shows you both from a good side. The button beside the search has its sounds and effects, both off at first, and whether it goes on while you walk."),
 
             new(Chapter.More, FontAwesomeIcon.Meteor, "A floating friend",
-                () => "Summon, under Floating friends on Companions, brings a little heart that floats round you. Click it for its page: Hand sends it to a hand that is free. New adds more, three at the most. "
+                () => "Summon, under Floating friends on Companions, brings a little heart that floats round you. Click it for its page: Where sends it to a hand that is free. New adds more, three at the most. "
                       + "Under Model, Your own takes an .obj file of yours.",
                 ["friend-summon"], ShowFriend, FriendChecks,
                 "Only you see it. It needs Penumbra."),
 
             new(Chapter.More, FontAwesomeIcon.Bars, "Make it yours",
-                () => "Body sets how your character jiggles, the face it keeps and how fast its emotes play. Settings, General, Main window tabs picks the tabs: one you switch off is a page of the settings instead.",
+                () => "Body has a tile for each thing about your character: how it jiggles, the face it keeps, how fast its emotes play. Click one for its page. Settings, General, Main window tabs picks the tabs: one you switch off is a page of the settings instead.",
                 ["mine-body"], ShowBody, null,
-                "Looking for something? The search box in the settings shows where it is. Settings, Keys has every key Entwine uses."),
+                "Looking for something? The magnifier at the top of the main window finds every setting. Settings, Keys has every key Entwine uses."),
 
             new(Chapter.Adult, FontAwesomeIcon.PepperHot, "Adult content",
                 AdultText,
                 ["adult-switch"], () => showSettings(SettingsWindow.Page.General), () => One(new("Adult content is on", "Adult content is off", Config.AdultContent)),
-                "Nothing adult is sent to your pairs while it is off, and you see nothing of theirs. People from Everyone get none of it, unless you both switch that on."),
+                "Nothing adult is sent to your pairs while it is off, and you see nothing of theirs. People you just met get none of it, unless you both switch that on."),
 
             new(Chapter.Adult, FontAwesomeIcon.PuzzlePiece, "What do you do?",
                 () => "On Body, pick what you are. Giver goes into others, Receiver takes them in, Both does both, Just touch is hands only. One is picked for your body: press Done if it fits. "
                       + "Then stand close, face each other and play a looping emote. Parts find each other by themselves.",
                 ["mine-parts"], () => showMain(MainWindow.Tab.Body), PartsChecks,
-                "Fine-tune, under it, changes single parts."),
+                "My parts, under it, switches single parts on and off."),
 
             new(Chapter.Adult, FontAwesomeIcon.Fire, "The intimate menu",
                 () => "It opens by itself once something goes in, or on your own with Start. Click its bar to set the pace for you both. Climax brings you there together, "
                       + "and Pull out does too, but comes out just before. The row under it says who is where: click a place to go there, or to send a floating friend. "
                       + "Stay keeps you in place, so a key does not walk you out of it; it is on from the start, and keeping at it sets you free. The cross ends the round; it asks once first.",
                 ["intimate-mode", "menu-climax", "menu-into", "menu-stay", "menu-end"], ShowMenu, MenuChecks,
-                "Your pair shares the pace and the climax, and your other pairs near see and hear it too, with adult content on. Also when you are on your own. Want to see cum? Switch it on in its card on the Intimate tab. It needs Penumbra."),
+                "Your pair shares the pace and the climax, and your other pairs near see and hear it too, with adult content on. Also when you are on your own. Want to see cum? Switch it on, on the Intimate tab. It needs Penumbra."),
         ];
 
         firstMore = Array.FindIndex(steps, s => s.Part == Chapter.More);

@@ -167,6 +167,7 @@ internal static partial class AnimsPlayTests
         Standing(t);
         OpensForOne(t);
         LetsGoOfOne(t);
+        Walking(t);
         Costs(t);
     }
 

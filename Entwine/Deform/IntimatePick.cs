@@ -23,18 +23,24 @@ internal sealed class IntimatePick
     public SocketPick Pick { get; private set; }
 
     /// <summary> How the climax ends: inside, or pulled out as soon as either of the two wants that. Each takes back only their own word, so nobody's "pull out" is undone by the other. </summary>
-    public bool Out => OutMine || OutTheirs;
+    public bool Out => OutMine || OutTheirs || Ruled;
     public bool OutMine { get; private set; }
     public bool OutTheirs { get; private set; }
 
+    /// <summary> Whoever it would go into wants none inside (IntimateState.KeepTo): pulled out for as long as that holds, whatever either of the two picks. </summary>
+    public bool Ruled { get; set; }
+
     /// <summary> Where a pull-out is aimed: here the newer pick counts. </summary>
     public FinishAim Aim { get; private set; }
+
+    /// <summary> Nobody picked that place: the rule put it there instead of one that may not be (IntimateState.KeepTo). </summary>
+    public bool AimRuled { get; private set; }
 
     /// <summary> The number of the last pick, the user's own or the partner's: 0 while nothing was ever picked. </summary>
     public ushort Rev { get; private set; }
 
     /// <summary> Nothing picked, as when intimate mode begins or ends. </summary>
-    public void Reset() => (Pick, OutMine, OutTheirs, Aim, Rev) = (SocketPick.None, false, false, FinishAim.Auto, 0);
+    public void Reset() => (Pick, OutMine, OutTheirs, Ruled, Aim, AimRuled, Rev) = (SocketPick.None, false, false, false, FinishAim.Auto, false, 0);
 
     /// <summary> The user picked. </summary>
     public void Set(SocketPick pick)
@@ -43,10 +49,10 @@ internal sealed class IntimatePick
         Count();
     }
 
-    /// <summary> The user picked how the climax ends. </summary>
-    public void SetFinish(bool pullOut, FinishAim aim)
+    /// <summary> The user picked how the climax ends; "ruled": the place is the rule's. </summary>
+    public void SetFinish(bool pullOut, FinishAim aim, bool ruled = false)
     {
-        (OutMine, Aim) = (pullOut, aim);
+        (OutMine, AimRuled, Aim) = (pullOut, ruled || (AimRuled && aim == Aim), aim);
         Count();
     }
 
@@ -74,7 +80,7 @@ internal sealed class IntimatePick
         if (!take)
             return turned;
 
-        (Pick, Aim, Rev) = (pick, aim, rev);
+        (Pick, AimRuled, Aim, Rev) = (pick, AimRuled && aim == Aim, aim, rev);
         return !same || turned;
     }
 }

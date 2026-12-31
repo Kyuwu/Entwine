@@ -113,6 +113,17 @@ internal static partial class AnimsPairTests
         public bool Each;
         public bool? Says;
 
+        /// <summary> What this one's user picked for their pairs, as on the page for that; that they press the tick with a yes;
+        /// that they are at something else; and how often the pairs were kept. </summary>
+        public readonly Dictionary<string, PairRule> Picked = new(StringComparer.Ordinal);
+        public bool Ticks, Busy;
+        public int Kept;
+
+        /// <summary> When one that begins by itself came up, by the clock of the test, and their titles. </summary>
+        public readonly List<long> StartsAt = [];
+        public readonly List<string> Starts = [];
+        private ushort starting;
+
         /// <summary> The tab's own speed, how far the animation is on this screen, and which one that is. </summary>
         public float Wish = 1f;
         public double Clock;
@@ -130,7 +141,7 @@ internal static partial class AnimsPairTests
 
         /// <summary> Something was laid on this screen that its user never said yes to, nor asked for. </summary>
         public readonly List<string> Uncalled = [];
-        private readonly HashSet<ushort> own = [], adults = [];
+        private readonly HashSet<ushort> own = [], adults = [], forGood = [];
         private bool said, saidAdult;
 
         public Screen(Stage stage, string me, long ahead, long wall, Func<ushort>? first)
@@ -147,9 +158,37 @@ internal static partial class AnimsPairTests
         {
             Live = new PairLive(Line, () => Now, () => stage.Now + Wall);
             Boxes = new AnimBoxes(Line, () => Now);
-            Anims = new AnimSession(() => Now, first);
+            Anims = Session(first);
             (Plays, shown, Off) = (0, 0, false);
         }
+
+        /// <summary> As PairRules has it, which needs the plugin's settings: "animtwice" looks at the two together. </summary>
+        private PairRule RuleFor(PairLink link) => Picked.GetValueOrDefault(link.Identity) ?? new PairRule();
+
+        /// <summary> The user picks something for a pair. </summary>
+        public void Pick(string who, Action<PairRule> how)
+        {
+            var next = Picked.GetValueOrDefault(who)?.Copy() ?? new PairRule { Identity = who, Own = true };
+            how(next);
+            Picked[who] = next;
+        }
+
+        /// <summary> The rules as pairing has them made, by what is picked. </summary>
+        public AnimSession Session(Func<ushort>? first) => new(() => Now, first)
+        {
+            Plays = (link, yes) => RuleFor(link) switch
+            {
+                { NoPlays: true } => PairPlays.Never,
+                { Close: var close } => link.Light || close == PairClose.HandsOff || yes <= PairPlays.Ask ? PairPlays.Ask : close < PairClose.All ? PairPlays.Everyday : yes,
+            },
+            Grown = link => RuleFor(link).Close == PairClose.All,
+            Picks = (link, yes) => (link.Yes, link.AsksAgain, Kept) = (yes, false, Kept + 1),
+            AsksAgain = (link, again) => (link.AsksAgain, Kept) = (again, Kept + 1),
+            Paused = link => RuleFor(link).PausedUntil != 0,
+        };
+
+        /// <summary> The pair of this one's that goes by this name. </summary>
+        public PairLink Link(string who) => Links.First(link => link.Identity == who);
 
         public AnimPal Pal(string who) => new(who, who.Split('@')[0], 200 + who.Length, (ulong)who.Length);
 
@@ -158,6 +197,9 @@ internal static partial class AnimsPairTests
 
         /// <summary> 1.9.2: it says and hears that, but nothing of the one whose spot it is. </summary>
         public bool BeforeHost;
+
+        /// <summary> 1.10.0: it takes the usual boxes only. </summary>
+        public bool BeforeLong;
 
         public bool Ask(string who, AnimParcel parcel, LineUpOffset apart = default)
         {
@@ -179,8 +221,11 @@ internal static partial class AnimsPairTests
             var seen = Links.Where(l => Sight.Contains(l.Identity)).ToList();
             if (BeforeHost || BeforeApart)
                 Live.Knows = ToolsWire.ThisBuild & ~ToolsWire.Knows.Movers;
+            if (BeforeLong)
+                Live.Knows = ToolsWire.ThisBuild & ~ToolsWire.Knows.Longs;
             Live.Update(Me, Device, seen, seen, [Me, .. Sight]);
-            Anims.See(Me, Device, Links, seen.Select(l => Pal(l.Identity)).ToList(), Older.ToDictionary(who => who, _ => AnimSession.Older));
+            Anims.See(Me, Device, Links, seen.Select(l => Pal(l.Identity)).ToList(), Older.ToDictionary(who => who, _ => AnimSession.Older),
+                Sight.Where(who => Live.KnowsOf(who)?.HasFlag(ToolsWire.Knows.Longs) != false && !stage.All.First(s => s.Me == who).BeforeLong).ToHashSet());
         }
 
         /// <summary> One frame: first the tab and the bodies, then pairing, then the rounds with the mailbox. </summary>
@@ -228,6 +273,8 @@ internal static partial class AnimsPairTests
                 (Plays, said, saidAdult) = (0, false, false);
             else if (own.Contains(on.Number))
                 (said, saidAdult) = (true, saidAdult || on.Parcel.Adult);
+            else if (forGood.Contains(on.Number))
+                (said, saidAdult) = (true, saidAdult || adults.Contains(on.Number));
         }
 
         private void Act(double seconds)
@@ -241,7 +288,22 @@ internal static partial class AnimsPairTests
                 {
                     if (CallsAdult || question.Parcel.Adult)
                         adults.Add(question.Number);
-                    Anims.Judge(question, May, CallsAdult, Each);
+                    Anims.Judge(question, May, CallsAdult, Each, Busy);
+                }
+                else if (question.Starts)
+                {
+                    if (starting != question.Number)
+                    {
+                        starting = question.Number;
+                        StartsAt.Add(stage.Now);
+                        Starts.Add(question.Parcel.Title);
+                    }
+
+                    // The user's yes for good, once they had their time to stop it.
+                    if (stage.Now - StartsAt[^1] >= 2900)
+                        forGood.Add(question.Number);
+                    if (Busy)
+                        Anims.AskFirst(question);
                 }
                 else
                 {
@@ -255,7 +317,7 @@ internal static partial class AnimsPairTests
                     {
                         if (answer)
                             (said, saidAdult) = (true, saidAdult || adults.Contains(question.Number));
-                        Anims.Answer(question, answer);
+                        Anims.Answer(question, answer, Ticks && Anims.MayAlways(question));
                     }
                 }
             }
@@ -339,10 +401,10 @@ internal static partial class AnimsPairTests
         /// <summary> How far the two screens are apart, in seconds. </summary>
         public double Apart => Math.Abs(A.Clock - M.Clock - (A.At - M.At) / 1000.0 * A.Anims.Beat.Speed);
 
-        /// <summary> What lies in the boxes of whoever sends, as the other one opens it: how many bytes in each. </summary>
+        /// <summary> What lies in the boxes of whoever sends, as the other one opens it: how many bytes in each of the usual ones, and in those behind them that were ever used. </summary>
         public int[] Lies(string sender, byte[] secret)
-            => Enumerable.Range(0, AnimParcel.MostBoxes).Select(i => PairCrypto.AnimAddress(secret, sender, i)).Select(at => Box.Peek(MailKind.Box, at) is { } blob
-                && PairCrypto.TryOpenAnim(secret, sender, at, blob, out var piece) ? piece.Length : -1).ToArray();
+            => Enumerable.Range(0, AnimParcel.MostBoxes).Select(i => PairCrypto.AnimAddress(secret, sender, AnimParcel.Slot(i))).Select(at => Box.Peek(MailKind.Box, at) is { } blob
+                && PairCrypto.TryOpenAnim(secret, sender, at, blob, out var piece) ? piece.Length : -1).Where((size, i) => i < AnimParcel.UsualBoxes || size >= 0).ToArray();
     }
 
     private static PairLink Pair(string identity, byte[] secret) => new() { Identity = identity, Name = identity.Split('@')[0], World = "World", Secret = Convert.ToBase64String(secret) };

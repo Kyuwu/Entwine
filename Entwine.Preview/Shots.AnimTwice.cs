@@ -274,7 +274,7 @@ internal static partial class Shots
         public int Lies(Computer with, MemoryMailbox box)
         {
             var secret = Game.Config.Links!.First(l => l.Identity == with.Game.Identity).SecretBytes()!;
-            return Enumerable.Range(0, AnimParcel.MostBoxes).Sum(i => box.Peek(MailKind.Box, PairCrypto.AnimAddress(secret, Game.Identity, i)) is { } lies ? lies.Length - 29 : 0);
+            return Enumerable.Range(0, AnimParcel.MostBoxes).Select(AnimParcel.Slot).Sum(i => box.Peek(MailKind.Box, PairCrypto.AnimAddress(secret, Game.Identity, i)) is { } lies ? lies.Length - 29 : 0);
         }
 
         public void Dispose()

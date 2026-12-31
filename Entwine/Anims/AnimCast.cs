@@ -242,7 +242,7 @@ internal static class AnimCast
 
     /// <summary> An animation as it is sent to a pair: both movements, as exact as fits, with tail and skirt where there is room.
     /// Null when it cannot be sent, with why in a few words. "mine" is the part of the user, who asks. </summary>
-    public static AnimParcel? Pack(AnimLibrary library, AnimTile tile, int[] races, int mine, Func<int, ClipBody?> bodyOf, out string why, CancellationToken cancel = default)
+    public static AnimParcel? Pack(AnimLibrary library, AnimTile tile, int[] races, int mine, Func<int, ClipBody?> bodyOf, out string why, CancellationToken cancel = default, bool longer = true)
     {
         var choice = library.ChoiceOf(tile, (races[0], races[1]));
         var (make, files) = library.FilesFor(tile, races, choice);
@@ -278,6 +278,9 @@ internal static class AnimCast
         BoneMotion?[] into = [null, null];
         Func<string, bool>? names = library.InGame;
         var said = string.Empty;
+
+        // What does not go into the usual boxes may take all there are, and is kept for that when it was tried.
+        var (most, over) = (AnimParcel.UsualBytes, (AnimParcel?)null);
         try
         {
             // First the movements, as fine as they go in; what comes with them goes before not being sent at all.
@@ -311,10 +314,10 @@ internal static class AnimCast
                 return whole;
 
             var takes = into.Sum(way => way?.Write().Length ?? 0) + MostWithThem;
-            if (whole.Bytes.Length + takes > AnimParcel.MostBytes)
+            if (whole.Bytes.Length + takes > most)
             {
                 // The size goes about as a power of the step: the step that would do, and only that one is tried.
-                var enough = Nears[step] * MathF.Pow((float)whole.Bytes.Length / Math.Max(AnimParcel.MostBytes - takes, 1), 1.6f);
+                var enough = Nears[step] * MathF.Pow((float)whole.Bytes.Length / Math.Max(most - takes, 1), 1.6f);
                 step = Math.Max(Array.FindIndex(Nears, near => near >= enough), step + 1);
                 if (enough > Nears[CoarsestHanging] || step > CoarsestHanging)
                     return whole;
@@ -340,7 +343,15 @@ internal static class AnimCast
                 said = "a movement that moves no whole body, or lasts too long";
             if (finest == 0 || best != null)
                 return best;
+            var finer = over;
             var (coarsest, found) = Try(Nears.Length - 1, false);
+            if (found == null && over != null)
+            {
+                (most, found) = (AnimParcel.MostBytes, over);
+                if (finer != null)
+                    return finer;
+            }
+
             if (found == null)
             {
                 said = AnimTogether.TooLong;
@@ -349,11 +360,11 @@ internal static class AnimCast
 
             // Then the finest that goes in, with the tail and the skirt when they do at their coarsest. How large it is at the two ends says where to look, for the size goes about as a power of the step.
             var (low, high, hanging) = (-1, Nears.Length - 1, false);
-            if (Size(Nears[CoarsestHanging]) < 1.15 * AnimParcel.MostBytes && Try(CoarsestHanging, true) is (var size, { } all))
+            if (Size(Nears[CoarsestHanging]) < 1.15 * most && Try(CoarsestHanging, true) is (var size, { } all))
                 (found, coarsest, low, high, hanging) = (all, size, 0, CoarsestHanging, true);
             while (high - low > 1)
             {
-                var near = Math.Clamp(Array.FindIndex(Nears, n => Size(n) <= AnimParcel.MostBytes), low + 1, high - 1);
+                var near = Math.Clamp(Array.FindIndex(Nears, n => Size(n) <= most), low + 1, high - 1);
                 var (much, made) = Try(near, hanging);
                 if (made != null)
                     (found, coarsest, high) = (made, much, near);
@@ -382,7 +393,8 @@ internal static class AnimCast
 
             var parcel = AnimParcel.Make(tile.Anim.Title, tile.Adult, opening, firstGives, opposite, mine, first, second, out var size, unsaid: tile.Adult && !AnimParts.NamesSay(tile),
                 into[0], into[1], names);
-            return (size, parcel);
+            over = longer ? parcel : null;
+            return (size, size <= most ? parcel : null);
         }
     }
 }

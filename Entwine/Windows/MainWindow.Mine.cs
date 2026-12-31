@@ -6,7 +6,8 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary> The Body tab: what the character the user is playing does and its parts, its jiggle, face and speed, and one line on who gets them; or, opened with Edit, those of a companion or a character set up by hand. </summary>
+/// <summary> The Body tab: what the user's character does and a tile for everything about its body;
+/// or, opened with Edit, those of a companion or a character set up by hand. </summary>
 internal sealed partial class MainWindow
 {
     private void DrawBodyTab()
@@ -51,21 +52,27 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary> The Intimate tab: intimate mode with what it is doing and the way to its menu, cum, the sounds, and one More with the rest (the pace and the climax, each sound, what the user's own body does). With another character opened with Edit, only what its body does. </summary>
+    /// <summary> The Intimate tab: intimate mode, a tile for cum, the sounds, the pace and the menu, and the page behind each.
+    /// It is about the user's own rounds only: opening it ends editing someone else. </summary>
     private void DrawIntimateTab()
     {
-        var deformer = plugin.Deformer;
         var name = Plugin.ObjectTable.LocalPlayer?.Name.TextValue is { Length: > 0 } own ? own : null;
-        lock (deformer.Gate)
-        {
-            if (DrawWho(name, out var theirOwn) is { } other)
-            {
-                if (!theirOwn)
-                    parts.DrawIntimate(other, mine: false);
-                return;
-            }
-        }
+        intimate.Follow();
+        if (intimate.Pages.Shows(Topic.Home))
+            DrawIntimateHome(name);
+        intimate.DrawPages(parts, name);
+        if (!intimate.Pages.BeginNext(out var next))
+            return;
 
+        if (next == Topic.Home)
+            DrawIntimateHome(name);
+        else
+            intimate.DrawPage(next, parts, name);
+        intimate.Pages.EndNext();
+    }
+
+    private void DrawIntimateHome(string? name)
+    {
         var (why, reason) = NearestWhy();
         var fix = Together.FixedByMyRole(reason) ? "Change mine" : reason == WhyNotIn.NotWithThem ? "Change" : null;
         if (intimate.DrawMode(why, fix, reason == WhyNotIn.NotWithThem ? "Who your hands and parts work with: on General." : "What you do: on Body."))
@@ -76,13 +83,7 @@ internal sealed partial class MainWindow
                 GoTo(Tab.Body);
         }
 
-        intimate.DrawCum();
-        intimate.DrawSounds();
-        lock (deformer.Gate)
-        {
-            if (intimate.DrawMore(parts, name) && name != null)
-                parts.DrawIntimate(name);
-        }
+        intimate.DrawTiles(parts, name);
     }
 
     /// <summary> What the user's own body has for adults, for /entwine role and its keys. Call with the scene's lock held. </summary>
@@ -132,7 +133,7 @@ internal sealed partial class MainWindow
         ImGui.TextColored(Theme.Muted, stuck ? "Your last change is not sent yet." : "Not shared with anyone");
         var label = stuck ? "Pairs" : "Set up";
         ImGui.SameLine(right - Ui.ButtonWidth(label));
-        if (Ui.Button(label, tooltip: stuck ? "Who gets your setup, and whether the pairing server can be reached." : "Pair with a friend in Entwine. A sync plugin that supports Entwine shares it by itself."))
+        if (Ui.Button(label, tooltip: stuck ? "Opens Pairs. The top there says whether the Entwine server answers." : "Ask a friend to pair. A sync plugin that knows Entwine shares it by itself."))
             plugin.OpenSettings(SettingsWindow.Page.Pairs);
 
         Ui.EndCard();

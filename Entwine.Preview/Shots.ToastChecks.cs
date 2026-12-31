@@ -338,12 +338,12 @@ internal static partial class Shots
             }
 
             var (sends, asked) = (Auto(nym, "Nym Tavi"), Auto(aria, "Aria Vale"));
-            check("auto-pair: the one who sends the request is asked whether to, with Send request and No",
-                sends is { Title: "Auto-pair", Message: "Nym Tavi (synced through Lightless) also uses Entwine. Send them a pair request?", RanOut: not null }
-                && sends.Actions.Select(action => action.Label).SequenceEqual(["Send request", "No"]));
-            check("auto-pair: the one who gets it is told who wants to pair, with Accept and Decline",
-                asked is { Title: "Pair request", Message: "Aria Vale (synced through Lightless) wants to pair with you in Entwine.", RanOut: not null }
-                && asked.Actions.Select(action => action.Label).SequenceEqual(["Accept", "Decline"]));
+            check("auto-pair: the one who sends the request is asked whether to, with Ask to pair and Keep away",
+                sends is { Title: "Ask Nym to pair?", Message: "Nym Tavi (synced through Lightless) has Entwine too. Without an answer they are kept away.", RanOut: not null }
+                && sends.Actions.Select(action => action.Label).SequenceEqual(["Ask to pair", "Keep away"]));
+            check("auto-pair: the one who gets it is told who wants to pair, with Accept and Keep away",
+                asked is { Title: "Pair request", Message: "Aria Vale (synced through Lightless) wants to pair with you in Entwine. Without an answer they are kept away.", RanOut: not null }
+                && asked.Actions.Select(action => action.Label).SequenceEqual(["Accept", "Keep away"]));
         }
         finally
         {

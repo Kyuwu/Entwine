@@ -123,10 +123,22 @@ internal static partial class Shots
             Page($"main window, {MainMenu.Label((MainItem)tab)}", main, mainSize, "main", mainMouse);
         }
 
-        foreach (var tab in new[] { MainWindow.Tab.Touch, MainWindow.Tab.Body, MainWindow.Tab.Intimate })
+        foreach (var (tab, topic) in TopicPlaces)
+        {
+            if (topic == Topic.Home)
+                continue;
+            ShowTopic(main, tab, topic);
+            Page($"main window, {topic}", main, mainSize, "main", mainMouse);
+        }
+
+        foreach (var tab in new[] { MainWindow.Tab.Touch, MainWindow.Tab.Body })
             Page($"main window on someone else, {MainMenu.Label((MainItem)tab)}", Editing(game.Plugin, "Brio Two", tab), mainSize, "main", mainMouse);
 
-        Page("main window, Companions", CompanionsTab(companions), mainSize, "main", mainMouse);
+        Page("main window, Companions, the list", CompanionsTab(companions), mainSize, "main", mainMouse);
+        Page("main window, Companions, a page", CompanionsTab(companions, companions.Config.Companions![0]), mainSize, "main", mainMouse);
+        var friendPage = CompanionsTab(companions);
+        friendPage.ShowFriend(0);
+        Page("main window, Companions, a floating friend", friendPage, mainSize, "main", mainMouse);
         var wide = new Vector2(900, 420);
         Page("main window, Companions wide, the list", CompanionsTab(companions), wide, "companions-list", new Vector2(150, 330));
         Page("main window, Companions wide, the one picked", CompanionsTab(companions), wide, "companions-details", new Vector2(700, 330));
@@ -139,6 +151,11 @@ internal static partial class Shots
             SetPage(settings, page, "Aria Vale");
             Page($"settings, {page}", settings, settingsSize, "settings", settingsMouse);
         }
+
+        var rest = new SettingsWindow(game.Plugin);
+        SetPage(rest, SettingsWindow.Page.Pairs, "Aria Vale");
+        rest.ShowPerson(string.Empty, string.Empty);
+        Page("settings, Pairs with the page of everyone else", rest, settingsSize, "settings", settingsMouse);
 
         var others = new SettingsWindow(game.Plugin);
         others.ShowSetupTools("Brio Two");

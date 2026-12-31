@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using Entwine.Clothes;
 using Entwine.Deform;
 
 namespace Entwine.Pairing;
@@ -12,6 +13,9 @@ namespace Entwine.Pairing;
 /// <summary> Something the user's own hand does, as it goes out to pairs: a pet, or a hold as it begins. That its place is one for <paramref name="Adult"/>s is not sent, only noted (<see cref="BoxNote"/>). </summary>
 internal readonly record struct LiveOut(int Local, bool Right, ActKind Kind, string Target, string Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Watched, int Strokes = 0, bool Foot = false,
     bool Adult = false);
+
+/// <summary> A pair's pull at the user's clothes; or, with an answer, what they say to the user's pull of that number. </summary>
+internal readonly record struct PullIn(string From, byte Number, Piece Piece, bool Off, PullAnswer Answer);
 
 /// <summary> Something a pair's hand does, as it came in: a pet, a slap or a hold. </summary>
 internal readonly record struct LiveIn(string From, int Serial, bool Right, ActKind Kind, string Target, uint Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Ended, int Strokes = 0, bool Foot = false);
@@ -31,6 +35,9 @@ internal readonly record struct RoundIn(string From, IntimateWire.Says Says, Int
 
 /// <summary> What a pair said of where Adjust draws their own body with somebody else. <paramref name="With"/>: who that is, of those in sight; empty for nobody known here. </summary>
 internal readonly record struct SpotIn(string From, SpotSaid Said, string With, int Age);
+
+/// <summary> What a pair said that their own body holds; <paramref name="Age"/>: how long ago, in milliseconds. </summary>
+internal readonly record struct HeldIn(string From, Cum.HeldSaid Said, int Age);
 
 internal readonly record struct CumIn(string From, Cum.CumNews News, int Age, bool Shot, bool Clean);
 
@@ -161,11 +168,20 @@ internal sealed class PairLive
 
         public bool CumNews;
 
+        /// <summary> The user pulled at their clothes, or answers a pull of theirs. </summary>
+        public bool PullNews;
+
         /// <summary> Something of the user's round with somebody else changed, for this one who watches. </summary>
         public bool RoundNews;
 
         /// <summary> Where Adjust draws the user with somebody else changed, for this one who watches. </summary>
         public bool SpotNews;
+
+        /// <summary> What the user holds changed, or this one came in sight; and the last box had no room for it. </summary>
+        public bool HeldNews, HeldLeft;
+
+        /// <summary> What the box made last says of it: nothing at all, that they hold something, or that it is over. </summary>
+        public HeldWord HeldSays;
 
         public bool LineUpSays, LineUpNews;
         public LineUpShared LineUpSaid;
@@ -219,10 +235,21 @@ internal sealed class PairLive
         public uint SpotTag;
         public long SpotAge, SpotSeenAt;
 
+        public bool HeldHas;
+        public Cum.HeldSaid Held;
+        public long HeldAge, HeldSeenAt;
+
         public bool CumHas, CumCleansKnown;
         public Cum.CumNews CumHeard;
         public long CumAge, CumSeenAt;
         public byte CumSerialTaken, CumCleansTaken;
+
+        /// <summary> The last pull and answer read, when, and which were handed on already. </summary>
+        public bool PullHas;
+        public PullSaid Pull;
+        public long PullAge, PullSeenAt;
+        public byte PullTaken, PullAnswerTaken;
+        public PullAnswer PullAnswered;
 
         /// <summary> A newer box came in since the last look, with what it said of an animation and when the mailbox got it. </summary>
         public bool AnimNew;
@@ -290,6 +317,9 @@ internal sealed class PairLive
 
     private readonly List<(string Pair, bool Went)> pressesSettled = new();
 
+    /// <summary> The user's last pull at each pair's clothes, and the last answer to one of theirs. </summary>
+    private readonly Dictionary<string, (byte Number, Piece Piece, bool Off, long At, byte Answers, PullAnswer Answer, long AnsweredAt)> pullsOut = new(StringComparer.Ordinal);
+
     private readonly Dictionary<string, ToolsWire.Knows> knowsHeard = new(StringComparer.Ordinal);
 
     /// <summary> What the user's boxes say this Entwine knows: all of it, but for what a switch of the user's has off (<see cref="ToolsWire.Knows.Pauses"/>). Set on the game's main thread. </summary>
@@ -321,6 +351,23 @@ internal sealed class PairLive
     private string spotWith = string.Empty;
     private SpotSaid spotSaid;
     private long spotChangedAt = LongAgo;
+
+    private enum HeldWord : byte
+    {
+        None,
+        Holds,
+        Over,
+    }
+
+    /// <summary> Who is told what the user holds, what that is, whether it is anything, and when that last changed. "Knows": who has a box that says so, and is still to hear that it is over. </summary>
+    private readonly HashSet<string> heldTo = new(StringComparer.Ordinal), heldKnows = new(StringComparer.Ordinal);
+    private Cum.HeldSaid heldSaid;
+    private bool heldOn;
+    private long heldChangedAt = LongAgo;
+
+    /// <summary> With nothing new, what the user holds is said again this often: it goes on by itself there meanwhile, and is only forgotten after <see cref="HeldFresh"/>. </summary>
+    public static TimeSpan HeldEvery { get; set; } = TimeSpan.FromSeconds(20);
+    public static TimeSpan HeldFresh { get; set; } = TimeSpan.FromSeconds(Cum.CumHeld.ForgetAfter);
 
     /// <summary> After it ended, the word that it did stays in the boxes of those who watched for this long: two of their boxes at the least. </summary>
     private static readonly TimeSpan SpotLastKept = TimeSpan.FromSeconds(6);
@@ -395,6 +442,9 @@ internal sealed class PairLive
                 animsOut.Clear();
                 spotTo.Clear();
                 (spotWith, spotSaid, spotChangedAt) = (string.Empty, default, LongAgo);
+                heldTo.Clear();
+                heldKnows.Clear();
+                (heldSaid, heldOn, heldChangedAt) = (default, false, LongAgo);
                 session = NewSession();
                 nextSerial = 1;
                 nextThingSerial = ThingStart();
@@ -733,6 +783,11 @@ internal sealed class PairLive
                     state.CumNews = false;
                 var cumDue = cumWaits && since >= (long)NewGap.TotalMilliseconds * (low ? 2 : 1);
 
+                // A pull at their clothes, or an answer, is one word for this pair alone: due like a press.
+                var pullWaits = state.PullNews && PullGoesTo(state, now);
+                state.PullNews = pullWaits;
+                toolsNews |= pullWaits && since >= (long)NewGap.TotalMilliseconds * (low ? 2 : 1);
+
                 // A round with somebody else, for those who watch: its news as cum news goes, and else now and then.
                 var watches = intimateWith.Length > 0 && !partner && roundTo.Contains(state.Identity);
                 if (!watches)
@@ -757,14 +812,20 @@ internal sealed class PairLive
                     state.SpotNews = false;
                 due |= spotted && (state.SpotNews || spotSaid.On) && since >= (long)(state.SpotNews && tokens - writes.Count >= BudgetMost / 2 ? WatcherDragGap : RoundEvery).TotalMilliseconds;
 
-                var retry = pressWaits || cumWaits || anim != null || (watches && (state.RoundNews || !IntimateOn)) ? PressRetryAfter : RetryAfter;
+                // What the user holds: its news as a watcher hears of a round, and else seldom, as it goes on by itself there. That it is over, or what had no room, is tried again sooner.
+                var held = HeldGoesTo(state, now);
+                if (!held)
+                    state.HeldNews = state.HeldLeft = false;
+                due |= held && (state.HeldNews ? since >= (long)NewGap.TotalMilliseconds * (low ? 4 : 2) : since >= (long)(state.HeldLeft || !heldOn ? RoundEvery : HeldEvery).TotalMilliseconds);
+
+                var retry = pressWaits || pullWaits || cumWaits || anim != null || (watches && (state.RoundNews || !IntimateOn)) ? PressRetryAfter : RetryAfter;
                 if (!due || now - state.FailedAt < (long)retry.TotalMilliseconds || (tokens - writes.Count < 5 && !(touched && state.Urgent) && !news && !toolsNews && !(partner && cumDue)))
                     continue;
 
                 writes.Add(new Write(state, Seal(state, now, out var note), PairCrypto.WriteToken(deviceSecret, state.Address), false, state.Urgent, holding || things.Count > 0,
                     (partner && state.IntimateNews) || (state.LineUpSays && state.LineUpNews), pressWaits, cumWaits, state.ThingNews, note, anim, state.RoundNews));
-                writes[^1] = writes[^1] with { HadSpot = state.SpotNews };
-                state.SpotNews = false;
+                writes[^1] = writes[^1] with { HadSpot = state.SpotNews, HadHeld = state.HeldNews, Held = state.HeldSays, HadPull = pullWaits };
+                state.SpotNews = state.HeldNews = state.PullNews = false;
                 state.Dirty = state.Urgent = state.ToolsNews = state.CumNews = state.ThingNews = state.RoundNews = false;
                 if (partner)
                     state.IntimateNews = false;
@@ -810,6 +871,13 @@ internal sealed class PairLive
     {
         /// <summary> It had news of where Adjust draws the user, for one who watches. </summary>
         public bool HadSpot { get; init; }
+
+        /// <summary> It had news of what the user holds. </summary>
+        public bool HadHeld { get; init; }
+        public HeldWord Held { get; init; }
+
+        /// <summary> It had a pull at their clothes, or an answer to one. </summary>
+        public bool HadPull { get; init; }
     }
 
     /// <summary> Puts one sealed box where its pair looks for it, if the budget has room, and notes how that went: what did not get there stays news. </summary>
@@ -830,6 +898,10 @@ internal sealed class PairLive
                 state.HadHolds = hasHolds;
                 state.FailedAt = LongAgo;
                 state.Notes.Take(note, state.WrittenAt);
+                if (write.Held == HeldWord.Holds)
+                    heldKnows.Add(state.Identity);
+                else if (write.Held == HeldWord.Over && state.WrittenAt - heldChangedAt >= (long)SpotLastKept.TotalMilliseconds)
+                    heldKnows.Remove(state.Identity); // Not with the first: the next box may be there before they read it.
                 Timed(state.WrittenAt - sent);
 
                 // They have a box without it now, unless there is something to say again since.
@@ -849,6 +921,8 @@ internal sealed class PairLive
                 state.CumNews |= hadCum;
                 state.RoundNews |= hadRound;
                 state.SpotNews |= write.HadSpot;
+                state.HeldNews |= write.HadHeld;
+                state.PullNews |= write.HadPull;
                 if (hadAnim != null)
                     hadAnim.News = true;
                 if (may)
@@ -911,8 +985,21 @@ internal sealed class PairLive
             var cumRecord = !state.Everyday && now - cumChangedAt <= Cum.CumWire.Fresh;
             var round = !state.Everyday && !intimate && intimateWith.Length > 0 && roundTo.Contains(state.Identity);
             var last = MaxRecords - (intimate || round ? 1 : 0) - lineUps - (pressRecord ? 1 : 0) - (cumRecord ? 1 : 0);
+            var pullRecord = PullGoesTo(state, now);
+            if (pullRecord)
+                last--;
             var spotRecord = SpotGoesTo(state, now);
             if (spotRecord)
+                last--;
+            // What the user holds takes a pet's place, never that of a limb: it is said again anyway.
+            var limbs = Math.Min(things.Count, 4) + animated;
+            foreach (var hold in holds)
+                limbs += Concerns(state, hold) ? 1 : 0;
+            var heldGoes = HeldGoesTo(state, now);
+            var heldRecord = heldGoes && limbs < last;
+            state.HeldLeft = heldGoes && !heldRecord;
+            state.HeldSays = !heldRecord ? HeldWord.None : heldOn ? HeldWord.Holds : HeldWord.Over;
+            if (heldRecord)
                 last--;
             var room = last - Math.Min(things.Count, 4);
             var tooMany = animated - room;
@@ -1015,6 +1102,12 @@ internal sealed class PairLive
                 count++;
             }
 
+            if (heldRecord)
+            {
+                Cum.HeldWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), heldSaid);
+                count++;
+            }
+
             if (lineUp)
             {
                 LineUpWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), state.LineUpSaid);
@@ -1035,6 +1128,16 @@ internal sealed class PairLive
                 had |= BoxParts.Sync;
             }
 
+            if (pullRecord)
+            {
+                // Said for as long as it is fresh: the pull and the answer each on its own.
+                var pull = pullsOut[state.Identity];
+                var (asks, answers) = (now - pull.At <= PullWire.Fresh, now - pull.AnsweredAt <= PullWire.Fresh);
+                PullWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), new PullSaid(asks ? pull.Number : (byte)0, pull.Piece, pull.Off, asks ? (int)(now - pull.At) : 0,
+                    answers ? pull.Answers : (byte)0, answers ? pull.Answer : PullAnswer.None));
+                count++;
+            }
+
             if (cumRecord)
             {
                 Cum.CumWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), cumNews with { MsAgo = (int)Math.Clamp(now - cumEventAt, 0, int.MaxValue) });
@@ -1047,7 +1150,8 @@ internal sealed class PairLive
         note = new BoxNote(had, held, adult, left & ~had);
         plain[16] = (byte)count;
 
-        ToolsWire.WriteTail(plain, Knows);
+        // That something for adults is on here is nothing for somebody with whom nothing for adults goes.
+        ToolsWire.WriteTail(plain, state.Everyday ? Knows & ~ToolsWire.Knows.Pauses : Knows);
         return PairCrypto.SealLive(state.Secret, myIdentity, state.Address, plain);
     }
 
@@ -1293,6 +1397,69 @@ internal sealed class PairLive
         (state.PressNumber, state.PressNew, state.PressAge, state.PressSeenAt) = (number, true, (long)age + msAgo, now);
     }
 
+    /// <summary> The user pulled at this pair's clothes just now: it goes into their next box, and no one else's. </summary>
+    public bool SayPull(string pair, byte number, Piece piece, bool off)
+    {
+        lock (gate)
+        {
+            if (myIdentity.Length == 0 || number == 0 || !outs.TryGetValue(pair, out var state) || state.Everyday)
+                return false;
+
+            var was = pullsOut.GetValueOrDefault(pair, (0, default, false, LongAgo, 0, PullAnswer.None, LongAgo));
+            pullsOut[pair] = (number, piece, off, ticks(), was.Answers, was.Answer, was.AnsweredAt);
+            state.PullNews = true;
+            Kick();
+            return true;
+        }
+    }
+
+    /// <summary> What the user's Entwine says to a pull of this pair, by its number. </summary>
+    public void SayPullAnswer(string pair, byte number, PullAnswer answer)
+    {
+        lock (gate)
+        {
+            if (number == 0 || answer == PullAnswer.None || !outs.TryGetValue(pair, out var state) || state.Everyday)
+                return;
+
+            var was = pullsOut.GetValueOrDefault(pair, (0, default, false, LongAgo, 0, PullAnswer.None, LongAgo));
+            pullsOut[pair] = (was.Number, was.Piece, was.Off, was.At, number, answer, ticks());
+            state.PullNews = true;
+            Kick();
+        }
+    }
+
+    private bool PullGoesTo(Out state, long now)
+        => !state.Everyday && pullsOut.TryGetValue(state.Identity, out var pull) && now - Math.Max(pull.At, pull.AnsweredAt) <= PullWire.Fresh;
+
+    /// <summary> What is new of pulls and answers since the last call, each once. One that took too long to get here is about a moment that is over, and is left. </summary>
+    public void TakePulls(List<PullIn> into)
+    {
+        lock (gate)
+        {
+            var now = ticks();
+            foreach (var (identity, state) in ins)
+            {
+                if (!state.PullHas)
+                    continue;
+
+                state.PullHas = false;
+                var said = state.Pull;
+                if (said.Number != 0 && said.Number != state.PullTaken)
+                {
+                    state.PullTaken = said.Number;
+                    if (state.PullAge + said.MsAgo + Math.Max(now - state.PullSeenAt, 0) <= PullWire.Fresh)
+                        into.Add(new PullIn(identity, said.Number, said.Piece, said.Off, PullAnswer.None));
+                }
+
+                if (said.Answers == 0 || (said.Answers, said.Answer) == (state.PullAnswerTaken, state.PullAnswered))
+                    continue;
+
+                (state.PullAnswerTaken, state.PullAnswered) = (said.Answers, said.Answer);
+                into.Add(new PullIn(identity, said.Answers, default, false, said.Answer));
+            }
+        }
+    }
+
     /// <summary> The user's newest cum news (a shot, a push out, a climax's seed, a clean): it goes into every pair's box for CumWire.Fresh. </summary>
     public bool SayCum(in Cum.CumNews news)
     {
@@ -1447,6 +1614,86 @@ internal sealed class PairLive
     /// <summary> This pair's box says where Adjust draws the user with somebody else: they watch it, and it is on or was until a moment ago. With the gate held. </summary>
     private bool SpotGoesTo(Out state, long now)
         => !state.Everyday && spotWith.Length > 0 && state.Identity != spotWith && spotTo.Contains(state.Identity) && (spotSaid.On || now - spotChangedAt < (long)SpotLastKept.TotalMilliseconds);
+
+    /// <summary> Every frame: what the user's own body holds, for the pairs in sight who hear of it. With nothing it is over, and whoever was told is told so. </summary>
+    public void SayHeld(List<string>? to, in Cum.HeldSaid said, bool news)
+    {
+        lock (gate)
+        {
+            var now = ticks();
+            if (myIdentity.Length == 0 || to == null || said.Nothing)
+            {
+                if (heldOn)
+                {
+                    (heldSaid, heldOn, heldChangedAt) = (default, false, now);
+                    HeldNews(heldKnows);
+                    heldTo.Clear();
+                }
+                else if (heldKnows.Count > 0 && now - heldChangedAt >= (long)HeldFresh.TotalMilliseconds)
+                {
+                    // Whoever did not hear it by now has forgotten it.
+                    heldKnows.Clear();
+                }
+
+                return;
+            }
+
+            news |= !heldOn;
+            (heldSaid, heldOn) = (said, true);
+            var kick = false;
+            foreach (var who in to)
+            {
+                if (heldTo.Add(who) && outs.TryGetValue(who, out var came))
+                    came.HeldNews = kick = true;
+            }
+
+            if (heldTo.Count != to.Count)
+                heldTo.RemoveWhere(who => !to.Contains(who));
+            if (news)
+            {
+                heldChangedAt = now;
+                HeldNews(heldTo);
+            }
+            else if (kick)
+            {
+                Kick();
+            }
+        }
+    }
+
+    /// <summary> What the user holds changed, for these. With the gate held. </summary>
+    private void HeldNews(HashSet<string> to)
+    {
+        foreach (var who in to)
+        {
+            if (outs.TryGetValue(who, out var state))
+                state.HeldNews = true;
+        }
+
+        if (to.Count > 0)
+            Kick();
+    }
+
+    /// <summary> This pair's box says what the user holds; or that it is over, until one that says so got to whoever was told. With the gate held. </summary>
+    private bool HeldGoesTo(Out state, long now)
+        => !state.Everyday && (heldOn ? heldTo.Contains(state.Identity) : heldKnows.Contains(state.Identity) && now - heldChangedAt < (long)HeldFresh.TotalMilliseconds);
+
+    /// <summary> What pairs said since the last call that their own bodies hold. </summary>
+    public void TakeHeld(List<HeldIn> into)
+    {
+        lock (gate)
+        {
+            var now = ticks();
+            foreach (var (identity, state) in ins)
+            {
+                if (!state.HeldHas)
+                    continue;
+
+                state.HeldHas = false;
+                into.Add(new HeldIn(identity, state.Held, (int)Math.Clamp(state.HeldAge + Math.Max(now - state.HeldSeenAt, 0), 0, int.MaxValue)));
+            }
+        }
+    }
 
     /// <summary> What pairs said of where Adjust draws their own body with somebody else since the last call. </summary>
     public void TakeSpots(List<SpotIn> into)
@@ -1689,15 +1936,20 @@ internal sealed class PairLive
 
             (state.PressNumber, state.PressNew, state.PressFirst) = (0, false, true);
             (state.CumHas, state.CumCleansKnown, state.CumSerialTaken) = (false, false, 0);
+            (state.PullHas, state.PullTaken, state.PullAnswerTaken, state.PullAnswered) = (false, 0, 0, PullAnswer.None);
+
+            // Their plugin began anew and holds nothing, unless this box says otherwise.
+            (state.HeldHas, state.Held, state.HeldAge, state.HeldSeenAt) = (true, default, 0, now);
         }
 
         var newer = theirTime > state.IntimateTime;
+        var late = false;
         if (newer)
         {
             // How old a box is says the mailbox. The time locked into it is the writer's: one that took so much longer than the quickest was kept back, however new it is said to be. The quickest is forgotten
             // slowly, a second in a hundred, so that a clock that was put back does not leave them unheard for good.
             state.Least = state.Least == long.MaxValue ? now - theirTime : Math.Min(state.Least + (theirTime - state.IntimateTime) / 100, now - theirTime);
-            var late = now - theirTime - state.Least > (long)IntimateFresh.TotalMilliseconds;
+            late = now - theirTime - state.Least > (long)IntimateFresh.TotalMilliseconds;
             (state.IntimateTime, state.HasIntimate, state.HasLineUp) = (theirTime, false, false);
             state.Knows = ToolsWire.ReadTail(content);
             knowsHeard[from] = state.Knows;
@@ -1780,6 +2032,23 @@ internal sealed class PairLive
             {
                 if (newer && age <= (long)RoundFresh.TotalMilliseconds && SpotWire.TryRead(record, out var theirSpot, out var theirSpotWith))
                     (state.SpotHas, state.Spot, state.SpotTag, state.SpotAge, state.SpotSeenAt) = (true, theirSpot, theirSpotWith, age, now);
+
+                continue;
+            }
+
+            if (record[4] == Cum.HeldWire.Kind)
+            {
+                if (newer && age <= (long)HeldFresh.TotalMilliseconds && Cum.HeldWire.TryRead(record, out var theirHeld))
+                    (state.HeldHas, state.Held, state.HeldAge, state.HeldSeenAt) = (true, theirHeld, age, now);
+
+                continue;
+            }
+
+            if (record[4] == PullWire.Kind)
+            {
+                // A pull held up on its way is over; an answer is said only once, so that still counts.
+                if (newer && PullWire.TryRead(record, out var pull))
+                    (state.PullHas, state.Pull, state.PullAge, state.PullSeenAt) = (true, late ? pull with { Number = 0 } : pull, age, now);
 
                 continue;
             }

@@ -222,14 +222,20 @@ internal sealed partial class ActInput
     private bool OffSkin(Vector2 mouse)
     {
         var started = press!;
+        started.NotThere = false;
         var right = started.Hands[0].Right;
         if (mine == null || (right ? rightHand : leftHand) is not { } limb)
             return false;
 
         if (SkinUnder(mouse, out var hit))
         {
-            if (ReferenceEquals(hit.Body.Owner, started.Owner) || !Within(limb, ref hit))
+            if (ReferenceEquals(hit.Body.Owner, started.Owner))
                 return false;
+            if (!Within(limb, ref hit))
+            {
+                started.NotThere = true;
+                return false;
+            }
 
             HoldSkin(right, hit);
             return true;
@@ -237,7 +243,7 @@ internal sealed partial class ActInput
 
         if (hit.Found && hit.Body.Own)
             return false;
-        if (!ThingKey() || !Pointer(mouse, out var from, out var way))
+        if (!(ThingKey() || keysJustUp && thingKeyWas) || !Pointer(mouse, out var from, out var way))
             return false;
 
         var pick = Picker();
@@ -256,6 +262,9 @@ internal sealed partial class ActInput
         next.Hands.Add(new Doing(right, ++serial, false));
         PressedThing(next, place.Point, place.Normal, default, default);
         press = next;
+
+        // Asked for right here: with the button up already nothing below would, and the hand would hang on whom it was on.
+        next.Holding = plugin.Deformer.AskThing(mine, right, next.Feet, next.Hands[0].Serial, place);
         FileLog.Write($"touch: the {(right ? "right" : "left")} {(next.Feet ? "foot" : "hand")} is dragged off {Whose(started.Owner.Name, started.Place)} onto a {to.Spot.Kind}");
         FollowThing(mouse);
         return true;

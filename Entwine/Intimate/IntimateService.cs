@@ -205,10 +205,24 @@ internal sealed class IntimateService : IDisposable
             plugin.Configuration.Save();
         };
 
+        View.Start = () =>
+        {
+            FileLog.Write("intimate menu: Start");
+            OpenMenu();
+        };
+        View.Shut = ShutMenu;
         View.Leave = () =>
         {
             FileLog.Write("intimate menu: End");
             EndRound();
+        };
+        View.PausePair = () =>
+        {
+            if (PartnerPair() is not { } pair)
+                return;
+
+            FileLog.Write("intimate menu: Pause");
+            Windows.PairPrompts.Pause(plugin, pair.Mine, pair.Identity, null);
         };
 
         (pressSlower, pressFaster, pressClimax, pressAgain) = (View.Slower, View.Faster, View.Climax, View.Again);
@@ -416,13 +430,15 @@ internal sealed class IntimateService : IDisposable
         FileLog.Write(result == PickResult.Taken ? $"intimate menu: {name} picked" : $"intimate menu: {name} picked, out of reach");
     }
 
-    /// <summary> How the climax ends was picked on the menu: kept for the next round, with one line in the log. </summary>
-    private void Finished(bool pullOut, FinishAim aim)
+    /// <summary> How the climax ends was picked on the menu: kept for the next round, with one line in the log. Without a place the one kept stays: the rule moved it, not the user. </summary>
+    private void Finished(bool pullOut, FinishAim? aim)
     {
         var config = plugin.Configuration;
-        (config.IntimatePullOut, config.IntimateAim) = (pullOut, (int)aim);
+        config.IntimatePullOut = pullOut;
+        if (aim is { } onto)
+            config.IntimateAim = (int)onto;
         config.Save();
-        FileLog.Write($"intimate menu: finish {(pullOut ? $"pulled out, aimed {IntimateBridge.AimNames[(int)aim].ToLowerInvariant()}" : "inside")}");
+        FileLog.Write($"intimate menu: finish {(!pullOut ? "inside" : aim is { } to ? $"pulled out, aimed {IntimateBridge.AimNames[(int)to].ToLowerInvariant()}" : "pulled out")}");
     }
 
     /// <summary> True while anything of intimate mode is on, or still fading from the bodies. </summary>
@@ -450,9 +466,15 @@ internal sealed class IntimateService : IDisposable
     /// <paramref name="says"/> is off; alone the menu just goes. False while there is no round. On the game's main thread. </summary>
     public bool EndRound(bool says = true)
     {
-        bool solo;
+        bool solo, on;
         lock (gate)
-            solo = State.Solo;
+            (solo, on) = (State.Solo, State.Active);
+        if (!on && View.Lingers)
+        {
+            ShutMenu();
+            return true;
+        }
+
         if (!Leave())
             return false;
 
@@ -633,6 +655,16 @@ internal sealed class IntimateService : IDisposable
         }
     }
 
+    /// <summary> The real pair the round is with; null alone, with a companion or with anybody else. </summary>
+    private Pairing.PairLink? PartnerPair()
+    {
+        int index;
+        ulong id;
+        lock (gate)
+            (index, id) = State is { Active: true, Solo: false } && !partner.Companion ? (partner.ObjectIndex, partner.GameObjectId) : (-1, 0UL);
+        return index >= 0 ? plugin.Pairing?.RealPair(index, id) : null;
+    }
+
     /// <summary> Once a frame before the windows are drawn: fills the menu's view, opens the menu as intimate mode begins, changes the look, and listens for the menu's key. </summary>
     /// <summary> The menu's row for the floating friends, in a round with one out and a model that goes in: which of the user's openings are on, which have a friend and which somebody else has. Under the gate. </summary>
     private void FillFriend(bool on)
@@ -644,7 +676,12 @@ internal sealed class IntimateService : IDisposable
         View.FriendDepth = friend?.Depth ?? Companions.OrbiterConfig.DepthMost;
         View.FriendAim = Math.Clamp(friend?.Aim ?? 0, 0, (int)FinishAim.Back);
         if (!View.ShowFriend)
+        {
+            // Sent away, or none goes in any more: nobody of them is anywhere. Which openings there are stays, so the menu's places do.
+            Array.Clear(View.FriendIn);
+            Array.Clear(View.FriendTaken);
             return;
+        }
 
         var me = plugin.Deformer.LocalName.Length > 0 ? plugin.Deformer.Find(plugin.Deformer.LocalName)?.Runtime : null;
         string[] templates = [Deform.PartTemplates.Vagina, Deform.PartTemplates.Anus, Deform.PartTemplates.Mouth];
@@ -664,7 +701,7 @@ internal sealed class IntimateService : IDisposable
         var config = plugin.Configuration;
         var allowed = config.AdultContent && config.IntimateMode;
 
-        if (!allowed && !View.Active && !lookOn && startsSeen == starts)
+        if (!allowed && !View.Active && !lingers && !lookOn && startsSeen == starts)
             return;
 
         bool on, loop, solo, kept, own, byFriend;
@@ -675,7 +712,19 @@ internal sealed class IntimateService : IDisposable
             var now = Clock();
             solo = State.Solo;
             IntimateBridge.Fill(View, State, solo ? string.Empty : partnerName, State.InStep(now), now, ownLoop);
+
+            // The round of the last frame ended, and not because one of the two ended it: the menu stays. Out of sight while the user could not start one either.
+            if (State.Active)
+                (lingers, lastAlone, lastWith) = (false, solo, solo ? lastWith : partnerName);
+            else
+                lingers = (lingers || menuLive) && allowed && config.IntimateMenuStays && Window.IsOpen;
+            View.Lingers = lingers && config.Works && !OwnTakesNoPart && WhyNotAlone.Length == 0;
+            View.MayStart = View.Lingers && State.Watch.MayStart && !Stopped;
+            if (View.Lingers)
+                IntimateBridge.Linger(View, lastAlone);
+
             FillFriend(State.Active);
+            plugin.Cum?.FillHolds(View.OwnHolds, View.TheirHolds, lastWith);
             byFriend = solo && friendMoves;
             (on, loop, started, with) = (State.Active, anyLoop, starts, partnerName);
             kept = heldStill;
@@ -687,8 +736,9 @@ internal sealed class IntimateService : IDisposable
         var works = own || Pace is { Works: true };
 
         View.MaySlower |= Plan.Rising;
-        if (on)
-            View.Tools = solo ? noTools : plugin.Tools.ViewOf(plugin.Tools.Who(with));
+        View.MayPause = on && !solo && PartnerPair() != null;
+        if (on || View.Lingers)
+            View.Tools = View.Solo ? noTools : plugin.Tools.ViewOf(plugin.Tools.Who(on ? with : lastWith));
 
         // Sync is on by itself in a round with somebody; with the menu of before it is a press, as it was.
         if (on && !solo && View.Moments)
@@ -720,12 +770,29 @@ internal sealed class IntimateService : IDisposable
 
     private bool menuLive;
 
+    /// <summary> No round goes on, and the menu of the last one stays until the user closes it; whether they were alone in that, and who was last with them. </summary>
+    private bool lingers, lastAlone;
+    private string lastWith = string.Empty;
+
+    /// <summary> Closes the menu that stayed after a round. </summary>
+    private void ShutMenu()
+    {
+        lingers = View.Lingers = Window.IsOpen = false;
+        FileLog.Write("intimate menu: closed after the round");
+    }
+
     /// <summary> Sync and Line up of a round alone: nothing to press. </summary>
     private readonly ToolsView noTools = new();
 
     /// <summary> The menu's key, as Windows.Hotkeys hears it: shows the menu, or hides it again, while intimate mode is on; while it is not, it starts one alone. </summary>
     public void FlipMenu()
     {
+        if (!menuLive && View.Lingers)
+        {
+            ShutMenu();
+            return;
+        }
+
         if (!menuLive)
         {
             if (OpenMenu() == MenuAsked.NotNow)
@@ -775,6 +842,7 @@ internal sealed class IntimateService : IDisposable
         {
             var was = State.Active;
             State.Leave();
+            menuLive = lingers = false;
             if (was)
                 FileLog.Write("intimate mode: off (left by the user)");
             return was;
@@ -850,6 +918,7 @@ internal sealed class IntimateService : IDisposable
             }
 
             State.Leave();
+            menuLive = lingers = false;
             FileLog.Write("intimate mode: off (the partner ended it)");
             ended = partnerName;
         }
@@ -861,7 +930,12 @@ internal sealed class IntimateService : IDisposable
 
     private void OnZone(uint territory) => Forget();
 
-    private void OnLogout(int type, int code) => Forget();
+    private void OnLogout(int type, int code)
+    {
+        Forget();
+        lock (gate)
+            menuLive = lingers = false;
+    }
 
     /// <summary> A change of zone or a logout: whoever sets the speed forgets its characters and writes nothing. </summary>
     private void Forget()

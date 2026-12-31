@@ -500,6 +500,20 @@ public class CharacterSetup
     [Newtonsoft.Json.JsonIgnore]
     public CumShare? Cum { get; set; }
 
+    /// <summary> How far the cum of whoever gets this setup may go on this character, as <see cref="Pairing.PairCum"/> counts it; only in a setup that goes to pairs (since 1.11.0). </summary>
+    [Newtonsoft.Json.JsonIgnore]
+    public int CumUpTo { get; set; } = CumAnywhere;
+
+    public const int CumAnywhere = 3;
+
+    /// <summary> How this character's clothes come off under a hand that pulls. Stays on this computer: what a pair may do goes as <see cref="Loose"/>. </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Clothes.ClothesSetup Clothes { get; set; } = new();
+
+    /// <summary> What whoever gets this setup may do to this character's clothes just now (<see cref="Entwine.Clothes.Loose"/>); only in a setup that goes to a pair (since 1.11.0). </summary>
+    [Newtonsoft.Json.JsonIgnore]
+    public int Loose { get; set; }
+
     /// <summary> A setup that fits any body built on the IVCS skeleton: what every new character starts with, hugs, the mouth and the tongue on. </summary>
     public static CharacterSetup CreateOpen(string name)
     {
@@ -523,6 +537,10 @@ public class CharacterSetup
     public void Sanitize()
     {
         Name = Clean(Name, 64);
+        CumUpTo = Math.Clamp(CumUpTo, 0, CumAnywhere);
+        Loose &= (int)Entwine.Clothes.Loose.All;
+        Clothes ??= new Clothes.ClothesSetup();
+        Clothes.Sanitize();
         Plugs ??= [];
         Sockets ??= [];
 

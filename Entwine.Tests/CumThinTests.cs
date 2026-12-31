@@ -242,7 +242,7 @@ internal static class CumThinTests
         }
 
         var splatOn = typeof(CumSim).GetMethod("SplatOn", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        var kept = (bool)splatOn.Invoke(scene.Sim, [0, Him, 0, 30f, p + n * 0.0002f, n, 0.004f, 0, default(CumOpening)])!;
+        var kept = (bool)splatOn.Invoke(scene.Sim, [0, Him, 0, 30f, p + n * 0.0002f, n, 0.004f, 0, default(CumOpening), null])!;
         scene.Look();
         var (on, onMarked, from) = (0, 0, float.MaxValue);
         for (var k = 0; k < scene.Count; k++)
@@ -282,7 +282,7 @@ internal static class CumThinTests
         var opening = new CumOpening(mouthAt, -n, mouthAt - Vector3.UnitY * 0.02f, 0f, mouthAt + Vector3.UnitX * 0.025f);
         var splatOn = typeof(CumSim).GetMethod("SplatOn", BindingFlags.NonPublic | BindingFlags.Instance)!;
         bool Splat(int socket)
-            => (bool)splatOn.Invoke(scene.Sim, [0, Him, 0, 30f, p + n * 0.0002f, n, 0.004f, socket, opening])!;
+            => (bool)splatOn.Invoke(scene.Sim, [0, Him, 0, 30f, p + n * 0.0002f, n, 0.004f, socket, opening, null])!;
         int OnHer()
         {
             scene.Look();

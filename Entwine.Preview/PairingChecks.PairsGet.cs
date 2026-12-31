@@ -268,7 +268,7 @@ internal static partial class PairingChecks
             shoot?.Invoke("crowd", game);
 
             game.Mailbox.Reachable = false;
-            var dead = Until(() => game.Pairing.Report().Trouble.StartsWith("The mailbox does not answer", StringComparison.Ordinal) && CardOf(game, Brio).Standing == "no mailbox", 9000);
+            var dead = Until(() => game.Pairing.Report().Trouble.StartsWith("The Entwine server does not answer", StringComparison.Ordinal) && CardOf(game, Brio).Standing == "no server", 9000);
             Check("what pairs get: with a mailbox that does not answer the page says that first, and nobody is connected", dead);
         }
         finally
@@ -622,7 +622,7 @@ internal static partial class PairingChecks
             // ---- the box does not get through ----
             aria.Mailbox.PutAnswer = (kind, _) => kind == MailKind.Live ? PutResult.Refused : null;
             HoldOn(hers, true, "Right side of the waist");
-            var stuck = two.Until(() => Hers(PairThing.HandsOnSelf).To is { State: WayState.Not, Word: "not sent", Why: "The mailbox did not take it." }, 6000);
+            var stuck = two.Until(() => Hers(PairThing.HandsOnSelf).To is { State: WayState.Not, Word: "not sent", Why: "The Entwine server did not take it." }, 6000);
             Check($"what pairs get: while the mailbox takes no box the hand is not sent, and Mira's plugin has nothing ({Says(Hers(PairThing.HandsOnSelf))})", stuck && !HoldsThere(_ => true) && !There(PairThing.HandsOnSelf).On);
             two.Live(1500);
             var afresh = Hers(PairThing.HandsOnSelf).To.State;

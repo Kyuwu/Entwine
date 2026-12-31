@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
+using Entwine.Clothes;
 using Entwine.Deform;
 
 namespace Entwine.Windows;
@@ -127,6 +128,25 @@ internal sealed partial class ActInput
 
         public SpotState? TwinSpot;
         public Vector2 TwinOn;
+
+        /// <summary> What it has hold of where it began, and what may be done with that: see <see cref="Tugs"/>. </summary>
+        public (bool Top, bool Bottom) Cloth;
+        public Loose Loose;
+
+        /// <summary> It began on a shoulder or an upper arm: down the arm it only slides. </summary>
+        public bool ByArm;
+
+        /// <summary> What a pull means as it goes now; null while it means nothing. </summary>
+        public (Piece Piece, bool Off)? Tugging;
+
+        /// <summary> Where the hand showed last, for a pull that is let go of; null where it did not show. </summary>
+        public Vector2? HandAt;
+
+        /// <summary> One picked up: the mouse is on somebody else whom it does not get to. </summary>
+        public bool NotThere;
+
+        /// <summary> When something came off by it, on the draw pass's clock; null while nothing did. </summary>
+        public double? PulledAt;
 
         /// <summary> It is on a thing, not on skin: the ground, a wall. </summary>
         public bool Thing;
@@ -675,7 +695,7 @@ internal sealed partial class ActInput
             // The keys let go before the button: a limb on a thing stays there all the same.
             if (ThingStays())
                 KeepThing();
-            else if (!KeepSkin() && !PutBack())
+            else if (!KeysUpPull(mouse) && !KeepSkin() && !PutBack())
                 EndPress();
             SkinEnded(onSkin);
             Status = string.Empty;
@@ -1031,6 +1051,7 @@ internal sealed partial class ActInput
             (started.PatSpot, started.PatTwin, started.PatOn, started.PatAt, started.PatAcrossAt, started.PatAlongAt) = (pat.Spot, pat.Twin, pat.On, pat.At, pat.AcrossAt, pat.AlongAt);
         if (started.HasHold)
             (started.HoldSpot, started.TwinSpot, started.HoldOn, started.TwinOn) = (hold.Spot, hold.Twin, hold.On, Mirror(hold.On, true));
+        TakeHold(started);
 
         if (both && TwoOnShaft(started, over))
         {
@@ -1148,6 +1169,8 @@ internal sealed partial class ActInput
         var held = ImGui.GetTime() - press.At;
         if (down)
         {
+            Remember(mouse);
+            thingKeyWas = ThingKey();
             if (!press.Holding && held > Gesture.TapWithin && press.HasHold)
             {
                 if (!MoveHold(mouse))
@@ -1163,7 +1186,7 @@ internal sealed partial class ActInput
             else if (press.Holding)
             {
                 // One that was picked up is not bound to the body it is on: it goes on to somebody else, or to a thing.
-                if (press is { Picked: true, Hands.Count: 1 } && OffSkin(mouse))
+                if (press is { Picked: true, Hands.Count: 1 } && !Pulling(mouse) && OffSkin(mouse))
                     return;
 
                 if (!MoveHold(mouse))
@@ -1178,10 +1201,17 @@ internal sealed partial class ActInput
                     var (place, on) = hand.Mirrored ? (press.TwinSpot!, press.TwinOn) : (press.HoldSpot, press.HoldOn + new Vector2(hand.Aside, 0f));
                     deformer.HoldOn(mine, hand.Right, hand.Serial, on, Mirror(press.Pull, hand.Mirrored), place.Setup.Name, press.Feet);
                 }
+
+                if (Tugs(mouse))
+                    return;
             }
 
             return;
         }
+
+        // Let go over somebody else or a thing, a hand picked up is there now.
+        if (LetGoPulls(mouse) || press is not { Thing: false })
+            return;
 
         if (press.Holding)
         {
@@ -1317,6 +1347,7 @@ internal sealed partial class ActInput
             HasHold = true, Holding = true, Picked = true, Back = hold, HoldSpot = spot, HoldOn = hold.On,
         };
         started.Hands.Add(new Doing(hold.Right, hold.Serial, false));
+        TakeHold(started);
         press = started;
     }
 

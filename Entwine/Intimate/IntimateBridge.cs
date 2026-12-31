@@ -43,7 +43,7 @@ internal static class IntimateBridge
             view.MaySlower = view.MayFaster = view.MayClimax = view.MayAgain = false;
             view.InStep = false;
             view.ShowSockets = view.MayPickSocket = view.SocketsHereOnly = view.InMouth = false;
-            view.ShowFinish = view.MayFinish = view.FinishHereOnly = false;
+            view.ShowFinish = view.MayFinish = view.FinishHereOnly = view.FinishSettled = false;
             view.SocketUsed = view.SocketNote = view.RoleLine = string.Empty;
             view.SocketNoteFresh = false;
             return;
@@ -92,6 +92,15 @@ internal static class IntimateBridge
         view.FinishHereOnly = inStep && !state.PartnerKnowsFinish;
     }
 
+    /// <summary> The menu at rest, once <see cref="Fill"/> saw no round: at no pace, with nobody there. </summary>
+    public static void Linger(IntimateView view, bool alone)
+    {
+        (view.Stage, view.StageTime, view.StageLength, view.AgainIn, view.ClimaxIn) = (IntimateStage.Going, 0f, 0f, 0f, 0f);
+        (view.Solo, view.Pace, view.PaceLabel, view.Ring) = (alone, 0, string.Empty, 0f);
+        (view.SocketIn, view.SocketPicked, view.PullOut, view.PullOutHeld) = (-1, -1, false, string.Empty);
+        (view.Note, view.AutoNote, view.AutoRising) = (string.Empty, string.Empty, false);
+    }
+
     /// <summary> The row of sockets, while the body entered has one of the two: their names and Outside, which the plug is in, which was picked and which are in reach;
     /// the Finish row, while a penis is with it; and for a few seconds what the partner picked. </summary>
     private static void FillSockets(IntimateView view, IntimateState state, string partner, long now)
@@ -117,10 +126,16 @@ internal static class IntimateBridge
         view.ShowFinish = sockets.Finishes;
         view.MayFinish = state.MayFinish(now);
         view.PullOut = state.Socket.Out;
-        view.PullOutHeld = sockets.Finishes && state.Socket.OutTheirs ? HeldNote(partner) : string.Empty;
+        view.FinishSettled = sockets.Finishes && state.Settled;
+        view.PullOutHeld = view.FinishSettled ? SettledNote(partner, state.ByMine, inside: true) : sockets.Finishes && state.Socket.OutTheirs ? HeldNote(partner) : string.Empty;
         view.Aim = (int)state.Socket.Aim;
         for (var k = 0; k < view.AimReach.Length; k++)
-            view.AimReach[k] = LinkEngine.AimInReach((FinishAim)k, sockets.Side, sockets.Mouth);
+        {
+            var may = state.MayAim((FinishAim)k);
+            view.AimReach[k] = may && LinkEngine.AimInReach((FinishAim)k, sockets.Side, sockets.Mouth);
+            view.AimNot[k] = may ? string.Empty : SettledNote(partner, state.ByMine, inside: false);
+        }
+
         if (!view.SocketNoteFresh && sockets.Finishes && state.PartnerFinishFresh(now))
             (view.SocketNote, view.SocketNoteFresh) = (FinishNote(partner, state.PartnerSaidOut, state.Socket.Aim), true);
     }
@@ -137,6 +152,23 @@ internal static class IntimateBridge
         heldFor = partner;
         heldText = $"{(them.Length > 0 ? them : "They")} picked pull out. Only they can take that back.";
         return heldText;
+    }
+
+    private static string settledFor = string.Empty, insideText = string.Empty, thereText = string.Empty;
+    private static bool settledMine;
+
+    /// <summary> Why a climax only ends outside, or why a place is none to aim at: whoever it would go into or onto picked that for the other. "mine": the user did. </summary>
+    internal static string SettledNote(string partner, bool mine, bool inside)
+    {
+        if (!ReferenceEquals(partner, settledFor) || settledMine != mine || insideText.Length == 0)
+        {
+            var them = ToolsView.FirstName(partner);
+            (settledFor, settledMine) = (partner, mine);
+            (insideText, thereText) = mine ? ("You picked: not inside you.", "You picked: not there.")
+                : them.Length > 0 ? ($"{them} doesn't want it inside.", $"{them} doesn't want it there.") : ("They don't want it inside.", "They don't want it there.");
+        }
+
+        return inside ? insideText : thereText;
     }
 
     /// <summary> What the menu calls each aim, by its number. </summary>
@@ -232,18 +264,19 @@ internal static class IntimateBridge
         _ => IntimateStage.Going,
     };
 
-    /// <summary> Gives the view's four buttons their work: each presses the state once, with the state's lock held (Deformer.Gate) and at the clock's moment. </summary>
+    /// <summary> Gives the view's four buttons their work: each presses the state once, with the state's lock held (Deformer.Gate) and at the clock's moment.
+    /// "Finished" hears of no place where the rule put it there (IntimatePick.AimRuled): that is not one to keep. </summary>
     public static void Wire(IntimateView view, IntimateState state, object gate, Func<long> clock, Action<IntimateButton>? pressed = null, Action<SocketPick, PickResult>? picked = null,
-        Action<bool, FinishAim>? finished = null)
+        Action<bool, FinishAim?>? finished = null)
     {
         void Finish(bool? pullOut, FinishAim? aim)
         {
             bool took;
-            (bool Out, FinishAim Aim) now;
+            (bool Out, FinishAim? Aim) now;
             lock (gate)
             {
                 took = state.PickFinish(pullOut ?? state.Socket.OutMine, aim ?? state.Socket.Aim, clock());
-                now = (state.Socket.OutMine, state.Socket.Aim);
+                now = (state.Socket.OutMine, state.Socket.AimRuled ? null : state.Socket.Aim);
             }
 
             if (took)
@@ -340,22 +373,31 @@ internal static class IntimateBridge
         if (own == null || state.Partner is not Member partner || !state.KeepsOut(now))
             return default;
 
-        // The one already kept out stays the one: where each has a plug for the other, who gives would else change hands every moment.
         var (ownOut, theirsOut) = (KeptOutWith(own, partner), KeptOutWith(partner, own));
+        if (state.Settled && state.PulledOut(now))
+        {
+            // By the rule it is whoever may not be inside, the deeper of the two or not. By a pick beside it one of the two as ever, who then stays out as well.
+            var picked = state.PickedOut;
+            var ownGoes = state.BarsMine || (picked && (ownOut || (!theirsOut && state.Gives)));
+            var theirsGo = state.BarsTheirs || (picked && (theirsOut || (!ownOut && !state.Gives)));
+            return ownGoes && ReferenceEquals(member, own) ? (partner, state.Socket.Aim) : theirsGo && ReferenceEquals(member, partner) ? (own, state.Socket.Aim) : default;
+        }
+
+        // The one already kept out stays the one: where each has a plug for the other, who gives would else change hands every moment.
         var gives = ownOut != theirsOut ? ownOut : state.Gives;
         var (giver, taker) = gives ? (own, partner) : (partner, own);
         return ReferenceEquals(member, giver) ? (taker, state.Socket.Aim) : default;
     }
 
     /// <summary> True for a body that is kept out of another and still has a plug with it. </summary>
-    private static bool KeptOutWith(Member body, Member other)
-    {
-        if (!ReferenceEquals(body.KeepOut, other))
-            return false;
+    private static bool KeptOutWith(Member body, Member other) => ReferenceEquals(body.KeepOut, other) && HasWith(body, other, false);
 
+    /// <summary> A plug of one body is in the other, or lies beside its opening; "penis": only one that ends inside or out. </summary>
+    private static bool HasWith(Member body, Member other, bool penis)
+    {
         foreach (var plug in body.Plugs)
         {
-            if (ReferenceEquals(plug.OutOf?.Owner, other) || ReferenceEquals(plug.Target?.Owner, other))
+            if ((ReferenceEquals(plug.OutOf?.Owner, other) || ReferenceEquals(plug.Target?.Owner, other)) && (!penis || plug.Setup.Template is PartTemplates.Plug or PartTemplates.SoftPlug))
                 return true;
         }
 
@@ -368,6 +410,7 @@ internal static class IntimateBridge
         if (!state.Active || own == null || state.Partner is not Member partner)
             return default;
 
-        return state.Gives ? LinkEngine.SocketsFor(own, partner) : LinkEngine.SocketsFor(partner, own);
+        var (giver, taker) = state.Gives ? (own, partner) : (partner, own);
+        return LinkEngine.SocketsFor(giver, taker) with { GivesBack = HasWith(taker, giver, true) };
     }
 }

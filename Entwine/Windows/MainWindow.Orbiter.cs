@@ -34,7 +34,7 @@ internal sealed partial class MainWindow
     private static WhoState StateOf(OrbiterService friend, OrbiterView view, OrbiterConfig config)
     {
         if (!view.Out)
-            return new WhoState(AtHome, "Click for its page. Summon brings it.", Theme.Faint, Theme.Faint);
+            return new WhoState(AtHome, AtHomeTip, Theme.Faint, Theme.Faint);
 
         var held = friend.InHand != null || friend.Pretend != null && config.Goes == OrbiterPlace.Hand;
         var (words, tip, ink) = !view.Shown ? view.Note.Length > 0 ? ("cannot be shown", view.Note, Theme.Warn) : ("appearing", "The game is making it.", Theme.Muted)
@@ -43,25 +43,40 @@ internal sealed partial class MainWindow
         return new WhoState(words, tip, ink, view.Shown ? Theme.Good : Theme.Warn);
     }
 
+    private const string FriendDismissTip = "Sends it away. It stays in the list.", FriendSummonTip = "Comes floating round you. Only you see it.";
+
+    private static WhoFace FaceOf(string name, OrbiterConfig config, bool lively)
+        => new(name, config.Model == OrbiterModels.All[0].Id ? FontAwesomeIcon.Heart : FontAwesomeIcon.Meteor, Theme.Pink, lively);
+
     /// <summary> One of the list. </summary>
-    private void DrawFriendRow(OrbiterGroup friends, int which, bool first)
+    private void DrawFriendRow(OrbiterGroup friends, int which, bool first, bool wide)
     {
+        if (first && GuideMarks.TakeScroll("friend-summon"))
+            ImGui.SetScrollHereY(0.5f);
         var (friend, config) = (friends[which], friends.ConfigOf(which));
         var view = friend.View();
-        var (opens, pressed) = WhoRow(friends.NameOf(which), friendOpen == which, view.Out, StateOf(friend, view, config),
-            view.Out ? "Dismiss" : "Summon", view.Out ? "Sends it away. It stays in the list." : "Comes floating round you. Only you see it.");
+        var (opens, pressed, _) = WhoRow(FaceOf(friends.NameOf(which), config, view.Out), InList(StateOf(friend, view, config)), wide && who.Open == Topic.Friend && friendOpen == which,
+            view.Out ? DismissLabel : SummonLabel, view.Out ? FriendDismissTip : FriendSummonTip);
         if (first)
             GuideMarks.Rect("friend-summon", whoButton.Min, whoButton.Max);
         if (opens)
-            friendOpen = which;
-        if (pressed && view.Out)
+            ShowFriend(which);
+        if (pressed)
+            SummonOrDismiss(friend, view.Out);
+    }
+
+    private static void SummonOrDismiss(OrbiterService friend, bool isOut)
+    {
+        if (isOut)
             friend.Dismiss();
-        else if (pressed)
+        else
             friend.Summon();
     }
 
-    /// <summary> Everything about one of them on its page: where it is at the top, then its look or how it floats. </summary>
-    private void DrawFriendDetails(int which)
+    /// <summary> Everything about one of them on its page: its look and where it is, or how it floats. </summary>
+    private void DrawFriendDetails(int which, bool back) => friendPart.Draw(friendPage, part => DrawFriendPart(which, back, part));
+
+    private void DrawFriendPart(int which, bool back, int part)
     {
         if (plugin.Orbiters is not { } friends)
             return;
@@ -69,36 +84,38 @@ internal sealed partial class MainWindow
         var (service, config, scale) = (friends[which], friends.ConfigOf(which), Theme.Scale);
         var view = service.View();
         ImGui.PushID("friend");
-        if (!Ui.BeginCard("orbiter", Theme.Pink))
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 4f * scale));
+        if (!Ui.BeginCard("orbiter", variant: part + 1))
         {
-            Ui.EndCard();
+            TopicPages.End();
             ImGui.PopID();
             return;
         }
 
-        // Into an opening the intimate menu sends it, with adult content and intimate mode on, and only a model that says how it goes in.
-        var adult = Config.AdultContent && Config.IntimateMode && service.GoesIn;
-        var where = OrbiterWhereHelp + (adult ? " In a round of intimate mode the menu sends it into your vagina, anus or mouth." : string.Empty);
-        var (state, wide) = (StateOf(service, view, config), Ui.PickBarWidth(OrbiterPlaces) + 14f * scale);
-        PageTop(FontAwesomeIcon.Meteor, friends.NameOf(which), state.Words, state.Ink, string.Empty, string.Empty, wide);
-        var place = config.Goes == OrbiterPlace.Hand ? 1 : 0;
-        for (var i = 0; i < OrbiterPlaces.Length; i++)
-            orbiterWhyNot[i] = friends.WhyNot(which, (OrbiterPlace)i);
-        var sent = Ui.PickBar("orbiter-where", place, OrbiterPlaces, wide, orbiterWhyNot);
-        Search.Named("Where", where);
-        if (ImGui.IsItemHovered() && orbiterWhyNot[1].Length == 0)
-            Ui.Tooltip(where);
-        if (sent >= 0 && sent != place)
-            friends.Send(which, (OrbiterPlace)sent);
-
-        PageParts("friend-parts", FriendPages, ref friendPage);
+        if (PageTop(FaceOf(friends.NameOf(which), config, view.Out), StateOf(service, view, config), string.Empty, string.Empty, view.Out ? DismissLabel : SummonLabel,
+                view.Out ? FriendDismissTip : FriendSummonTip, string.Empty, back).Pressed)
+            SummonOrDismiss(service, view.Out);
+        var next = PageParts("friend-parts", part, FriendPages, FriendIcons, FriendPageTips);
+        if (next != part)
+            friendPage = next;
         if (view.Out && config.Goes == OrbiterPlace.Hand && !Config.Works)
             Ui.Wrapped(Config.Enabled ? Config.OffWords : "Switch Entwine on, and it comes to your hand.", Theme.Muted);
         if (view.Note.Length > 0)
             Ui.Wrapped(view.Note, Theme.Warn);
 
-        if (Part(FriendPages, 0, friendPage))
+        if (Part(FriendPages, 0, part))
         {
+            // Into an opening the intimate menu sends it, with adult content and intimate mode on, and only a model that says how it goes in.
+            var adult = Config.AdultContent && Config.IntimateMode && service.GoesIn;
+            Ui.BeginRow("Where", OrbiterWhereHelp + (adult ? " In a round the intimate menu can send it into you." : string.Empty), Ui.RowControl);
+            var place = config.Goes == OrbiterPlace.Hand ? 1 : 0;
+            for (var i = 0; i < OrbiterPlaces.Length; i++)
+                orbiterWhyNot[i] = friends.WhyNot(which, (OrbiterPlace)i);
+            var sent = Ui.PickBar("orbiter-where", place, OrbiterPlaces, Ui.RowControl, orbiterWhyNot);
+            Ui.EndRow();
+            if (sent >= 0 && sent != place)
+                friends.Send(which, (OrbiterPlace)sent);
+
             var (models, names, picked, own) = OrbiterChoices(config, service.OffersAdult);
             if (Ui.ChoiceRow("Model", OrbiterModelHelp, ref picked, names))
             {
@@ -118,10 +135,13 @@ internal sealed partial class MainWindow
                 config.Size = size;
             Saved(done);
             if (DeleteButton(config, "Deletes this floating friend. New brings another."))
-                (friendOpen, _) = (-1, Gone());
+            {
+                friends.Remove(which);
+                who.Open = Topic.Home;
+            }
         }
 
-        if (Part(FriendPages, 1, friendPage))
+        if (Part(FriendPages, 1, part))
         {
             var (distance, height, speed) = (config.Distance, config.Height, config.Speed);
             if (Ui.SliderRow("How far out", "How far from you it goes round.", ref distance, OrbiterConfig.DistanceLeast, OrbiterConfig.DistanceMost, "%.2f m", OrbiterConfig.DistanceUsual, out var done))
@@ -135,15 +155,9 @@ internal sealed partial class MainWindow
             Saved(done);
         }
 
-        Ui.EndCard();
+        TopicPages.End();
         ImGui.PopID();
         orbiterFiles?.Draw();
-
-        bool Gone()
-        {
-            friends.Remove(which);
-            return true;
-        }
 
         void Saved(bool finished)
         {
@@ -156,8 +170,8 @@ internal sealed partial class MainWindow
     }
 
     /// <summary> Under Model, for one of the user's own: its file, and a button to pick another. </summary>
-    internal const string OrbiterModelHelp = "What floats round you. Your own is an .obj file on this computer. It is read from where it lies, never sent, and stays in this list by its name.";
-    internal const string OrbiterWhereHelp = "Floating round you, or in a hand of yours that is free. The heart floats just over it, the others lie in it.";
+    internal const string OrbiterModelHelp = "What floats round you. Your own is an .obj file on this computer, and is never sent.";
+    internal const string OrbiterWhereHelp = "Floating round you, or in a hand of yours that is free.";
 
     /// <summary> What the Model list offers and what is picked in it: Entwine's own models, and one of the user's own from an .obj file on this computer, by its name once it is
     /// picked ("Own"), so it stays in the list as theirs. Those for adults only with "adult"; one picked that is not listed now shows as the first. </summary>
@@ -189,7 +203,7 @@ internal sealed partial class MainWindow
     {
         var (scale, frame) = (Theme.Scale, ImGui.GetFrameHeight());
         var width = Ui.RowControl - frame - 4f * scale;
-        Ui.BeginRow("File", "Your own model: an .obj file in metres, standing on its base with its tip up. A .json of the same name beside it may say how it goes in and its own look.", Ui.RowControl);
+        Ui.BeginRow("File", "An .obj file in metres, base down and tip up. A .json of the same name may say how it goes in and how it looks.", Ui.RowControl);
         ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.FrameBg));
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ImGui.GetColorU32(ImGuiCol.FrameBgHovered));
         ImGui.PushStyleColor(ImGuiCol.ButtonActive, ImGui.GetColorU32(ImGuiCol.FrameBgActive));

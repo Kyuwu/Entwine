@@ -113,6 +113,8 @@ internal sealed class MadeUpPairs(Func<long> now) : IAnimPairs
     public IReadOnlyList<AnimPal> Pals => Seen;
     public string WhyNot(in AnimPal pal) => Not.GetValueOrDefault(pal.Identity, string.Empty);
     public bool Asking { get; private set; }
+    public AnimWay Sending { get; set; }
+    public AnimComes? Receiving { get; set; }
     public AnimQuestion? Question { get; private set; }
     public AnimDuet? Duet { get; private set; }
     public AnimBeat Beat => beat;
@@ -142,27 +144,56 @@ internal sealed class MadeUpPairs(Func<long> now) : IAnimPairs
         Post(there => there.Question = null);
     }
 
-    /// <summary> The last one judged is asked for whatever yes there was before. </summary>
+    /// <summary> The last one judged is asked for whatever yes there was before; and whatever yes for good, as the user is at something else. </summary>
     public bool Each { get; private set; }
+    public bool Busy { get; private set; }
 
-    public void Judge(AnimQuestion question, bool may, bool adult, bool each = false)
+    /// <summary> What the user picked for the pair: a yes for good to theirs, what is for adults left out, and that a question may have the tick. </summary>
+    public bool ForGood, NotGrown, Tick;
+    public bool EverydayOnly { get; set; }
+    public float StartsIn { get; set; }
+    public bool GrownWith(string identity) => !NotGrown;
+    public bool MayAlways(AnimQuestion question) => Tick;
+
+    public void AskFirst(AnimQuestion question, bool fromNow = false)
     {
+        Did.Add(fromNow ? "ask first, always" : "ask first");
+        ForGood &= !fromNow;
+        if (Question?.Number == question.Number)
+            Question = Question with { Starts = false };
+    }
+
+    /// <summary> The three seconds are over: it begins. That covers no other one. </summary>
+    public void Starts()
+    {
+        var question = Question!;
+        var had = (yes, adultYes);
+        Question = null;
+        Plays(question);
+        (yes, adultYes) = had;
+    }
+
+    public void Judge(AnimQuestion question, bool may, bool adult, bool each = false, bool busy = false)
+    {
+        Busy = busy;
         Did.Add($"judge {(may ? "yes" : "no")}{(adult ? " adult" : string.Empty)}");
         Each = each;
         if (!ReferenceEquals(question, Question))
             return;
         // The user's yes from before covers it: then nobody is asked again.
         var covered = may && yes && !each && (!adult || adultYes);
-        Question = may && !covered ? question with { Show = true } : null;
+        var starts = ForGood && !each && !busy;
+        StartsIn = 3f;
+        Question = may && !covered ? question with { Show = true, Starts = starts } : null;
         if (covered)
             Plays(question);
         else if (!may)
             Post(there => there.Ends(AnimEnding.Cannot, mine));
     }
 
-    public void Answer(AnimQuestion question, bool? answer)
+    public void Answer(AnimQuestion question, bool? answer, bool always = false)
     {
-        Did.Add($"answer {(answer switch { true => "yes", false => "no", _ => "none" })}");
+        Did.Add($"answer {(answer switch { true => "yes", false => "no", _ => "none" })}{(always ? ", always" : string.Empty)}");
         if (Question?.Number != question.Number)
             return;
         if (answer == true)
@@ -259,8 +290,12 @@ internal sealed class MadeUpPairs(Func<long> now) : IAnimPairs
         Post(there => there.Swaps());
     }
 
-    public void Stop()
+    /// <summary> The last Stop was the user's own press. </summary>
+    public bool ByHand { get; private set; }
+
+    public void Stop(bool byHand = false)
     {
+        ByHand = byHand;
         Did.Add("stop");
         var on = Duet != null;
         (Duet, Question, Asking, yes, adultYes) = (null, null, false, false, false);

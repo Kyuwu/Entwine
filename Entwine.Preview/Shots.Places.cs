@@ -10,7 +10,7 @@ namespace Entwine.Preview;
 
 internal static partial class Shots
 {
-    /// <summary> "How close others may get" on the Touch tab: each step clicked, exceptions made and taken back, and pictures of it. </summary>
+    /// <summary> The last card of the Touch tab: the places nobody may touch, closed and opened again, a companion's four steps clicked with their exceptions, and pictures of it. </summary>
     private static int PlacesChecks()
     {
         var (passed, failed) = (0, 0);
@@ -32,6 +32,7 @@ internal static partial class Shots
         PartTemplates.AllowEverywhere(mine);
         var main = new MainWindow(game.Plugin);
         main.Show(MainWindow.Tab.Touch);
+        ShowTouch(main, Topic.TouchPlaces);
         var size = new Vector2(470, 1060);
         Check("everything on, as it comes, is Intimate", ClosenessRules.Of(mine, adult: true) == Closeness.Intimate && ClosenessRules.Of(mine, adult: false) == Closeness.Cosy);
 
@@ -68,7 +69,43 @@ internal static partial class Shots
         }
 
         Frames(8);
-        Check($"four steps with adult content on ({PartsEditor.StepAt.Count})", PartsEditor.StepAt.Count == 4);
+        string Closed() => string.Join(", ", PartsEditor.ExceptionAt.Keys);
+        Check($"the user's own page has no steps, and nothing is closed as it comes ({PartsEditor.StepAt.Count}, \"{Closed()}\")", PartsEditor.StepAt.Count == 0 && PartsEditor.ExceptionAt.Count == 0);
+        PartTemplates.SetOffered(mine, PartTemplates.Nose, false);
+        PartTemplates.SetOffered(mine, PartTemplates.Butt, false);
+        mine.FeetToo = false;
+        Frames(2);
+        Check($"each closed place has its sign, and so has hands only ({Closed()})", PartsEditor.ExceptionAt.Keys.ToHashSet().SetEquals([PartTemplates.Nose, PartTemplates.Butt, PartsEditor.TheirFeet]));
+        Click(PartsEditor.ExceptionAt[PartTemplates.Nose]);
+        Click(PartsEditor.ExceptionAt[PartsEditor.TheirFeet]);
+        Check($"a click opens it again, and nothing else ({Closed()})", PartTemplates.IsOffered(mine, PartTemplates.Nose) && mine.FeetToo && !PartTemplates.IsOffered(mine, PartTemplates.Butt));
+        // As somebody who was on the step Cosy, Friendly or Nobody before finds it: what was closed is closed still.
+        ClosenessRules.Set(mine, Closeness.Cosy);
+        Frames(2);
+        Check($"all private places closed are one sign ({Closed()})", PartsEditor.ExceptionAt.Keys.SequenceEqual([PartsEditor.PrivatePlaces]));
+        ClosenessRules.Set(mine, Closeness.Friendly);
+        Frames(2);
+        Check($"from Friendly: every place that was closed, with hands only ({Closed()})", PartsEditor.ExceptionAt.ContainsKey(PartTemplates.Belly) && PartsEditor.ExceptionAt.ContainsKey(PartsEditor.PrivatePlaces)
+            && PartsEditor.ExceptionAt.ContainsKey(PartsEditor.TheirFeet) && !PartsEditor.ExceptionAt.ContainsKey(PartTemplates.Back));
+        Shoot("touch-never-from-friendly", main, size);
+        ClosenessRules.Set(mine, Closeness.Nobody);
+        Frames(2);
+        Check($"from Nobody: one sign for the whole body ({Closed()})", PartsEditor.ExceptionAt.Keys.SequenceEqual([PartsEditor.WholeBody]));
+        Click(PartsEditor.ExceptionAt[PartsEditor.WholeBody]);
+        Check("a click on it opens every place but the private ones", PartTemplates.Spots.All(place => PartTemplates.IsOffered(mine, place.Id) != place.Adult));
+        Frames(2);
+        Click(PartsEditor.ExceptionAt[PartsEditor.PrivatePlaces]);
+        Check("and a click on those opens them too", PartTemplates.Spots.All(place => PartTemplates.IsOffered(mine, place.Id)));
+        mine.FeetToo = true;
+
+        // A companion has no page on Pairs, so its steps are still here.
+        var hiddenEditing = typeof(MainWindow).GetProperty("editing", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        hiddenEditing.SetValue(main, "Brio Two");
+        var own = mine;
+        mine = game.Config.SetupFor("Brio Two");
+        PartTemplates.AllowEverywhere(mine);
+        Frames(4);
+        Check($"a companion has four steps with adult content on ({PartsEditor.StepAt.Count})", PartsEditor.StepAt.Count == 4);
         for (var step = 0; step < 4; step++)
         {
             Click(PartsEditor.StepAt[step]);
@@ -85,16 +122,17 @@ internal static partial class Shots
             ClosenessRules.Of(mine, adult: true) == Closeness.Cosy && PartsEditor.ExceptionAt.Keys.SequenceEqual([PartTemplates.Nose]));
         Click(PartsEditor.ExceptionAt[PartTemplates.Nose]);
         Check("a click on the exception allows it again", PartTemplates.IsOffered(mine, PartTemplates.Nose) && PartsEditor.ExceptionAt.Count == 0);
+        screen.Save(System.IO.Path.Combine(output, "touch-places-companion.png"));
+        hiddenEditing.SetValue(main, string.Empty);
+        mine = own;
+        Frames(3);
 
-        // More on the Intimate tab, scrolled down until its card is out of view: the card under it stays, so the page does not jump back.
+        // The longest page of Intimate in a low window, scrolled to its end: it stays there and does not jump back.
         const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-        var panel = typeof(MainWindow).GetField("intimate", hidden)!.GetValue(main)!;
-        var moreOf = typeof(IntimatePanel).GetField("more", hidden)!;
-        moreOf.SetValue(panel, true);
         game.Config.IntimateMode = true;
         var tall = size;
         size = new Vector2(470, 420);
-        main.Show(MainWindow.Tab.Intimate);
+        ShowTopic(main, MainWindow.Tab.Intimate, Topic.Sounds);
         Frames(6);
         for (var turn = 0; turn < 60; turn++)
         {
@@ -102,54 +140,19 @@ internal static partial class Shots
             Frames(1);
         }
 
-        var gone = 0;
-        var moreShown = false;
+        var places = new HashSet<float>();
+        Ui.PagesSeen = new Dictionary<string, (float At, float Most, float Length)>();
         for (var frame = 0; frame < 20; frame++)
         {
-            Ui.RowsSeen = [];
             Frames(1);
-            gone += Ui.RowsSeen.Count == 0 ? 1 : 0;
-            moreShown |= Ui.RowsSeen.Exists(row => row.Label == IntimatePanel.LeadUpRow);
-            Ui.RowsSeen = null;
+            places.Add(Ui.PagesSeen["main"].At);
         }
 
-        Check($"More, scrolled to the end: its card is out of view and the one under it stays ({gone} of 20 frames without it)", gone == 0 && !moreShown);
+        var (at, most) = (Ui.PagesSeen["main"].At, Ui.PagesSeen["main"].Most);
+        Ui.PagesSeen = null;
+        Check(FormattableString.Invariant($"Sounds in a low window, scrolled to the end, stays there ({at:0} of {most:0} px, {places.Count} places in 20 frames)"), most > 20f && MathF.Abs(at - most) < 1f && places.Count == 1);
         size = tall;
-        moreOf.SetValue(panel, false);
         main.Show(MainWindow.Tab.Touch);
-        Frames(3);
-
-        // A companion's Touch card has the mouse's tiles as the user's own card has, and Keep mouse on gives the mouse its hands. A character set up by hand has none of that.
-        var editing = typeof(MainWindow).GetProperty("editing", hidden)!;
-        List<PartsEditor.TouchTileSeen> TilesNow()
-        {
-            PartsEditor.TouchTilesSeen = [];
-            Frames(1);
-            var tiles = PartsEditor.TouchTilesSeen;
-            PartsEditor.TouchTilesSeen = null;
-            return tiles;
-        }
-
-        editing.SetValue(main, "Brio Two");
-        Frames(3);
-        Check("someone who is no companion has no tiles for the mouse", !TilesNow().Exists(tile => tile.Name == PartsEditor.KeepOnLabel));
-        game.Config.Companions = [new Entwine.Companions.CompanionConfig { Name = "Brio Two" }];
-        game.Plugin.Deformer.Find("Brio Two")!.FromCompanion = true;
-        game.Config.Enabled = true;
-        Frames(3);
-        var its = TilesNow();
-        var keep = its.Find(tile => tile.Name == PartsEditor.KeepOnLabel);
-        var same = new[] { PartsEditor.KeepOnLabel, PartsEditor.StayTile, PartsEditor.LeanTile, PartsEditor.ThingsTile, "Hands", "Feet", "Auto", "Gentle", "Natural", "Firm" }.Where(name => !its.Exists(tile => tile.Name == name)).ToList();
-        Click(keep == null ? Vector2.Zero : (keep.Min + keep.Max) * 0.5f);
-        var given = game.Plugin.Acts.PlayAs;
-        Check($"a companion's Touch card has the mouse's tiles as one's own has (missing: {(same.Count == 0 ? "none" : string.Join(", ", same))}), \"{keep?.Words}\", and a click gives the mouse its hands (\"{given}\")",
-            same.Count == 0 && keep is { On: false, Words: "with Brio's hands" } && given == "Brio Two" && !game.Plugin.Acts.KeepOn && TilesNow().Find(tile => tile.Name == PartsEditor.KeepOnLabel) is { On: true });
-        screen.Save(System.IO.Path.Combine(output, "touch-companion-mouse.png"));
-        Click((keep!.Min + keep.Max) * 0.5f);
-        Check("pressed again the mouse has the user's own hands", game.Plugin.Acts.PlayAs.Length == 0);
-        game.Plugin.Deformer.Find("Brio Two")!.FromCompanion = false;
-        game.Config.Companions = [];
-        editing.SetValue(main, string.Empty);
         Frames(3);
 
         // Add someone, under the cards on Overview: the button opens its menu, and who is picked can be set up at once.
@@ -189,22 +192,25 @@ internal static partial class Shots
         Check($"a copy with the user's own name is not taken in their place (\"{refused}\", {game.Plugin.Deformer.LocalName})",
             game.Plugin.Deformer.LocalName.Length > 0 && refused.Length > 0 && game.Plugin.Deformer.Scene.Count == before);
         main.Show(MainWindow.Tab.Touch);
+        ShowTouch(main, Topic.TouchPlaces);
 
         foreach (var off in new[] { PartTemplates.Nose, PartTemplates.Belly, PartTemplates.Waist, PartTemplates.Cheeks })
             PartTemplates.SetOffered(mine, off, false);
         Theme.PushIconFont = null;
-        Shoot("touch-close-cosy", main, size);
-        Shoot("touch-close-430", main, new Vector2(430, 900));
-        Shoot("touch-close-wide", main, new Vector2(880, 900));
+        Shoot("touch-never-four", main, size);
+        Shoot("touch-never-430", main, new Vector2(430, 900));
+        Shoot("touch-never-wide", main, new Vector2(880, 900));
         ClosenessRules.Set(mine, Closeness.Intimate);
-        Shoot("touch-close-intimate", main, size);
+        Shoot("touch-never-none", main, size);
         ClosenessRules.Set(mine, Closeness.Nobody);
-        Shoot("touch-close-nobody", main, size);
+        Shoot("touch-never-all", main, size);
 
         ClosenessRules.Set(mine, Closeness.Intimate);
         game.Config.AdultContent = false;
-        Shoot("touch-close-everyday", main, size);
-        Check($"adult content off: three steps, and Cosy is picked ({PartsEditor.StepAt.Count})", PartsEditor.StepAt.Count == 3 && PartsEditor.ClosenessSeen.Contains("except", StringComparison.Ordinal));
+        PartTemplates.SetOffered(mine, PartTemplates.Butt, false);
+        Shoot("touch-never-everyday", main, size);
+        Check($"adult content off: a private place that is closed is not named ({Closed()})", PartsEditor.ExceptionAt.Count == 0);
+        PartTemplates.SetOffered(mine, PartTemplates.Butt, true);
         game.Config.AdultContent = true;
 
         // The switches in the titles of Jiggle and Face.

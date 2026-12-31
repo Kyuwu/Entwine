@@ -175,6 +175,7 @@ internal static partial class Shots
         SceneNotHolding();
         SceneStops();
         SceneEmoteOver();
+        SceneStays();
         SceneHeld();
         AnimWorld.FreeAll();
         SceneSameBones();
@@ -200,7 +201,7 @@ internal static partial class Shots
         var before = new Configuration { Version = 11, Enabled = true, AdultContent = true, Setups = [mine], SceneNames = ["Aria Vale"] };
         before.Prepare();
         var file = Newtonsoft.Json.Linq.JObject.FromObject(before);
-        foreach (var name in new[] { "IntimateMode", "IntimateCompact", "IntimateNewMenu", "IntimateStay", "IntimateKey", "IntimatePullOut", "IntimateAim", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar", "IntimateSounds", "IntimateVolume", "PlapSounds", "MouthSounds", "CumSounds", "ActsOnSelf" })
+        foreach (var name in new[] { "IntimateMode", "IntimateCompact", "IntimateNewMenu", "IntimateMenuStays", "IntimateStay", "IntimateKey", "IntimatePullOut", "IntimateAim", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar", "IntimateSounds", "IntimateVolume", "PlapSounds", "MouthSounds", "CumSounds", "ActsOnSelf" })
             file.Remove(name);
         foreach (var setup in (Newtonsoft.Json.Linq.JArray)file["Setups"]!)
         {
@@ -216,7 +217,7 @@ internal static partial class Shots
         old.Prepare();
         SceneCheck("settings: settings from before intimate mode are brought to the current version with the same defaults, and every other switch as it was",
             was == 11 && !text.Contains("Intimate") && !text.Contains("Climax") && old.Version == Configuration.CurrentVersion
-            && old is { IntimateMode: true, IntimateCompact: false, IntimateNewMenu: true, IntimateStay: true, IntimateKey: 0, IntimatePullOut: false, IntimateAim: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, IntimateSounds: true, IntimateVolume: 0.7f, PlapSounds: { Source: SoundSource.Own, Files.Count: 0 }, MouthSounds: { Source: SoundSource.Own, Files.Count: 0 }, CumSounds: { Source: SoundSource.Own, Files.Count: 0 }, Enabled: true, AdultContent: true, ActsOnSelf: false }
+            && old is { IntimateMode: true, IntimateCompact: false, IntimateNewMenu: true, IntimateMenuStays: true, IntimateStay: true, IntimateKey: 0, IntimatePullOut: false, IntimateAim: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, IntimateSounds: true, IntimateVolume: 0.7f, PlapSounds: { Source: SoundSource.Own, Files.Count: 0 }, MouthSounds: { Source: SoundSource.Own, Files.Count: 0 }, CumSounds: { Source: SoundSource.Own, Files.Count: 0 }, Enabled: true, AdultContent: true, ActsOnSelf: false }
             && old.ClimaxBuildUp == Deform.Climax.BuildFor
             && old.Setups is [{ Name: "Aria Vale", Climax: true, ClimaxFace: true, ClimaxStrength: 1f }] && old.SceneNames is ["Aria Vale"]);
 
@@ -268,6 +269,94 @@ internal static partial class Shots
         view.Climax?.Invoke();
         view.Again?.Invoke();
         return 0;
+    }
+
+    /// <summary> With its setting on, as it comes, the menu stays once a round is over by itself: until the user closes it, by any of the ways, or the next round begins. </summary>
+    private static void SceneStays()
+    {
+        Theme.Snap(Palette.Entwine);
+        Theme.Snap(true);
+        using var scene = new PlayedScene(together: false);
+        var (service, config) = (scene.Service, scene.Game.Config);
+        var (view, state, window) = (service.View, scene.State, service.Window);
+        bool Shows() => window.IsOpen && window.DrawConditions();
+        bool Round()
+        {
+            scene.Together();
+            var on = scene.Until(() => state.Active, 6f);
+            scene.Run(0.5f);
+            return state.Active && Shows() && !view.Lingers;
+        }
+
+        bool Over()
+        {
+            scene.Away();
+            scene.Until(() => !state.Active, 12f);
+            scene.Run(0.5f);
+            return !state.Active;
+        }
+
+        (config.IntimateNewMenu, config.IntimateMenuStays) = (true, true);
+        scene.Run(0.5f);
+        SceneCheck("stays: no menu before the first round", !Shows() && !view.Lingers);
+        SceneCheck("stays: a round over by itself leaves its menu", Round() && Over() && view.Lingers && Shows() && view is { Active: false, MayClimax: false, MayFaster: false, MayStart: true });
+        // Whoever was in it still hears that it is over, as without the menu.
+        var tells = service.TryShare(out var told, anyone: true);
+        SceneCheck($"stays: nothing goes on behind it: the everyday look ({ReferenceEquals(Theme.Look, Palette.Entwine)}), and nobody is told of a round ({tells}, {told.Says})", ReferenceEquals(Theme.Look, Palette.Entwine) && (told.Says & IntimateWire.Says.On) == 0);
+        scene.Run(20f);
+        SceneCheck("stays: also after a while", view.Lingers && Shows());
+        SceneCheck("stays: the next round goes on in it", Round() && Over() && view.Lingers);
+
+        view.Shut!.Invoke();
+        scene.Run(0.5f);
+        SceneCheck("stays: its cross closes it", !view.Lingers && !Shows());
+        SceneCheck("stays: and the next round opens it again", Round());
+        view.Leave!.Invoke();
+        scene.Run(0.5f);
+        SceneCheck("stays: ended by the user it goes at once", !state.Active && !view.Lingers && !Shows());
+        Over();
+        scene.Run(4f);
+
+        SceneCheck("stays: hidden in the round, nothing stays", Round() && Hide() && Over() && !view.Lingers && !Shows());
+        SceneCheck("stays: closed with Escape after it, it is closed", Round() && Over() && view.Lingers && Hide() && !view.Lingers && !Shows());
+        SceneCheck("stays: its key closes it as well", Round() && Over() && view.Lingers && Flip() && !view.Lingers && !Shows() && !state.Active);
+
+        SceneCheck("stays: Start begins a round alone in it", Round() && Over() && Start() && state.Solo && !view.Lingers && Shows());
+        service.EndRound(says: false);
+        scene.Run(4f);
+
+        SceneCheck("stays: with adult content off it is gone", Round() && Over() && view.Lingers && Set(() => config.AdultContent = false) && !Shows());
+        SceneCheck("stays: and not back with that on again", Set(() => config.AdultContent = true) && !view.Lingers && !Shows());
+        SceneCheck("stays: switched off it is gone, and goes with the next round", Round() && Over() && view.Lingers && Set(() => config.IntimateMenuStays = false) && !Shows() && Round() && Over() && !view.Lingers && !Shows());
+        Theme.Snap(true);
+
+        bool Hide()
+        {
+            window.IsOpen = false;
+            scene.Run(0.2f);
+            return true;
+        }
+
+        bool Flip()
+        {
+            service.FlipMenu();
+            scene.Run(0.2f);
+            return true;
+        }
+
+        bool Start()
+        {
+            view.Start!.Invoke();
+            scene.Run(0.2f);
+            return state.Active;
+        }
+
+        bool Set(Action what)
+        {
+            what();
+            scene.Run(0.3f);
+            return true;
+        }
     }
 
     /// <summary> With cum on, a body's whole skin is read once a plug is in it, and kept until cum is switched off.

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -48,6 +49,7 @@ internal sealed class AnimBoxes(IMailbox mailbox, Func<long>? ticks = null)
     private Laying? laying;
     private long laidAt = LongAgo;
     private bool laid, failed;
+    private int sent, got;
     private Want? want;
     private long fetchedAt = LongAgo;
 
@@ -62,7 +64,7 @@ internal sealed class AnimBoxes(IMailbox mailbox, Func<long>? ticks = null)
             if (laying == null && (link == null || parcel == null))
                 return;
 
-            (laid, failed) = (false, false);
+            (laid, failed, sent) = (false, false, 0);
             laying = link != null && parcel != null && identity.Length > 0 && device.Length > 0 && link.SecretBytes() is { } secret ? new Laying(link.Secret, secret, identity, device, parcel) : null;
         }
     }
@@ -74,6 +76,25 @@ internal sealed class AnimBoxes(IMailbox mailbox, Func<long>? ticks = null)
         {
             lock (gate)
                 return laid;
+        }
+    }
+
+    /// <summary> How many bytes of it are there already; and how many are here of what is fetched. </summary>
+    public int Sent
+    {
+        get
+        {
+            lock (gate)
+                return sent;
+        }
+    }
+
+    public int Got
+    {
+        get
+        {
+            lock (gate)
+                return got;
         }
     }
 
@@ -93,12 +114,13 @@ internal sealed class AnimBoxes(IMailbox mailbox, Func<long>? ticks = null)
         {
             if (link == null || named.Boxes is 0 or > AnimParcel.MostBoxes)
             {
-                want = null;
+                (want, got) = (null, 0);
                 return;
             }
 
             if (want is { } now && now.Pair == link.Identity && now.LinkSecret == link.Secret && now.Named.Asks == named.Asks && now.Named.Boxes == named.Boxes && now.Named.Mark == named.Mark)
                 return;
+            got = 0;
             want = link.SecretBytes() is { } secret ? new Want { Pair = link.Identity, LinkSecret = link.Secret, Secret = secret, Named = named } : null;
         }
     }
@@ -125,7 +147,7 @@ internal sealed class AnimBoxes(IMailbox mailbox, Func<long>? ticks = null)
         {
             var now = ticks();
             if (laying != null && !laid && !failed && now - laidAt >= (long)LayEvery.TotalMilliseconds)
-                (put, laidAt) = (laying, now);
+                (put, laidAt, sent) = (laying, now, 0);
         }
 
         if (put != null)
@@ -134,14 +156,15 @@ internal sealed class AnimBoxes(IMailbox mailbox, Func<long>? ticks = null)
             var results = new Task<PutResult>[put.Parcel.Boxes];
             for (var i = 0; i < results.Length; i++)
             {
-                var address = PairCrypto.AnimAddress(put.Secret, put.Mine, i);
+                var address = PairCrypto.AnimAddress(put.Secret, put.Mine, AnimParcel.Slot(i));
                 var from = i * AnimParcel.BoxBytes;
-                var blob = PairCrypto.SealAnim(put.Secret, put.Mine, address, bytes.AsSpan(from, Math.Min(AnimParcel.BoxBytes, bytes.Length - from)));
+                var many = Math.Min(AnimParcel.BoxBytes, bytes.Length - from);
+                var blob = PairCrypto.SealAnim(put.Secret, put.Mine, address, bytes.AsSpan(from, many));
 
                 // Counted as full from here on: one that gives no answer may have got there all the same.
                 lock (gate)
                     full[address] = new Full(put.Secret, put.Mine, put.Device);
-                results[i] = mailbox.PutAsync(MailKind.Box, address, blob, PairCrypto.WriteToken(put.Device, address), cancel);
+                results[i] = Counted(mailbox.PutAsync(MailKind.Box, address, blob, PairCrypto.WriteToken(put.Device, address), cancel), many);
             }
 
             var came = await Task.WhenAll(results).ConfigureAwait(false);
@@ -156,6 +179,14 @@ internal sealed class AnimBoxes(IMailbox mailbox, Func<long>? ticks = null)
         }
 
         await EmptyAsync(cancel).ConfigureAwait(false);
+
+        async Task<PutResult> Counted(Task<PutResult> goes, int many)
+        {
+            var result = await goes.ConfigureAwait(false);
+            lock (gate)
+                sent += result == PutResult.Stored && ReferenceEquals(laying, put) ? many : 0;
+            return result;
+        }
     }
 
     /// <summary> Empties every box that holds something nobody is to have any more. </summary>
@@ -170,7 +201,7 @@ internal sealed class AnimBoxes(IMailbox mailbox, Func<long>? ticks = null)
             var now = ticks();
             var kept = new HashSet<string>(StringComparer.Ordinal);
             for (var i = 0; laying != null && i < laying.Parcel.Boxes; i++)
-                kept.Add(PairCrypto.AnimAddress(laying.Secret, laying.Mine, i));
+                kept.Add(PairCrypto.AnimAddress(laying.Secret, laying.Mine, AnimParcel.Slot(i)));
             foreach (var (address, box) in full)
             {
                 if (kept.Contains(address) || now - box.TriedAt < (long)EmptyEvery.TotalMilliseconds)
@@ -217,22 +248,29 @@ internal sealed class AnimBoxes(IMailbox mailbox, Func<long>? ticks = null)
             if (want is not { Here: false } due || now - fetchedAt < (long)FetchEvery.TotalMilliseconds)
                 return;
 
-            (asked, fetchedAt) = (due, now);
+            (asked, fetchedAt, got) = (due, now, 0);
         }
 
         var addresses = new string[asked.Named.Boxes];
         for (var i = 0; i < addresses.Length; i++)
-            addresses[i] = PairCrypto.AnimAddress(asked.Secret, asked.Pair, i);
-        var read = await mailbox.ReadAsync(MailKind.Box, addresses, null, cancel).ConfigureAwait(false);
-        if (read == null)
-            return;
-
-        var bytes = new List<byte>(AnimParcel.MostBytes);
-        foreach (var address in addresses)
+            addresses[i] = PairCrypto.AnimAddress(asked.Secret, asked.Pair, AnimParcel.Slot(i));
+        // A long one in several goes, so that the user sees it come.
+        var bytes = new List<byte>(asked.Named.Boxes * AnimParcel.BoxBytes);
+        foreach (var some in addresses.Chunk(AnimParcel.UsualBoxes))
         {
-            if (!read.Found.TryGetValue(address, out var box) || !PairCrypto.TryOpenAnim(asked.Secret, asked.Pair, address, box.Data, out var piece))
+            var read = await mailbox.ReadAsync(MailKind.Box, some, null, cancel).ConfigureAwait(false);
+            if (read == null)
                 return;
-            bytes.AddRange(piece);
+
+            foreach (var address in some)
+            {
+                if (!read.Found.TryGetValue(address, out var box) || !PairCrypto.TryOpenAnim(asked.Secret, asked.Pair, address, box.Data, out var piece))
+                    return;
+                bytes.AddRange(piece);
+            }
+
+            lock (gate)
+                got = ReferenceEquals(want, asked) ? bytes.Count : got;
         }
 
         // Pieces of two different ones, while the next is being put there, are none yet.

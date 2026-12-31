@@ -6,10 +6,10 @@ using Entwine.Pairs;
 
 namespace Entwine.Windows;
 
-/// <summary> The Editing bar at the top of Body, Touch and Intimate while they show someone else: a companion, or a character set up by hand. Edit on their card opens it; Done goes back to the user's own. </summary>
+/// <summary> The Editing bar at the top of Body and Touch while they show someone else: a companion, or a character set up by hand. Edit on their card opens it; Done goes back to the user's own. </summary>
 internal sealed partial class MainWindow
 {
-    /// <summary> The other character the three tabs show; empty for the user's own. One name for both windows, as the three can be spread over them. </summary>
+    /// <summary> The other character the two tabs show; empty for the user's own. One name for both windows, as the two can be spread over them. </summary>
     private string editing
     {
         get => plugin.EditingWho;
@@ -53,7 +53,6 @@ internal sealed partial class MainWindow
     /// <summary> For the offline checks: where the middle of Done was drawn last; zero while there was no bar. </summary>
     internal static System.Numerics.Vector2 DoneAt;
 
-    /// <summary> The Editing bar's title for a character. </summary>
     /// <summary> The Editing bar's title for a character: a companion is the user's own and its pairs see much of it; one set up by hand is only on the user's screen. </summary>
     internal static string EditingTitle(string name, bool companion = false) => companion ? $"Editing {name} · your companion" : $"Editing {name} · only on your screen";
 
@@ -77,6 +76,32 @@ internal sealed partial class MainWindow
         BringToFront();
     }
 
+    /// <summary> Who is still edited after going to something the search found: whoever was, when their page has it; nobody for what only the user has. </summary>
+    internal static string KeptFor(Plugin plugin, SearchEntry entry)
+    {
+        var who = plugin.EditingWho;
+        if (who.Length == 0 || Search.ItemOf(entry.Place) is not { } item || !ShowsWho((Tab)item))
+            return string.Empty;
+
+        var companion = plugin.Configuration.IsCompanion(who);
+
+        // What a body that takes no part has no page for: the user's own may have it.
+        if (entry.Needs.HasFlag(SearchNeeds.Adult) || entry.Card == TopicPages.Card(Topic.TouchKiss))
+        {
+            lock (plugin.Deformer.Gate)
+            {
+                if (plugin.Deformer.Find(who) is { Runtime.NoAdult: true })
+                    return string.Empty;
+            }
+        }
+
+        var clothes = entry.Card == TopicPages.Card(Topic.Clothes) || entry.Label == TopicPages.Name(Topic.Clothes);
+        var has = item == MainItem.Body
+            ? (companion || !clothes) && entry.Label is not (PartsEditor.PullRow or IntimatePanel.SizeRow or IntimatePanel.RockRow or PartsEditor.ClimaxFaceRow) && (companion || entry.Label is not (PartsEditor.SpeedRow or PartsEditor.SpeedName))
+            : companion || entry.Card != TopicPages.Card(Topic.TouchClicks) && (entry.Card != "touch" || entry.Label == PartsEditor.TouchTitle);
+        return has ? who : string.Empty;
+    }
+
     /// <summary> Back to the user's own setup. </summary>
     internal void StopEditing()
     {
@@ -88,7 +113,7 @@ internal sealed partial class MainWindow
         parts.Reset();
     }
 
-    /// <summary> Whether the three tabs can show this character: one of the user's companions always; with setting up by hand on, anyone in the scene who sends no setup of their own, and anyone set up before. Never a pair. </summary>
+    /// <summary> Whether the two tabs can show this character: one of the user's companions always; with setting up by hand on, anyone in the scene who sends no setup of their own, and anyone set up before. Never a pair. </summary>
     private bool CanEdit(string name, string? local)
     {
         if (name.Length == 0 || name == local)

@@ -17,7 +17,7 @@ internal sealed class AnimIndex(string path)
     private const int MostClips = 200_000, MostPairs = 400_000, MostBytes = 64 << 20;
 
     /// <summary> Before the folders, which stand behind all the rest: a file from before there were any is still good. It changes when animations are sorted another way. </summary>
-    internal const int Sorting = 2;
+    internal const int Sorting = 3;
 
     /// <summary> And before what is known of those for one, behind the folders. It changes when somebody alone is looked at another way (<see cref="LoneLook"/>). </summary>
     internal const int Looking = 2;
@@ -148,12 +148,17 @@ internal sealed class AnimIndex(string path)
             for (var i = 0; i < count; i++)
                 pairs[(from.ReadString(), from.ReadString())] = new PairFit(from.ReadSingle(), from.ReadSingle(), from.ReadSingle(), from.ReadSingle());
 
-            if (from.BaseStream.Position == from.BaseStream.Length || from.ReadInt32() != Sorting || (count = from.ReadInt32()) is < 0 or > MostPairs)
+            if (from.BaseStream.Position == from.BaseStream.Length)
+                return;
+
+            // Sorted another way these say nothing, but what stands behind them does.
+            var sorted = from.ReadInt32() == Sorting;
+            if ((count = from.ReadInt32()) is < 0 or > MostPairs)
                 return;
             for (var i = 0; i < count; i++)
             {
                 var (key, kind) = (from.ReadString(), new AnimKind((AnimFolder)from.ReadByte(), (AnimWays)from.ReadByte(), from.ReadBoolean()));
-                if (kind.Folder is >= AnimFolder.Standing and <= AnimFolder.Bed && (kind.Ways & ~AnimWays.All) == 0)
+                if (sorted && kind.Folder is >= AnimFolder.Standing and <= AnimFolder.Bed && (kind.Ways & ~AnimWays.All) == 0)
                     kinds[key] = kind;
             }
 

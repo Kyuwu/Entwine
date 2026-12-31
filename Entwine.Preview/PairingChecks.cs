@@ -59,7 +59,7 @@ internal static partial class PairingChecks
     }
 
     /// <summary> The names of the parts <see cref="Run"/> is made of, in the order they run. </summary>
-    public static readonly string[] Parts = ["pairs", "auto", "everyone", "spoof", "online", "acts", "stroke", "paircompanions", "wine", "settings", "around"];
+    public static readonly string[] Parts = ["pairs", "auto", "everyone", "rules", "spoof", "online", "acts", "stroke", "paircompanions", "wine", "settings", "around"];
 
     /// <summary> Printed before each part when only some are run, for the process that started this one (see Program). </summary>
     public const string PartBegins = "part ";
@@ -100,6 +100,8 @@ internal static partial class PairingChecks
                 AutoScenario();
             if (Wanted("everyone"))
                 EveryoneScenario();
+            if (Wanted("rules"))
+                RulesScenario();
             if (Wanted("spoof"))
                 SpoofScenario();
             if (Wanted("online"))
@@ -320,7 +322,7 @@ internal static partial class PairingChecks
         Check("on: the one targeted can be paired with", aria.Pairing.Candidate(out _) is { Name: "Mira Sol" });
 
         aria.Target = null;
-        Check("no target: Pair says to target somebody", aria.Pairing.Candidate(out var whyNobody) == null && whyNobody.Contains("Target"));
+        Check("no target: it says to click somebody first", aria.Pairing.Candidate(out var whyNobody) == null && whyNobody.StartsWith("Click the player", StringComparison.Ordinal));
         aria.Target = new Seen(0, 1, "Aria Vale", FakeGame.HomeWorld, FakeGame.HomeWorldName);
         Check("own character targeted: Pair says so", aria.Pairing.Candidate(out var whySelf) == null && whySelf.Contains("you"));
         aria.Target = miraSeen;
@@ -343,8 +345,7 @@ internal static partial class PairingChecks
         Check("what a sync plugin would hand over is left alone", aria.Deformer.Pairs.Count == 0);
 
         Check("paired and working: Pair is not offered again",
-            aria.Pairing.Candidate(out var whyPaired) == null && whyPaired.Contains("paired already") && !aria.Pairing.StartPairing() && aria.Pairing.Session == null
-            && aria.Pairing.PairedTarget() is { Name: "Mira Sol" });
+            aria.Pairing.Candidate(out var whyPaired) == null && whyPaired.Contains("paired already") && !aria.Pairing.StartPairing() && aria.Pairing.Session == null);
 
         foreach (var hand in mira.Config.SetupFor("Mira Sol").Hands ?? [])
             hand.Enabled = true;

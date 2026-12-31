@@ -350,7 +350,7 @@ internal static partial class Shots
 
         List<string> Shown() => hand.Seen.Tiles.Select(t => t.Name).ToList();
 
-        Check($"the tab is there, between Intimate and Companions ({string.Join(", ", MainWindow.TabsSeen)})", MainWindow.TabsSeen.SequenceEqual(["Overview", "Touch", "Body", "Intimate", "Animations", "Companions"]));
+        Check($"the tab is there, between Intimate and Companions ({string.Join(", ", MainWindow.TabsSeen)})", MainWindow.TabsSeen.SequenceEqual(["Overview", "Touch", "Body", "Intimate", "Animations", "Companions", "Pairs"]));
         Check($"the one with a heart comes first ({string.Join(", ", Shown())})", Shown()[0] == "Waltz");
         Check($"only what is on the screen is asked for ({stage.Looked.Count} of {anims.Length})", stage.Looked.SetEquals(Shown()) && stage.Looked.Count < anims.Length);
         var header = MainWindow.HeaderSeen;
@@ -395,7 +395,9 @@ internal static partial class Shots
         stage.Looked.Clear();
         hand.Frames(3);
         Check($"on Overview only the one that plays is asked for ({string.Join(", ", stage.Looked)})", stage.Looked.SequenceEqual(["Lap pillow"]));
+        // The tab before is drawn until the next one is laid out: a few frames.
         main.Show(MainWindow.Tab.Touch);
+        hand.Frames(5);
         stage.Looked.Clear();
         hand.Frames(3);
         Check("on any other tab nothing at all is asked for", stage.Looked.Count == 0);

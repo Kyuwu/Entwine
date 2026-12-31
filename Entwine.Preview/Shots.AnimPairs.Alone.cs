@@ -179,7 +179,7 @@ internal static partial class Shots
         int Lying(Computer of, Computer to)
         {
             var secret = of.Game.Config.Links!.First(l => l.Identity == to.Game.Identity).SecretBytes()!;
-            return Enumerable.Range(AnimParcel.MostBoxes, LoneParcel.MostBoxes).Sum(i => e.Box.Peek(MailKind.Box, PairCrypto.AnimAddress(secret, of.Game.Identity, i)) is { } lies ? lies.Length - 29 : 0);
+            return Enumerable.Range(0, CoupleParcel.MostBoxes).Select(LoneParcel.Slot).Sum(i => e.Box.Peek(MailKind.Box, PairCrypto.AnimAddress(secret, of.Game.Identity, i)) is { } lies ? lies.Length - 29 : 0);
         }
     }
 

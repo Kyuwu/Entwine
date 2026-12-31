@@ -8,7 +8,7 @@ namespace Entwine.Anims;
 internal static partial class AnimTogether
 {
     /// <summary> Why one cannot be played with a pair though it could be with a companion: not even its coarsest shape fits into what may be sent. </summary>
-    public const string TooLong = "Too long to send.";
+    public const string TooLong = "Too long to send.", TooLongForOlder = "Too long for their older Entwine.";
 
     /// <summary> Whether an animation that was sent is for adults by this Entwine's own rules, whatever the sender says: by its bones, its opening and its title.
     /// When in doubt it is. How the two move in it is judged by Look. </summary>

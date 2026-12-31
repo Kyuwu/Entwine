@@ -130,7 +130,7 @@ internal sealed partial class IntimateWindow
     /// <summary> The strip: the pace buttons round its name, Climax beside them, the full menu's button, the cross that ends the round (and the lock while the character stays in place), then Cum and Push out while they can be used, or before Slower against the right edge. Nothing that comes and goes moves the rest. </summary>
     private void DrawCompact()
     {
-        SoundsAt = StayAt = SyncAt = LineUpAt = FoldAt = CumAt = PushOutAt = EndAt = Vector2.Zero;
+        SoundsAt = StayAt = SyncAt = LineUpAt = FoldAt = CumAt = PushOutAt = EndAt = PauseAt = Vector2.Zero;
         RoleShown = ToolsWhyShown = string.Empty;
         SocketAt[0] = SocketAt[1] = Vector2.Zero;
         NudgesShown = false;
@@ -337,7 +337,7 @@ internal sealed partial class IntimateWindow
         if (!ReferenceEquals(said, paceTipFor) || of != paceTipOf || paceTip.Length == 0)
         {
             (paceTipFor, paceTipOf) = (said, of);
-            var shared = view.Solo ? view.OnlyHere ? SoloHere : SoloSeen : view.InStep ? SharedPace : OwnPace;
+            var shared = PaceWords;
             paceTip = said.Length > 0 ? $"{said}\n{shared}." : $"{shared}.";
         }
 
@@ -383,6 +383,10 @@ internal sealed partial class IntimateWindow
             case IntimateStage.After:
                 if (StripPill("strip-again", min, size, FontAwesomeIcon.Redo, "Again", Theme.Blue, AgainTip, view.MayAgain, Ready(view.AgainIn, view.StageLength)))
                     view.Again?.Invoke();
+                break;
+            case IntimateStage.Going when view.Lingers:
+                if (StripPill("strip-start", min, size, FontAwesomeIcon.Play, "Start", Theme.Pink, StartTip, view.MayStart, 0f))
+                    view.Start?.Invoke();
                 break;
             default:
                 if (StripPill("strip-climax", min, size, FontAwesomeIcon.Heart, "Climax", Theme.Pink, ClimaxTip, view.MayClimax, Ready(view.ClimaxIn, Deform.Climax.RestAfterAgain), view.Solo ? view.Ring : -1f))

@@ -81,6 +81,9 @@ internal static partial class Shots
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "overview")
             return OverviewShots() > 0 ? 1 : 0;
 
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "heldin")
+            return HeldInside() > 0 ? 1 : 0;
+
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "pairsget")
             return PairingChecks.RunPairsGet(ShootPairsGet) > 0 ? 1 : 0;
 
@@ -109,11 +112,46 @@ internal static partial class Shots
             return settingsPagesFailed > 0 ? 1 : 0;
         }
 
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "keys")
+            return Keys() > 0 ? 1 : 0;
+
+        // Anyone near on it alone.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "everyone")
+            return EveryoneAlone() > 0 ? 1 : 0;
+
+        // The Pairs page as a whole, in every state; ENTWINE_STATE narrows it further.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "pairspage")
+            return PairsPage() > 0 ? 1 : 0;
+
+        // The page about the user and one pair, and the rest of what pauses somebody.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "pairpage")
+            return PairPage() > 0 ? 1 : 0;
+
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "guide")
             return Guide() > 0 ? 1 : 0;
 
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "search")
             return SearchChecks(outputFolder) > 0 ? 1 : 0;
+
+        // Body and Intimate: their tiles, the page behind each, and the tooltips.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "topics")
+            return TopicShots() > 0 ? 1 : 0;
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "keys")
+            return Keys() > 0 ? 1 : 0;
+        // How far the mouse goes for a piece to come off, on a scene saved on this computer: pulls0 is the first; pulls0s slowly, pulls0k with a hand that stayed there, pulls0r rubbing, pulls0l long slow strokes.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") is { } pulls && pulls.StartsWith("pulls", StringComparison.Ordinal))
+            return PairingChecks.RunPulls(fonts, int.TryParse(pulls.AsSpan(5).TrimEnd("skrlf"), out var scene) ? scene : 0, pulls[^1]) > 0 ? 1 : 0;
+
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "clothes")
+            return ClothesShots() > 0 ? 1 : 0;
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "still")
+            return StillShots() > 0 ? 1 : 0;
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "who")
+            return WhoShots() > 0 ? 1 : 0;
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "body")
+            return BodyShots() > 0 ? 1 : 0;
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "mouthface")
+            return MouthFaceRows() > 0 ? 1 : 0;
 
         // The Intimate tab's cards alone, the Cum card among them: the rest of the "look" part is heavy.
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "intimatecards")
@@ -155,11 +193,10 @@ internal static partial class Shots
 
         var mineParts = (PartsEditor)typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;
         var adjusting = typeof(PartsEditor).GetField("adjusting", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        var fineTune = typeof(PartsEditor).GetField("fineTune", BindingFlags.NonPublic | BindingFlags.Instance)!;
 
-        // The parts are under Fine-tune, once the first question on Body is answered.
+        // The parts are on My parts.
         PlayRoles.Choose(game.Config.SetupFor("Aria Vale"), PlayRole.Give);
-        fineTune.SetValue(mineParts, true);
+        mineParts.Pages.Open = Topic.Parts;
         var rightHand = game.Config.SetupFor("Aria Vale").Hands!.First(hand => hand.Name == "Right hand");
         adjusting.SetValue(mineParts, rightHand);
         Shoot("main-mine-adjust", main, new Vector2(470, 980));
@@ -169,7 +206,7 @@ internal static partial class Shots
         rightHand.Offset = Vector3.Zero;
 
         adjusting.SetValue(mineParts, null);
-        fineTune.SetValue(mineParts, false);
+        mineParts.Pages.Open = Topic.Home;
 
         main.Show(MainWindow.Tab.Overview);
         Shoot("main-scene-large", main, new Vector2(470, 660) * 1.5f, 1.5f);
@@ -199,15 +236,15 @@ internal static partial class Shots
         var cumFailed = CumShots();
 
         var brio = Editing(game.Plugin, "Brio Two");
-        var otherParts = typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(brio)!;
+        var otherParts = (PartsEditor)typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(brio)!;
 
         var frontSocket = game.Config.SetupFor("Brio Two").Sockets!.First();
         frontSocket.Offset = new Vector3(0f, -0.015f, 0.01f);
-        fineTune.SetValue(otherParts, true);
+        otherParts.Pages.Open = Topic.Parts;
         adjusting.SetValue(otherParts, frontSocket);
         Shoot("main-others-adjust", brio, new Vector2(470, 1100));
         adjusting.SetValue(otherParts, null);
-        fineTune.SetValue(otherParts, false);
+        otherParts.Pages.Open = Topic.Home;
         frontSocket.Offset = Vector3.Zero;
 
         // Every setting is in Settings, Help and fixes now, as the Advanced part editor under Developer tools.
@@ -247,8 +284,8 @@ internal static partial class Shots
         var barsFailed = TitleBarsAndToasts();
         Companions();
         Entering();
-        var lookFailed = Intimate() + IntimateScene() + MouthFaceRows() + BodyShots() + PlacesChecks();
-        var toolsFailed = PairingChecks.RunPairsGet(ShootPairsGet, two: false) + Tools() + IntimateCompact() + IntimateMoments() + SoloMenu() + Together() + MainMenuShots() + OverviewShots() + PagesStay() + SearchChecks(outputFolder);
+        var lookFailed = Intimate() + IntimateScene() + MouthFaceRows() + BodyShots() + TopicShots() + WhoShots() + StillShots() + ClothesShots() + PlacesChecks();
+        var toolsFailed = PairingChecks.RunPairsGet(ShootPairsGet, two: false) + Tools() + IntimateCompact() + IntimateMoments() + SoloMenu() + Together() + MainMenuShots() + OverviewShots() + HeldInside() + PagesStay() + PairPage() + PairsPage() + SearchChecks(outputFolder);
         var unread = WhatsNew();
 
         var fresh = new FakeGame();
@@ -374,11 +411,10 @@ internal static partial class Shots
         run.Wait(2000);
         game.PairingTick(300);
         Shoot("settings-pairs-paired", settings, size);
-        // The whole Pairs page, with what is shared opened.
-        var sharedFold = settings.GetType().GetField("showWhatIsShared", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        sharedFold.SetValue(settings, true);
-        Shoot("settings-pairs-shared", settings, new Vector2(size.X, 1500));
-        sharedFold.SetValue(settings, false);
+        // What others can see, all of it at once.
+        View(settings, "See");
+        Shoot("settings-pairs-shared", settings, new Vector2(size.X, 1000));
+        settings.ShowPairList();
 
         var tali = game.Player("Tali Moon", 26, 42, "Phoenix");
         var zara = game.Player("Zara Vale", 28);
@@ -391,24 +427,23 @@ internal static partial class Shots
         game.PairingTick(700);
         System.Threading.Thread.Sleep((int)SyncFeedback.ShowFor + 200);
         game.PairingTick();
-        typeof(SettingsWindow).GetField("showMoreWays", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, true);
-        Shoot("settings-pairs-auto", settings, new Vector2(800, 1000));
-        typeof(SettingsWindow).GetField("showAutoPairs", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, true);
-        Shoot("settings-pairs-auto-open", settings, new Vector2(800, 1140));
+        Shoot("settings-pairs-auto", settings, size);
+        View(settings, "How");
+        Shoot("settings-pairs-auto-how", settings, size);
 
         config.AutoPairSkip = [PairCrypto.Identity("Juno Westlake", FakeGame.HomeWorld), PairCrypto.Identity("Lena Fair", 42)];
         game.Pairing.SetStage(PairStage.ByHand);
         game.PairingTick(300);
-        Shoot("settings-pairs-auto-resting", settings, new Vector2(800, 1140));
-        SettingsCheck($"Pairs: on By hand the auto-pairs stay on the list and rest, with who is kept away under them ({SettingsWindow.KeptAwaySeen}; {string.Join(", ", SettingsWindow.PairPillsSeen)})",
+        Shoot("settings-pairs-auto-resting", settings, size);
+        SettingsCheck($"Pairs: on By asking the synced pairs stay on the list and rest, and behind the cog is how many are kept away ({SettingsWindow.KeptAwaySeen}; {string.Join(", ", SettingsWindow.PairPillsSeen)})",
             SettingsWindow.StageSeen == PairStage.ByHand && SettingsWindow.PairPillsSeen.Count(pill => pill == "Resting") == 2 && SettingsWindow.KeptAwaySeen == 2);
         config.AutoPairSkip = [];
+        settings.ShowPairList();
         EveryoneShots(game, settings);
         game.Pairing.SetStage(PairStage.AutoAsk);
         game.PairingTick(700);
         System.Threading.Thread.Sleep((int)SyncFeedback.ShowFor + 200);
         game.PairingTick();
-        typeof(SettingsWindow).GetField("showAutoPairs", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, false);
 
         var (autoLook, autoIdle) = (AutoPairs.LookEvery, AutoPairs.LookIdleEvery);
         AutoPairs.LookEvery = AutoPairs.LookIdleEvery = TimeSpan.FromMilliseconds(30);
@@ -427,7 +462,7 @@ internal static partial class Shots
             game.PairingTick();
             return game.Pairing.Session is { Auto: true, Stage: PairingStage.WaitingForThem };
         });
-        Shoot("settings-pairs-auto-asking", settings, new Vector2(800, 1000));
+        Shoot("settings-pairs-auto-asking", settings, size);
         game.Pairing.CancelPairing();
         game.Players.Remove(juno);
         game.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => new System.Collections.Generic.List<nint> { tali.Address, zara.Address };
@@ -436,8 +471,8 @@ internal static partial class Shots
 
         game.SyncPlugins.Clear();
         game.PairingTick(100);
-        Shoot("settings-pairs-auto-nosync", settings, new Vector2(800, 1000));
-        typeof(SettingsWindow).GetField("showMoreWays", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, false);
+        View(settings, "How");
+        Shoot("settings-pairs-auto-nosync", settings, size);
         SyncPlugins.AskEvery = askEvery;
 
         var top = new MainWindow(game.Plugin);
@@ -445,12 +480,12 @@ internal static partial class Shots
         Shoot("main-online", top, new Vector2(470, 660));
         Shoot("main-online-narrow", top, new Vector2(430, 500));
 
-        typeof(SettingsWindow).GetField("showMailbox", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, true);
-        Shoot("settings-pairs-mailbox", settings, new Vector2(800, 1120));
+        View(settings, "See");
+        Shoot("settings-pairs-mailbox", settings, new Vector2(800, 1000));
 
         config.PairingEnabled = false;
         game.PairingTick(100);
-        typeof(SettingsWindow).GetField("showMailbox", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, false);
+        settings.ShowPairList();
         Shoot("settings-pairs-off-kept", settings, size);
 
         PairingSession.Pause = TimeSpan.FromSeconds(1.5);
@@ -620,7 +655,7 @@ internal static partial class Shots
         var menuStep = all - 1;
         var syncStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "Sync and Adjust", -1);
         var animStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "Animations", -1);
-        var farStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "How far pairing goes", -1);
+        var farStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "How you pair", -1);
         for (var i = 0; i < all; i++)
         {
             guide.Show(i);
@@ -690,7 +725,7 @@ internal static partial class Shots
         Check($"every outline the guide names is drawn by a real control somewhere ({(never.Length == 0 ? "all" : "never drawn: " + string.Join(", ", never))})", never.Length == 0);
 
         string[] core = ["Welcome to Entwine", "Switch it on", "Pair with a friend", "Hold hands and hug"];
-        string[] more = ["Pet and hold", "A hold that stays", "Hands and feet on things", "Sync and Adjust", "How far pairing goes", "Companions", "Animations", "A floating friend", "Make it yours"];
+        string[] more = ["Pet and hold", "A hold that stays", "Hands and feet on things", "Sync and Adjust", "How you pair", "Companions", "Animations", "A floating friend", "Make it yours"];
         string[] adult = ["Adult content", "What do you do?", "The intimate menu"];
         string Titles(int from, int to) => string.Join(", ", Enumerable.Range(from, Math.Max(0, to - from)).Select(i => guide.StepTitle(i)));
         Check($"the path everyone takes is four steps: welcome, switch on, pair from Overview, hold hands and hug ({Titles(0, guide.CoreEnd + 1)})",
@@ -701,14 +736,14 @@ internal static partial class Shots
             all - gate == adult.Length && Enumerable.Range(0, adult.Length).All(i => guide.StepTitle(gate + i) == adult[i]));
 
         Check("the welcome says how long it takes: about five minutes", guide.StepText(0).Contains("About five minutes", StringComparison.Ordinal));
-        Check("the pairing step pairs on Overview with the button as it reads (Pair with and their name), not from Settings", guide.StepText(2).Contains("press Pair with their name on Overview", StringComparison.Ordinal) && !guide.StepText(2).Contains("Settings", StringComparison.Ordinal));
+        Check("the pairing step pairs on Overview with the button there, after a click on the friend, not from Settings", guide.StepText(2).StartsWith("Click your friend in the game. Overview then has a button to ask them to pair.", StringComparison.Ordinal) && !guide.StepText(2).Contains("Settings", StringComparison.Ordinal));
         Check("holding hands says you both show up on Overview by yourselves once paired and close",
             guide.StepText(3).Contains("Once paired, stand close: you both show up on Overview by yourselves.", StringComparison.Ordinal));
-        Check("the step on companions names Edit body", guide.StepText(companionStep).Contains("Edit body", StringComparison.Ordinal));
+        Check("the step on companions says how to edit one, on both tabs", guide.StepText(companionStep).Contains("The figure with a pen beside it, here and on Overview", StringComparison.Ordinal));
         Check("the step on holding hands says where the kiss is switched on", guide.StepText(3).Contains("With Kiss on you kiss", StringComparison.Ordinal) && guide.StepText(3).Contains("The switches for all three are here", StringComparison.Ordinal));
         var yours = Enumerable.Range(0, all).First(i => guide.StepTitle(i) == "Make it yours");
         Check("the step on making it yours says a tab that is off is a page of the settings, and names the search",
-            guide.StepText(yours).Contains("one you switch off is a page of the settings", StringComparison.Ordinal) && guide.StepNote(yours).Contains("search box in the settings", StringComparison.Ordinal));
+            guide.StepText(yours).Contains("one you switch off is a page of the settings", StringComparison.Ordinal) && guide.StepNote(yours).Contains("magnifier at the top of the main window", StringComparison.Ordinal));
         Check("the step on the menu names Stay and points at it", guide.StepText(menuStep).Contains("Stay keeps you in place", StringComparison.Ordinal) && guide.StepMarks(menuStep).Contains("menu-stay"));
         Check("the step on the menu names Climax, Pull out, the row of places and the cross", new[] { "Climax", "Pull out", "who is where", "The cross ends the round" }.All(word => guide.StepText(menuStep).Contains(word, StringComparison.Ordinal)));
         Check("the step on what you do names the four choices of What I do", new[] { "Just touch", "Giver", "Receiver", "Both" }.All(word => guide.StepText(gate + 1).Contains(word, StringComparison.Ordinal)));
@@ -973,16 +1008,9 @@ internal static partial class Shots
 
         var main = new MainWindow(game.Plugin);
         main.Show(MainWindow.Tab.Touch);
-        Shoot("main-hug-place-done", main, new Vector2(470, 1020));
-
-        var parts = typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;
-        var touchAdjust = typeof(PartsEditor).GetField("touchAdjust", BindingFlags.NonPublic | BindingFlags.Instance);
-        if (touchAdjust != null)
-        {
-            touchAdjust.SetValue(parts, Enum.Parse(Nullable.GetUnderlyingType(touchAdjust.FieldType)!, "Holding"));
-            Shoot("main-touch-row-adjust", main, new Vector2(470, 1020));
-            touchAdjust.SetValue(parts, null);
-        }
+        Shoot("main-hug-place-done", main, new Vector2(470, 660));
+        ShowTouch(main, Topic.TouchHold);
+        Shoot("main-touch-row-adjust", main, new Vector2(470, 660));
     }
 
     /// <summary> The scene of the Touch card's own pictures: the user facing a pair with long names, who offers six places, and standing close. </summary>
@@ -1103,12 +1131,9 @@ internal static partial class Shots
         game.Assign();
         Shoot("main-others-set-aside", lina, new Vector2(470, 1120));
 
-        var parts = typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(lina)!;
-        var touchAdjust = typeof(PartsEditor).GetField("touchAdjust", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        touchAdjust.SetValue(parts, Enum.Parse(Nullable.GetUnderlyingType(touchAdjust.FieldType)!, "Hug"));
         lina.Show(MainWindow.Tab.Touch);
-        Shoot("main-others-set-aside-hug", lina, new Vector2(470, 1120));
-        touchAdjust.SetValue(parts, null);
+        ShowTouch(lina, Topic.TouchHugs);
+        Shoot("main-others-set-aside-hug", lina, new Vector2(470, 660));
         game.Config.SetPrefersOwn(Lina, false);
         game.Assign();
     }
@@ -1412,14 +1437,14 @@ internal static partial class Shots
     }
 
     /// <summary> A scene with something of everything: the user, a pair holding their hand, a character set up by hand, and one who is away. </summary>
-    private static FakeGame Populated()
+    private static FakeGame Populated(FakeCharacter? own = null)
     {
         var game = new FakeGame();
         game.LogIn("Aria Vale");
         game.Config.Enabled = true;
         game.Config.HandsEnabled = true;
 
-        game.Add("Aria Vale", FakeCharacter.WithPlug(Vector3.Zero, 0f), SetupSource.Mine);
+        game.Add("Aria Vale", own ?? FakeCharacter.WithPlug(Vector3.Zero, 0f), SetupSource.Mine);
 
         var theirs = CharacterSetup.CreateDefault("Mira Sol");
         theirs.Sanitize();

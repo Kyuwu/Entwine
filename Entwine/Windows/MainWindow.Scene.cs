@@ -24,14 +24,14 @@ internal sealed partial class MainWindow
     /// <summary> The line-up's nudges under each card that has them open, by name. </summary>
     private readonly Dictionary<string, LineUpNudges> cardNudges = new(StringComparer.Ordinal);
 
-    /// <summary> Pairing was switched on by "Pair with" and asks the one targeted as soon as it runs: their name, and when. </summary>
+    /// <summary> Pairing was switched on by the button that asks to pair, and asks the one targeted as soon as it runs: their name, and when. </summary>
     private string pairWhenReady = string.Empty;
     private long pairWhenReadyAt;
 
     /// <summary> The same colour a role has in What I do on Body. </summary>
     private static Vector4 RoleColour(PlayRole role) => Ui.RoleColour((int)PlayRoles.Effective(role) - (int)PlayRole.Touch);
 
-    /// <summary> With pairs already, under everything: "Pair with Kio Aster" while a player with Entwine who is not paired yet is targeted, or what became of the request. Otherwise a word on that, but
+    /// <summary> With pairs already, under everything: "Ask Kio Aster to pair" while a player with Entwine who is not paired yet is targeted, or what became of the request. Otherwise a word on that, but
     /// only where <paramref name="nobody"/> is near. </summary>
     private void DrawBarPair(OverviewSeen? seen, bool nobody)
     {
@@ -40,7 +40,7 @@ internal sealed partial class MainWindow
         {
             if (!HasPairs())
             {
-                if (QuietLine(FontAwesomeIcon.UserPlus, PairAFriend, "Pairs share their setup with each other, so you see the same."))
+                if (QuietLine(FontAwesomeIcon.UserPlus, PairAFriend, PairedYouSee))
                     plugin.OpenSettings(SettingsWindow.Page.Pairs);
                 seen?.Aside.Add(PairAFriend);
             }
@@ -50,7 +50,7 @@ internal sealed partial class MainWindow
 
         if (Plugin.Targets.Target == null)
         {
-            if (nobody && pairing.Session == null && QuietLine(FontAwesomeIcon.UserPlus, TargetFriend, "They need Entwine with pairing on too. More ways are on Pairs."))
+            if (nobody && pairing.Session == null && QuietLine(FontAwesomeIcon.UserPlus, TargetFriend, "They need Entwine with pairing on too. More ways are on Pairs, behind the cog."))
                 plugin.OpenSettings(SettingsWindow.Page.Pairs);
             if (nobody)
                 seen?.Aside.Add(TargetFriend);
@@ -63,7 +63,7 @@ internal sealed partial class MainWindow
                 return;
 
             ImGui.AlignTextToFramePadding();
-            var line = session.Stage == PairingStage.Failed ? session.Problem : phrases.Get(21, session.TheirName, string.Empty, static (a, _) => $"Asked {a}. Waiting for them to accept.");
+            var line = SessionWords(session);
             ImGui.TextColored(session.Stage == PairingStage.Failed ? Theme.Warn : Theme.Blue, Ui.Fit(line, ImGui.GetContentRegionAvail().X * 0.6f));
             ImGui.SameLine();
             if (Ui.Button(session.Stage == PairingStage.Failed ? "OK###bar-pair" : "Cancel###bar-pair"))
@@ -74,12 +74,13 @@ internal sealed partial class MainWindow
         if (pairing.Candidate(out _) is not { } candidate)
             return;
 
-        var label = phrases.Get(60, candidate.Name, string.Empty, static (a, _) => $"Pair with {a}###bar-pair");
-        if (Ui.Button(label, FontAwesomeIcon.Link, tooltip: "Sends them a pair request. They need Entwine with pairing on too."))
+        var label = phrases.Get(60, candidate.Name, string.Empty, static (a, _) => $"Ask {a} to pair###bar-pair");
+        if (Ui.Button(label, FontAwesomeIcon.Link, tooltip: "They need Entwine with pairing on too."))
             PairWith(candidate, candidate.Name);
     }
 
-    private const string TargetFriend = "Target a friend, and you can pair with them here.", PairAFriend = "Pair with a friend";
+    private const string TargetFriend = "Click a friend in the game to ask them to pair.", PairAFriend = "Pair with a friend",
+        PairedYouSee = "Paired, you see each other's hands, hugs and animations.";
 
     /// <summary> True when the user has a pair in Entwine, or a pair's setup came through a sync plugin. </summary>
     private bool HasPairs()
@@ -113,7 +114,7 @@ internal sealed partial class MainWindow
 
         Ui.Heading(FontAwesomeIcon.UserPlus, "Pair with a friend");
         var on = Config.PairingEnabled;
-        if (Ui.SwitchRow("Pairing", "Pairs share their setup with each other, so you see the same. Off: Entwine connects to nothing.", ref on))
+        if (Ui.SwitchRow("Pairing", $"{PairedYouSee} Off: Entwine connects to nothing.", ref on))
             SetPairing(on);
 
         var session = pairing.Session;
@@ -126,7 +127,7 @@ internal sealed partial class MainWindow
         string line;
         if (session != null)
         {
-            line = session.Stage == PairingStage.Failed ? session.Problem : phrases.Get(21, session.TheirName, string.Empty, static (a, _) => $"Asked {a}. Waiting for them to accept.");
+            line = SessionWords(session);
             ImGui.AlignTextToFramePadding();
             ImGui.TextColored(session.Stage == PairingStage.Failed ? Theme.Warn : Theme.Blue, line);
             ImGui.SameLine();
@@ -137,17 +138,17 @@ internal sealed partial class MainWindow
         {
             var name = candidate?.Name ?? (Config.PairingEnabled ? string.Empty : targetName);
             var waiting = pairWhenReady.Length > 0;
-            var label = waiting ? SwitchingOnLabel : name.Length > 0 ? phrases.Get(22, name, string.Empty, static (a, _) => $"Pair with {a}###pair-target") : PairTargetLabel;
+            var label = waiting ? SwitchingOnLabel : name.Length > 0 ? phrases.Get(22, name, string.Empty, static (a, _) => $"Ask {a} to pair###pair-target") : PairTargetLabel;
             ImGui.BeginDisabled(name.Length == 0 || waiting);
             if (Ui.Button(label, FontAwesomeIcon.Link, primary: name.Length > 0 && !waiting,
-                    tooltip: "Sends them a pair request. Turns pairing and Entwine on first when they are off."))
+                    tooltip: "They get a question and say yes or no. Turns pairing and Entwine on first when they are off."))
                 PairWith(candidate, name);
             ImGui.EndDisabled();
             if (seen != null)
                 seen.PairButton = label[..label.IndexOf("###", StringComparison.Ordinal)];
 
             line = name.Length > 0 ? string.Empty
-                : !Config.PairingEnabled || targetName.Length == 0 ? "Target a friend first."
+                : !Config.PairingEnabled || targetName.Length == 0 ? "Click a friend in the game first."
                 : !pairing.Running || waiting ? "Connecting..."
                 : why;
             if (line.Length > 0)
@@ -158,17 +159,19 @@ internal sealed partial class MainWindow
             }
         }
 
-        Ui.Wrapped("They need Entwine with pairing on too.", Theme.Muted);
+        // Switched on again it may go on with anyone near, without a question.
+        var again = !Config.PairingEnabled && Config.AutoPair && Config.Everyone;
+        Ui.Wrapped(again ? SettingsWindow.AgainPublic : "They need Entwine with pairing on too.", again ? Vector4.Lerp(Theme.Pink, Theme.Text, 0.4f) : Theme.Muted);
         if (seen != null)
-            (seen.PairCard, seen.PairLine) = (true, line);
+            (seen.PairCard, seen.PairLine, seen.PairPublic) = (true, line, again);
 
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Blue);
         var more = ImGui.Selectable("More ways to pair", false, ImGuiSelectableFlags.None, new Vector2(ImGui.CalcTextSize("More ways to pair").X, 0f));
         ImGui.PopStyleColor();
         if (more)
-            plugin.OpenSettings(SettingsWindow.Page.Pairs);
+            plugin.GoToSetting(new SearchEntry("How you pair", string.Empty, nameof(MainItem.Pairs), "pairing", string.Empty, SearchNeeds.None));
         if (ImGui.IsItemHovered())
-            Ui.Tooltip("Ways to pair are on Pairs. A sync plugin that supports Entwine shares your setup too.");
+            Ui.Tooltip("By asking, synced people too, or anyone near: on Pairs, behind the cog.");
 
         if (plugin.Companions != null)
         {
@@ -180,8 +183,16 @@ internal sealed partial class MainWindow
         Ui.EndCard();
     }
 
-    private const string PairTargetLabel = "Pair with my target###pair-target";
+    private const string PairTargetLabel = "Ask to pair###pair-target";
     private const string SwitchingOnLabel = "Switching on...###pair-target";
+
+    /// <summary> How it goes with the one the user asked, or said yes to. </summary>
+    private string SessionWords(PairingSession session) => session.Stage switch
+    {
+        PairingStage.Failed => session.Problem,
+        PairingStage.Starting or PairingStage.WaitingForThem => phrases.Get(21, session.TheirName, string.Empty, static (a, _) => $"Asked {a}. Waiting for them to accept."),
+        _ => phrases.Get(23, session.TheirName, string.Empty, static (a, _) => $"Pairing with {a}. One moment."),
+    };
 
     /// <summary> Pairing on or off from the card; on also switches Entwine on. </summary>
     private void SetPairing(bool on)
@@ -211,7 +222,7 @@ internal sealed partial class MainWindow
         (pairWhenReady, pairWhenReadyAt) = (name, Environment.TickCount64);
     }
 
-    /// <summary> After "Pair with" switched pairing on: asks as soon as the one targeted can be asked, for up to 30 seconds. </summary>
+    /// <summary> After the button that asks to pair switched pairing on: asks as soon as the one targeted can be asked, for up to 30 seconds. </summary>
     private void TryPairWhenReady(Pairing.Seen? candidate)
     {
         if (pairWhenReady.Length == 0)
@@ -292,8 +303,11 @@ internal sealed partial class MainWindow
     /// <summary> The pill on the user's own line while the role was never picked. </summary>
     internal const string NotPicked = "not picked";
 
+    /// <summary> For the checks only: while not null, every button that edits a companion adds whose it is and where. </summary>
+    internal static List<(string Name, Vector2 At)>? EditsSeen { get; set; }
+
     /// <summary> What Edit and Edit body say on a companion: what its pairs see, and what stays on the user's screen. </summary>
-    internal const string CompanionEditTip = "Its body, touch and parts. Its parts work only on your screen.";
+    internal const string CompanionEditTip = "Its body, touch and parts. Its parts work only on your screen.", CompanionEditWords = "Edit its body and touch. Its parts work only on your screen.";
 
     /// <summary> Standing apart or turned away is only worth a word while one of the two plays a looping emote: two who just stand and talk are not trying. In GPose the bodies stand where they were put,
     /// often by a posing tool that plays no emote: there it is always worth a word. Never in an everyday animation of Entwine's own: nothing goes in then, however they stand. </summary>
@@ -305,6 +319,8 @@ internal sealed partial class MainWindow
     /// <summary> The words for a reason, in one sentence with no numbers. </summary>
     private string WhyWords(WhyNotIn why, SceneMember member, string first) => why switch
     {
+        WhyNotIn.TheirAdultOff when PickedFor(member) is { Length: > 0 } picked => picked,
+        WhyNotIn.TheirAdultOff when member.Received is { Trust: Trust.Stranger } => phrases.Get(36, first, string.Empty, static (a, _) => $"Nothing 18+ with {a}: you just met, and it is not on for you both."),
         WhyNotIn.TheirAdultOff => phrases.Get(30, first, string.Empty, static (a, _) => $"{a} has adult content off."),
         WhyNotIn.TheirBody => phrases.Get(31, first, string.Empty, static (a, _) => $"{a}'s body takes no part in adult play."),
         WhyNotIn.BothGive => "You are both Giver. One of you picks Receiver or Both.",
@@ -335,6 +351,34 @@ internal sealed partial class MainWindow
 
     /// <summary> The first word of a name, kept once made: "Mira" of "Mira Sol". </summary>
     private string First(string name) => phrases.Get(50, name, string.Empty, static (a, _) => ToolsView.FirstName(a));
+
+    /// <summary> How long after one was in the other it still counts as so here, in milliseconds. A stroke may go all the way out for a moment, and words that come and go would move all below them. </summary>
+    internal const long InLatelyFor = 4000;
+
+    private readonly Dictionary<string, (long At, bool Mine)> lastIn = new(StringComparer.Ordinal);
+
+    /// <summary> One is in the other, or was a moment ago: "mine" is that the user is in them. "plug" is null while it is out. </summary>
+    private bool InLately(Member me, SceneMember other, out bool mine, out PlugState? plug)
+    {
+        var now = Environment.TickCount64;
+        plug = Together.Inside(me, other.Runtime, out mine);
+        if (plug != null)
+        {
+            lastIn[other.Name] = (now, mine);
+            return true;
+        }
+
+        if (!lastIn.TryGetValue(other.Name, out var last))
+            return false;
+        if (now - last.At < InLatelyFor && Together.Apart(me, other.Runtime) <= Together.WhyNotWithin)
+        {
+            mine = last.Mine;
+            return true;
+        }
+
+        lastIn.Remove(other.Name);
+        return false;
+    }
 
     /// <summary> For the Intimate tab: why nothing goes in with the one closest within 3 m, in the words its card uses, and the reason; empty when nothing is wrong or nobody is close. </summary>
     private (string Words, WhyNotIn Why) NearestWhy()
@@ -369,7 +413,8 @@ internal sealed partial class MainWindow
             var pair = nearest.Source == SetupSource.Pair;
             var theyAdult = pair ? nearest.Runtime.Setup.Adult : Config.AdultContent;
             var why = Together.WhyNot(own.Runtime, nearest.Runtime, theyAdult, pair, deformer.MayLink(own, nearest), least);
-            if (why is WhyNotIn.TurnedAway or WhyNotIn.TooFar && !AreTrying(own, nearest))
+            var lately = InLately(own.Runtime, nearest, out _, out _);
+            if (why is WhyNotIn.TurnedAway or WhyNotIn.TooFar && (lately || !AreTrying(own, nearest)))
                 why = WhyNotIn.None;
             return why == WhyNotIn.None ? (string.Empty, why) : (WhyWords(why, nearest, First(nearest.Name)), why);
         }

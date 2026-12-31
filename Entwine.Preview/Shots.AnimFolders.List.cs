@@ -33,16 +33,13 @@ internal static partial class Shots
                 "Back hug: Warm arms, Cuddle weather",
                 "Shared blanket: Blanket fort, Winter evening",
                 "Afternoon nap: Lazy cuddle, Snuggle up, Nest");
-            Fill(AnimFolder.Standing, "0*11 1*10 2*17 4*6 5*3 8*5 9*3 10*16",
+            Fill(AnimFolder.Standing, "0*8 1*10 2*14 4*3 5*3 8*4 9*3 10*12",
                 "Slow dance: Slow dance, Last dance, First dance, Barefoot dance, Close to you | Swing dance, Dance in the rain, Dance all night",
-                "Princess carry: Princess carry, Over the threshold, Carry me home, Tired feet",
-                "Piggyback: Night ride, Uphill, Best view, Long way home | Piggyback, Hop on, Giddy up, Race you there, Faster",
                 "Waltz: Ballroom waltz, Waltz lesson, Winter waltz | Waltz, Court waltz",
                 "Forehead kiss: Forehead kiss, Good night kiss, Kiss in the snow, One last kiss",
                 "Jump for joy: Good news, We did it | Jump for joy",
                 "Proposal: Will you, On one knee, The big question",
                 "Helping hand: Helping hand, Up you get, On your feet",
-                "Shoulder ride: Shoulder ride, Parade, Touch the sky, Up high",
                 "Conga line: Follow me, Stay behind me, Little train | Conga line, Festival, All aboard, Party time",
                 "Catch me: Wait for me, Right behind you, Slow down | Catch me, Tag, Run, Got you",
                 "Dance dip: Dance dip, Grand finale, Tango, Show time",
@@ -56,6 +53,10 @@ internal static partial class Shots
                 "Head pats: Head pats, Good job, There there",
                 "Side by side: Photo time, Old friends, Best friends",
                 "Long hug: Hold me tight, Goodbye, Hello again, Welcome home, Reunion");
+            Fill(AnimFolder.Carrying, "0*3 2*3 4*3 8*1 10*4",
+                "Princess carry: Princess carry, Over the threshold, Carry me home, Tired feet",
+                "Piggyback: Night ride, Uphill, Best view, Long way home | Piggyback, Hop on, Giddy up, Race you there, Faster",
+                "Shoulder ride: Shoulder ride, Parade, Touch the sky, Up high");
             Fill(AnimFolder.Sitting, "0*6 1*6 2*8 4*8 5*4 6*3 8*3 9*4 10*4",
                 "Back to back: Back to back, Night watch, Leaning in, Quiet hour, Rooftop",
                 "Hair braiding: Hair braiding, Bandage, Hold still, New look, Ribbon",

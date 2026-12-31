@@ -12,6 +12,8 @@ internal sealed partial class MainWindow
     internal sealed class OverviewSeen
     {
         public bool PairCard;
+        /// <summary> The card says that switching pairing on goes on with anyone near. </summary>
+        public bool PairPublic;
         public string PairButton = string.Empty, PairLine = string.Empty, LeftOut = string.Empty;
 
         /// <summary> The large card, the tiles, and what is open under them: one, or the two of a tile. </summary>
@@ -26,8 +28,20 @@ internal sealed partial class MainWindow
         public bool RoleWarns;
         public readonly List<(string Label, bool On, Vector2 At)> Chips = new();
 
+        /// <summary> The open list of what the user holds: its rows with where the plug's switch is, Push out, and what others hold. </summary>
+        public readonly List<(string Name, string Words, bool Plug, Vector2 At)> HeldRows = new();
+        public readonly List<(string Name, string Words)> HeldOthers = new();
+        public Vector2 PushAt;
+
+        /// <summary> The room between the button of what the user holds and what they do, in pixels. </summary>
+        public float OwnGap = float.NaN;
+        public bool PushMay;
+        public string PushWhy = string.Empty;
+
         /// <summary> The quiet lines at the end. </summary>
         public readonly List<string> Aside = new();
+        public string Paused = string.Empty;
+        public Vector2 PausedAt;
 
         internal readonly record struct TileSeen(string Name, string Words, Vector2 At, bool Wrong, bool Home, bool Open);
 
@@ -40,6 +54,10 @@ internal sealed partial class MainWindow
             public bool PictureThere, Edit;
             public float Height;
             public Vector2 MenuAt;
+
+            /// <summary> For a pair: the entry of their menu that opens the page about the two, and where it and Pause were while the menu was open. </summary>
+            public string May = string.Empty;
+            public Vector2 PauseAt, MayAt;
 
             /// <summary> What they do, what goes on with the user, and the buttons in their order. </summary>
             public readonly List<string> Pills = new(), On = new();

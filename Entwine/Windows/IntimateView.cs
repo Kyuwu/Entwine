@@ -71,6 +71,18 @@ internal sealed class IntimateView
     /// <summary> The mode is on: the menu shows. </summary>
     public bool Active { get; set; }
 
+    /// <summary> No round goes on and the menu stays as it was, at rest, until the user closes it or the next round begins. </summary>
+    public bool Lingers { get; set; }
+
+    /// <summary> While it lingers: a round alone can be started now, what starts one, and what closes the menu. </summary>
+    public bool MayStart { get; set; }
+    public Action? Start { get; set; }
+    public Action? Shut { get; set; }
+
+    /// <summary> What the user's vagina and anus hold, and those of whoever the round is or was with: their places on the menu fill with it. </summary>
+    public Entwine.Cum.HeldNow[] OwnHolds { get; } = new Entwine.Cum.HeldNow[Entwine.Cum.CumHeld.Openings];
+    public Entwine.Cum.HeldNow[] TheirHolds { get; } = new Entwine.Cum.HeldNow[Entwine.Cum.CumHeld.Openings];
+
     /// <summary> The round has nobody in it but the user: the menu has no rows for two then. </summary>
     public bool Solo { get; set; }
 
@@ -257,11 +269,17 @@ internal sealed class IntimateView
     /// <summary> What Inside says while the partner wants a pull-out, which only they take back; empty while they do not. </summary>
     public string PullOutHeld { get; set; } = string.Empty;
 
+    /// <summary> It only ever ends outside with this one, as one of the two picked that for the other: neither changes it here, and <see cref="PullOutHeld"/> says why. </summary>
+    public bool FinishSettled { get; set; }
+
     /// <summary> Where a pull-out is aimed: 0 straight ahead, 1 the face, 2 the chest, 3 the belly, 4 the back. </summary>
     public int Aim { get; set; }
 
     /// <summary> Which of those can be aimed at as the two are now. </summary>
     public bool[] AimReach { get; } = [true, false, false, false, false];
+
+    /// <summary> Why one of those is none to pick though it may be in reach: whoever it lands on wants none there. Empty where nothing is against it. </summary>
+    public string[] AimNot { get; } = [string.Empty, string.Empty, string.Empty, string.Empty, string.Empty];
 
     /// <summary> The partner's Entwine is from before 1.8: Outside and a pull-out show only on this screen. </summary>
     public bool FinishHereOnly { get; set; }
@@ -319,6 +337,12 @@ internal sealed class IntimateView
 
     /// <summary> The user closed the menu. </summary>
     public Action? Close { get; set; }
+
+    /// <summary> The round is with a real pair: the menu has a Pause for them. </summary>
+    public bool MayPause { get; set; }
+
+    /// <summary> Pauses the pair the round is with, which ends the round as well. </summary>
+    public Action? PausePair { get; set; }
 
     /// <summary> The user ended the round with End on the menu: as the Leave key and /entwine intimate off. </summary>
     public Action? Leave { get; set; }

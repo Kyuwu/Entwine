@@ -48,6 +48,12 @@ internal sealed class ReceivedSetup
     /// <summary> How far it is gone by. </summary>
     public Trust Trust;
 
+    /// <summary> How close the user lets whoever sent it come. </summary>
+    public Pairing.PairClose Close = Pairing.PairClose.All;
+
+    /// <summary> Who sent it, as pairs are named: the owner's for a companion's. Empty for one another plugin handed over. </summary>
+    public string Whose = string.Empty;
+
     /// <summary> When it arrived, in milliseconds of <see cref="Environment.TickCount64"/>. </summary>
     public long ReceivedAt;
 
@@ -78,8 +84,8 @@ internal sealed class PairSetups
 
     public IEnumerable<ReceivedSetup> All => byIndex.Values;
 
-    /// <summary> Takes a setup for the character at an index. </summary>
-    public bool Set(int objectIndex, string? code, long now, out string problem, Trust trust = Trust.Pair)
+    /// <summary> Takes a setup for the character at an index. What the user does not let them do ("close") is cut out of it here, as theirs may be an Entwine that does not know of it. </summary>
+    public bool Set(int objectIndex, string? code, long now, out string problem, Trust trust = Trust.Pair, Pairing.PairClose close = Pairing.PairClose.All, string whose = "")
     {
         problem = string.Empty;
         if (objectIndex < 0 || objectIndex > MaxObjectIndex)
@@ -104,14 +110,15 @@ internal sealed class PairSetups
         // Theirs could be a changed Entwine that sends more than it should.
         if (trust == Trust.Stranger)
             setup = ShareCode.ForStrangers(setup);
+        setup = ShareCode.CutFor(setup, close);
 
         if (byIndex.TryGetValue(objectIndex, out var entry))
         {
-            if (!string.Equals(entry.Code, code, StringComparison.Ordinal) || entry.Trust != trust)
+            if (!string.Equals(entry.Code, code, StringComparison.Ordinal) || entry.Trust != trust || entry.Close != close)
             {
                 entry.Setup = setup;
                 entry.Code = code;
-                entry.Trust = trust;
+                (entry.Trust, entry.Close) = (trust, close);
                 entry.ChangedAt = now;
             }
         }
@@ -123,12 +130,13 @@ internal sealed class PairSetups
                 return false;
             }
 
-            entry = new ReceivedSetup { ObjectIndex = objectIndex, Setup = setup, Code = code, Trust = trust, ChangedAt = now };
+            entry = new ReceivedSetup { ObjectIndex = objectIndex, Setup = setup, Code = code, Trust = trust, Close = close, ChangedAt = now };
             byIndex[objectIndex] = entry;
         }
 
         entry.GameObjectId = 0;
         entry.Name = string.Empty;
+        entry.Whose = whose;
         entry.ReceivedAt = now;
         Version++;
         return true;

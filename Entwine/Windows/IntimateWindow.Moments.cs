@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Entwine.Cum;
 using Entwine.Deform;
 
 namespace Entwine.Windows;
@@ -35,7 +36,7 @@ internal sealed partial class IntimateWindow
 
     // What has shown once in a round keeps its place until the round is over: only then does nothing move.
     private readonly string[] keptNames = new string[IntimateView.Sockets];
-    private bool pullKept, dropKept, friendsKept, ownKept, mouthKept;
+    private bool pullKept, cumKept, pushKept, friendsKept, ownKept, mouthKept;
     private int rowsKept;
     private double drawnAt = double.MinValue;
     private float grown, syncTurn;
@@ -98,6 +99,7 @@ internal sealed partial class IntimateWindow
         Array.Clear(PaceAt);
         Array.Clear(PlaceAt);
         Array.Clear(AimsAt);
+        Array.Fill(FullShown, -1f);
         RoleShown = ToolsWhyShown = string.Empty;
         NudgesShown = false;
 
@@ -107,8 +109,9 @@ internal sealed partial class IntimateWindow
 
         if (now - drawnAt > 1.0)
         {
-            (pullKept, dropKept, friendsKept, ownKept, mouthKept, rowsKept, placeOpen, grown) = (false, false, false, false, false, 0, -1, 0f);
+            (pullKept, cumKept, pushKept, friendsKept, ownKept, mouthKept, rowsKept, placeOpen, grown) = (false, false, false, false, false, false, 0, -1, 0f);
             Array.Fill(keptNames, string.Empty);
+            Array.Clear(poured);
         }
 
         drawnAt = now;
@@ -144,16 +147,16 @@ internal sealed partial class IntimateWindow
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(ImGui.GetStyle().FramePadding.X, 2f * S));
         var frame = ImGui.GetFrameHeight();
         var asks = EndAsks(ImGui.GetTime());
-        var dot = view.Solo ? 0f : 12f * S;
-        if (!view.Solo)
+        var dot = view.Solo || view.Lingers ? 0f : 12f * S;
+        if (dot > 0f)
             list.AddCircleFilled(new Vector2(min.X + 4f * S, min.Y + frame * 0.5f), 3f * S, Theme.U32(asks ? Theme.Bad : view.InStep ? Theme.Good : Theme.Faint), 12);
         NoteShown = asks ? string.Empty : SlimNote();
-        // The shot, and a little more room before the cross.
-        var buttons = frame * 2f + 3f * S;
+        // The shot, and a little more room before the cross; with a pair the pause sign before them.
+        var buttons = frame * 2f + 3f * S + (view.MayPause ? frame + 6f * S : 0f);
         var free = width - buttons - dot - 6f * S;
-        NameShown = Ui.Fit(asks ? view.Solo ? EndSureSolo : EndSure : view.Solo ? SoloName : view.Partner, NoteShown.Length > 0 ? MathF.Min(free, 96f * S) : free);
-        PaceShown = view.Solo ? view.OnlyHere ? SoloHere : SoloSeen : view.InStep ? SharedPace : OwnPace;
-        list.AddText(new Vector2(min.X + dot, MathF.Round(min.Y + (frame - line) * 0.5f)), Theme.U32(asks ? Theme.Bad : Theme.Text), NameShown);
+        NameShown = Ui.Fit(asks ? view.Solo ? EndSureSolo : EndSure : WithWhom, NoteShown.Length > 0 ? MathF.Min(free, 96f * S) : free);
+        PaceShown = PaceWords;
+        list.AddText(new Vector2(min.X + dot, MathF.Round(min.Y + (frame - line) * 0.5f)), Theme.U32(asks ? Theme.Bad : view.Lingers ? Theme.Muted : Theme.Text), NameShown);
         if (NoteShown.Length > 0)
         {
             var after = dot + ImGui.CalcTextSize(NameShown).X + 9f * S;
@@ -163,7 +166,8 @@ internal sealed partial class IntimateWindow
         ImGui.Dummy(new Vector2(width - buttons - 4f * S, frame));
         if (ImGui.IsItemHovered())
             Ui.Tooltip(NoteShown.Length > 0 ? NoteShown : PaceShown + ".");
-        ImGui.SetCursorScreenPos(new Vector2(min.X + width - buttons, min.Y));
+        DrawPause(new Vector2(min.X + width - buttons, min.Y));
+        ImGui.SetCursorScreenPos(new Vector2(min.X + width - frame * 2f - 3f * S, min.Y));
         DrawShot("shot");
         ImGui.SetCursorScreenPos(new Vector2(min.X + width - frame, min.Y));
         DrawEnd("end");
@@ -182,7 +186,7 @@ internal sealed partial class IntimateWindow
         var (bar, gap, high) = (width - room, 4f * S, 8f * S);
         var each = (bar - gap * (IntimateView.Paces - 1)) / IntimateView.Paces;
         var top = MathF.Round(min.Y + (line - high) * 0.5f + 1f * S);
-        var going = view.Stage == IntimateStage.Going;
+        var going = view.Stage == IntimateStage.Going && !view.Lingers;
         var over = -1;
         for (var i = 0; i < IntimateView.Paces; i++)
         {
@@ -263,8 +267,9 @@ internal sealed partial class IntimateWindow
         var stage = view.Stage;
         var cum = view.Cum;
         pullKept |= MayPull;
-        dropKept |= cum.MayPushOut || cum.Shows && !view.Solo;
-        var room = dropKept ? width - height - gap : width;
+        cumKept |= cum.Shows && !view.Solo;
+        pushKept |= cum.Holds || cum.MayPushOut;
+        var room = width - ((cumKept ? 1 : 0) + (pushKept ? 1 : 0)) * (height + gap);
 
         // Once pressed the button takes the whole row, and gives it back when it goes on: nothing under it moves for that.
         var full = !pullKept || stage != IntimateStage.Going;
@@ -275,6 +280,7 @@ internal sealed partial class IntimateWindow
         var wide = MathF.Round(least + (room - least) * (pullKept ? part : 1f));
         var (word, may, tip) = stage switch
         {
+            IntimateStage.Going when view.Lingers => ("Start", view.MayStart, view.MayStart ? StartTip : StartNotTip),
             IntimateStage.Going => ("Climax", view.MayClimax, !view.MayClimax ? "In a moment." : MayPull && view.PullOutHeld.Length > 0 ? view.PullOutHeld : MayPull ? "The lead-up begins, and it ends inside." : "The lead-up begins."),
             IntimateStage.BuildUp => ("Hold back", view.MaySlower, "Not yet: back to a slower pace."),
             IntimateStage.Climax => (PaceName, false, string.Empty),
@@ -299,7 +305,7 @@ internal sealed partial class IntimateWindow
             }
 
             ImGui.PushClipRect(new Vector2(min.X + wide + gap * part, min.Y), min + new Vector2(room, height), true);
-            DrawBar(ImGui.GetWindowDrawList(), from, size, height * 0.5f, pull, false, can);
+            DrawBar(ImGui.GetWindowDrawList(), from, size, height * 0.5f, pull, view.FinishSettled, can);
             Centred("Pull out", from + size * 0.5f, Theme.U32(Theme.Text, (can ? 1f : 0.45f) * (1f - part)));
             ImGui.PopClipRect();
             if (pull.Clicked && calm)
@@ -315,7 +321,9 @@ internal sealed partial class IntimateWindow
         DrawLiquid(min, new Vector2(wide, height), word, may, press);
         if (press.Clicked && calm)
         {
-            if (stage == IntimateStage.Going)
+            if (view.Lingers)
+                view.Start?.Invoke();
+            else if (stage == IntimateStage.Going)
                 Begin(pull: false);
             else if (stage == IntimateStage.BuildUp)
                 view.Slower?.Invoke();
@@ -323,34 +331,45 @@ internal sealed partial class IntimateWindow
                 view.Again?.Invoke();
         }
 
-        if (dropKept)
-            SlimDrop(new Vector2(min.X + width - height, min.Y), height, calm);
+        if (cumKept)
+            SlimCum(new Vector2(min.X + room + gap, min.Y), height, calm);
+        if (pushKept)
+            SlimPush(new Vector2(min.X + width - height, min.Y), height, calm);
         GuideMarks.Rect("menu-climax", min, min + new Vector2(width, height));
         Took(min, width, height, 11f * S);
     }
 
-    /// <summary> The round drop beside the button: just the user, right now, with no lead-up; and with something in the user and nothing in the way, it lets that out. </summary>
-    private void SlimDrop(Vector2 min, float size, bool calm)
+    /// <summary> The round drop beside the button: just the user, right now, with no lead-up. </summary>
+    private void SlimCum(Vector2 min, float size, bool calm)
     {
         var cum = view.Cum;
         var own = cum.Shows && !view.Solo;
-        var push = cum.MayPushOut && !(own && cum.MayCum);
-        var may = push || own && cum.MayCum;
-        DropAt = min + new Vector2(size * 0.5f);
-        (CumAt, PushOutAt) = (push ? Vector2.Zero : DropAt, push ? DropAt : Vector2.Zero);
-        ImGui.SetCursorScreenPos(min);
-        var press = Bar("drop", new Vector2(size), may);
-        DrawBar(ImGui.GetWindowDrawList(), min, new Vector2(size), size * 0.5f, press, cum.Coming, may);
-        Ui.IconAt(ImGui.GetWindowDrawList(), push ? FontAwesomeIcon.AngleDoubleDown : FontAwesomeIcon.Tint, DropAt,
-            Theme.U32(cum.Coming ? Theme.Pink : press.Hovered && may ? Theme.Text : Theme.Muted, may ? 1f : 0.4f));
-        if (press.Hovered)
-            Ui.Tooltip(push ? PushOutTip : cum.Coming ? "Coming now." : own ? cum.WhyNot.Length > 0 && !cum.MayCum ? cum.WhyNot : "Cum. " + CumView.Tip : "Nothing to let out right now.");
-        if (!press.Clicked || !calm)
-            return;
-        if (push)
-            cum.PushOut?.Invoke();
-        else
+        if (SlimRound("drop", min, size, FontAwesomeIcon.Tint, cum.Coming, own && cum.MayCum, cum.Coming ? "Coming now." : !own ? "Not right now." : cum.WhyNot.Length > 0 && !cum.MayCum ? cum.WhyNot : "Cum. " + CumView.Tip, out DropAt) && calm)
             cum.Cum?.Invoke();
+        CumAt = DropAt;
+    }
+
+    /// <summary> Push out, at the end of the row for a whole round with a body that can hold something: lit while it goes out, dim while there is nothing to let out. </summary>
+    private void SlimPush(Vector2 min, float size, bool calm)
+    {
+        var cum = view.Cum;
+        var goes = view.OwnHolds[0].Is == HeldIs.Pushed || view.OwnHolds[1].Is == HeldIs.Pushed;
+        if (SlimRound("push-out", min, size, FontAwesomeIcon.AngleDoubleDown, goes, cum.MayPushOut, cum.MayPushOut ? PushOutTip : cum.PushNot.Length > 0 ? cum.PushNot : "Nothing to push out.", out PushOutAt) && calm)
+            cum.PushOut?.Invoke();
+    }
+
+    /// <summary> A round button beside the big one with only a sign on it. True when it was pressed. </summary>
+    private static bool SlimRound(string id, Vector2 min, float size, FontAwesomeIcon icon, bool lit, bool may, string tip, out Vector2 middle)
+    {
+        middle = min + new Vector2(size * 0.5f);
+        ImGui.SetCursorScreenPos(min);
+        var press = Bar(id, new Vector2(size), may);
+        var list = ImGui.GetWindowDrawList();
+        DrawBar(list, min, new Vector2(size), size * 0.5f, press, lit, may);
+        Ui.IconAt(list, icon, middle, Theme.U32(lit ? Theme.Pink : press.Hovered && may ? Theme.Text : Theme.Muted, may || lit ? 1f : 0.4f));
+        if (press.Hovered)
+            Ui.Tooltip(tip);
+        return press.Clicked;
     }
 
     private void Begin(bool pull)
@@ -408,75 +427,13 @@ internal sealed partial class IntimateWindow
             ground = Vector4.Lerp(ground, Theme.PinkDeep, 0.25f * LeadPart + 0.3f * beat + 0.5f * MathF.Max(0f, 1f - time / 0.35f));
         list.AddRectFilled(min, min + size, Theme.U32(ground), radius);
         var full = liquid > 0.004f;
-        var (cream, light) = (Vector4.Lerp(Theme.PinkBright, Theme.Text, 0.62f), Vector4.Lerp(Theme.PinkBright, Vector4.One, 0.92f));
-        var dark = cream with { X = cream.X * 0.9f, Y = cream.Y * 0.8f, Z = cream.Z * 0.72f };
         var front = min.X + size.X * liquid + (lead ? 9f * S * beat : stage == IntimateStage.After ? 2.5f * S * MathF.Sin(time * 2.6f) * MathF.Min(1f, liquid * 5f) : 0f);
-        var step = MathF.Max(1f, Slice * S);
-        for (var x = min.X; x < min.X + size.X && (full || count > 0); x += step)
-        {
-            var to = MathF.Min(x + step, min.X + size.X);
-            var at = (x + to) * 0.5f;
-            var end = MathF.Max(0f, MathF.Max(min.X + radius - at, at - (min.X + size.X - radius)));
-            var (swell, shine) = Swell(waves[..count], at);
-            var half = MathF.Sqrt(MathF.Max(0f, radius * radius - end * end)) + (end > 0f ? 0f : swell);
-            var (low, high) = (min.Y + radius - half, min.Y + radius + half);
-            if (swell > 0.2f && end <= 0f)
-                list.AddRectFilled(new Vector2(x, low), new Vector2(to, high), Theme.U32(ground));
-
-            if (!full)
-                continue;
-
-            if (at > front)
-            {
-                // The front is round: in the middle it is ahead of the edges.
-                var ahead = (at - front) / (7f * S * (1f + 0.6f * shake));
-                if (ahead >= 1f)
-                    continue;
-                var cut = MathF.Asin(ahead) / MathF.PI * size.Y;
-                (low, high) = (MathF.Max(low, min.Y + cut), MathF.Min(high, min.Y + size.Y - cut));
-            }
-
-            if (high - low < 0.5f)
-                continue;
-            var tone = Theme.U32(Vector4.Lerp(cream, light, shine));
-            var foot = Theme.U32(Vector4.Lerp(dark, light, shine));
-            list.AddRectFilledMultiColor(new Vector2(x, low), new Vector2(to, high), tone, tone, foot, foot);
-        }
-
-        // The edge of the liquid as one smooth line over the slices.
-        if (full && liquid < 0.995f)
-        {
-            var reach = 7f * S * (1f + 0.6f * shake);
-            for (var k = 0; k <= 16; k++)
-            {
-                var part = k / 16f;
-                var x = front + reach * MathF.Sin(part * MathF.PI);
-                var y = min.Y + size.Y * part;
-                var end = MathF.Max(0f, MathF.Max(min.X + radius - x, x - (min.X + size.X - radius)));
-                if (MathF.Abs(y - min.Y - radius) <= MathF.Sqrt(MathF.Max(0f, radius * radius - end * end)) + 0.5f)
-                    list.PathLineTo(new Vector2(x, y));
-            }
-
-            list.PathStroke(Theme.U32(light), ImDrawFlags.None, 2.4f * S);
-        }
+        Pour(list, min, size, radius, full, front, liquid < 0.995f, shake, waves[..count], SwellOut, ground);
 
         // Its edge goes out with each swelling.
         var edge = Theme.U32(lit || full ? Theme.Pink : Theme.Line, may || full || stage == IntimateStage.Climax ? 1f : 0.55f);
         var thick = ((full ? 2f : 1.5f) + 1.5f * MathF.Min(shake, 1f)) * S;
-        if (count == 0)
-        {
-            list.AddRect(min, min + size, edge, radius, ImDrawFlags.None, thick);
-        }
-        else
-        {
-            for (var x = min.X + radius + step; x < min.X + size.X - radius - step; x += step * 1.5f)
-                list.PathLineTo(new Vector2(x, min.Y - Swell(waves[..count], x).Out));
-            list.PathArcTo(new Vector2(min.X + size.X - radius, min.Y + radius), radius, -MathF.PI * 0.5f, MathF.PI * 0.5f, 14);
-            for (var x = min.X + size.X - radius - step; x > min.X + radius + step; x -= step * 1.5f)
-                list.PathLineTo(new Vector2(x, min.Y + size.Y + Swell(waves[..count], x).Out));
-            list.PathArcTo(new Vector2(min.X + radius, min.Y + radius), radius, MathF.PI * 0.5f, MathF.PI * 1.5f, 14);
-            list.PathStroke(edge, ImDrawFlags.Closed, thick);
-        }
+        Outline(list, min, size, radius, edge, thick, waves[..count], SwellOut);
 
         if ((lead || stage == IntimateStage.Climax) && shake > 0.02f)
             Ui.Glow(list, min, min + size, radius, Theme.Pink, MathF.Min(shake, 1f), lead ? 2 + (int)(2f * LeadPart) : 3);
@@ -498,6 +455,107 @@ internal sealed partial class IntimateWindow
         ImGui.PopClipRect();
     }
 
+    /// <summary> How far a swelling pushes the edge out, in pixels: of the one button, and of a place, which has others right beside it. </summary>
+    private const float SwellOut = 5f, SwellOutPlace = 2.5f;
+
+    /// <summary> What is in a button, from its left end to "front", with a round front that has an edge while there is room before it. The swellings light it up and push the button's ground out with it. </summary>
+    private static void Pour(ImDrawListPtr list, Vector2 min, Vector2 size, float radius, bool full, float front, bool room, float shake, ReadOnlySpan<Vector2> waves, float push, Vector4 ground)
+    {
+        if (!full && waves.IsEmpty)
+            return;
+
+        var (cream, light) = (Vector4.Lerp(Theme.PinkBright, Theme.Text, 0.62f), Vector4.Lerp(Theme.PinkBright, Vector4.One, 0.92f));
+        var dark = cream with { X = cream.X * 0.9f, Y = cream.Y * 0.8f, Z = cream.Z * 0.72f };
+        var (wide, fine) = (MathF.Max(1f, Slice * S), MathF.Max(0.5f, 0.5f * S));
+        var (tall, reach) = (size.Y * 0.5f, 7f * S * (1f + 0.6f * shake));
+        var step = wide;
+        for (var x = min.X; x < min.X + size.X; x += step)
+        {
+            // The small corners of a place need finer slices than the button's round ends, which have a thicker edge over them.
+            step = radius < tall && (x < min.X + radius || x + wide > min.X + size.X - radius) ? fine : wide;
+            var to = MathF.Min(x + step, min.X + size.X);
+            var at = (x + to) * 0.5f;
+            var end = MathF.Max(0f, MathF.Max(min.X + radius - at, at - (min.X + size.X - radius)));
+            var (swell, shine) = Swell(waves, at, push);
+            var half = tall - radius + MathF.Sqrt(MathF.Max(0f, radius * radius - end * end)) + (end > 0f ? 0f : swell);
+            var (low, high) = (min.Y + tall - half, min.Y + tall + half);
+            if (swell > 0.2f && end <= 0f)
+                list.AddRectFilled(new Vector2(x, low), new Vector2(to, high), Theme.U32(ground));
+
+            if (!full)
+                continue;
+
+            if (at > front)
+            {
+                // The front is round: in the middle it is ahead of the edges.
+                var ahead = (at - front) / reach;
+                if (ahead >= 1f)
+                    continue;
+                var cut = MathF.Asin(ahead) / MathF.PI * size.Y;
+                (low, high) = (MathF.Max(low, min.Y + cut), MathF.Min(high, min.Y + size.Y - cut));
+            }
+
+            if (high - low < 0.5f)
+                continue;
+            var tone = Theme.U32(Vector4.Lerp(cream, light, shine));
+            var foot = Theme.U32(Vector4.Lerp(dark, light, shine));
+            list.AddRectFilledMultiColor(new Vector2(x, low), new Vector2(to, high), tone, tone, foot, foot);
+        }
+
+        if (!full || !room)
+            return;
+
+        // The edge of the liquid as one smooth line over the slices.
+        for (var k = 0; k <= 16; k++)
+        {
+            var part = k / 16f;
+            var x = front + reach * MathF.Sin(part * MathF.PI);
+            var y = min.Y + size.Y * part;
+            var end = MathF.Max(0f, MathF.Max(min.X + radius - x, x - (min.X + size.X - radius)));
+            if (MathF.Abs(y - min.Y - tall) <= tall - radius + MathF.Sqrt(MathF.Max(0f, radius * radius - end * end)) + 0.5f)
+                list.PathLineTo(new Vector2(x, y));
+        }
+
+        list.PathStroke(Theme.U32(light), ImDrawFlags.None, 2.4f * S);
+    }
+
+    /// <summary> The edge of a button, pushed out where a swelling is. </summary>
+    private static void Outline(ImDrawListPtr list, Vector2 min, Vector2 size, float radius, uint ink, float thick, ReadOnlySpan<Vector2> waves, float push)
+    {
+        if (waves.IsEmpty)
+        {
+            list.AddRect(min, min + size, ink, radius, ImDrawFlags.None, thick);
+            return;
+        }
+
+        var (max, step, turn) = (min + size, MathF.Max(1f, Slice * S), MathF.PI * 0.5f);
+        for (var x = min.X + radius + step; x < max.X - radius - step; x += step * 1.5f)
+            list.PathLineTo(new Vector2(x, min.Y - Swell(waves, x, push).Out));
+        if (radius >= size.Y * 0.5f)
+        {
+            list.PathArcTo(new Vector2(max.X - radius, min.Y + radius), radius, -turn, turn, 14);
+        }
+        else
+        {
+            list.PathArcTo(new Vector2(max.X - radius, min.Y + radius), radius, -turn, 0f, 7);
+            list.PathArcTo(new Vector2(max.X - radius, max.Y - radius), radius, 0f, turn, 7);
+        }
+
+        for (var x = max.X - radius - step; x > min.X + radius + step; x -= step * 1.5f)
+            list.PathLineTo(new Vector2(x, max.Y + Swell(waves, x, push).Out));
+        if (radius >= size.Y * 0.5f)
+        {
+            list.PathArcTo(min + new Vector2(radius), radius, turn, turn * 3f, 14);
+        }
+        else
+        {
+            list.PathArcTo(new Vector2(min.X + radius, max.Y - radius), radius, turn, turn * 2f, 7);
+            list.PathArcTo(min + new Vector2(radius), radius, turn * 2f, turn * 3f, 7);
+        }
+
+        list.PathStroke(ink, ImDrawFlags.Closed, thick);
+    }
+
     /// <summary> A ring that goes out from the button and is gone at 1. </summary>
     private static void Ripple(ImDrawListPtr list, Vector2 min, Vector2 size, float part, float strength)
     {
@@ -509,14 +567,14 @@ internal sealed partial class IntimateWindow
     }
 
     /// <summary> How far the swellings push the edge out at a point along the button, and how much they light up what is in it. </summary>
-    private static (float Out, float Shine) Swell(ReadOnlySpan<Vector2> waves, float x)
+    private static (float Out, float Shine) Swell(ReadOnlySpan<Vector2> waves, float x, float most)
     {
         var (push, shine) = (0f, 0f);
         foreach (var wave in waves)
         {
             var off = (x - wave.X) / (26f * S);
             var here = wave.Y * MathF.Exp(-off * off);
-            (push, shine) = (push + 5f * S * here, shine + 0.8f * here);
+            (push, shine) = (push + most * S * here, shine + 0.8f * here);
         }
 
         return (push, MathF.Min(shine, 1f));
@@ -544,7 +602,7 @@ internal sealed partial class IntimateWindow
             var press = Bar("aim", size, may);
             ImGui.PopID();
             if (press.Hovered)
-                Ui.Tooltip(may ? i == 0 ? "It lands straight ahead." : "It lands there." : "Out of reach as you are now.");
+                Ui.Tooltip(may ? i == 0 ? "It lands straight ahead." : "It lands there." : view.AimNot[i].Length > 0 ? view.AimNot[i] : "Out of reach as you are now.");
             DrawBar(list, from, size, height * 0.5f, press, i == aim, may);
             Centred(Intimate.IntimateBridge.AimNames[i], AimsAt[i], Theme.U32(Theme.Text, may ? 1f : 0.45f));
             if (!press.Clicked)
@@ -631,6 +689,63 @@ internal sealed partial class IntimateWindow
         Took(min, width, high, 10f * S);
     }
 
+    /// <summary> How an opening's button shows what is held there: how full it is drawn, how full it was last to be, and when its last two swellings began. </summary>
+    private struct Poured
+    {
+        public bool Seen;
+        public float Shown, Last;
+        public double First, Second;
+    }
+
+    /// <summary> The user's vagina and anus, then those of whoever they are with. </summary>
+    private readonly Poured[] poured = new Poured[CumHeld.Openings * 2];
+
+    /// <summary> For the preview's checks: how full each of those was drawn last, 0 to 1; -1 for one that did not show. </summary>
+    internal readonly float[] FullShown = [-1f, -1f, -1f, -1f];
+
+    /// <summary> More than this at once is a pulse, and swells through the button as through the one above it. As a share of a full one. </summary>
+    private const float PulseLeast = 0.003f;
+
+    /// <summary> What is held behind a place, in its button as the climax is in the one above: as full as the bar on Overview says, a swelling with each pulse, and moving while it runs out. Where it ends. </summary>
+    private float PourPlace(ImDrawListPtr list, Vector2 min, Vector2 size, int which, in HeldNow now, Vector4 ground, uint edge)
+    {
+        ref var p = ref poured[which];
+        var (time, want) = (ImGui.GetTime(), Math.Clamp(now.Loads / CumHeld.Room, 0f, 1f));
+        if (!p.Seen)
+            p = new Poured { Seen = true, Shown = want, Last = want, First = double.MinValue, Second = double.MinValue };
+        if (want > p.Last + PulseLeast)
+            (p.First, p.Second) = (time, p.First);
+        p.Last = want;
+        p.Shown += (want - p.Shown) * (1f - MathF.Exp(-Math.Clamp(ImGui.GetIO().DeltaTime, 0f, 0.1f) * 9f));
+        FullShown[which] = p.Shown;
+
+        Span<Vector2> waves = stackalloc Vector2[2];
+        var count = 0;
+        foreach (var began in (ReadOnlySpan<double>)[p.First, p.Second])
+        {
+            if (time - began < Climax.PulseFor)
+                waves[count++] = new Vector2(min.X + size.X * (1.35f * (float)(time - began) / Climax.PulseFor - 0.25f), 1f);
+        }
+
+        var full = p.Shown > 0.004f;
+        var shake = time - p.First < 2.0 ? MathF.Exp((float)(p.First - time) * 5f) : 0f;
+        var runs = now.Is is HeldIs.Drips or HeldIs.Pushed;
+        var front = min.X + size.X * p.Shown + (runs ? 2.5f * S * MathF.Sin((float)(time % 1000.0) * 2.6f) * MathF.Min(1f, p.Shown * 5f) : 0f);
+        // Just inside its thin edge, so its corners stay round.
+        var inside = new Vector2(S);
+        Pour(list, min + inside, size - inside * 2f, 7f * S, full, front, p.Shown < 0.995f, shake, waves[..count], SwellOutPlace, ground);
+        if (full || count > 0)
+            Outline(list, min, size, 8f * S, edge, (1.5f + shake) * S, waves[..count], SwellOutPlace);
+        return full ? front + 6f * S : float.MinValue;
+    }
+
+    /// <summary> What a place says of what is held there, under the mouse. </summary>
+    private static string HoldsWords(in HeldNow now)
+    {
+        var does = HeldWords.Does(now);
+        return $"In here: {HeldWords.Of(now.Loads)}{(does.Length > 0 ? ", " : string.Empty)}{does}.{(now.Plug ? " The plug is in." : string.Empty)}";
+    }
+
     /// <summary> Which of the partner's row a place is: the vagina, the anus and outside. The mouth is none of them: it shows who is there, and nobody is sent there by it. </summary>
     private static int SocketOf(int place) => place == OutsidePlace ? 2 : place < 2 ? place : -1;
 
@@ -652,6 +767,8 @@ internal sealed partial class IntimateWindow
         var going = view.Stage == IntimateStage.Going;
         var height = line * 2f + 8f * S;
         var each = width / count;
+        // The user's own body, or that of whoever they are with.
+        var owns = !picks || ownKept;
         for (var c = 0; c < count; c++)
         {
             var place = places[c];
@@ -662,9 +779,11 @@ internal sealed partial class IntimateWindow
             var mine = socket >= 0 && view.SocketIn == socket || picks && place == MouthPlace && view.InMouth && !(view.SocketIn == 2 && keptNames[2].Length > 0);
             var coming = socket >= 0 && !mine && !view.InMouth && view.SocketPicked == socket;
             var who = mine || taken || coming ? picks && !ownKept ? "You" : FirstName(view.Partner) : friend ? "Friend" : string.Empty;
-            var mayPick = going && view.ShowSockets && socket >= 0 && !mine && view.MayPickSocket && view.SocketReach[socket];
+            // Resting after a climax it can come out, and from there go back in, unless it was pulled out for the climax. All else waits for Again.
+            var opens = going || view.Stage == IntimateStage.After && (place == OutsidePlace || view.SocketPicked == 2 && !view.PullOut);
+            var mayPick = opens && view.ShowSockets && socket >= 0 && !mine && view.MayPickSocket && view.SocketReach[socket];
             var maySend = going && view.ShowFriend && friends && place < 3 && !friend && !taken && !(mine && place == MouthPlace) && view.FriendReach[place];
-            var may = going && (friend || mayPick || maySend);
+            var may = mayPick || going && (friend || maySend);
 
             var from = new Vector2(min.X + c * each + 2f * S, min.Y);
             var size = new Vector2(each - 4f * S, height);
@@ -676,19 +795,28 @@ internal sealed partial class IntimateWindow
             var press = Bar("place", size, may);
             ImGui.PopID();
             var used = who.Length > 0;
-            list.AddRectFilled(from, from + size, Theme.U32(press.Hovered && may ? Theme.RaisedHover : Theme.Raised, used ? 1f : 0.5f), 8f * S);
+            var now = place < CumHeld.Openings ? (owns ? view.OwnHolds : view.TheirHolds)[place] : default;
+            var ground = press.Hovered && may ? Theme.RaisedHover : Theme.Raised;
+            list.AddRectFilled(from, from + size, Theme.U32(ground, used || now.Loads > 0f ? 1f : 0.5f), 8f * S);
             if (used)
                 list.AddRect(from, from + size, Theme.U32(Theme.Pink, going ? 0.55f : 0.25f), 8f * S, ImDrawFlags.None, S);
-            if (press.Hovered && going)
-                Ui.Tooltip(friend ? "Your floating friend is here. Click for how deep, or to take it out."
+            var wet = place < CumHeld.Openings ? PourPlace(list, from, size, place + (owns ? 0 : CumHeld.Openings), now, ground, Theme.U32(Theme.Pink, 0.7f)) : float.MinValue;
+            var holds = now.Loads > 0f ? HoldsWords(now) : string.Empty;
+            if (press.Hovered && view.Lingers && !may)
+                Ui.Tooltip(holds.Length > 0 ? holds : "Nobody is here.");
+            else if (press.Hovered && holds.Length > 0 && !(going || mayPick))
+                Ui.Tooltip(holds);
+            else if (press.Hovered && (going || mayPick))
+                Ui.Tooltip((holds.Length > 0 ? holds + "\n" : string.Empty) + (!going ? place == OutsidePlace ? "Pulls out and rests outside." : "Goes back in here."
+                    : friend ? "Your floating friend is here. Click for how deep, or to take it out."
                     : mine || taken ? $"{who} {(who == "You" ? "are" : "is")} here."
                     : mayPick && maySend ? "Click to choose who goes here."
                     : mayPick ? place == OutsidePlace ? "Stays out and slides along the skin." : "Goes over to here."
                     : maySend ? "A floating friend goes in here."
-                    : "Out of reach right now.");
+                    : "Out of reach right now."));
             if (press.Clicked)
             {
-                if (friend || mayPick && maySend)
+                if (going && (friend || mayPick && maySend))
                     placeOpen = place;
                 else if (mayPick)
                     view.PickSocket?.Invoke(socket);
@@ -696,10 +824,21 @@ internal sealed partial class IntimateWindow
                     view.PickFriend?.Invoke(place);
             }
 
-            Centred(PlaceNames[place], used ? new Vector2(middle, from.Y + 4f * S + line * 0.5f) : from + size * 0.5f, Theme.U32(used ? Theme.Muted : Theme.Faint, may || used ? 1f : 0.6f));
+            var (nameAt, whoAt) = (used ? new Vector2(middle, from.Y + 4f * S + line * 0.5f) : from + size * 0.5f, new Vector2(middle, from.Y + 4f * S + line * 1.5f));
+            var fits = used ? Ui.Fit(who, size.X - 6f * S) : string.Empty;
+            var waits = coming ? 0.35f + 0.45f * (0.5f - 0.5f * MathF.Cos((float)ImGui.GetTime() * 5f)) : going ? 1f : 0.6f;
+            Centred(PlaceNames[place], nameAt, Theme.U32(used ? Theme.Muted : Theme.Faint, may || used ? 1f : 0.6f));
             if (used)
-                Centred(Ui.Fit(who, size.X - 6f * S), new Vector2(middle, from.Y + 4f * S + line * 1.5f),
-                    Theme.U32(Theme.Pink, coming ? 0.35f + 0.45f * (0.5f - 0.5f * MathF.Cos((float)ImGui.GetTime() * 5f)) : going ? 1f : 0.6f));
+                Centred(fits, whoAt, Theme.U32(Theme.Pink, waits));
+            if (wet <= from.X)
+                continue;
+
+            // The words are dark where the liquid is behind them.
+            ImGui.PushClipRect(from, new Vector2(wet, from.Y + size.Y), true);
+            Centred(PlaceNames[place], nameAt, Theme.U32(Theme.Window with { W = 1f }));
+            if (used)
+                Centred(fits, whoAt, Theme.U32(Theme.Window with { W = coming ? waits : 1f }));
+            ImGui.PopClipRect();
         }
 
         GuideMarks.Rect(picks ? "menu-into" : "menu-friend", min, min + new Vector2(width, height));
@@ -806,7 +945,7 @@ internal sealed partial class IntimateWindow
     {
         var (tools, line) = (view.Tools, view.Tools.LineUp);
         var (min, gap) = (ImGui.GetCursorScreenPos(), 6f * S);
-        var going = view.Stage == IntimateStage.Going;
+        var going = view.Stage == IntimateStage.Going && !view.Lingers;
         var each = MathF.Floor((width - gap * 2f) / 3f);
         if (!view.Solo)
         {
@@ -814,14 +953,14 @@ internal sealed partial class IntimateWindow
             var turns = tools.SyncKeeps && tools.SyncHolds;
             syncTurn = turns ? (syncTurn + Math.Clamp(ImGui.GetIO().DeltaTime, 0f, 0.1f) * 1.9f) % MathF.Tau : syncTurn;
             var why = tools.SyncHolds ? "Sync is on: it keeps the two of you in step." : tools.SyncKeeps ? tools.MaySync ? "Sync is on." : "Sync is on. " + tools.SyncTip : tools.SyncTip.Length > 0 ? tools.SyncTip : ToolsView.SyncWords;
-            if (Switch("sync", min, each, FontAwesomeIcon.SyncAlt, "Sync", tools.SyncKeeps, going, why, out SyncAt, syncTurn))
+            if (Switch("sync", min, each, FontAwesomeIcon.SyncAlt, "Sync", tools.SyncKeeps && !view.Lingers, going, why, out SyncAt, syncTurn))
                 tools.SwitchSync?.Invoke();
-            if (Switch("adjust", min + new Vector2(each + gap, 0f), each, FontAwesomeIcon.ArrowsAlt, "Adjust", line.On, going && (line.May || line.On), !line.On ? line.ButtonTip() : !tools.NudgesOpen ? "Adjust is on. Opens its arrows." : line.InAnimation || line.AtReal ? "Shuts the arrows." : "Shuts the arrows. You stay as you are now; Reset puts you back.", out LineUpAt))
+            if (Switch("adjust", min + new Vector2(each + gap, 0f), each, FontAwesomeIcon.ArrowsAlt, "Adjust", line.On, going && (line.May || line.On) || view.Lingers && line.On, !line.On ? line.ButtonTip() : !tools.NudgesOpen ? "Adjust is on. Opens its arrows." : line.InAnimation || line.AtReal ? "Shuts the arrows." : "Shuts the arrows. You stay as you are now; Reset puts you back.", out LineUpAt))
                 tools.OpenAdjust();
         }
 
         var cannot = view.StayNote.Length > 0 && !view.Stay;
-        if (Switch("stay", new Vector2(min.X + width - each, min.Y), each, view.Stay ? FontAwesomeIcon.Lock : FontAwesomeIcon.LockOpen, "Stay", view.Stay, !cannot, cannot ? StayCannotTip + view.StayNote + "." : StayWords, out StayAt))
+        if (Switch("stay", new Vector2(min.X + width - each, min.Y), each, view.Stay ? FontAwesomeIcon.Lock : FontAwesomeIcon.LockOpen, "Stay", view.Stay, !cannot && !view.Lingers, cannot ? StayCannotTip + view.StayNote + "." : StayWords, out StayAt))
         {
             view.Stay = !view.Stay;
             view.SetStay?.Invoke(view.Stay);
@@ -836,13 +975,14 @@ internal sealed partial class IntimateWindow
     private string SlimNote()
     {
         var letGo = !view.ToolNoteFresh ? view.ToolNote : string.Empty;
-        return view.Stage is IntimateStage.Climax ? string.Empty
+        return view.Stage is IntimateStage.Climax || view.Lingers ? string.Empty
             : view.SocketNoteFresh && view.SocketNote.Length > 0 ? view.SocketNote
             : view.ToolNoteFresh && view.ToolNote.Length > 0 ? view.ToolNote
             : view.AutoRising && view.AutoNote.Length > 0 ? view.AutoNote
             : view.SocketNote.Length > 0 ? view.SocketNote
             : letGo.Length > 0 ? letGo
             : view.Note.Length > 0 ? view.Note
+            : view.FinishSettled ? view.PullOutHeld
             : view.AutoNote.Length > 0 ? view.AutoNote
             : view.SocketsHereOnly && view.SocketPicked >= 0 ? SocketsHereOnlyWords
             : view.FinishHereOnly && (view.Stage == IntimateStage.BuildUp && view.ShowFinish && view.PullOut || view.SocketPicked == 2) ? FinishHereOnlyWords

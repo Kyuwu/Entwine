@@ -95,6 +95,9 @@ internal static class Program
         if (args.Length > 0 && args[0] == "sync")
             return RunSync();
 
+        if (args.Length > 0 && args[0] == "cumrules")
+            return RunCumRules(args.Length > 1 ? args[1] : null, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
+
         if (args.Length > 0 && args[0] == "lineup")
             return RunLineUpChecks();
 
@@ -143,6 +146,15 @@ internal static class Program
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunChoices(string folder, string fonts) => Shots.RunChoicePictures(folder, fonts);
+
+    /// <summary> How far a pair's cum may go, with two whole plugins; with pictures of the two menus where a folder is given. </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunCumRules(string? output, string fonts)
+    {
+        if (output != null)
+            Directory.CreateDirectory(output);
+        return PairingChecks.RunCumRules(output, fonts) > 0 ? 1 : 0;
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunAround()
@@ -284,7 +296,7 @@ internal static class Program
 
     private static readonly string[][] Together =
     [
-        ["spoof"],
+        ["spoof", "rules"],
         ["shots"],
         ["auto", "everyone", "acts", "wine", "lineup", "together", "wiring", "solo"],
         ["pairs", "online", "stroke", "paircompanions", "settings", "around", "mouse", "intimate", "idle", "speed", "sync"],

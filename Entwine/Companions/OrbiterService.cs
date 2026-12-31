@@ -217,6 +217,14 @@ internal sealed unsafe class OrbiterService : IDisposable
     public void Dismiss()
     {
         asked = false;
+
+        // It is in no opening any more either: the next time it floats round the user until the menu sends it in again.
+        if (OrbiterGroup.IsOpening(Config.Into))
+        {
+            Config.Into = OrbiterPlace.Round;
+            plugin.Configuration.Save();
+        }
+
         FileLog.Write($"{Called}: sent away");
     }
 
