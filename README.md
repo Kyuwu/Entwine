@@ -26,7 +26,7 @@ together: its title, how the two of you move, and which faces, sounds and effect
 file of it. A solo or a dance goes to the pairs near you in the same way, without its title. What you play
 with a pair also goes to the pairs near you, title and all, but it takes a piece from each of you to open: only who is paired
 with both of you can, and sees it.
-Nobody else can read any of this. With pair requests on, it also
+Nobody else can read any of this. With anything on that finds people near you (such as Others may ask me), it also
 looks up the players near you by a hash of their names. The mailbox is never told names, but it does see your IP
 address. Toys talk only to Intiface Central on your own computer. Details: [docs/RELAY.md](docs/RELAY.md).
 
