@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using Entwine.Anims;
 using Entwine.Deform;
 using Entwine.Pairing;
@@ -69,13 +70,105 @@ internal static partial class AnimsPairTests
         var address = PairCrypto.BoxAddress(secret, Aria);
         var text = Encoding.UTF8.GetString(Plain(secret, Aria, address, box.Peek(MailKind.Box, address)!));
         var read = JsonSerializer.Deserialize<Sealed18>(text)!;
-        t.Check($"older: 1.8 reads the setup out of it as ever ({text.Length} letters, 8 of them for this)", read is { V: 1, From: Aria, Setup: "ENT1:hers", K: 0 } && text.Contains("\"N\":191"));
+        t.Check($"older: 1.8 reads the setup out of it as ever ({text.Length} letters, 8 of them for this)", read is { V: 1, From: Aria, Setup: "ENT1:hers", K: 0 } && text.Contains("\"N\":959"));
         var his = PairCrypto.BoxAddress(secret, Mira);
         t.Check("older: and a box that has nothing to say of it has not a letter more than before", !Encoding.UTF8.GetString(Plain(secret, Mira, his, box.Peek(MailKind.Box, his)!)).Contains("\"N\""));
 
         var tail = new byte[PairCrypto.LiveBytes];
         ToolsWire.WriteTail(tail, ToolsWire.ThisBuild);
         t.Check("older: the live box says it as well, in a bit that those from before leave unread", (tail[ToolsWire.TailAt] & 4) != 0 && ((ToolsWire.Knows)tail[ToolsWire.TailAt] & (ToolsWire.Knows.Sync | ToolsWire.Knows.LineUp)) == (ToolsWire.Knows.Sync | ToolsWire.Knows.LineUp));
+    }
+
+    /// <summary> A mailbox that answers when it is told to: how much is there is known box by box, and a long one is read in several goes. </summary>
+    private sealed class Slow(MemoryMailbox box) : IMailbox
+    {
+        public readonly Queue<TaskCompletionSource> Waits = new();
+
+        private async Task Turn()
+        {
+            var turn = new TaskCompletionSource();
+            Waits.Enqueue(turn);
+            await turn.Task;
+        }
+
+        public async Task<PutResult> PutAsync(MailKind kind, string address, byte[] data, string token, CancellationToken cancel)
+        {
+            await Turn();
+            return await box.PutAsync(kind, address, data, token, cancel);
+        }
+
+        public async Task<MailRead?> ReadAsync(MailKind kind, IReadOnlyList<string> addresses, IReadOnlyDictionary<string, string>? have, CancellationToken cancel, TimeSpan hold = default)
+        {
+            await Turn();
+            return await box.ReadAsync(kind, addresses, have, cancel, hold);
+        }
+    }
+
+    private static void CountedOnTheWay(T t, AnimParcel parcel)
+    {
+        var (secret, slow, now) = (RandomNumberGenerator.GetBytes(32), new Slow(new MemoryMailbox()), 100_000L);
+        var (from, to) = (new AnimBoxes(slow, () => now), new AnimBoxes(slow, () => now));
+        from.Lay(Pair(Mira, secret), Aria, DeviceA, parcel);
+        var putting = from.PutAsync(default);
+        var sent = Steps(() => from.Sent);
+        putting.Wait(2000);
+        to.Fetch(Pair(Aria, secret), new AnimShared(0, 5, (byte)parcel.Boxes, parcel.Mark));
+        var fetching = to.FetchAsync(default);
+        var got = Steps(() => to.Got);
+        fetching.Wait(2000);
+        t.Check($"long: on its way it is counted box by box ({string.Join(" ", sent)}), and as it comes in {got.Count} goes ({string.Join(" ", got)})", from.Laid && sent.Count == parcel.Boxes && sent.Order().SequenceEqual(sent) && sent[^1] == parcel.Bytes.Length
+            && got.Count == parcel.Boxes / AnimParcel.UsualBoxes && got.Order().SequenceEqual(got) && to.TryTake(out var whole) && whole!.Bytes.SequenceEqual(parcel.Bytes));
+
+        List<int> Steps(Func<int> how)
+        {
+            var steps = new List<int>();
+            while (slow.Waits.TryDequeue(out var next))
+            {
+                var before = how();
+                next.SetResult();
+                SpinWait.SpinUntil(() => how() != before, 1000);
+                steps.Add(how());
+            }
+
+            return steps;
+        }
+    }
+
+    /// <summary> One in more than the usual boxes: played by two with this Entwine, and never sent to 1.10.0, which would not even hear the question. </summary>
+    private static void Longs(T t)
+    {
+        var parcel = Long(AnimParcel.MostBoxes);
+        var slots = Enumerable.Range(0, AnimParcel.MostBoxes).Select(AnimParcel.Slot).Concat(Enumerable.Range(0, CoupleParcel.MostBoxes).Select(LoneParcel.Slot)).ToArray();
+        t.Check("long: the usual boxes lie where they always did, those of a solo too, and no two at one address", slots.Distinct().Count() == slots.Length
+            && slots.Take(3).SequenceEqual([0, 1, 2]) && slots.Skip(AnimParcel.MostBoxes).Take(LoneParcel.MostBoxes).SequenceEqual([3, 4, 5, 6, 7, 8]));
+
+        var stage = new Stage();
+        var (came, sent) = (new SortedSet<int>(), 0);
+        stage.M.Says = true;
+        stage.A.Ask(Mira, parcel);
+        var together = stage.Run(6000, () =>
+        {
+            sent = Math.Max(sent, stage.A.Boxes.Sent);
+            came.Add(stage.M.Boxes.Got);
+            return stage.A.Plays != 0 && stage.A.Plays == stage.M.Plays && stage.A.Both(stage.M);
+        });
+        stage.M.Says = null;
+        t.Check($"long: it is counted what is sent ({sent}), and what came ({came.Max})", sent == parcel.Bytes.Length && came.Max == parcel.Bytes.Length);
+        CountedOnTheWay(t, parcel);
+        t.Check($"long: {parcel.Bytes.Length} bytes in {parcel.Boxes} boxes get there, and both play it", together && stage.M.Anims.Duet!.Parcel.Bytes.SequenceEqual(parcel.Bytes));
+        stage.A.Anims.Stop();
+        stage.Run(8000);
+        t.Check("long: and once it is over every one of its boxes is empty", stage.Lies(Aria, stage.AriaMira).All(static size => size <= 0));
+
+        var before = new Stage();
+        before.M.BeforeLong = true;
+        before.Run(200);
+        t.Check("long: 1.10.0 is not asked for it, and still is for any other", !before.A.Anims.TakesLong(Mira) && before.A.Anims.TakesLong(Brio) && !before.A.Ask(Mira, parcel) && before.Together(Long(3)));
+
+        var record = Written(new AnimShared(0, 5, AnimParcel.MostBoxes, 1), 0);
+        var most = AnimWire.TryRead(record, 0, out var said) && said.Boxes == AnimParcel.MostBoxes;
+        record[14]++;
+        t.Check("long: a question for as many boxes as there may be is heard, and for one more it is not", most && !AnimWire.TryRead(record, 0, out _));
     }
 
     private static readonly byte[] DeviceA = RandomNumberGenerator.GetBytes(32), DeviceM = RandomNumberGenerator.GetBytes(32);

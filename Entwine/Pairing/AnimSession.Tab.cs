@@ -8,7 +8,7 @@ namespace Entwine.Pairing;
 internal sealed partial class AnimSession
 {
     /// <summary> Why somebody cannot be asked, as far as pairing knows. </summary>
-    public const string Older = "They need a newer Entwine.", NotHeard = "Nothing heard from their Entwine yet.", NoLive = "The mailbox does not carry this.";
+    public const string Older = "They need a newer Entwine.", NotHeard = "Nothing heard from their Entwine yet.", NoLive = "The Entwine server can't do this yet.";
     private const string NotInSight = "They are not in sight.", DidNotAnswer = "They did not answer. Try again in a moment.";
 
     public IReadOnlyList<AnimPal> Pals { get; private set; } = [];
@@ -37,7 +37,7 @@ internal sealed partial class AnimSession
 
     public bool Ask(in AnimPal pal, AnimParcel parcel, in LineUpOffset apart = default)
     {
-        if (WhyNot(pal).Length > 0 || LinkWith(pal.Identity) == null)
+        if (WhyNot(pal).Length > 0 || LinkWith(pal.Identity) == null || parcel.Boxes > AnimParcel.UsualBoxes && !TakesLong(pal.Identity))
             return false;
 
         var now = ticks();
@@ -65,7 +65,13 @@ internal sealed partial class AnimSession
         return true;
     }
 
+    public bool TakesLong(string identity) => longs?.Contains(identity) == true;
+
     public bool Asking => asks != null;
+
+    public AnimWay Sending { get; private set; }
+
+    public AnimComes? Receiving { get; private set; }
 
     public void TakeBack()
     {
@@ -83,37 +89,51 @@ internal sealed partial class AnimSession
     private Theirs? Open(AnimQuestion question)
         => theirs is { Parcel: not null } open && open.Number == question.Number && with!.Pal.Identity == question.Pal.Identity ? open : null;
 
-    public void Judge(AnimQuestion question, bool may, bool adult, bool each = false)
+    public void Judge(AnimQuestion question, bool may, bool adult, bool each = false, bool busy = false)
     {
         if (Open(question) is not { } open)
             return;
 
         // For adults when either side says so.
-        (open.Judged, open.May, open.Adult) = (true, may, open.Adult || adult || open.Parcel!.Adult);
+        (open.Judged, open.Adult, open.Each) = (true, open.Adult || adult || open.Parcel!.Adult, each);
+        (open.May, open.AsksFirst) = (may && Lets(with!, open.Adult), open.AsksFirst || each || busy);
         if (open.ShownAt != null)
         {
-            if (!may)
+            if (!open.May)
                 Refuse(with!, open, AnimReply.Cannot, ticks());
             return;
         }
 
         // One that the yes does not cover is shown when that may be, and one that is not played here is refused no sooner.
-        if (may && !each && covers >= (open.Adult ? Adults : Everyday))
+        SeePicks(with!);
+        if (open.May && !each && covers >= (open.Adult ? Adults : Everyday))
             SayYes(with!, open, ticks());
     }
 
-    public void Answer(AnimQuestion question, bool? yes)
+    public void Answer(AnimQuestion question, bool? yes, bool always = false)
     {
         if (Open(question) is not { ShownAt: not null } open)
+        {
+            if (yes == false && JustBegan(question))
+                Stop(byHand: true);
             return;
+        }
 
         var now = ticks();
         var peer = with!;
         if (yes == true)
         {
-            SayYes(peer, open, now);
+            // Any yes is one to a pair who asks again since the user stopped them.
+            if (always && MayAlways(question))
+                Picks?.Invoke(LinkWith(peer.Pal.Identity)!, Wanted(open));
+            else if (LinkWith(peer.Pal.Identity) is { AsksAgain: true } link)
+                AsksAgain?.Invoke(link, false);
+            SayYes(peer, open, now, byItself: false);
             return;
         }
+
+        if (yes == false && open.Starts)
+            AskAgain(peer.Pal.Identity);
 
         if (yes == false)
             peer.Here.No(now);
@@ -122,14 +142,20 @@ internal sealed partial class AnimSession
         Refuse(peer, open, yes == false ? AnimReply.No : AnimReply.RanOut, now, answered: true);
     }
 
-    /// <summary> The user plays it with them: this screen is the last one to be ready, so it says when both begin. </summary>
-    private void SayYes(Peer peer, Theirs question, long now)
+    /// <summary> The user plays it with them: this screen is the last one to be ready, so it says when both begin. <paramref name="byItself"/>: by the yes for good; null for one that the yes to
+    /// the one before covers. </summary>
+    private void SayYes(Peer peer, Theirs question, long now, bool? byItself = null)
     {
         Forget(peer, now, answered: true);
         Reply(peer, question.Number, AnimReply.None);
 
         // A question of the user's own that is still open goes on: it is the next one.
+        var (had, nos) = (covers, peer.Here);
         Begin(peer, question.Number, question.Parcel!, false, Duet is { AtMine: true }, question.Adult, new AnimBeat(now, -Lead.TotalSeconds - question.Parcel!.LeadSeconds, question.Speed), 1, true, false, question.Apart);
+
+        // Nobody pressed anything for one that begins by itself, so it covers no other one, and no is still no.
+        if (byItself == true)
+            (covers, peer.Here, unasked) = (had, nos, true);
     }
 
     public AnimDuet? Duet { get; private set; }
@@ -206,7 +232,12 @@ internal sealed partial class AnimSession
         (turn, leads) = ((byte)(turn + 1), true);
     }
 
-    public void Stop() => End(null);
+    public void Stop(bool byHand = false)
+    {
+        if (byHand && Duet != null && with is { } peer)
+            Stopped(peer);
+        End(null);
+    }
 
     public bool TakeEnding(out AnimPal pal, out AnimEnding why)
     {

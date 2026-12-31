@@ -39,7 +39,7 @@ internal static partial class Shots
         Shoot("overview-first-run", first, new Vector2(470, 760));
         Shoot("overview-first-run-430", first, new Vector2(430, 760));
         Check($"no pairs yet: the Pair with a friend card, with the pairing switch, the button for the target and what they need (\"{seen.PairButton}\", \"{seen.PairLine}\")",
-            seen is { PairCard: true, PairButton: "Pair with my target", PairLine: "Target a friend first." });
+            seen is { PairCard: true, PairButton: "Ask to pair", PairLine: "Click a friend in the game first." });
         Check($"nobody else: the card is about the user alone (\"{seen.Now.Name}\", \"{seen.Now.Line}\"), the user's own switches are under it ({string.Join(", ", seen.Chips.Select(c => c.Label))}), and the header says that Entwine is off (\"{MainWindow.HeaderSeen}\")",
             seen is { Now: { Name: "Just you", Line: "Entwine is off.", Buttons.Count: 0 }, Own: "Aria Vale", Tiles.Count: 0 } && seen.Chips.Select(c => c.Label).SequenceEqual(["Hands", "Hug", "Kiss"])
             && MainWindow.HeaderSeen == "Switched off. Nothing moves.");
@@ -50,8 +50,14 @@ internal static partial class Shots
 
         fresh.Config.PairingEnabled = true;
         var offPairing = OverviewOf(first, new Vector2(470, 760));
-        Check($"pairing on but nobody targeted: the button waits and says why (\"{offPairing.PairLine}\")", offPairing is { PairCard: true, PairButton: "Pair with my target" } && offPairing.PairLine.Length > 0);
+        Check($"pairing on but nobody targeted: the button waits and says why (\"{offPairing.PairLine}\")", offPairing is { PairCard: true, PairButton: "Ask to pair" } && offPairing.PairLine.Length > 0);
         fresh.Config.PairingEnabled = false;
+        (fresh.Config.AutoPair, fresh.Config.Everyone) = (true, true);
+        var onAgain = OverviewOf(first, new Vector2(470, 760)).PairPublic;
+        fresh.Config.Everyone = false;
+        var notAgain = OverviewOf(first, new Vector2(470, 760)).PairPublic;
+        fresh.Config.AutoPair = false;
+        Check($"where switching pairing on brings Anyone near back, the card says so beforehand ({onAgain}, {notAgain}, {seen.PairPublic})", onAgain && !notAgain && !seen.PairPublic);
 
         fresh.Config.Enabled = true;
         fresh.Add("Aria Vale", FakeCharacter.WithPlug(Vector3.Zero, 0f), SetupSource.Mine);
@@ -145,6 +151,21 @@ internal static partial class Shots
         var junoOff = TouchScene(mine: setup => (setup.Hugs, setup.Kiss) = (true, true), juno: setup => setup.Hugs = setup.HugBehind = setup.HugSide = setup.Kiss = false);
         var theirsOff = OverviewOf(new MainWindow(junoOff.Plugin), new Vector2(470, 760)).Now;
         Check($"hugs and kisses off for them: their menu says so (\"{theirsOff.Off}\")", theirsOff.Off == "Juno has hugs and kisses off.");
+
+        // Of somebody just met kisses are cut on both sides, and a step for everyone else is not one for them.
+        var kisses = TouchScene(mine: setup => (setup.Hugs, setup.Kiss) = (true, true), juno: setup => (setup.Hugs, setup.Kiss) = (true, false));
+        string OffAs(ReceivedSetup? sent)
+        {
+            kisses.Deformer.Find(Juno)!.Received = sent;
+            return OverviewOf(new MainWindow(kisses.Plugin), new Vector2(470, 760)).Now.Off;
+        }
+
+        var (asPair, asMet) = (OffAs(new ReceivedSetup { Trust = Trust.Pair, Whose = "Juno Ash@42" }), OffAs(new ReceivedSetup { Trust = Trust.Stranger, Whose = "Juno Ash@42" }));
+        Check($"no kisses with somebody just met is not told as their choice (\"{asPair}\", \"{asMet}\")", asPair == "Juno has kisses off." && asMet == "No kisses with somebody you just met.");
+        var forRest = OffAs(new ReceivedSetup { Trust = Trust.Pair, Whose = "Juno Ash@42", Close = Entwine.Pairing.PairClose.Friends });
+        kisses.Config.PairRules = [new Entwine.Pairing.PairRule { Mine = kisses.Plugin.Pairing.Identity, Identity = "Juno Ash@42", Own = true, Close = Entwine.Pairing.PairClose.Friends }];
+        var forThem = OffAs(new ReceivedSetup { Trust = Trust.Pair, Whose = "Juno Ash@42", Close = Entwine.Pairing.PairClose.Friends });
+        Check($"what was picked for everyone else is not said to be picked for them (\"{forRest}\", \"{forThem}\")", forRest == "You picked As friends for everyone else, on Pairs." && forThem == "You picked As friends for Juno, on Pairs.");
         var otherWays = TouchScene(mine: setup => (setup.Hugs, setup.HugBehind, setup.Kiss) = (false, true, false), juno: setup => (setup.Hugs, setup.HugBehind, setup.HugSide) = (true, false, false));
         var ways = OverviewOf(new MainWindow(otherWays.Plugin), new Vector2(470, 760));
         Check($"only From behind on for the user: Hug is on for them, and that the other one has another kind is said (\"{ways.Now.Off}\")",

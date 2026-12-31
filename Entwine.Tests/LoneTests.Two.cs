@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Threading;
+using System.Threading.Tasks;
 using Entwine.Deform;
 using Entwine.Pairing;
 
@@ -80,6 +81,9 @@ internal static partial class LoneTests
         private readonly Dictionary<(string, string), byte[]> secrets = new();
         public readonly HashSet<string> Older = new();
 
+        /// <summary> 1.10.0: knows of two who play, but not of a long one. </summary>
+        public readonly HashSet<string> BeforeLong = new();
+
         /// <summary> Whose words do not get to anybody. </summary>
         public readonly HashSet<string> Mute = new();
         public Action<Room>? Each;
@@ -99,7 +103,7 @@ internal static partial class LoneTests
             {
                 var pals = secrets.Keys.Where(k => k.Item1 == name).Select(k => k.Item2).Order().ToArray();
                 side.Share.See(name, side.Device, [.. pals.Select(p => (new AnimPal(p, p.Split('@')[0], 5, (ulong)p.Length), new PairLink { Identity = p, Name = p, Secret = Convert.ToBase64String(secrets[(name, p)]) }))],
-                    pals.Where(p => !Older.Contains(p)).ToHashSet());
+                    pals.Where(p => !Older.Contains(p)).ToHashSet(), longs: pals.Where(p => !Older.Contains(p) && !BeforeLong.Contains(p)).ToHashSet());
             }
         }
 
@@ -124,11 +128,73 @@ internal static partial class LoneTests
         }
 
         public DuoHeard[] At(string who) => [.. Sides[who].Share.HeardOfTwo];
-        public bool Lies(string from, string to) => Enumerable.Range(0, LoneParcel.MostBoxes).Any(i =>
+        public bool Lies(string from, string to) => Enumerable.Range(0, CoupleParcel.MostBoxes).Any(i =>
         {
-            var (secret, address) = (Secret(from, to), PairCrypto.AnimAddress(Secret(from, to), from, AnimParcel.MostBoxes + i));
+            var (secret, address) = (Secret(from, to), PairCrypto.AnimAddress(Secret(from, to), from, LoneParcel.Slot(i)));
             return Box.Peek(MailKind.Box, address) is { } blob && PairCrypto.TryOpenAnim(secret, from, address, blob, out var piece) && piece.Length > 0;
         });
+    }
+
+    /// <summary> A mailbox that takes so many boxes and then none, until it is told that it may again. </summary>
+    private sealed class Tired(IMailbox box) : IMailbox
+    {
+        public int Left = int.MaxValue, Asked;
+
+        public Task<PutResult> PutAsync(MailKind kind, string address, byte[] data, string token, CancellationToken cancel)
+        {
+            Asked++;
+            return Left-- > 0 ? box.PutAsync(kind, address, data, token, cancel) : Task.FromResult(PutResult.Unreachable);
+        }
+
+        public Task<MailRead?> ReadAsync(MailKind kind, IReadOnlyList<string> addresses, IReadOnlyDictionary<string, string>? have, CancellationToken cancel, TimeSpan hold = default) => box.ReadAsync(kind, addresses, have, cancel, hold);
+    }
+
+    /// <summary> A long one of two: who watches with this Entwine sees it, 1.10.0 is given none of it, and a mailbox that is busy halfway gets the rest and not all of it again. </summary>
+    private static void LongOfTwo(T t)
+    {
+        var room = new Room();
+        foreach (var (one, other) in new[] { (Aria, Mira), (Aria, Bram), (Mira, Bram), (Aria, Nils), (Mira, Nils) })
+            room.Pair(one, other);
+        room.BeforeLong.Add(Nils);
+        room.Look();
+        var (parcel, clock) = (AnimsPairTests.Long(AnimParcel.MostBoxes), 0.0);
+        room.Each = r =>
+        {
+            clock += 0.1;
+            r.Sides[Aria].Share.PlaysWith(Mira, 4711, parcel, false, true, default, clock, 1f);
+            r.Sides[Mira].Share.PlaysWith(Aria, 4711, parcel, true, false, default, clock, 1f);
+        };
+        room.Go(40);
+        t.Check($"two, watched: a long one ({parcel.Bytes.Length} bytes) is seen whole", room.At(Bram) is [var seen] && seen.Parcel.Bytes.SequenceEqual(parcel.Bytes));
+        t.Check("two, watched: 1.10.0 gets nothing of a long one, and it is known why", !room.Lies(Aria, Nils) && !room.Lies(Mira, Nils) && room.At(Nils).Length == 0 && room.Sides[Aria].Share.TooLongFor(Nils) && !room.Sides[Aria].Share.TooLongFor(Bram));
+        room.Each = r =>
+        {
+            foreach (var side in r.Sides.Values)
+                side.Share.Plays(null, 0.0, 1f);
+        };
+        room.Go(20);
+        t.Check("two, watched: when a long one is over, all of its boxes are emptied", !room.Lies(Aria, Bram) && !room.Lies(Mira, Bram));
+
+        var (now, box) = (1_000_000L, new Tired(new MemoryMailbox()));
+        var share = new Side(Aria, () => now).Share;
+        PairLink To(string who) => new() { Identity = who, Name = who, Secret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) };
+        var pals = new[] { Mira, Bram }.Select(p => (new AnimPal(p, p, 5, (ulong)p.Length), To(p))).ToArray();
+        share.See(Aria, RandomNumberGenerator.GetBytes(32), pals, pals.Select(p => p.Item1.Identity).ToHashSet(), longs: pals.Select(p => p.Item1.Identity).ToHashSet());
+        void Round(long wait)
+        {
+            share.PlaysWith(Mira, 7, parcel, false, true, default, now / 1000.0, 1f);
+            now += wait;
+            share.RoundAsync(box, CancellationToken.None).Wait();
+        }
+
+        Round(0);
+        (box.Left, box.Asked) = (5, 0);
+        Round(2000);
+        var (first, there) = (box.Asked, share.Goes(Bram));
+        (box.Left, box.Asked) = (int.MaxValue, 0);
+        Round(6000);
+        var boxes = (parcel.Bytes.Length + PairCrypto.CoupleHalf + PairCrypto.AnimLock + AnimParcel.BoxBytes - 1) / AnimParcel.BoxBytes;
+        t.Check($"two, watched: a mailbox that stops after 5 of {boxes} boxes is asked for the other {boxes - 5} only ({first}, then {box.Asked})", first == 6 && !there && box.Asked == boxes - 5 && share.Goes(Bram));
     }
 
     private static void SharesOfTwo(T t)
@@ -179,7 +245,7 @@ internal static partial class LoneTests
         var secret = room.Secret(Aria, Juno);
         var taken = Enumerable.Range(0, CoupleParcel.MostBoxes).SelectMany(i =>
         {
-            var address = PairCrypto.AnimAddress(secret, Aria, AnimParcel.MostBoxes + i);
+            var address = PairCrypto.AnimAddress(secret, Aria, LoneParcel.Slot(i));
             return room.Box.Peek(MailKind.Box, address) is { } blob && PairCrypto.TryOpenAnim(secret, Aria, address, blob, out var piece) ? piece : [];
         }).ToArray();
         var halfOnly = CoupleParcel.Read(taken);

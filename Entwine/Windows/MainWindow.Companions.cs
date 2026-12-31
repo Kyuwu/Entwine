@@ -36,9 +36,6 @@ internal sealed partial class MainWindow
     private string companionName = string.Empty;
     private string companionFilter = string.Empty;
 
-    /// <summary> Picks the companion whose details show. </summary>
-    internal void ShowCompanion(CompanionConfig? companion) => (companionOpen, friendOpen) = (companion, -1);
-
     /// <summary> Rows of its page: the Penumbra collection and the Customize+ profile by what they are for, and whom the emote wheel is for. </summary>
     internal const string ModsRow = "Mods", ShapeRow = "Body shape", WheelRow = "Emote wheel is for it";
 
@@ -107,21 +104,17 @@ internal sealed partial class MainWindow
             }
 
             Ui.EndRow();
-            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 2f * Theme.Scale);
-            ImGui.TextColored(Theme.Faint, "Only on your screen.");
         }
     }
 
     private static readonly string[] AtOnce = ["1 at once", "2 at once", "3 at once", "4 at once"];
 
-    private bool companionOptionsOpen;
-
-    /// <summary> Under the list, folded shut: what goes for every companion, the user's own and their pairs'. </summary>
-    private void DrawCompanionOptions(CompanionService service)
+    /// <summary> What goes for every companion, the user's own and their pairs'. </summary>
+    private void DrawCompanionOptions(CompanionService service, bool back)
     {
-        if (!(SettingsWindow.BeginFold("companion-options", FontAwesomeIcon.SlidersH, "Options", ref companionOptionsOpen) || Ui.AllMoreOpen))
+        if (!who.Begin(Topic.CompanionOptions, null, null, false, null, back: back))
         {
-            Ui.EndCard();
+            TopicPages.End();
             return;
         }
 
@@ -152,7 +145,7 @@ internal sealed partial class MainWindow
             service.AskReplan();
         }
 
-        Ui.EndCard();
+        TopicPages.End();
     }
 
     private const string CompanionsHelp = "Characters of your own, summoned beside you. You and your pairs see them. Up to four at once.";
@@ -162,13 +155,15 @@ internal sealed partial class MainWindow
     {
         var scale = Theme.Scale;
         var width = ImGui.GetContentRegionAvail().X;
-        ImGui.Dummy(new Vector2(0f, 26f * scale));
+        ImGui.Dummy(new Vector2(0f, 10f * scale));
 
         var min = ImGui.GetCursorScreenPos();
         Ui.Rings(ImGui.GetWindowDrawList(), min + new Vector2(width * 0.5f, 26f * scale), 22f * scale, 5f * scale, 0.55f);
         ImGui.Dummy(new Vector2(width, 60f * scale));
 
         Centred("No companions yet", Theme.Text);
+        if (HelpLine.On && ImGui.IsItemHovered())
+            Ui.Tooltip(CompanionsHelp);
         ImGui.Dummy(new Vector2(0f, 2f * scale));
         Centred("A character of your own, summoned beside you.", Theme.Muted);
         Centred("Only you and your pairs see it.", Theme.Muted);
@@ -176,14 +171,14 @@ internal sealed partial class MainWindow
 
         const string label = "New companion";
         var button = Ui.ButtonWidth(label, FontAwesomeIcon.Plus);
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (width - button - ImGui.GetFrameHeight()) * 0.5f);
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (width - button - (HelpLine.On ? 0f : ImGui.GetFrameHeight())) * 0.5f);
         if (Ui.Button(label, FontAwesomeIcon.Plus, primary: true, tooltip: "It starts out looking like you. You pick its name, look and what it does."))
-        {
-            NewCompanion(service);
-        }
+            ShowNew(service);
 
-        Ui.Help(CompanionsHelp);
-        ImGui.Dummy(new Vector2(0f, 14f * scale));
+        // Where rows say it themselves it would speak over what the button says.
+        if (!HelpLine.On)
+            Ui.Help(CompanionsHelp);
+        ImGui.Dummy(new Vector2(0f, 8f * scale));
     }
 
     /// <summary> The pairs' companions near the user, each on a line: shown, with a button to hide it; hidden, with a button to show it again; or not shown, and why. </summary>
@@ -193,22 +188,9 @@ internal sealed partial class MainWindow
         if (views.Count == 0)
             return;
 
-        var scale = Theme.Scale;
-        var anyShown = views.Exists(view => view.Out);
-        if (!Ui.BeginCard("pairs-companions", anyShown ? Theme.Blue : null))
-        {
-            Ui.EndCard();
-            return;
-        }
-
-        Ui.Icon(FontAwesomeIcon.UserFriends, Theme.Blue);
-        ImGui.SameLine(0f, 7f * scale);
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted("Pairs' companions");
-        Search.Named("Pairs' companions", "Companions your pairs nearby have out.", title: true);
-        Ui.Help($"Companions your pairs nearby have out. Touch them where their owner allows. At most {Config.PairsCompanionsMost} show at once.");
-        ImGui.Dummy(new Vector2(0f, 2f * scale));
-
+        var spacing = ImGui.GetStyle().ItemSpacing;
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(spacing.X, 6f * Theme.Scale));
+        WhoHeading("Pairs' companions", $"Companions your pairs nearby have out. Touch them where their owner allows. At most {Config.PairsCompanionsMost} show at once.");
         for (var i = 0; i < views.Count; i++)
         {
             ImGui.PushID(1000 + i);
@@ -216,30 +198,22 @@ internal sealed partial class MainWindow
             ImGui.PopID();
         }
 
-        Ui.EndCard();
+        ImGui.PopStyleVar();
     }
 
-    /// <summary> One pair's companion on one line: whether it shows, its name, whose it is, what it does, and Hide or Show. </summary>
+    /// <summary> One pair's companion: whether it shows, its name, whose it is, what it does, and Hide or Show. It has no page. </summary>
     private static void DrawPairCompanionRow(CompanionService service, PairCompanionView view)
     {
-        var scale = Theme.Scale;
         var row = view.Row;
         var owner = row.OwnerName.Split(' ')[0];
-        var buttonWidth = MathF.Max(Ui.ButtonWidth("Hide"), Ui.ButtonWidth("Show"));
-        var rightStart = ImGui.GetContentRegionMax().X - buttonWidth;
-
-        Ui.Dot(view.Out && view.Drawn && view.NoMods.Length == 0 ? Theme.Good : view.Out ? Theme.Warn : Theme.Faint);
-        ImGui.SameLine(0f, 7f * scale);
-        ImGui.AlignTextToFramePadding();
-
-        var look = row.Modded ? $"A copy of {owner}, wearing the look and mods your sync plugin gives {owner}." : $"Its look as the game has it: body, gear and weapons, without {owner}'s mods.";
+        var look = row.Modded ? "With their mods." : "Without their mods.";
         var (pill, colour, tip) = row.Status switch
         {
             MirrorStatus.Hidden => ("hidden", Theme.Faint, "You hid it. Show brings it back."),
             MirrorStatus.NotShown => ("not shown", Theme.Faint, $"Not shown: {row.Why}."),
             _ when !view.Out => ("waiting", Theme.Muted, $"It appears as soon as you stand in the world. {look}"),
             _ when !view.Drawn => ("appearing", Theme.Muted, $"The game is making it. {look}"),
-            _ when view.NoMods.Length > 0 => ("no mods", Theme.Warn, $"A copy of {owner} without their mods. {view.NoMods}"),
+            _ when view.NoMods.Length > 0 => ("no mods", Theme.Warn, view.NoMods),
             _ when view.StandingIn => ("in their place", Theme.Lilac, $"It stands in {owner} for their emote. {look}"),
             _ when view.Seated => ("resting", Theme.Muted, $"It sits or lies, as on {owner}'s screen. {look}"),
             _ => view.Mode == CompanionMode.Staying
@@ -247,31 +221,11 @@ internal sealed partial class MainWindow
                 : ("following", Theme.Blue, $"It keeps its spot beside {owner}. {look}"),
         };
 
-        var whose = $"{owner}'s";
-        var pillWidth = Ui.PillWidth(pill) + 8f * scale;
-        var whoseWidth = ImGui.CalcTextSize(whose).X + 6f * scale;
-        var room = rightStart - ImGui.GetCursorPosX() - 10f * scale;
-        var showWhose = room - pillWidth - whoseWidth >= 70f * scale;
-        var shown = Ui.Fit(view.Shown, room - pillWidth - (showWhose ? whoseWidth : 0f));
-        ImGui.TextColored(row.Status == MirrorStatus.Shown ? Theme.Text : Theme.Muted, shown);
-        if (ImGui.IsItemHovered())
-            Ui.Tooltip(view.Shown != row.Original ? $"{row.OwnerName}'s companion {row.Original}, called {view.Shown} here because its own name is taken here." : $"{row.OwnerName}'s companion.");
-        if (showWhose)
-        {
-            ImGui.SameLine(0f, 6f * scale);
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Faint, whose);
-        }
-
-        ImGui.SameLine(0f, 8f * scale);
-        Ui.Pill(pill, colour, tip);
-
-        if (row.Status == MirrorStatus.NotShown)
-            return;
-
-        ImGui.SameLine(rightStart);
+        var renamed = view.Shown != row.Original ? $"Called {row.Original} by {owner}: that name is taken here. " : string.Empty;
+        var dot = view.Out && view.Drawn && view.NoMods.Length == 0 ? Theme.Good : view.Out ? Theme.Warn : Theme.Faint;
         var hidden = row.Status == MirrorStatus.Hidden;
-        if (Ui.Button(hidden ? "Show" : "Hide", width: buttonWidth, tooltip: hidden ? "Shows it again." : $"Hides it until Entwine restarts. {owner} is not told."))
+        var (button, buttonTip) = row.Status == MirrorStatus.NotShown ? (string.Empty, string.Empty) : hidden ? ("Show", "Shows it again.") : ("Hide", $"Hides it until Entwine restarts. {owner} is not told.");
+        if (WhoRow(new WhoFace(view.Shown, null, Theme.Blue, row.Status == MirrorStatus.Shown), new WhoState($"{owner}'s, {pill}", renamed + tip, colour, dot), false, button, buttonTip, opens: false).Pressed)
             service.AskHideMirror(row.Key, !hidden);
     }
 
@@ -284,7 +238,7 @@ internal sealed partial class MainWindow
 
     internal const string VanillaPill = "pairs see it without mods";
 
-    private const string VanillaTip = "Sync plugins send only one collection to others: yours. Use the look \"Me, as I look now\" with your own collection for pairs to see it as you do.";
+    private const string VanillaTip = "Sync plugins send only your own collection. With the look \"Me, as I look now\" in it, pairs see it as you do.";
 
     /// <summary> For the offline checks: each companion's row as drawn last, with what it does, empty while it is at home, and what its pairs see of its look. </summary>
     internal static List<(string Name, string Pill, string Synced)>? CompanionPillsSeen { get; set; }
@@ -299,47 +253,89 @@ internal sealed partial class MainWindow
         return pairing.SyncPluginsFound.Count > 0;
     }
 
-    /// <summary> Everything about one companion in a card of its own, a row each. </summary>
-    private void DrawCompanionDetails(CompanionService service, CompanionConfig companion, CompanionView view)
+    /// <summary> A part of a page takes the place of another only once it was laid out unseen: which shows, which is next and for how many frames that was laid out. </summary>
+    private struct PartShown
     {
-        var scale = Theme.Scale;
+        public int Now, Next, Frames, Known;
+
+        /// <summary> Draws the part that shows, and the one asked for unseen until it is settled. </summary>
+        public void Draw(int asked, Action<int> draw)
+        {
+            var at = ImGui.GetCursorPos();
+            if (asked == Now || Ui.AllMoreOpen || Ui.Unseen)
+            {
+                (Now, Frames) = (asked, 0);
+                Known |= 1 << asked;
+                draw(Now);
+                return;
+            }
+
+            draw(Now);
+            Frames = Next == asked ? Frames + 1 : 1;
+            Next = asked;
+            var takes = Frames >= Ui.UnseenFor((Known & 1 << asked) != 0);
+            var shift = Ui.BeginUnseenPage(at);
+            draw(asked);
+            Ui.EndUnseenPage(takes, shift);
+            if (takes)
+                Now = asked;
+        }
+    }
+
+    private PartShown companionPart, friendPart;
+
+    /// <summary> Everything about one companion on its page, a row each. </summary>
+    private void DrawCompanionDetails(CompanionService service, CompanionConfig companion, CompanionView view, bool back)
+        => companionPart.Draw(companionPage, part => DrawCompanionPart(service, companion, view, back, part));
+
+    private void DrawCompanionPart(CompanionService service, CompanionConfig companion, CompanionView view, bool back, int part)
+    {
         var active = view.Out || view.ComingBack;
         var looks = service.Looks;
         looks.Refresh();
 
         ImGui.PushID("details");
-        if (!Ui.BeginCard("companion", Theme.Pink))
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 4f * Theme.Scale));
+        if (!Ui.BeginCard("companion", variant: part + 1))
         {
-            Ui.EndCard();
+            TopicPages.End();
             ImGui.PopID();
-            ScrollToEditBody();
             return;
         }
 
-        CompanionTop(service, companion, view);
+        CompanionTop(service, companion, view, back);
         DetailsTitleSeen = companion.Name;
-        PageParts("companion-parts", CompanionPages, ref companionPage);
+        var picked = PageParts("companion-parts", part, CompanionPages, CompanionIcons, CompanionPageTips);
+        if (picked != part)
+            companionPage = picked;
         CompanionProblem(service, companion, view);
-        if (Part(CompanionPages, 0, companionPage))
+        if (Part(CompanionPages, 0, part))
             CompanionLookPart(service, companion, looks, active);
-        if (Part(CompanionPages, 1, companionPage))
+        if (Part(CompanionPages, 1, part))
             CompanionWithMePart(service, companion);
-        if (Part(CompanionPages, 2, companionPage))
+        if (Part(CompanionPages, 2, part))
             CompanionEmotesPart(service, companion, view);
         CompanionRoleSeen = string.Empty;
-        if (Part(CompanionPages, 3, companionPage))
+        if (Part(CompanionPages, 3, part))
         {
             DrawCompanionRole(companion);
             Ui.BeginRow("Body", "Its touch, its parts and how it jiggles. Its parts work only on your screen.", Ui.ButtonWidth(EditBodyLabel, FontAwesomeIcon.UserEdit));
             if (Ui.Button(EditBodyLabel, FontAwesomeIcon.UserEdit, tooltip: CompanionEditTip))
                 GoToCharacter(companion.Name);
-            GuideMarks.Item("companions-edit");
             Ui.EndRow();
         }
 
-        Ui.EndCard();
+        TopicPages.End();
         ImGui.PopID();
-        ScrollToEditBody();
+    }
+
+    /// <summary> The parts of a page, as a bar with an icon for each. Says which shows. </summary>
+    private static int PageParts(string id, int open, string[] names, FontAwesomeIcon[] icons, string[] tips)
+    {
+        ImGui.Dummy(new Vector2(0f, 2f * Theme.Scale));
+        open = Ui.Segmented(id, open, names, icons, tips);
+        ImGui.Dummy(new Vector2(0f, 2f * Theme.Scale));
+        return open;
     }
 
     /// <summary> What the page said is wrong with it, for the checks. </summary>
@@ -369,33 +365,37 @@ internal sealed partial class MainWindow
             Ui.Wrapped(view.Note, Theme.Warn);
     }
 
-    /// <summary> Who it is and what it does, and what is asked of it most: to stay or to come, and an emote. </summary>
-    private void CompanionTop(CompanionService service, CompanionConfig companion, CompanionView view)
+    /// <summary> Who it is and what it does, and under it what is asked of it most: to stay or to come, and an emote. Those are always there, so nothing under them moves. </summary>
+    private void CompanionTop(CompanionService service, CompanionConfig companion, CompanionView view, bool back)
     {
         var scale = Theme.Scale;
-        var staying = view.Mode == CompanionMode.Staying || view.Seated;
-        var (stay, emote) = (MathF.Max(Ui.ButtonWidth("Stay here"), Ui.ButtonWidth("Come to me")), MathF.Max(Ui.ButtonWidth("Emote", FontAwesomeIcon.Smile), Ui.ButtonWidth("Stop", FontAwesomeIcon.Stop)));
-        var state = StateOf(view);
+        var lively = view.Out || view.ComingBack;
         var (words, tip) = SharedOf(companion, view);
-        PageTop(FontAwesomeIcon.Walking, companion.Name, state.Words, state.Ink, words, tip, view.Out ? stay + emote + 6f * scale : 0f);
-        if (!view.Out)
-            return;
+        var (pressed, edits) = PageTop(FaceOf(companion, lively), StateOf(view), words, tip, lively ? DismissLabel : SummonLabel, lively ? DismissTip : SummonTip, CompanionEditWords, back);
+        if (pressed)
+            SummonOrDismiss(service, companion, lively);
+        if (edits)
+            GoToCharacter(companion.Name);
 
-        if (Ui.Button(staying ? "Come to me###staycome" : "Stay here###staycome", width: stay,
+        var staying = view.Mode == CompanionMode.Staying || view.Seated;
+        var half = (ImGui.GetContentRegionAvail().X - 6f * scale) * 0.5f;
+        HelpLine.Because(WhyNotOut(view));
+        if (Ui.Button(staying && view.Out ? "Come to me###staycome" : "Stay here###staycome", width: half,
                 tooltip: !staying ? "It stays where it is until you call it."
                     : (view.Seated ? "It gets up and walks to you." : "It walks to you.") + (companion.Follows ? " Then it follows you again." : string.Empty)))
             service.AskStayOrCome(companion);
         ImGui.SameLine(0f, 6f * scale);
         if (view.Looping)
         {
-            if (Ui.Button("Stop###emote", FontAwesomeIcon.Stop, width: emote, tooltip: view.Seated ? "Stand up." : "Stop what it is playing."))
+            if (Ui.Button("Stop###emote", FontAwesomeIcon.Stop, width: half, tooltip: view.Seated ? "Stand up." : "Stop what it is playing."))
                 service.AskStopEmote(companion);
         }
-        else if (Ui.Button("Emote###emote", FontAwesomeIcon.Smile, width: emote, tooltip: "Pick an emote or a pose: it plays at once."))
+        else if (Ui.Button("Emote###emote", FontAwesomeIcon.Smile, width: half, tooltip: "Pick an emote or a pose: it plays at once."))
         {
             ImGui.OpenPopup("top-emote");
         }
 
+        HelpLine.Works();
         ImGui.SetNextWindowSizeConstraints(new Vector2(Ui.RowControl, 0f), new Vector2(Ui.RowControl * 1.6f, 360f * scale));
         if (!ImGui.BeginPopup("top-emote"))
             return;
@@ -419,14 +419,12 @@ internal sealed partial class MainWindow
             companionName = companion.Name;
         }
 
+        HelpLine.Because(active ? "Dismiss it first to give it another name." : string.Empty);
         Ui.BeginRow("Name", "Like any character's name in your game. Glamourer and Penumbra know it by this name too.", Ui.RowControl);
-        ImGui.BeginDisabled(active);
         ImGui.InputText("##name", ref companionName, 32);
         var typed = ImGui.IsItemDeactivatedAfterEdit();
-        ImGui.EndDisabled();
-        if (active && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            Ui.Tooltip("Dismiss it first to give it another name.");
         Ui.EndRow();
+        HelpLine.Works();
 
         var tidy = CompanionNames.Tidy(companionName);
         var nameProblem = tidy == companion.Name ? ClientNames.Problem(tidy) : service.NameProblem(companion, tidy);
@@ -462,8 +460,8 @@ internal sealed partial class MainWindow
         // As in Brio, an MCDF brings its mods and its body: the Collection and Profile rows are greyed while it is on, and say what it uses instead.
         var fromFile = companion.Look == CompanionLook.File && companion.LookFile.Length > 0;
         var temporary = McdfLook.CollectionName(companion.Name);
+        HelpLine.Because(fromFile ? $"The MCDF brings its own mods, in {temporary}." : string.Empty);
         Ui.BeginRow(ModsRow, "The Penumbra collection it wears: the same as yours, one you pick, or left to Penumbra.", Ui.RowControl);
-        ImGui.BeginDisabled(fromFile);
         var collectionShown = fromFile ? temporary : companion.Collection switch
         {
             CompanionCollection.Mine => CollectionMine,
@@ -482,14 +480,12 @@ internal sealed partial class MainWindow
             ImGui.EndCombo();
         }
 
-        ImGui.EndDisabled();
-        if (fromFile && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            Ui.Tooltip($"Can't pick a collection while it wears an MCDF.\nThe file's mods are in a temporary one: {temporary}.");
         (CollectionSeen, CollectionGreyed) = (collectionShown, fromFile);
         Ui.EndRow();
+        HelpLine.Works();
 
+        HelpLine.Because(fromFile ? "The MCDF brings its own body." : string.Empty);
         Ui.BeginRow(ShapeRow, "The Customize+ profile for its body: your active one, one you pick, or none from Entwine.", Ui.RowControl);
-        ImGui.BeginDisabled(fromFile);
         var profileShown = fromFile ? ProfileFromFile : companion.Profile switch
         {
             CompanionProfile.Leave => ProfileLeave,
@@ -508,11 +504,9 @@ internal sealed partial class MainWindow
             ImGui.EndCombo();
         }
 
-        ImGui.EndDisabled();
-        if (fromFile && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            Ui.Tooltip("Can't pick a profile while it wears an MCDF: its body comes from the file.");
         (ProfileSeen, ProfileGreyed) = (profileShown, fromFile);
         Ui.EndRow();
+        HelpLine.Works();
 
         if (DeleteButton(companion, "Deletes this companion. Its parts stay saved."))
         {
@@ -568,7 +562,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0f, 4f * scale);
         var can = view.Out && (has || view.Looping);
         if (Ui.IconButton("play", view.Looping ? FontAwesomeIcon.Stop : FontAwesomeIcon.Play,
-                !view.Out ? "Summon it first." : view.Seated ? "Stand up." : view.Looping ? "Stop what it is playing." : has ? $"Play {chosen.Name}." : "Pick an emote or a pose first.", can ? Theme.Pink : Theme.Faint) && can)
+                !view.Out ? WhyNotOut(view) : view.Seated ? "Stand up." : view.Looping ? "Stop what it is playing." : has ? $"Play {chosen.Name}." : "Pick an emote or a pose first.", can ? Theme.Pink : Theme.Faint) && can)
         {
             if (view.Looping)
                 service.AskStopEmote(companion);
@@ -581,10 +575,10 @@ internal sealed partial class MainWindow
         Ui.EndRow();
 
         var targeted = view.Targeted;
-        ImGui.BeginDisabled(!view.Out);
+        HelpLine.Because(WhyNotOut(view));
         if (Ui.SwitchRow(WheelRow, "The emote wheel plays for the one that has this on. Its key is in Settings, Keys.", ref targeted))
             service.AskTarget(companion);
-        ImGui.EndDisabled();
+        HelpLine.Works();
 
         var mirrors = companion.Mirrors;
         if (Ui.SwitchRow("Does what I do", "It plays the emotes you start, and sits or lies with you.", ref mirrors))
@@ -595,21 +589,17 @@ internal sealed partial class MainWindow
 
         var standsIn = companion.StandsInMe;
         var canStandIn = companion.Mirrors || (has && !chosen.StandsUp);
-        ImGui.BeginDisabled(!canStandIn && !standsIn);
-        if (Ui.SwitchRow("Stands in me for emotes", "It stands where you are when you start an emote, so emotes for two line up.\nNeeds Does what I do or a picked emote.", ref standsIn))
+        HelpLine.Because(canStandIn || standsIn ? string.Empty : "Switch on \"Does what I do\" or pick an emote first.");
+        if (standsIn && !canStandIn)
+            HelpLine.Kept("Needs \"Does what I do\" or a picked emote.");
+        if (Ui.SwitchRow("Stands in me for emotes", "It stands where you are when you start an emote, so emotes for two line up.", ref standsIn))
         {
             companion.StandsInMe = standsIn;
             Config.Save();
         }
 
-        ImGui.EndDisabled();
-    }
-
-    /// <summary> The guide asks for Edit body: the bottom of the details comes into view when it is below what the tab shows, drawn or not. </summary>
-    private static void ScrollToEditBody()
-    {
-        if (GuideMarks.TakeScroll("companions-edit") && ImGui.GetCursorScreenPos().Y > ImGui.GetWindowPos().Y + ImGui.GetWindowHeight())
-            ImGui.SetScrollHereY(1f);
+        HelpLine.Kept(string.Empty);
+        HelpLine.Works();
     }
 
     /// <summary> A change to a companion's look: saved, and put on it at once when it is out. </summary>

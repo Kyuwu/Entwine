@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Dalamud.Configuration;
 using Entwine.Bones;
 using Entwine.Deform;
@@ -59,6 +60,9 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> How much shows while petting and holding: nothing, the marks, or a dot on every place in reach too (see Windows.ActInput.RingNames). </summary>
     public int ActRings { get; set; } = 1;
+
+    /// <summary> How often a hand has pulled clothes off, up to the few times it takes to know how (see Windows.ActInput.Lessons). </summary>
+    public int PullsDone { get; set; }
 
     /// <summary> Petting and holding the user's own body with the mouse, as others' (see Windows.ActInput): only where its own hands reach, never an arm. </summary>
     public bool ActsOnSelf { get; set; } = false;
@@ -128,6 +132,9 @@ public class Configuration : IPluginConfiguration
     /// <summary> The intimate menu that shows what the moment needs and nothing else. Off: the menu as it was until 1.9, full or compact. </summary>
     public bool IntimateNewMenu { get; set; } = true;
 
+    /// <summary> Once a round ends by itself its menu stays until the user closes it. Off: it goes with the round, as until 1.10. </summary>
+    public bool IntimateMenuStays { get; set; } = true;
+
     /// <summary> A round of intimate mode begins with Stay in place on; as last pressed on the menu. </summary>
     public bool IntimateStay { get; set; } = true;
 
@@ -156,6 +163,9 @@ public class Configuration : IPluginConfiguration
     public float CumThickness { get; set; } = Cum.CumLook.UsualThickness;
     public float CumSeeThrough { get; set; } = Cum.CumLook.UsualSeeThrough;
     public int CumStays { get; set; } = Cum.CumLook.UsualStays;
+
+    /// <summary> How fast what the user holds inside runs out once nothing keeps it in: a place in Cum.CumHeld.DripFor. </summary>
+    public int HeldDrips { get; set; } = Cum.CumHeld.UsualSpeed;
 
     /// <summary> What the user comes from when their body has both: 0 the penis (cum), 1 the pussy (squirt). A body with one of the two comes from that one. </summary>
     public int CumFrom { get; set; } = 0;
@@ -271,11 +281,20 @@ public class Configuration : IPluginConfiguration
     /// <summary> How far pairing goes: the bar on the Pairs page. Read out of the two switches it took the place of, so a file from before and the switch on Overview mean what they did. </summary>
     internal Pairing.PairStage Stage => !PairingEnabled ? Pairing.PairStage.Off : !AutoPair ? Pairing.PairStage.ByHand : Everyone ? Pairing.PairStage.Everyone : Pairing.PairStage.AutoAsk;
 
-    /// <summary> True for a pair auto-pairing made while that is off: it is kept, and nothing goes to it or comes from it until auto-pairing is on again. </summary>
-    internal bool Rests(Pairing.PairLink link) => link.Auto && !AutoPair;
+    /// <summary> True for a pair that is kept while nothing goes to it or comes from it: one the user paused, and one auto-pairing made while that is off. </summary>
+    internal bool Rests(Pairing.PairLink link) => link.Auto && !AutoPair || IsPaused(link);
 
-    /// <summary> Characters whose auto-pair the user removed, or whose auto-pair request the user declined or let run out: not asked about again until the user lets them back. </summary>
+    /// <summary> True for a pair the user paused, until they resume or its time is over. </summary>
+    internal bool IsPaused(Pairing.PairLink link) => Pairing.PairRules.Paused(this, link.Mine, link.Identity);
+
+    /// <summary> What the user picked for single pairs, and for everyone else (<see cref="Pairing.PairRules"/>). </summary>
+    public List<Pairing.PairRule>? PairRules { get; set; }
+
+    /// <summary> Characters the user keeps away (<see cref="Pairing.PairService.KeepAway"/>): not asked about by themselves until the user lets them back. The same as <see cref="EveryoneSkip"/>. </summary>
     public List<string>? AutoPairSkip { get; set; }
+
+    /// <summary> Why each of them is kept away, for whom that is known. </summary>
+    public List<Pairing.KeptOne>? KeptFor { get; set; }
 
     /// <summary> With <see cref="AutoPair"/> on: everybody near who has this on too is a light pair, without a question (<see cref="Pairing.Strangers"/>). </summary>
     public bool Everyone { get; set; } = false;
@@ -283,7 +302,7 @@ public class Configuration : IPluginConfiguration
     /// <summary> Those light pairs see and do what is for adults as well, where both have this on. </summary>
     public bool EveryoneAdult { get; set; } = false;
 
-    /// <summary> Characters the user keeps away from that. </summary>
+    /// <summary> Characters the user keeps away from that. An older Entwine had other names here than in <see cref="AutoPairSkip"/>; they are put together when the file is read. </summary>
     public List<string>? EveryoneSkip { get; set; }
 
     /// <summary> What it means to pair with everyone was said once, and the user turned it on. </summary>
@@ -304,8 +323,11 @@ public class Configuration : IPluginConfiguration
     /// <summary> The user's companions: characters of their own making that can be summoned beside them. </summary>
     public List<Companions.CompanionConfig>? Companions { get; set; }
 
-    /// <summary> An animation of the Animations tab goes on while the user walks, gliding along. With a pair each screen goes by its own, so it takes both. </summary>
+    /// <summary> An animation of the Animations tab goes on while the user walks. With a pair each screen goes by its own, so it takes both. </summary>
     public bool AnimWalks { get; set; } = false;
+
+    /// <summary> Whoever carries the other one in it takes real steps then, as the game has them (Anims.Strides). Off: they glide. Only how it looks on this screen. </summary>
+    public bool AnimCarrierWalks { get; set; } = true;
 
     /// <summary> The sounds an animation of the Animations tab brings with it are heard, and what the game plays under it. Off: both are silent, on this computer only. </summary>
     public bool AnimSounds { get; set; } = false;
@@ -558,6 +580,7 @@ public class Configuration : IPluginConfiguration
         (SquirtColour, SquirtAmount, SquirtSeeThrough, SquirtStays) = (squirt.Colour, squirt.Amount, squirt.SeeThrough, squirt.Stays);
         SquirtFar = float.IsFinite(SquirtFar) ? Math.Clamp(SquirtFar, 0f, 1f) : Cum.CumSim.UsualFar;
         CumFrom = Math.Clamp(CumFrom, 0, 1);
+        HeldDrips = Math.Clamp(HeldDrips, 0, Cum.CumHeld.DripFor.Length - 1);
         SoundWeight = Math.Clamp(SoundWeight, 0, 2);
         if (!Enum.IsDefined(TouchFeel))
             TouchFeel = Deform.TouchFeel.Natural;
@@ -607,13 +630,35 @@ public class Configuration : IPluginConfiguration
         AutoPairSkip.RemoveAll(string.IsNullOrWhiteSpace);
         EveryoneSkip ??= [];
         EveryoneSkip.RemoveAll(string.IsNullOrWhiteSpace);
+        AutoPairSkip = [.. AutoPairSkip.Union(EveryoneSkip)];
+        EveryoneSkip = [.. AutoPairSkip];
+        KeptFor ??= [];
+        KeptFor.RemoveAll(one => one == null || !AutoPairSkip.Contains(one.Identity));
+        foreach (var one in KeptFor)
+        {
+            one.World ??= string.Empty;
+            if (!Enum.IsDefined(one.Why))
+                one.Why = Pairing.KeptWhy.Before;
+        }
+
         Links.RemoveAll(link => link == null || string.IsNullOrWhiteSpace(link.Identity) || link.SecretBytes() == null);
         foreach (var link in Links)
         {
             link.Name ??= string.Empty;
             link.World ??= string.Empty;
             link.Mine ??= string.Empty;
+            if (!Enum.IsDefined(link.Yes))
+                link.Yes = Pairing.PairPlays.Ask;
+            if (!Enum.IsDefined(link.Clothes))
+                link.Clothes = Pairing.PairClothes.Never;
         }
+
+        // Until 1.10.0 nobody came off these lists by being paired later: whoever is a pair now and has no reason beside them is no longer kept away.
+        AutoPairSkip.RemoveAll(who => Links.Exists(link => link.Identity == who) && !KeptFor.Exists(one => one.Identity == who));
+        EveryoneSkip = [.. AutoPairSkip];
+
+        PairRules ??= [];
+        PairRules.RemoveAll(static rule => rule == null || !rule.Sanitize());
 
         if (string.IsNullOrWhiteSpace(MailboxUrl))
             MailboxUrl = Pairing.HttpMailbox.DefaultAddress;

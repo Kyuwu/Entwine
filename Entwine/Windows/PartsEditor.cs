@@ -9,7 +9,7 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary> A character's body as most people need it: what it does, its parts under Fine-tune, its jiggle, faces and speed, and how it touches. </summary>
+/// <summary> A character's body as most people need it: what it does, its parts, reactions, jiggle, faces and speed, and how it touches. </summary>
 internal sealed partial class PartsEditor
 {
     private const int MaxSockets = 8, MaxHands = 4, MaxReactions = 12;
@@ -23,8 +23,6 @@ internal sealed partial class PartsEditor
 
     private object? adjusting;
 
-    /// <summary> The jiggle and body cards' More, open. </summary>
-    private bool jiggleMore, bodyMore;
     private string message = string.Empty;
     private bool messageBad;
 
@@ -42,43 +40,12 @@ internal sealed partial class PartsEditor
     /// <summary> Forgets what was open, for when another character is chosen. </summary>
     public void Reset()
     {
-        adjusting = null;
+        Pages.Open = TouchPages.Open = Topic.Home;
+        Pages.Jump();
+        TouchPages.Jump();
+        (adjusting, adjustingPlace) = (null, null);
         message = string.Empty;
         offerBoth = false;
-    }
-
-    /// <summary> The Body tab of one character: with adult content on what it does and its parts under Fine-tune, then its jiggle, face and speed. </summary>
-    public void Draw(string name, bool mine)
-    {
-        var (setup, member, has) = Look(name, mine);
-        drawingOwn = mine;
-        Seen?.Clear();
-        ImGui.PushID(name);
-        var adult = Config.AdultContent;
-        if (adult)
-            DrawRoleCard(setup, member, has, BodyOf(member, has), mine, name);
-        if (mine && GuideMarks.TakeScroll("mine-body"))
-            ImGui.SetScrollY(MathF.Max(0f, ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y));
-        DrawJiggleCard(setup, member, has, mine, name, mine ? "mine-body" : null);
-        DrawFaceCard(setup, member, mine, name);
-        DrawSpeedCard(setup, mine, name);
-        if (!adult)
-            DrawFineTuneCard(setup, member, has, mine, name);
-        ImGui.PopID();
-    }
-
-    /// <summary> How a character touches and may be touched: the Touch card, for the user's own or another's. </summary>
-    public void DrawTouch(string name, bool mine = true)
-    {
-        var (setup, member, has) = Look(name);
-        drawingOwn = mine;
-
-        // Entwine off: the own body is not in the scene. Asked for by itself, so a small one has nothing for adults on its card then either.
-        if (mine && member == null)
-            plugin.Deformer.ReadOwnSkeleton(view, out lookedSmall);
-        ImGui.PushID(name);
-        DrawTouchCard(setup, member, has, mine, name);
-        ImGui.PopID();
     }
 
     /// <summary> How much the user's own body shows of the climax, as rows for the card of the pace and the climax; none for a body that takes no part in anything for adults. </summary>
@@ -89,29 +56,6 @@ internal sealed partial class PartsEditor
 
         ImGui.PushID(name);
         DrawClimaxRows(Config.SetupFor(name));
-        ImGui.PopID();
-    }
-
-    /// <summary> What a body does while something is in it, for the Intimate tab; one line instead for a body that takes no part in anything for adults. </summary>
-    public void DrawIntimate(string name, bool mine = true)
-    {
-        var (setup, member, _) = Look(name);
-        drawingOwn = mine;
-        ImGui.PushID(name);
-        if (IntimateShown(member))
-        {
-            DrawIntimateCard(setup, mine);
-        }
-        else if (Ui.BeginCard("intimate-none"))
-        {
-            Ui.Wrapped("This body takes no part in anything for adults.", Theme.Muted);
-            Ui.EndCard();
-        }
-        else
-        {
-            Ui.EndCard();
-        }
-
         ImGui.PopID();
     }
 
@@ -138,9 +82,11 @@ internal sealed partial class PartsEditor
     }
 
     /// <summary> One part on one line: its switch (what the player wants), its name, what it is doing while the role uses it, and the button that opens its settings. </summary>
-    private bool DrawRow(string label, string? kindNote, string? description, ref bool on, bool used, SceneMember? member, object? part, bool? onBody, PartKind kind, bool adjustable)
+    private bool DrawRow(string label, string? kindNote, string? description, ref bool on, bool used, SceneMember? member, object? part, bool? onBody, PartKind kind, bool adjustable, bool changed)
     {
         var start = ImGui.GetCursorPosX();
+        var from = ImGui.GetCursorScreenPos();
+        HelpLine.Row(from, from + new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetFrameHeight()), description ?? label);
         var flipped = Ui.Switch("##on", ref on, kind == PartKind.Hand ? Theme.Blend(0.5f) : Theme.Pink);
         ImGui.SameLine(0f, 10f * S);
 
@@ -150,11 +96,13 @@ internal sealed partial class PartsEditor
         var statusX = start + 168f * S;
         var (status, colour) = Status(member, part, on && used, onBody);
         var room = (status.Length > 0 ? statusX : buttonX) - 8f * S - ImGui.GetCursorPosX();
-        var shown = Ui.Fit(label, room);
+        var shown = Ui.Fit(label, room - (changed ? 14f * S : 0f));
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(on ? Theme.Text : Theme.Muted, shown);
         Search.Named(label, description, row: true);
-        if (ImGui.IsItemHovered() && (description != null || !ReferenceEquals(shown, label)))
+        if (changed)
+            Ui.ChangedDot(ImGui.GetWindowDrawList(), new Vector2(ImGui.GetItemRectMax().X + 9f * S, from.Y + ImGui.GetFrameHeight() * 0.5f));
+        if (!HelpLine.On && ImGui.IsItemHovered() && (description != null || !ReferenceEquals(shown, label)))
             Ui.Tooltip(description ?? label);
         if (kindNote != null && ImGui.CalcTextSize(label).X + 6f * S + ImGui.CalcTextSize(kindNote).X <= room)
         {
@@ -350,7 +298,7 @@ internal sealed partial class PartsEditor
             case PlugSetup plug:
                 Slider("Reacts from", plug.Reach, 0.5f, 4f, "%.1f x its length", Fresh(plug).Reach, v => plug.Reach = v,
                     "How close the other body must be before it bends toward it.");
-                Slider("Softness", plug.Softness, 0f, 1f, "%.2f", Fresh(plug).Softness, v => plug.Softness = v,
+                Slider("Trails behind", plug.Softness, 0f, 1f, "%.2f", Fresh(plug).Softness, v => plug.Softness = v,
                     "0 follows exactly. Higher trails behind, which reads as weight.");
                 PickButton(member, bodyHere, () => PickPlug(setup, member!, plug));
                 break;
@@ -558,13 +506,7 @@ internal sealed partial class PartsEditor
             var bone = names[0];
             if (existing != null)
             {
-                foreach (var reaction in existing.Reactions ?? [])
-                {
-                    if (reaction.Bone == existing.Bone)
-                        reaction.Bone = bone;
-                }
-
-                existing.Bone = bone;
+                MoveTo(existing, bone);
             }
             else
             {

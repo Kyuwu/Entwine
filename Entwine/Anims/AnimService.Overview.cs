@@ -140,7 +140,8 @@ internal sealed partial class AnimService
     {
         get
         {
-            if (shown is not { } question)
+            // One that begins by itself asks nothing.
+            if (shown is not { Starts: false } question)
                 return null;
 
             if (asking == null || !ReferenceEquals(askingOf, question) || asking.Picture.Adult != shownAdult || asking.Not != askNot)
@@ -159,7 +160,7 @@ internal sealed partial class AnimService
 
     public void Answer(bool yes)
     {
-        if (shown is not { } question)
+        if (shown is not { Starts: false } question)
             return;
 
         // The toast asks the same and goes with it; where something is in the way, it comes back and says what.

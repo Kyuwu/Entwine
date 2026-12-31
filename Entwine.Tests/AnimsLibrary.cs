@@ -61,7 +61,7 @@ internal static class AnimsLibrary
     /// <summary> How many each folder of the tab has, of each kind it can be narrowed to and that could be its picture; and what sorting costs, for the first time that something is seen. </summary>
     private static void Folders(IReadOnlyList<AnimTile> two, string folder)
     {
-        foreach (var group in two.GroupBy(t => t.Adult ? t.Kind.Folder : AnimFolder.Cuddles).OrderBy(g => g.Key))
+        foreach (var group in two.GroupBy(t => t.Adult || t.Kind.Folder == AnimFolder.Carrying ? t.Kind.Folder : AnimFolder.Cuddles).OrderBy(g => g.Key))
             Console.WriteLine($"  {group.Key} {group.Count()}: {string.Join(", ", new[] { AnimWays.Facing, AnimWays.Behind, AnimWays.Calm, AnimWays.Lively }.Select(way => $"{way} {group.Count(t => (t.Kind.Ways & way) != 0)}"))}; plain {group.Count(t => t.Kind.Plain)}");
 
         var (cache, read, sort) = (new PreviewCache(Path.Combine(folder, "previews")), 0.0, 0.0);

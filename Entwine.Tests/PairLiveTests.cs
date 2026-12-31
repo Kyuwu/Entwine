@@ -122,6 +122,7 @@ internal static partial class PairLiveTests
         AnOlderMailbox(t);
         Intimate(t);
         Notes(t);
+        Pulls(t);
     }
 
     private static void Sealed(T t)

@@ -62,8 +62,7 @@ internal static partial class Shots
 
             foreach (var field in owner.GetType().GetFields(Hidden))
             {
-                if (field.FieldType == typeof(bool) && (field.Name.StartsWith("show", StringComparison.Ordinal) || field.Name.EndsWith("More", StringComparison.Ordinal)
-                        || field.Name is "more" or "fineTune" or "companionOptionsOpen"))
+                if (field.FieldType == typeof(bool) && (field.Name.StartsWith("show", StringComparison.Ordinal) || field.Name.EndsWith("More", StringComparison.Ordinal)))
                     field.SetValue(owner, open);
             }
         }

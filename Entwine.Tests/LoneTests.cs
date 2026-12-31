@@ -40,6 +40,7 @@ internal static partial class LoneTests
         Ends(t);
         WireOfTwo(t);
         SharesOfTwo(t);
+        LongOfTwo(t);
     }
 
     private static void Wire(T t)
@@ -312,7 +313,7 @@ internal static partial class LoneTests
         {
             for (var i = 0; i < LoneParcel.MostBoxes; i++)
             {
-                var address = PairCrypto.AnimAddress(secret, of, AnimParcel.MostBoxes + i);
+                var address = PairCrypto.AnimAddress(secret, of, LoneParcel.Slot(i));
                 if (box.Peek(MailKind.Box, address) is { } blob && (!PairCrypto.TryOpenAnim(secret, of, address, blob, out var piece) || piece.Length > 0))
                     return false;
             }

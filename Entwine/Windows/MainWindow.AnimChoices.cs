@@ -194,7 +194,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    private static void Mark(ImDrawListPtr list, Vector2 middle, bool box, bool on, float scale)
+    internal static void Mark(ImDrawListPtr list, Vector2 middle, bool box, bool on, float scale)
     {
         var half = 5f * scale;
         if (!box)

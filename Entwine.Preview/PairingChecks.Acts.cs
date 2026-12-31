@@ -344,7 +344,7 @@ internal static partial class PairingChecks
         });
         aria.Deformer.LetGo(hers, true, down);
         two.Live(1500);
-        Check($"acts: with how close others may get below intimate, her hand from her cheek down to her own chest shows there ({frames} frames, {off * 100f:F1} cm apart at the end), and nobody may touch her there after it",
+        Check($"acts: with how close others may get below intimate, her hand from her cheek down to her own chest shows there ({frames} frames, {off * 100f:F1} cm apart at the end, heard {Count(mira.Notes, "takes hold of Aria Vale \"Right cheek\"", before)}), and nobody may touch her there after it ({!there.Runtime.Spots.Exists(s => s.Setup.Name == "Right side of the chest")})",
             frames > 30 && off < 0.02f && Count(mira.Notes, "takes hold of Aria Vale \"Right cheek\"", before) == 1 && !there.Runtime.Spots.Exists(s => s.Setup.Name == "Right side of the chest"));
         PartTemplates.Set(saved, PartTemplates.Cheeks, false);
         SelfActsGoOn(two, saved);

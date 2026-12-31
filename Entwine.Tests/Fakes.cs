@@ -339,6 +339,31 @@ internal sealed unsafe class FakeCharacter : IDisposable
         return new FakeCharacter(position, yaw, scale, main, Face(main), Hair(main));
     }
 
+    /// <summary> A body with everything a setting can be about: the chain, both sockets, and the soft parts body mods add. </summary>
+    public static FakeCharacter WithEverything(Vector3 position, float yaw, float scale = 1f)
+    {
+        var main = new FakePartial()
+            .Add("n_root", -1, 0, 0, 0)
+            .Add("n_hara", 0, 0, 0.90f, 0)
+            .Add("j_kosi", 1, 0, 0.90f, 0)
+            .Add("j_sebo_a", 1, 0, 1.00f, 0)
+            .Add("j_kubi", 3, 0, 1.30f, 0)
+            .Add("j_kao", 4, 0, 1.40f, 0)
+            .Add("iv_ochinko_a", 2, 0, 0.85f, 0.050f)
+            .Add("iv_ochinko_b", 6, 0, 0.85f, 0.075f)
+            .Add("iv_ochinko_c", 7, 0, 0.85f, 0.100f)
+            .Add("iv_ochinko_d", 8, 0, 0.85f, 0.125f)
+            .Add("iv_ochinko_e", 9, 0, 0.85f, 0.150f)
+            .Add("iv_ochinko_f", 10, 0, 0.85f, 0.175f)
+            .Add("iv_omanko", 2, 0, 0.80f, 0.03f)
+            .Add("iv_koumon", 2, 0, 0.82f, -0.05f);
+        AddArms(main);
+        AddBackAndLegs(main);
+        main.Add("iv_shiri_l", 2, 0.07f, 0.88f, -0.10f).Add("iv_shiri_r", 2, -0.07f, 0.88f, -0.10f)
+            .Add("iv_daitai_phys_l", 2, 0.09f, 0.75f, 0f).Add("iv_daitai_phys_r", 2, -0.09f, 0.75f, 0f).Add("iv_fukubu_phys", 3, 0, 1.02f, 0.09f);
+        return new FakeCharacter(position, yaw, scale, main, Face(main), Hair(main));
+    }
+
     /// <summary> A body with a front and a back socket, a bone hanging on the front one, a face and hair. </summary>
     public static FakeCharacter WithSockets(Vector3 position, float yaw, float scale = 1f)
     {

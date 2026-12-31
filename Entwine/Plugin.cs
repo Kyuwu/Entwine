@@ -25,6 +25,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static ITargetManager Targets { get; private set; } = null!;
     [PluginService] internal static IPartyList Party { get; private set; } = null!;
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
+    [PluginService] internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
     [PluginService] internal static ISigScanner SigScanner { get; private set; } = null!;
     [PluginService] internal static IGameInteropProvider Interop { get; private set; } = null!;
@@ -95,6 +96,9 @@ public sealed class Plugin : IDalamudPlugin
 
     /// <summary> Cum: shots, what lands and stays, what fills and flows out (see Cum.CumService), stepped by the deformer. </summary>
     internal Cum.CumService Cum { get; }
+
+    /// <summary> Clothes that come off under a hand that pulls, and go back on (see Clothes.ClothesService). </summary>
+    internal Clothes.ClothesService Clothes { get; }
 
     /// <summary> Intimate mode's sounds, played by the plugin itself (see Sound.SoundService). </summary>
     internal Sound.SoundService Sounds { get; }
@@ -209,6 +213,7 @@ public sealed class Plugin : IDalamudPlugin
             new Entwine.Cum.CumFiles(Entwine.Cum.CumFiles.DefaultFolder, path => Data.GetFile(path)?.Data), Deformer.Gate, FileLog.Write, turns: turns);
         Orbiters = new Companions.OrbiterGroup(this, turns);
         Cum = new Entwine.Cum.CumService(this, StandIns);
+        Clothes = new Entwine.Clothes.ClothesService(this);
 
         Pairing.CompanionsOut = Companions.SharedCode;
         Pairing.LooksOut = Companions.SharedLooks;
@@ -245,7 +250,7 @@ public sealed class Plugin : IDalamudPlugin
             Drifts = () => Configuration.ShotDrifts,
             Of = () => Deformer.ShotOf,
         };
-        Shots.Camera = ShotCamera;
+        (Shots.Camera, Shots.Clear) = (ShotCamera, new ShotClear());
 
         Animations = animations = new Anims.AnimService(this, System.IO.Path.Combine(PluginInterface.GetPluginConfigDirectory(), "animations")) { SoundOut = Sounds, EffectOut = effectsOut = new GameEffects(Vfx) };
 
@@ -295,6 +300,8 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} climax|faster|slower|again - As in the intimate menu\n"
                           + $"    {CommandName} cum - You cum now (18+, cum on)\n"
                           + $"    {CommandName} cum push - Pushes out the cum that fills you\n"
+                          + $"    {CommandName} plug [vagina|anus] - Keeps in what fills you, or lets it run out\n"
+                          + $"    {CommandName} dress - Puts your clothes back on, and your companions' (18+)\n"
                           + $"    {CommandName} clean - Cleans the cum off you, on your pairs' screens too\n"
                           + $"    {CommandName} clean all - Cleans all cum on your screen\n"
                           + "Without a name, sync, adjust and lineup act on the one you're with, else the nearest within 3 m.",
@@ -421,6 +428,7 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> On the game's own thread: every bone goes back, intimate mode ends, and then the speeds of the two animations go back and the hook comes out. </summary>
     private void ReleaseEverything()
     {
+        Shots.Clear?.Keep(false);
         Deformer.DropFaces();
         Deformer.ReleaseAll();
         Tools.Dispose();
@@ -481,6 +489,15 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception e)
         {
             Failed("scene", "Entwine scene upkeep failed.", e);
+        }
+
+        try
+        {
+            Clothes.Tick();
+        }
+        catch (Exception e)
+        {
+            Failed("clothes", "Entwine could not see to the clothes.", e);
         }
 
         try
@@ -726,6 +743,25 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
+        if (first == "dress" && Configuration.AdultContent)
+        {
+            Chat.Print($"[Entwine] {Clothes.DressAgain(null)}");
+            return;
+        }
+
+        if (first == "plug" && Configuration.AdultContent)
+        {
+            var rest = words.Length > 1 ? words[1].Trim().ToLowerInvariant() : string.Empty;
+            Chat.Print($"[Entwine] {rest switch
+            {
+                "" => Cum.Plug(),
+                "vagina" => Cum.Plug(0),
+                "anus" => Cum.Plug(1),
+                _ => $"Unknown: /entwine {args.Trim()}. Try /entwine plug, /entwine plug vagina or /entwine plug anus.",
+            }}");
+            return;
+        }
+
         if (first is "climax" or "faster" or "slower" or "again" && words.Length == 1 && Configuration.AdultContent && Configuration.IntimateMode)
         {
             if (!Intimate.Status.Running)
@@ -834,7 +870,7 @@ public sealed class Plugin : IDalamudPlugin
                 break;
 
             case "intimate" or "intimate off" or "climax" or "faster" or "slower" or "again" when Configuration.AdultContent:
-                Chat.Print("[Entwine] Intimate mode is off. Switch it on in the Intimate tab.");
+                Chat.Print("[Entwine] Intimate mode is off. Switch it on, on the Intimate tab.");
                 break;
             default:
                 ToggleMainUi();
@@ -1110,7 +1146,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OpenSettingsUi() => OpenSettings();
 
-    /// <summary> The other character Body, Touch and Intimate show, in whichever window they are; empty for the user's own. </summary>
+    /// <summary> The other character Body and Touch show, in whichever window they are; empty for the user's own. </summary>
     internal string EditingWho
     {
         get => editingWho ?? string.Empty;
@@ -1129,6 +1165,20 @@ public sealed class Plugin : IDalamudPlugin
             ShowInMain(item);
         else
             settingsWindow?.Show(page);
+    }
+
+    /// <summary> Opens the page about the user and one pair, on Pairs wherever that is: as a tab of the main window or a page of the settings. </summary>
+    internal void OpenPair(string mine, string identity)
+    {
+        if (IsTab(MainItem.Pairs) && mainWindow != null)
+        {
+            mainWindow.ShowPerson(mine, identity);
+            mainWindow.BringToFront();
+            return;
+        }
+
+        settingsWindow?.Show(SettingsWindow.Page.Pairs);
+        settingsWindow?.ShowPerson(mine, identity);
     }
 
     /// <summary> Opens Body on another character's parts: this one, or the first there is. False when there is no window to open it in. </summary>
@@ -1163,6 +1213,14 @@ public sealed class Plugin : IDalamudPlugin
         return true;
     }
 
+    /// <summary> Goes to something the main window's search found, in the window it lives in, and marks it there. </summary>
+    internal void GoToSetting(SearchEntry entry)
+    {
+        if (Search.ItemOf(entry.Place) == null)
+            settingsWindow?.Show(SettingsWindow.Page.About);
+        settingsWindow?.GoTo(entry);
+    }
+
     /// <summary> Opens Companions on one of them, where that tab lives. </summary>
     internal bool OpenCompanion(Entwine.Companions.CompanionConfig? companion)
     {
@@ -1171,9 +1229,8 @@ public sealed class Plugin : IDalamudPlugin
 
         if (IsTab(MainItem.Companions) || settingsWindow == null)
         {
-            if (companion != null)
-                mainWindow.ShowCompanion(companion);
             ShowInMain(MainItem.Companions);
+            mainWindow.ShowCompanion(companion);
         }
         else
         {

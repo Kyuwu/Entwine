@@ -229,7 +229,7 @@ internal sealed class TouchSkin
 
     /// <summary> What the names of the bones of an arm and its hand have in them: upper arm, forearm, their twist and helper bones, the hand, the fingers, what the hand holds. </summary>
     /// <summary> A bone of the head or of what sits on it: long hair and ears hang before a chest and are none of it. </summary>
-    private static bool OfHead(string bone)
+    internal static bool OfHead(string bone)
     {
         foreach (var stem in HeadStems)
         {

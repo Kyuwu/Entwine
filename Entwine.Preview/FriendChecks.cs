@@ -644,6 +644,17 @@ internal static class FriendChecks
         var swapped = g.Until(() => g.Game.Deformer.FriendIn(me, 0, out var a, out _, out _) && ReferenceEquals(a, me.Sockets[1]) && g.Game.Deformer.FriendIn(me, 1, out var b, out _, out _) && ReferenceEquals(b, me.Sockets[0]), 25f);
         Check("three: two change places", swapped);
 
+        // Sent away while they are in: out of there, gone from the menu, and round the user when they come again.
+        for (var i = 0; i < 3; i++)
+            g.Group[i].Dismiss();
+        var left = g.Until(() => !g.Game.Deformer.FriendIn(me, out _, out _, out _), 6f);
+        g.Run(0.5f);
+        Check($"three: sent away while in, they are out ({left}) and the menu has none of them any more ({string.Join(", ", view.FriendIn)}; {string.Join(", ", view.FriendTaken)})", left && !view.ShowFriend && !view.FriendIn.Contains(true) && !view.FriendTaken.Contains(true));
+        for (var i = 0; i < 3; i++)
+            g.Group[i].Summon();
+        g.Run(8f);
+        Check("three: summoned again they float round the user, and wait to be sent in", view.ShowFriend && !view.FriendIn.Contains(true) && Enumerable.Range(0, 3).All(i => g.Group[i].RoundAt != null) && !g.Game.Deformer.FriendIn(me, out _, out _, out _));
+
         g.Game.Command("intimate off");
         var home = g.Until(() => !g.Game.Deformer.FriendIn(me, out _, out _, out _), 6f);
         g.Run(3f);

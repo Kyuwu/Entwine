@@ -75,6 +75,9 @@ internal interface IAnimStage
     /// <summary> Why nothing can be played with this one right now, in a few words for a tooltip; empty when it can. Asked for a pair, who may be too far away or have an Entwine that cannot do it yet. </summary>
     string WhyNotWith(AnimPerson person);
 
+    /// <summary> While <see cref="Now"/> is on its way to a pair: how much of it is sent, 0 to 1, or less than 0 while it is made ready. Null when there is nothing to wait for that would take longer than a moment. </summary>
+    float? Load => null;
+
     /// <summary> What is chosen or plays, and how far it is. For a moment also one that came to nothing, with <see cref="AnimState.Nothing"/>: <see cref="Words"/> then say why. Null while one plays
     /// that a pair chose: there is no tile for it here. </summary>
     AnimTile? Now { get; }

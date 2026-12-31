@@ -85,7 +85,7 @@ internal static partial class Shots
 
     private static CompanionView Away => default;
 
-    /// <summary> The main window on its Companions tab, with this companion picked, or the first. </summary>
+    /// <summary> The main window on its Companions tab, with this companion's page open, or the list. </summary>
     private static MainWindow CompanionsTab(FakeGame game, CompanionConfig? picked = null)
     {
         var window = new MainWindow(game.Plugin);
@@ -94,11 +94,13 @@ internal static partial class Shots
         return window;
     }
 
+    private static TopicPages WhoPages(MainWindow window) => (TopicPages)typeof(MainWindow).GetField("who", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+
     /// <summary> The same with the first floating friend's page open. </summary>
     private static MainWindow FriendsPage(FakeGame game)
     {
         var window = CompanionsTab(game);
-        FriendGame.Set(window, "friendOpen", 0);
+        window.ShowFriend(0);
         return window;
     }
 
@@ -130,7 +132,7 @@ internal static partial class Shots
             none.Orbiters[i].Pretend = new OrbiterView(true, true, string.Empty);
         none.Orbiters.PretendTaken = [false, false, true];
         var second = CompanionsTab(none);
-        FriendGame.Set(second, "friendOpen", 1);
+        second.ShowFriend(1);
         Shoot("companions-orbiter-three", second, new Vector2(470, 700));
         none.Orbiters.PretendTaken = null;
 
@@ -139,7 +141,7 @@ internal static partial class Shots
         none.Config.Orbiter = new OrbiterConfig();
         none.Config.MoreOrbiters = [new OrbiterConfig { Model = OwnModels.Id, OwnModel = @"C:\Models\star.obj", Goes = OrbiterPlace.Hand }, new OrbiterConfig { Model = OwnModels.Id, OwnModel = @"C:\Models\moon.obj" }];
         second = CompanionsTab(none);
-        FriendGame.Set(second, "friendOpen", 1);
+        second.ShowFriend(1);
         Shoot("companions-orbiter-three-everyday", second, new Vector2(470, 700));
         none.Config.AdultContent = true;
         (none.Orbiters[1].Pretend, none.Orbiters[2].Pretend, none.Config.MoreOrbiters) = (null, null, null);
@@ -237,12 +239,12 @@ internal static partial class Shots
             PairsRow("Zara Vale", "Juno Westlake", MirrorStatus.Shown, modded: true) with { NoMods = "Your Penumbra has Juno Westlake set to \"None\". Take them out of its Individual Assignments." }];
         Shoot("companions-pairs-states", CompanionsTab(game), new Vector2(470, 1240));
 
-        // The options for every companion: an Options fold under the list, no longer on Settings, General.
+        // The options for every companion: a page of their own, behind Options under the list.
         game.Companions.PretendPairs = rows;
         var options = CompanionsTab(game);
-        typeof(MainWindow).GetField("companionOptionsOpen", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(options, true);
-        Shoot("companions-options", options, new Vector2(470, 1400));
-        Shoot("companions-options-big", options, new Vector2(470, 1400) * 1.5f, 1.5f);
+        WhoPages(options).Open = Topic.CompanionOptions;
+        Shoot("companions-options", options, new Vector2(470, 660));
+        Shoot("companions-options-big", options, new Vector2(470, 660) * 1.5f, 1.5f);
     }
 
     private static readonly Vector2 LookCombo = new(370, 420);

@@ -246,6 +246,7 @@ internal static partial class PairingChecks
             IntimateWalkOff();
             IntimateSocketsScenario(output, fonts);
             IntimateSocketsOlderScenario(output, fonts);
+            RunCumRules(output, fonts);
         }
         finally
         {

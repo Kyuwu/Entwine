@@ -100,6 +100,12 @@ internal sealed unsafe class FakeGame
     public readonly HashSet<Dalamud.Game.ClientState.Conditions.ConditionFlag> Conditions = new();
     public bool GPosing, InPvp;
 
+    /// <summary> The zone the user is in; 0, as it comes, for none that is known. </summary>
+    public uint Territory;
+
+    /// <summary> The user hid the game's windows, and Entwine's with them. </summary>
+    public bool UiHidden;
+
     /// <summary> What laying an animation took of memory and time, all frames together. </summary>
     public long LayBytes;
     public double LayMs;
@@ -110,6 +116,10 @@ internal sealed unsafe class FakeGame
     public const uint HomeWorld = 73;
     public const string HomeWorldName = "Twintania";
     public readonly PairService Pairing;
+
+    /// <summary> What everybody wears here, in place of Glamourer, and the time as the clothes count it; null for the computer's own. </summary>
+    public readonly FakeWardrobe Wardrobe = new();
+    public long? ClothesClock;
     public MemoryMailbox Mailbox = new();
     public readonly List<Seen> Players = new();
     public Seen? Target;
@@ -129,11 +139,14 @@ internal sealed unsafe class FakeGame
         {
             "get_IsGPosing" => GPosing,
             "get_IsPvPExcludingDen" => InPvp,
+            "get_TerritoryType" when Territory != 0 => Territory,
             _ => null,
         }));
         Service(nameof(Plugin.Targets), Stand.Make<ITargetManager>());
         Service(nameof(Plugin.GameGui), Stand.Make<IGameGui>((method, args) =>
         {
+            if (method.Name == $"get_{nameof(IGameGui.GameUiHidden)}")
+                return UiHidden;
             if (method.Name != nameof(IGameGui.WorldToScreen) || Camera == null || args == null)
                 return null;
 
@@ -162,6 +175,7 @@ internal sealed unsafe class FakeGame
 
         // The menu of before, which most checks press; the new one has checks of its own.
         Config.IntimateNewMenu = false;
+        Config.IntimateMenuStays = false;
         Config.AdultContent = true;
         Config.DebugSetups = true;
 
@@ -179,7 +193,7 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Toys), new Entwine.Toys.ToyService(Plugin));
         Part(nameof(Plugin.Toasts), new ToastWindow());
 
-        Part(nameof(Plugin.Shots), new ShotControl(Plugin) { Camera = Shot });
+        Part(nameof(Plugin.Shots), new ShotControl(Plugin) { Camera = Shot, Clear = ShotClear });
 
         Part(nameof(Plugin.Intimate), new Entwine.Intimate.IntimateService(Plugin));
 
@@ -192,6 +206,7 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.StandIns), standIns);
         Orbiters = new Entwine.Companions.OrbiterGroup(Plugin, new Entwine.Cum.StandInTurns());
         Part(nameof(Plugin.Orbiters), Orbiters);
+        Part(nameof(Plugin.Clothes), new Entwine.Clothes.ClothesService(Plugin, Wardrobe, FakeWardrobe.Book()) { Clock = () => ClothesClock ?? Environment.TickCount64 });
         Part(nameof(Plugin.Cum), new Entwine.Cum.CumService(Plugin, standIns, _ => 0f, () => new Vector3(float.NaN)));
 
         Pairing = new PairService(Config, Deformer, "preview")
@@ -271,6 +286,7 @@ internal sealed unsafe class FakeGame
 
     /// <summary> What draws the good shot, without the game's camera. </summary>
     public readonly PretendShot Shot = new();
+    public readonly PretendClear ShotClear = new();
 
     private void Part(string name, object value)
         => typeof(Plugin).GetField($"<{name}>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(Plugin, value);
@@ -281,6 +297,11 @@ internal sealed unsafe class FakeGame
         LocalName = name;
         typeof(Deformer).GetProperty(nameof(Deformer.LocalName))!.SetValue(Deformer, name);
     }
+
+    /// <summary> Somebody is gone from the scene, as while Entwine waits or a companion is made again, and back in it. </summary>
+    public void Leave(Body body) => scene.Remove(body.Member);
+
+    public void Return(Body body) => scene.Add(body.Member);
 
     /// <summary> Puts a character in the scene. </summary>
     public Body Add(string name, FakeCharacter? character, SetupSource source, CharacterSetup? setup = null)
@@ -573,6 +594,13 @@ internal sealed unsafe class FakeGame
 
         typeof(Deformer).GetProperty(nameof(Deformer.LastReceived))!.SetValue(Deformer, now);
     }
+}
+
+/// <summary> The names and the target circle, without the game: it only says whether they are hidden. </summary>
+internal sealed class PretendClear : Entwine.Intimate.IShotClear
+{
+    public bool Hidden { get; private set; }
+    public void Keep(bool clear) => Hidden = clear;
 }
 
 /// <summary> What draws the good shot, without the game: it only says whether it is on. </summary>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
@@ -219,14 +220,26 @@ internal static partial class Shots
 
         var tabOf = typeof(MainWindow).GetField("tab", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         var panel = typeof(MainWindow).GetField("intimate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(main)!;
-        var moreOf = typeof(IntimatePanel).GetField("more", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        System.Collections.Generic.List<string> On(Topic topic, string? shot = null)
+        {
+            ShowTopic(main, MainWindow.Tab.Intimate, topic);
+            var rows = Rows(main);
+            if (shot != null)
+                Shoot(shot, main, new Vector2(470, 660));
+            return rows;
+        }
+
+        System.Collections.Generic.List<string> Whole(Window? window = null)
+        {
+            Ui.AllMoreOpen = true;
+            var rows = Rows(window ?? main);
+            Ui.AllMoreOpen = false;
+            return rows;
+        }
+
         main.Show(MainWindow.Tab.Intimate);
         var touch = Rows(main);
-        string[] firstRows = ["Intimate mode", "Cum", "Colour", "Amount", "Thickness", "See-through", "Stays", "Sounds", "Volume", "Plap sounds", "Slides", "Mouth sounds", "Gags", "Climax sounds", "Moans"];
-        Check($"as it comes the Intimate tab is short: the mode, Cum and how it looks, the Sounds with Volume and a switch for each, and one More ({string.Join(", ", touch)})",
-            touch.SequenceEqual(firstRows));
-        Check("the rest waits under that one More: the pace and the climax, the body's climax row, how loud each sound is",
-            !Array.Exists(CardRows, touch.Contains) && !touch.Contains(IntimatePanel.LeadUpRow) && !touch.Contains(IntimatePanel.CompactRow) && !touch.Contains("Body reacts"));
+        Check($"as it comes the Intimate tab is the mode with its tiles, and no rows of settings ({string.Join(", ", touch)})", touch.SequenceEqual(["Intimate mode"]));
         Check($"it says what the mode is doing (\"{IntimatePanel.StatusSeen}\"), and while it waits there is Start in place of the button for its menu",
             IntimatePanel.StatusSeen == IntimatePanel.StartWords && IntimatePanel.StartSeen && !IntimatePanel.MenuButtonSeen && IntimatePanel.OpenMenuLabel == "Show the menu");
         game.Plugin.Intimate.OwnTakesNoPart = true;
@@ -235,61 +248,42 @@ internal static partial class Shots
         game.Plugin.Intimate.OwnTakesNoPart = false;
         Rows(main);
         Check($"on a body that takes no part it says only that (\"{never}\"), with no Start ({!start})", never == PartsEditor.TakesNoPart && !start && IntimatePanel.StartSeen);
-        Shoot("intimate-tab-short", main, new Vector2(470, 900));
+        Shoot("intimate-tab-tiles", main, new Vector2(470, 660));
 
-        moreOf.SetValue(panel, true);
-        var open = Rows(main);
-        Check("once More is open it has the body's climax row and the rows that were a page of the settings: the hips, the lead-up, the climax and the sounds",
-            Array.TrueForAll(CardRows, open.Contains) && Array.TrueForAll(PageRows, open.Contains));
-        string[] order = ["Intimate mode", "Sounds", "Volume", "Plap sounds", "Moans", IntimatePanel.CompactRow, IntimatePanel.RockRow, IntimatePanel.LeadUpRow, "Climax by itself", "My climax", IntimatePanel.SizeRow,
-            "Distance", "Weight", "Body reacts", "Trembles", "Opens up", "As wide as what is in", "Bulge", "Bends against bodies"];
-        string[] moved = ["Climax face", "Face", "Jiggle", "Mouth face", "At the climax", "While it goes on", "On thrusts"];
-        Check($"the faces and the jiggle on thrusts are on Body now, not here ({string.Join(", ", open.Where(moved.Contains))})", !Array.Exists(moved, open.Contains));
-        var inOrder = true;
-        for (var i = 0; i < order.Length; i++)
-            inOrder &= open.IndexOf(order[i]) >= 0 && (i == 0 || open.IndexOf(order[i]) > open.IndexOf(order[i - 1]));
-        Check($"its rows go: the mode, the sounds, then under More the menu, the pace and the climax with the body's own, each sound, then the body part by part ({string.Join(", ", open)})", inOrder);
-        string[] moreRows = ["Distance", "Left and right", "Mute while tabbed out", "Wetness", "Weight"];
-        Check("few people need them: the sounds' distance, sides, muting, wetness and weight wait under More", !Array.Exists(moreRows, touch.Contains));
-        Check($"...and are there once More is open, after the sounds ({string.Join(", ", open)})",
-            Array.TrueForAll(moreRows, open.Contains) && open.IndexOf("Distance") > open.IndexOf("Moans") && open.IndexOf("Weight") > open.IndexOf("Distance"));
-        Shoot("intimate-card-on", main, new Vector2(470, 2400));
+        var pace = On(Topic.Pace, "intimate-page-pace");
+        Check($"Pace and climax: the lead-up, the climax by itself and the body's own ({string.Join(", ", pace)})", pace.SequenceEqual([IntimatePanel.LeadUpRow, "Climax by itself", "My climax"]));
+        var sounds = On(Topic.Sounds, "intimate-page-sounds");
+        Check($"Sounds: the volume, one row for each kind, then how they carry and sound ({string.Join(", ", sounds)})",
+            sounds.SequenceEqual(["Sounds", "Volume", "Plap sounds", "Slides", "Mouth sounds", "Gags", "Climax sounds", "Moans", "Distance", "Left and right", "Mute while tabbed out", "Wetness", "Weight"]));
+        string[] moved = ["Climax face", "Face", "Jiggle", "Mouth face", "At the climax", "While it goes on", "On thrusts", "Body reacts", "Trembles", "Opens up", "Bulge"];
+        var open = Whole();
+        Check($"what the body does by itself is on Body, not here ({string.Join(", ", open.Where(moved.Contains))})", !Array.Exists(moved, open.Contains));
 
-        // The Cum card: the same rows on and off, grey while off.
+        // The Cum page: the same rows on and off, grey while off.
         var cumWas = config.CumEnabled;
         config.CumEnabled = false;
-        var cumOff = Rows(main);
+        var cumOff = On(Topic.Cum, "intimate-cum-card-off");
         config.CumEnabled = true;
-        Ui.AllMoreOpen = true;
-        var withCum = Rows(main);
-        Shoot("intimate-cum-card", main, new Vector2(470, 2600));
+        var withCum = On(Topic.Cum, "intimate-cum-card");
         var fromPenis = IntimatePanel.CumFromSeen;
 
         // With Pussy picked the rows under the bar are the squirt's: how far it sprays where cum has how thick it is.
         var fromWas = config.CumFrom;
         config.CumFrom = 1;
-        var withSquirt = Rows(main);
-        Shoot("intimate-cum-card-pussy", main, new Vector2(470, 2600));
-        string[] squirtRows = ["Colour", "Amount", "Reach", "See-through", "Stays"];
-        Check($"the Cum card starts on Penis, and Pussy can be picked: nothing on it waits to be made any more ({string.Join(", ", IntimatePanel.CumFrom)})",
+        var withSquirt = On(Topic.Cum, "intimate-cum-card-pussy");
+        Check($"the Cum page starts on Penis, and Pussy can be picked: nothing on it waits to be made any more ({string.Join(", ", IntimatePanel.CumFrom)})",
             fromPenis == 0 && IntimatePanel.CumFromSeen == 1 && !Array.Exists(IntimatePanel.CumFrom, label => label.Contains("WIP")));
         Check($"with Pussy picked its rows are the squirt's: colour, amount, reach, see-through and how long it stays ({string.Join(", ", withSquirt)})",
-            Array.TrueForAll(squirtRows, withSquirt.Contains) && !withSquirt.Contains("Thickness") && withSquirt.Count == withCum.Count);
+            withSquirt.SequenceEqual(["Cum", "Colour", "Amount", "Reach", "See-through", "Stays", "Drips out"]));
         config.CumFrom = fromWas;
-        Ui.AllMoreOpen = false;
         config.CumEnabled = cumWas;
-        string[] cumRows = ["Colour", "Amount", "Thickness", "See-through", "Stays"];
-        Check($"the Cum card off keeps its rows, grey as on the other cards ({string.Join(", ", cumOff.Take(6))})", cumOff.Contains("Cum") && Array.TrueForAll(cumRows, cumOff.Contains));
-        Shoot("intimate-cum-card-off", main, new Vector2(470, 1000));
-        Check($"the Cum card on: colour, amount, thickness, see-through and how long it stays, before the sounds ({string.Join(", ", withCum)})",
-            Array.TrueForAll(cumRows, withCum.Contains) && withCum.IndexOf("Stays") < withCum.IndexOf("Volume") && withCum.IndexOf("Colour") > withCum.IndexOf("Intimate mode"));
-        Shoot("intimate-tab-large", main, new Vector2(470, 2400) * 1.5f, 1.5f);
-        moreOf.SetValue(panel, false);
+        Check($"off it keeps its rows, grey ({string.Join(", ", cumOff)})", cumOff.SequenceEqual(withCum) && withCum.SequenceEqual(["Cum", "Colour", "Amount", "Thickness", "See-through", "Stays", "Drips out"]));
+        main.Show(MainWindow.Tab.Intimate);
+        Shoot("intimate-tab-large", main, new Vector2(470, 660) * 1.5f, 1.5f);
         Shoot("intimate-tab-smallest", main, new Vector2(430, 660));
-        moreOf.SetValue(panel, true);
 
         string[] guideRows = ["Show fit lines", "Path and dots", "Opening", "Room inside"];
-        var withGuides = Rows(main);
+        var withGuides = Whole();
         Check("the Intimate tab no longer has the fit lines", !Array.Exists(guideRows, withGuides.Contains));
         SetPage(settings, SettingsWindow.Page.General, "Brio Two");
         Check("...and General has no switch for them", !Rows(settings).Contains("Show fit lines"));
@@ -312,10 +306,12 @@ internal static partial class Shots
         var onTouch = Rows(main);
         Check("the Touch tab has none of it any more", !Array.Exists(CardRows, onTouch.Contains) && !Array.Exists(PageRows, onTouch.Contains));
 
-        var brio = Editing(game.Plugin, "Brio Two", MainWindow.Tab.Intimate);
-        var others = Rows(brio);
-        Check("another character's card has none of the three: it is as it was", !Array.Exists(CardRows, others.Contains) && others.Contains("Body reacts"));
-        Shoot("intimate-card-others", brio, new Vector2(470, 1360));
+        var brio = Editing(game.Plugin, "Brio Two", MainWindow.Tab.Body);
+        var others = Whole(brio);
+        Check("another character's reactions are on its Body, with none of the user's own rounds", !Array.Exists(CardRows, others.Contains) && others.Contains("Body reacts") && !others.Contains(IntimatePanel.RockRow) && !others.Contains(IntimatePanel.SizeRow));
+        brio.Show(MainWindow.Tab.Intimate);
+        Rows(brio);
+        Check($"opening Intimate ends editing them (\"{game.Plugin.EditingWho}\")", game.Plugin.EditingWho.Length == 0);
 
         Check("the settings have no page for it any more", !Array.Exists(Enum.GetNames<SettingsWindow.Page>(), name => name == "Intimate"));
 
@@ -327,56 +323,58 @@ internal static partial class Shots
         Shoot("intimate-settings-keys-same-key", settings, new Vector2(800, 580));
         config.WheelKey = 0;
         main.Show(MainWindow.Tab.Intimate);
-        Shoot("intimate-tab-key", main, new Vector2(470, 1560));
+        Shoot("intimate-tab-key", main, new Vector2(470, 660));
         config.IntimateKey = 0;
 
         SetPage(settings, SettingsWindow.Page.About, "Brio Two");
         Shoot("intimate-settings-about", settings, new Vector2(800, 1040));
 
         var edged = (mine.Sockets ?? []).FindAll(s => s != null && SurfaceRules.HasEdge(s.Template));
-        main.Show(MainWindow.Tab.Intimate);
-        touch = Rows(main);
-        Check("a vagina or anus has a switch for opening as wide as what is in it, off as it comes, and no slider for how wide while it is off",
-            edged.Count > 0 && edged.TrueForAll(s => !s.OpenToFit) && touch.Contains("As wide as what is in") && !touch.Contains("How wide"));
+        System.Collections.Generic.List<string> OnBody(Topic topic)
+        {
+            ShowTopic(main, MainWindow.Tab.Body, topic);
+            return Rows(main);
+        }
+
+        PlayRoles.Choose(mine, PlayRole.Both);
+        Check($"Openings: what they do, how wide and the bulge ({string.Join(", ", OnBody(Topic.Openings))})",
+            edged.Count > 0 && edged.TrueForAll(s => !s.OpenToFit) && OnBody(Topic.Openings).SequenceEqual([PartsEditor.OpensRow, PartsEditor.WideRow, "Bulge"]));
         edged.ForEach(s => s.OpenToFit = true);
-        touch = Rows(main);
-        Ui.AllMoreOpen = true;
-        var widened = Rows(main);
-        Ui.AllMoreOpen = false;
-        Check("...switched on, it has a slider for how wide, under More", touch.Contains("As wide as what is in") && !touch.Contains("How wide") && widened.Contains("How wide"));
-        Shoot("intimate-card-fit", main, new Vector2(470, 1800));
+        Check("...the same three as wide as what is in", OnBody(Topic.Openings).SequenceEqual([PartsEditor.OpensRow, PartsEditor.WideRow, "Bulge"]));
+        Shoot("body-openings-fit", main, new Vector2(470, 660));
         edged.ForEach(s => s.OpenToFit = false);
 
-        main.Show(MainWindow.Tab.Body);
-        Check("Body has the face at the climax with the other faces", Rows(main) is var faces && faces.Contains("At the climax") && faces.IndexOf("At the climax") > faces.IndexOf("While it goes on"));
+        Check("Body has the face at the climax with the other faces", OnBody(Topic.Face) is var faces && faces.IndexOf("At the climax") > faces.IndexOf("While it goes on"));
         mine.Climax = false;
-        main.Show(MainWindow.Tab.Intimate);
-        touch = Rows(main);
-        main.Show(MainWindow.Tab.Body);
-        Check("a body that takes no part in the climax has no row for its face on Body", touch.Contains("My climax") && !Rows(main).Contains("At the climax"));
-        main.Show(MainWindow.Tab.Intimate);
-        Shoot("intimate-card-no-climax", main, new Vector2(470, 1560));
+        HelpLine.GreySeen = [];
+        OnBody(Topic.Face);
+        var grey = HelpLine.GreySeen;
+        HelpLine.GreySeen = null;
+        Check($"a body that takes no part in the climax: the row for its face is grey and says why ({grey.GetValueOrDefault("At the climax")})", grey.GetValueOrDefault("At the climax", string.Empty).Contains("My climax"));
         mine.Climax = true;
 
         config.IntimateMode = false;
-        touch = Rows(main);
-        Check($"the mode off: the tab keeps its rows, the body's climax rows with them, and says so (\"{IntimatePanel.StatusSeen}\")",
-            Array.TrueForAll(PageRows, touch.Contains) && Array.TrueForAll(CardRows, touch.Contains) && IntimatePanel.StatusSeen == "Off.");
-        Shoot("intimate-card-off", main, new Vector2(470, 1560));
+        main.Show(MainWindow.Tab.Intimate);
+        touch = Whole();
+        string[] here = Array.FindAll(PageRows, row => row is not (IntimatePanel.RockRow or IntimatePanel.SizeRow));
+        Check($"the mode off: the tab keeps its rows, and says so (\"{IntimatePanel.StatusSeen}\")", Array.TrueForAll(here, touch.Contains) && Array.TrueForAll(CardRows, touch.Contains) && IntimatePanel.StatusSeen == "Off.");
+        Shoot("intimate-card-off", main, new Vector2(470, 660));
         SetPage(settings, SettingsWindow.Page.Keys, "Brio Two");
         Check("the mode off: the key is still chosen on the Keys page", Rows(settings).Contains(KeyRow));
         Shoot("intimate-settings-keys-mode-off", settings, new Vector2(800, 580));
         config.IntimateMode = true;
 
         Theme.Snap(Palette.Intimate);
-        Shoot("intimate-look-card", main, new Vector2(470, 1560));
+        Shoot("intimate-look-card", main, new Vector2(470, 660));
         SetPage(settings, SettingsWindow.Page.Keys, "Brio Two");
         Shoot("intimate-look-settings-keys", settings, new Vector2(800, 580));
         Theme.Snap(Palette.Entwine);
 
+        Ui.AllMoreOpen = true;
         var with = Everywhere();
         config.AdultContent = false;
         var without = Everywhere();
+        Ui.AllMoreOpen = false;
         var left = without.FindAll(row => Array.IndexOf(CardRows, row) >= 0 || Array.IndexOf(PageRows, row) >= 0 || row == KeyRow);
         Check($"with adult content on, all {CardRows.Length + PageRows.Length + 1} rows are there",
             Array.TrueForAll(CardRows, with.Contains) && Array.TrueForAll(PageRows, with.Contains) && with.Contains(KeyRow));

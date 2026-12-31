@@ -15,7 +15,7 @@ namespace Entwine.Anims;
 internal sealed partial class AnimService
 {
     private const string TooFar = "Too far away. Stand closer.", NotDrawn = "Not while they are not drawn.", NotThere = "They are not on your Overview.", NotTheirs = "Not for their body.", OtherBody = "One of you has another body now.",
-        AdultOff = "Adult content is off.", MailboxAway = "The mailbox does not answer. Try again in a moment.";
+        AdultOff = "Adult content is off.", MailboxAway = "No answer from the Entwine server. Try again soon.";
 
     /// <summary> How long the bodies of the two may take to be seen, and how long they have to be ready and to stand still once it should begin, in milliseconds. </summary>
     private const long SeenWithin = 2000, BeginsWithin = 5000;
@@ -73,7 +73,7 @@ internal sealed partial class AnimService
     /// <summary> Over as far as this screen goes: not begun again, however long pairing still has it. </summary>
     private AnimDuet? left;
 
-    /// <summary> Who was picked before a pair's animation began here: after it a click must not ask that pair by surprise. </summary>
+    /// <summary> Who was picked before a pair's animation began here: who is with the user again once that pair is gone. </summary>
     private (AnimPerson With, bool Picked)? withBefore;
 
     /// <summary> The questions of the user's that may still get their yes, by the mark of what was sent. </summary>
@@ -82,7 +82,7 @@ internal sealed partial class AnimService
     /// <summary> And what pairs sent that this Entwine said it may play, whether it is for adults by its own rules, and how the two were set apart in it: nothing else that came from somebody else is ever laid. </summary>
     private readonly List<(uint Mark, bool Adult, LineUpOffset Apart)> judged = new();
     private const int KeptMarks = 8;
-    private readonly HashSet<AnimTile> tooLong = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<AnimTile, bool> tooLong = new(ReferenceEqualityComparer.Instance);
 
     /// <summary> The question of a pair's that is looked at, since when, and whether it was judged. </summary>
     private (string Pair, ushort Number, long Since, bool Judged) looksAt = (string.Empty, 0, 0, false);
@@ -245,6 +245,13 @@ internal sealed partial class AnimService
     /// <summary> Brings the user's question on its way, a step at a time: the two are looked at, both movements are packed on a worker, and then it is sent. After that it is up to the pair. </summary>
     private void TickAsk(Round asks, IAnimPairs pairs, long now, float dt)
     {
+        if (asks.Tile.Adult && WhyNotGrown(asks.Person) is { Length: > 0 } grown)
+        {
+            TakeBack(AnimWhy.NothingAdult);
+            sorry = (asks.Tile, grown, now);
+            return;
+        }
+
         var sees = Sees(asks);
         if (ends.Why(sees, dt, plays: false, asks.Tile.Adult) is { Length: > 0 } why)
         {
@@ -285,7 +292,8 @@ internal sealed partial class AnimService
             int[] races = mine == 0 ? [bodies[0].Bones.Model, bodies[1].Bones.Model] : [bodies[1].Bones.Model, bodies[0].Bones.Model];
             var calls = asks.Packs = packs = new CancellationTokenSource();
             LearnPicks(from, tile, now: true);
-            asks.Pack = Task.Run(() => (AnimCast.Pack(from, tile, races, mine, BodyOf, out var no, calls.Token), no), calls.Token);
+            var longer = asks.Longer = pairs.TakesLong(asks.Pair);
+            asks.Pack = Task.Run(() => (AnimCast.Pack(from, tile, races, mine, BodyOf, out var no, calls.Token, longer), no), calls.Token);
         }
 
         if (asks.Pack is not { IsCompleted: true } packed)
@@ -295,9 +303,12 @@ internal sealed partial class AnimService
         var (parcel, not) = packed.IsCompletedSuccessfully ? packed.Result : (null, packed.Exception != null ? Kind(packed.Exception) : "it was called off");
         if (parcel == null)
         {
-            var words = not == AnimTogether.TooLong ? not : NotReadable;
-            TakeBack($"cannot be sent: {not}");
-            (not == AnimTogether.TooLong ? tooLong : unreadable).Add(asks.Tile);
+            var words = not != AnimTogether.TooLong ? NotReadable : asks.Longer ? not : AnimTogether.TooLongForOlder;
+            TakeBack($"cannot be sent: {(not == AnimTogether.TooLong ? words : not)}");
+            if (not == AnimTogether.TooLong)
+                tooLong[asks.Tile] = asks.Longer;
+            else
+                unreadable.Add(asks.Tile);
             sorry = (asks.Tile, words, now);
             return;
         }
@@ -324,6 +335,67 @@ internal sealed partial class AnimService
         FileLog.Write($"animations: {asks.With} is asked for {Called(asks.Tile)} ({parcel.Bytes.Length} bytes in {parcel.Boxes})");
     }
 
+    /// <summary> What is over in less than this is not worth a bar, in milliseconds; and the least time between two messages that something comes. </summary>
+    private const long LoadAfter = 500, LoadsApart = 5000;
+
+    /// <summary> How far the user's question is on its way: nothing of nothing while it is made ready, null when it is there or nobody would see it go. </summary>
+    private AnimWay? WayOf(Round asks)
+    {
+        if (asks.Pair.Length == 0 || Pairs is not { } pairs)
+            return null;
+        var way = asks.Sent ? pairs.Sending : default;
+        return asks.Sent && way.All == 0 || way.All <= AnimParcel.UsualBytes && Time() - asks.Since < LoadAfter ? null : way;
+    }
+
+    public float? Load => round is { } chosen && WayOf(chosen) is { } way ? way.All > 0 ? way.Share : -1f : null;
+
+    /// <summary> What comes from a pair, and the message that says so once it is up. </summary>
+    private (string Pair, ushort Number) comes;
+    private Toast? loads;
+    private AnimWay loadsSaid;
+    private long loadedAt = long.MinValue / 2;
+
+    /// <summary> A long one that a pair asks for takes a moment to get here, where any other comes in one piece: the message is up before the question, and becomes it. Never with its title, which nobody looked at yet. </summary>
+    private void TickComes(IAnimPairs pairs, long now)
+    {
+        var here = pairs.Receiving;
+        var on = here is { } it ? (it.Pal.Identity, it.Number) : pairs.Question is { } question ? (question.Pal.Identity, question.Number) : (string.Empty, (ushort)0);
+        if (comes != on)
+        {
+            HideComes();
+            comes = on;
+        }
+
+        if (here is not { } coming)
+        {
+            // All of it is here, and is looked at.
+            if (loads != null)
+                loads.Load = 1f;
+            return;
+        }
+
+        if (loads == null)
+        {
+            if (shown != null || now - loadedAt < LoadsApart || coming.Way.All <= AnimParcel.UsualBytes || WhyNotYet(coming.Pal, waits: true).Length > 0)
+                return;
+            (loads, loadedAt, loadsSaid) = (plugin.Toasts.Show(PairPrompts.Comes(ToastId, coming.Pal.Name)), now, default);
+        }
+
+        loads.Load = coming.Way.Share;
+        if (loadsSaid.Kilobytes == coming.Way.Kilobytes)
+            return;
+        loadsSaid = coming.Way;
+        loads.Message = $"Receiving {coming.Way.Words}";
+    }
+
+    private void HideComes()
+    {
+        if (loads == null)
+            return;
+        loads = null;
+        plugin.Toasts.Dismiss(ToastId);
+    }
+
     /// <summary> Packing a long one takes seconds: once another tile was clicked, or it was taken back, nobody waits for it. </summary>
     private void CallOff()
     {
@@ -339,6 +411,7 @@ internal sealed partial class AnimService
     /// <summary> Looks at what a pair would like to play: whether this Entwine plays it at all, before anybody is asked, and then the toast. Nothing of it is laid on anybody before the user's own yes. </summary>
     private void TickQuestion(IAnimPairs pairs, long now)
     {
+        TickComes(pairs, now);
         var question = pairs.Question;
         if (shown != null && (question == null || !Same(question, shown)))
             HideToast();
@@ -357,6 +430,14 @@ internal sealed partial class AnimService
             {
                 HideToast();
                 pairs.Judge(question, false, shownAdult);
+            }
+            else if (shown.Starts)
+            {
+                TickStarts(pairs, question);
+            }
+            else
+            {
+                KeepTick(pairs, question);
             }
 
             return;
@@ -407,6 +488,8 @@ internal sealed partial class AnimService
         }
 
         var (adult, may) = (looked.Adult, looked.Holds && (!looked.Adult || Config.AdultContent));
+        if (may && adult && !pairs.GrownWith(question.Pal.Identity))
+            (may, not) = (false, AnimWhy.NothingAdult);
         (looksAt.Judged, shownAdult) = (true, adult);
         if (may)
         {
@@ -417,7 +500,10 @@ internal sealed partial class AnimService
         }
 
         FileLog.Write($"animations: {question.Pal.Name}, a pair, would like to play {CalledTheirs(question.Parcel, adult)} with you{(may ? string.Empty : $", which cannot be played here now{(not.Length > 0 ? $" ({not})" : string.Empty)}")}");
-        pairs.Judge(question, may, adult, each: !Config.AdultContent);
+        var at = AtWhat(question.Pal);
+        if (may && at.Length > 0)
+            FileLog.Write($"animations: whatever you picked, this one is asked: {at}");
+        pairs.Judge(question, may, adult, each: !Config.AdultContent, busy: at.Length > 0);
     }
 
     /// <summary> The skeletons of the bodies a pair's movements were made on. Without the tab ever opened nobody asked for these yet, and without Penumbra it is the game's own. </summary>
@@ -477,20 +563,24 @@ internal sealed partial class AnimService
     /// <summary> Puts up the question; or once more, with what is in the way of the yes just now (<paramref name="not"/>), for as long as it had left. </summary>
     private void ShowToast(AnimQuestion question, string not = "")
     {
-        var toast = plugin.Toasts.Show(PairPrompts.ToPlay(ToastId, question.Pal.Name, question.Parcel.Title, shownAdult, yes => Answer(question, yes), not));
+        if (shown == null)
+            always = !question.Starts && Config.AdultContent && Pairs?.MayAlways(question) == true ? PairPrompts.Always(question.Pal.Name, shownAdult) : null;
+        var toast = asksToast = plugin.Toasts.Show(question.Starts ? PairPrompts.Starts(ToastId, question.Pal.Name, question.Parcel.Title, shownAdult, () => Answer(question, false), () => AskFromNow(question))
+            : PairPrompts.ToPlay(ToastId, question.Pal.Name, question.Parcel.Title, shownAdult, yes => Answer(question, yes), not, always));
         if (shown != null)
             toast.CreatedAt = shownAt;
         else
             askNot = string.Empty;
-        (shown, shownAt) = (question, toast.CreatedAt);
+        (shown, shownAt, loads) = (question, toast.CreatedAt, null);
     }
 
     private void HideToast()
     {
+        HideComes();
         if (shown == null)
             return;
 
-        shown = null;
+        (shown, asksToast, always) = (null, null, null);
         plugin.Toasts.Dismiss(ToastId);
     }
 
@@ -508,9 +598,10 @@ internal sealed partial class AnimService
             return;
         }
 
-        shown = null;
-        FileLog.Write($"animations: you {(yes switch { true => "said yes", false => "said no", _ => "did not answer" })} to {question.Pal.Name}");
-        pairs.Answer(question, yes);
+        var next = yes == true && always is { On: true } && Config.AdultContent;
+        FileLog.Write($"animations: you {(yes switch { true => "said yes", false when shown.Starts => "stopped it before it began, and said no", false => "said no", _ => "did not answer" })} to {question.Pal.Name}{(next ? ", and to the next ones like it" : string.Empty)}");
+        (shown, asksToast, always) = (null, null, null);
+        pairs.Answer(question, yes, next);
     }
 
     // ---- the two play ----
@@ -537,6 +628,14 @@ internal sealed partial class AnimService
             return;
 
         var (sees, adult) = (SeesDuo(), duo is { Adult: true } || coming is { Adult: true });
+        if (adult && WhyNotGrown((coming ?? duo)!.With) is { Length: > 0 } grown)
+        {
+            var over18 = (coming ?? duo)!.Tile;
+            EndDuo(AnimWhy.NothingAdult, atOnce: true);
+            sorry = (over18, grown, now);
+            return;
+        }
+
         if (duoEnds.Why(sees, dt, duo != null, adult) is { Length: > 0 } over)
         {
             var (first, tile, began) = ((coming ?? duo)!.With.First, (coming ?? duo)!.Tile, duo != null);
@@ -852,8 +951,9 @@ internal sealed partial class AnimService
         FileLog.Write(FormattableString.Invariant($"animations: {next.Called} plays with {them.Name}, a pair; {(next.Duet.AtMine ? "they are" : "you are")} drawn {Vector3.Distance(own.Place, them.Place):F2} m away, and it is {where:F2} s in") + WaitsWords(spots));
     }
 
-    /// <summary> It is over between the user and the pair, on this screen: both go back softly, or <paramref name="atOnce"/>. <paramref name="tell"/>: the pair is told; not when they said so. </summary>
-    private void EndDuo(string why, bool atOnce = false, bool tell = true)
+    /// <summary> It is over between the user and the pair, on this screen: both go back softly, or <paramref name="atOnce"/>. <paramref name="tell"/>: the pair is told; not when they said so.
+    /// <paramref name="byHand"/>: the user pressed Stop. </summary>
+    private void EndDuo(string why, bool atOnce = false, bool tell = true, bool byHand = false)
     {
         if ((coming ?? duo) is not { } was)
             return;
@@ -868,11 +968,19 @@ internal sealed partial class AnimService
             // With that the user's question is gone as well.
             if (round is { Pair.Length: > 0 })
                 round = null;
-            Pairs?.Stop();
+            Pairs?.Stop(byHand);
         }
 
+        // The pair stays who the user is with for as long as they are near.
         if (withBefore is { } before)
-            (with, picked, withBefore, look) = (before.With, before.Picked, null, true);
+        {
+            if (PalOf(with.Pair) != null)
+                picked = false;
+            else
+                (with, picked) = before;
+            (withBefore, look) = (null, true);
+        }
+
         lock (deformer.Gate)
         {
             layer.Pair.Forget();

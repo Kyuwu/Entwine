@@ -54,6 +54,12 @@ internal static partial class Shots
                 return Said();
             }
 
+            if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "outside")
+            {
+                AnimStandsOutside(root);
+                return Said();
+            }
+
             if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "choices")
             {
                 AnimChoices(Path.Combine(root, "choices"));
@@ -69,6 +75,7 @@ internal static partial class Shots
             AnimGoesOn(root);
             AnimPaced(root);
             AnimStandsOutside(root);
+            AnimCarries(root);
             AnimPeople(root);
             AnimParting(root);
             AnimNotNow(root);
@@ -104,8 +111,8 @@ internal static partial class Shots
 
     // ---- made-up people and mods ----
 
-    /// <summary> The bones a made-up body has besides the game's, against the hips: a penis, or what takes one. </summary>
-    private static ClipBody AnimBones(int model, bool gives)
+    /// <summary> The bones a made-up body has besides the game's, against the hips: a penis, or what takes one, or both. </summary>
+    private static ClipBody AnimBones(int model, bool gives, bool both = false)
     {
         var body = AnimsClipFiles.Person(0, model);
         var (names, parents, rest) = (body.Names.ToList(), body.Parents.ToList(), body.Rest.ToList());
@@ -123,7 +130,8 @@ internal static partial class Shots
             foreach (var (link, on) in new[] { ("b", "a"), ("c", "b"), ("d", "c"), ("e", "d"), ("f", "e") })
                 Add($"iv_ochinko_{link}", $"iv_ochinko_{on}", 0f, 0.025f);
         }
-        else
+
+        if (!gives || both)
         {
             Add("iv_omanko", "", -0.10f, 0.03f);
             Add("iv_kuritto", "iv_omanko", 0f, 0.02f);
@@ -187,6 +195,9 @@ internal static partial class Shots
         public const float Dt = 1f / 60f;
 
         public readonly FakeGame Game = new();
+
+        /// <summary> For how many frames names and the target circle were hidden, and in how many they were not as the shot was. </summary>
+        public int ClearFrames, ClearWrong;
         public readonly AnimService Service;
         public readonly MainWindow Main;
         public readonly Hand Hand;
@@ -305,6 +316,8 @@ internal static partial class Shots
             TickMs += System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
             TickBytes += GC.GetAllocatedBytesForCurrentThread() - bytes;
             Game.Plugin.Shots.Tick();
+            ClearWrong += Game.ShotClear.Hidden != Game.Shot.On ? 1 : 0;
+            ClearFrames += Game.ShotClear.Hidden ? 1 : 0;
 
             // While the tab is open it reads the list in every frame.
             if (Open)
@@ -1214,6 +1227,15 @@ internal static partial class Shots
         shot.Lost = true;
         scene.Run(0.1f);
         AnimCheck($"shot: a cutscene ends it, and having nobody to show ({cut}, {again}, {shot.On})", cut && again && !shot.On);
+        // Off by itself, as where the camera fails between two frames: the names and the circle are back a frame later.
+        scene.Click(AnimHug);
+        shots.Set(true, "a check");
+        var hides = scene.Game.ShotClear.Hidden;
+        shot.Lost = false;
+        shot.Set(false);
+        scene.Run(1f / 60f);
+        AnimCheck($"shot: names and the target circle are hidden for as long as it is on, in every frame of all of this ({scene.ClearFrames} frames, {scene.ClearWrong} wrong), and back once it is off by itself ({hides}, {scene.Game.ShotClear.Hidden})",
+            scene.ClearFrames > 300 && scene.ClearWrong == 0 && hides && !scene.Game.ShotClear.Hidden);
         (shot.Lost, shot.Failure) = (false, "the game was patched");
         AnimCheck("shot: where it cannot be that is said", shots.Set(true, "a check").Contains("the game was patched", StringComparison.Ordinal) && !shot.On);
     }

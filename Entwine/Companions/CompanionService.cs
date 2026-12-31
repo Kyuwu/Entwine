@@ -93,6 +93,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
         public readonly LookPlan Dress = new();
         public readonly LookPlan Shape = new();
+
+        /// <summary> Its body was made anew, and what was off it has not come off again yet. </summary>
+        public bool ClothesDue = true;
         public string CollectionProblem = string.Empty;
 
         public long CollectionAgainAt;
@@ -290,6 +293,28 @@ internal sealed unsafe partial class CompanionService : IDisposable
             return book ?? EmoteBook.Empty;
         }
     }
+
+    /// <summary> Something of its clothes was changed through Glamourer: pairs get its look as it is now, and Glamourer forgets it once it goes home. </summary>
+    public void ClothesChanged(string name)
+    {
+        foreach (var companion in summoned)
+        {
+            if (companion.Name == name)
+                companion.GlamourerApplied = true;
+        }
+    }
+
+    /// <summary> It has its look on, or gets none: what was off it comes off again. A pair's companion is none of the user's to change. </summary>
+    private void WornAnew(Summoned companion)
+    {
+        companion.ClothesDue = false;
+        if (companion.Pair == null)
+            plugin.Clothes?.LookPutOn(companion.Name, companion.ObjectIndex);
+    }
+
+    /// <summary> One of the user's own is just being made or given its look: what it wears now says nothing yet. </summary>
+    internal bool Dressing(string name)
+        => summoned.Exists(companion => companion.Pair == null && companion.Name == name && (companion.ClothesDue || companion.Dress.Busy || companion.Redrawing || companion.LookChanged));
 
     /// <summary> Has something done on the game's main thread, in the next tick. </summary>
     public void Ask(Action what)
@@ -761,6 +786,10 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
             if (there)
                 StepLook(companion, chara, local.ObjectIndex, tick);
+
+            // One whose look is left alone is given none: its clothes are looked at once its body is there for a moment.
+            if (there && companion.ClothesDue && !companion.Dress.Busy && tick - companion.DrawnAt > 500)
+                WornAnew(companion);
 
             if (there && !companion.InScene && tick >= companion.SceneRetryAt)
                 JoinScene(companion, chara);
@@ -1535,6 +1564,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 var worn = FileDress(companion, out var applied) ?? Looks.Dress(companion.Config, companion.ObjectIndex, userIndex, companion.Dress.Fresh, out applied);
                 companion.GlamourerApplied |= applied;
                 companion.Dress.Report(worn, tick);
+                if (worn.Outcome == LookOutcome.Done)
+                    WornAnew(companion);
                 Told(companion, "what it wears", companion.Dress, worn);
                 break;
 

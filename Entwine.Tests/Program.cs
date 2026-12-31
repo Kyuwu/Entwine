@@ -176,6 +176,15 @@ if (args is ["anims-library", var libraryTo, ..])
 
 if (args is ["anims-thrust", var thrustTo, ..])
     return EnteringTests.AnimsThrust(thrustTo, args[2..]);
+if (args is ["anims-walk", "saved", var savedTo, ..])
+    return EnteringTests.AnimsWalkSaved(savedTo, args[3..]);
+if (args is ["anims-walk", "look", var walkPicture])
+    return AnimsPlayTests.WalkLook(walkPicture);
+if (args is ["anims-walk", "clips"])
+    return AnimsPlayTests.WalkClips();
+if (args is ["anims-walk", var walkTo, ..])
+    return AnimsWalk.Run(walkTo, args[2..]);
+
 if (args is ["anims-solo", var soloTo, ..])
     return AnimsSolo.Run(soloTo, args[2..]);
 
@@ -187,6 +196,12 @@ if (args is ["anims-makes", "for", var forOf])
 
 if (args is ["anims-makes", "send", var sendTo])
     return AnimsMakes.Send(sendTo);
+
+if (args is ["anims-makes", "longs", var longsTo, var longsOf])
+    return AnimsMakes.Longs(longsTo, longsOf);
+
+if (args is ["anims-makes", "room", var roomTo, ..])
+    return AnimsMakes.Room(roomTo, args.Length > 3 ? args[3] : string.Empty);
 
 if (args is ["anims-makes", var makesTo])
     return AnimsMakes.Run(makesTo);
@@ -336,6 +351,7 @@ if (args.Contains("only"))
         case "cummouth": CumMouthTests.Run(only); break;
         case "cumthin": CumThinTests.Run(only); break;
         case "cumwire": CumWireTests.Run(only); break;
+        case "cumheld": CumHeldTests.Run(only); break;
         case "squirt": CumSquirtTests.Run(only); break;
         case "cumskeleton": CumSkeletonTests.Run(only); break;
         case "wiring": WiringTests.Run(only); break;
@@ -346,6 +362,7 @@ if (args.Contains("only"))
         case "finish": FinishTests.Run(only); break;
         case "outside": EnteringTests.RunOutside(only); break;
         case "standsout": AnimsPlayTests.RunStandsOut(only); AnimsPairTests.RunGoesFrom(only); break;
+        case "animstarts": AnimsPairTests.RunByItself(only); break;
         case "companions": CompanionTests.Run(only); break;
         case "paircompanions": PairCompanionTests.Run(only); break;
         case "companioncommands": CompanionCommandTests.Run(only); break;

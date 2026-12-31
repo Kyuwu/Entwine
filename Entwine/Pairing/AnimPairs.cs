@@ -9,8 +9,8 @@ namespace Entwine.Pairing;
 internal readonly record struct AnimPal(string Identity, string Name, int ObjectIndex, ulong GameObjectId);
 
 /// <summary> An animation a pair would like to play with the user, fetched and read. A new object for each question.
-/// "Show": ask the user now; before that it waits for Judge. "Apart" is how the two would be set apart as it begins. </summary>
-internal sealed record AnimQuestion(AnimPal Pal, ushort Number, AnimParcel Parcel, bool Show, LineUpOffset Apart = default);
+/// "Show": ask the user now, or with "Starts" only say that it begins by itself; before that it waits for Judge. "Apart" is how the two would be set apart as it begins. </summary>
+internal sealed record AnimQuestion(AnimPal Pal, ushort Number, AnimParcel Parcel, bool Show, LineUpOffset Apart = default, bool Starts = false);
 
 /// <summary> What the user and a pair play. Another "Number" is another animation; the same one with another "Mine" has its parts swapped and goes on.
 /// "Mine" is the user's movement, 0 or 1. "AtMine": it is played where the user stands, for as long as a yes lasts. </summary>
@@ -82,6 +82,19 @@ internal readonly record struct AnimBeat(long At, double Clock, float Speed)
         => MathF.Max(0.5f * Speed, Speed + Catch(clock, now, round, back ? Math.Clamp(Speed, CatchUp, 1f) : CatchUp));
 }
 
+/// <summary> How far an animation is on its way to a pair or from one, in bytes: nothing of nothing when none is. </summary>
+internal readonly record struct AnimWay(int Done, int All)
+{
+    public float Share => All > 0 ? Math.Clamp((float)Done / All, 0f, 1f) : 0f;
+
+    /// <summary> The same in whole kilobytes, and in words. </summary>
+    public (int Done, int All) Kilobytes => ((Done + 1023) / 1024, (All + 1023) / 1024);
+    public string Words => $"{Kilobytes.Done} of {Kilobytes.All} KB";
+}
+
+/// <summary> One that comes from a pair: whose it is, its number, and how much of it is here. How large it is, is only known to a box. </summary>
+internal readonly record struct AnimComes(AnimPal Pal, ushort Number, AnimWay Way);
+
 /// <summary> Playing an animation with a pair, as the Animations tab needs it: the seam between the mailbox and what is laid on the bodies.
 /// On the game's main thread. Of a pair only what AnimParcel.Read lets through is believed. </summary>
 internal interface IAnimPairs
@@ -97,8 +110,15 @@ internal interface IAnimPairs
     /// False, with nothing sent, when there is a WhyNot. "apart" is how the two are set apart as it begins, on both screens. </summary>
     bool Ask(in AnimPal pal, AnimParcel parcel, in LineUpOffset apart = default);
 
+    /// <summary> Their Entwine plays a long one too, which takes more boxes than the usual three (<see cref="AnimParcel.UsualBoxes"/>). </summary>
+    bool TakesLong(string identity) => true;
+
     /// <summary> A question of the user's is out and not answered yet. </summary>
     bool Asking { get; }
+
+    /// <summary> How much of the user's question is in the boxes, until all of it is; and of what a pair asks, until it is here. </summary>
+    AnimWay Sending => default;
+    AnimComes? Receiving => null;
 
     /// <summary> Takes that question back; what plays goes on. </summary>
     void TakeBack();
@@ -107,11 +127,29 @@ internal interface IAnimPairs
     AnimQuestion? Question { get; }
 
     /// <summary> Says whether this Entwine would play what a pair asks, and whether it is for adults by its own rules. Without a yes that covers it, the user is asked.
-    /// A later no takes the question away. "each": ask for every single one, as with adult content off. </summary>
-    void Judge(AnimQuestion question, bool may, bool adult, bool each = false);
+    /// A later no takes the question away. "each": ask for every single one, as with adult content off. "busy": the user is at something else, so it does not begin by itself. </summary>
+    void Judge(AnimQuestion question, bool may, bool adult, bool each = false, bool busy = false);
 
-    /// <summary> The user's own answer; null when the question ran out. For one that is no longer asked it does nothing. </summary>
-    void Answer(AnimQuestion question, bool? yes);
+    /// <summary> The user's own answer; null when the question ran out. For one that is no longer asked it does nothing. "always": with a yes, the next ones of its kind need not be asked. A no to one
+    /// that begins by itself stops it, and has the pair ask again. </summary>
+    void Answer(AnimQuestion question, bool? yes, bool always = false);
+
+    /// <summary> How long until the one that begins by itself does, in seconds. </summary>
+    float StartsIn => 0f;
+
+    /// <summary> One that was to begin by itself is asked like any other. "fromNow": and so are the next ones, the user's yes for good is taken back. </summary>
+    void AskFirst(AnimQuestion question, bool fromNow = false)
+    {
+    }
+
+    /// <summary> With a yes to this one the user may say yes to the next ones of its kind as well. Not where they did already, nor where it would change nothing. </summary>
+    bool MayAlways(AnimQuestion question) => false;
+
+    /// <summary> What is for adults may be played with this pair, as far as the user picked (<see cref="PairClose"/>). </summary>
+    bool GrownWith(string identity) => true;
+
+    /// <summary> What plays began by the user's yes for good, and that yes is for everyday ones only: the pair may not make one for adults of it with Adjust. </summary>
+    bool EverydayOnly => false;
 
     /// <summary> What the two play from now on; null for nothing, and then it is over: both go back. </summary>
     AnimDuet? Duet { get; }
@@ -143,8 +181,9 @@ internal interface IAnimPairs
     /// <summary> The user set the two apart another way, and it is so on both screens from then on. </summary>
     void SetApart(in LineUpOffset apart, in LineUpOffset host = default);
 
-    /// <summary> The user's side is over, whatever the reason: the question, what plays, and the yes with it. </summary>
-    void Stop();
+    /// <summary> The user's side is over, whatever the reason: the question, what plays, and the yes with it.
+    /// "byHand": they pressed Stop. Soon after one of the pair's began that has the pair ask again; at any other time nothing of theirs begins by itself for a while. </summary>
+    void Stop(bool byHand = false);
 
     /// <summary> What ended since the last call without the user having ended it, once. </summary>
     bool TakeEnding(out AnimPal pal, out AnimEnding why);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using Entwine.Cum;
 using Entwine.Deform;
+using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
@@ -369,7 +370,14 @@ internal sealed class CumTestWorld : ICumWorld, IDisposable
             : new CumBody(b.Key, b.ToWorld(Vector3.Zero), 1.3f * b.Scale, b.Scale);
     }
 
-    public bool Takes(int body, ulong shooter) => All[body].Takes && All[body].Skin != null;
+    public bool Takes(int body, ulong shooter) => All[body].Takes && All[body].Skin != null && UpTo(body, shooter) > PairCum.Nowhere;
+
+    /// <summary> How far one's cum may go on another, by the two keys (whose body, whose cum); anywhere for two not in here. </summary>
+    public readonly Dictionary<(ulong Body, ulong Shooter), PairCum> Rules = new();
+
+    public PairCum UpTo(int body, ulong shooter) => Rules.TryGetValue((All[body].Key, shooter), out var upTo) ? upTo : PairCum.Anywhere;
+
+    public bool OnFace(int body, int point) => All[body].Skin is { } skin && point >= 0 && point < skin.Count && skin.MainBone(point) is >= 0 and var bone && TouchSkin.OfHead(skin.Bones[bone]);
 
     public bool BeginSkin(int body)
     {
@@ -422,7 +430,7 @@ internal sealed class CumTestWorld : ICumWorld, IDisposable
     public int Nearest(int body, Vector3 at, float within, Vector3 facing) => All[body].Skin?.Nearest(at, within, facing) ?? -1;
 
     public int NearestFor(int body, Vector3 at, float within, Vector3 facing, ulong shooter)
-        => All[body] is { Skin: { } skin } b ? skin.Nearest(at, within, facing, b.NoCum, Marks(b, shooter)) : -1;
+        => All[body] is { Skin: { } skin } b && skin.Nearest(at, within, facing, b.NoCum, Marks(b, shooter)) is >= 0 and var point && !Excluded(body, point, shooter) ? point : -1;
 
     public int Toward(int body, int point, Vector3 target) => All[body].Skin?.Toward(point, target) ?? point;
 
@@ -433,7 +441,7 @@ internal sealed class CumTestWorld : ICumWorld, IDisposable
         => All[body].Skin is { } skin && point >= 0 && point < skin.Count && skin.Around.Length == skin.Count * WholeSkin.AroundEach ? skin.Around[point * WholeSkin.AroundEach] : -1;
 
     public bool Excluded(int body, int point, ulong shooter)
-        => All[body].NoCum is { } no && point >= 0 && point < no.Length && (no[point] & Marks(All[body], shooter)) != 0;
+        => (All[body].NoCum is { } no && point >= 0 && point < no.Length && (no[point] & Marks(All[body], shooter)) != 0) || (UpTo(body, shooter) < PairCum.Anywhere && OnFace(body, point));
 
     public int SkinVersion(int body) => All[body].Version;
 

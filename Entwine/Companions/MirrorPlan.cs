@@ -6,7 +6,7 @@ namespace Entwine.Companions;
 
 /// <summary> One of the user's pairs whose character is in sight right now, with what their plugin says about their companions. </summary>
 internal sealed record OwnerInSight(string Identity, string Name, int ObjectIndex, ulong GameObjectId, float Distance, bool Synced, string? Companions, string? Setup,
-    Pairs.Trust Trust = Pairs.Trust.Pair);
+    Pairs.Trust Trust = Pairs.Trust.Pair, Pairing.PairClose Close = Pairing.PairClose.All);
 
 /// <summary> Whether a pair's companion shows on the user's screen. </summary>
 internal enum MirrorStatus
@@ -21,7 +21,8 @@ internal enum MirrorStatus
 }
 
 /// <summary> A pair's companion that is to be on the user's screen, and everything it takes to put it there. </summary>
-internal sealed record MirrorWish(string Key, string Owner, string OwnerName, string Original, string Shown, int OwnerIndex, ulong OwnerId, SharedCompanion State, bool Modded, string Scene, Pairs.Trust Trust = Pairs.Trust.Pair);
+internal sealed record MirrorWish(string Key, string Owner, string OwnerName, string Original, string Shown, int OwnerIndex, ulong OwnerId, SharedCompanion State, bool Modded, string Scene, Pairs.Trust Trust = Pairs.Trust.Pair,
+    Pairing.PairClose Close = Pairing.PairClose.All);
 
 /// <summary> How a pair's companion moves on the user's screen: by the same steering as on its owner's, with its owner's character here as the one it follows. </summary>
 internal static class MirrorMotion
@@ -186,7 +187,7 @@ internal sealed class MirrorPlan
 
             shown++;
             plan.Wishes.Add(new MirrorWish(key, owner.Identity, owner.Name, companion.Name, name, owner.ObjectIndex, owner.GameObjectId, companion, modded,
-                MirrorSetup.With(scene(owner.Setup), companion.Pins), owner.Trust));
+                MirrorSetup.With(scene(owner.Setup), companion.Pins), owner.Trust, owner.Close));
             plan.Rows.Add(new MirrorRow(key, owner.Identity, owner.Name, companion.Name, MirrorStatus.Shown, string.Empty, modded));
         }
 

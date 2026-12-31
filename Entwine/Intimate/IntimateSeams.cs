@@ -86,6 +86,13 @@ internal interface IShotView
     bool Inside => false;
 }
 
+/// <summary> Whoever takes the names and the target circle out of a good shot (Interop.ShotClear). </summary>
+internal interface IShotClear
+{
+    /// <summary> Once a frame: none of them now, or as the user has them. </summary>
+    void Keep(bool clear);
+}
+
 /// <summary> Whoever keeps the user's own character from walking off by a key (Interop.MoveLock). </summary>
 internal interface IStayPut
 {

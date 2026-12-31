@@ -324,6 +324,9 @@ internal sealed partial class HandState
     /// <summary> Unit direction of the forearm, elbow to wrist, in the world. </summary>
     public Vector3 ForearmWorld;
 
+    /// <summary> Where the arm or leg begins and bends, in the world, as the animation has it. </summary>
+    public Vector3 UpperWorld, LowerWorld;
+
     /// <summary> Wrist to the middle finger's base, in world metres: the hand's size. </summary>
     public float PalmLength;
 
@@ -766,8 +769,14 @@ internal sealed partial class Member
     /// <summary> A pair made without a question (<see cref="Pairing.Strangers"/>): none where the user links with pairs only. </summary>
     public bool Light;
 
-    /// <summary> And one whose hands go only where anybody's may (<see cref="ClosenessRules.ForStrangers"/>). </summary>
+    /// <summary> One whose hands go only where anybody's may (<see cref="ClosenessRules.ForStrangers"/>): such a pair, or one the user lets no closer. </summary>
     public bool Stranger;
+
+    /// <summary> Somebody the user lets nowhere near: nothing links the two, either way. </summary>
+    public bool Apart;
+
+    /// <summary> How far this one's cum may go on the user, as the user picked it for them; and how far the user's may go on this body, as its player picked. </summary>
+    public Pairing.PairCum CumOnUser = Pairing.PairCum.Anywhere, CumFromUser = Pairing.PairCum.Anywhere;
 
     /// <summary> In the user's party, a light pair or not. </summary>
     public bool InParty;
@@ -1216,7 +1225,7 @@ internal sealed partial class LinkEngine
             return true;
 
         var other = a.IsLocal ? b : a;
-        return LinkWith switch
+        return !other.Apart && LinkWith switch
         {
             LinkWith.PairsOnly => other.Kin == Kin.Pair && !other.Light,
             LinkWith.PairsAndParty => other.Kin == Kin.Party || other.Kin == Kin.Pair && (!other.Light || other.InParty),
@@ -3061,6 +3070,7 @@ internal sealed partial class LinkEngine
         foot.FingersModel = Vector3.Transform(forward, turned);
         foot.PalmWorld = editor.DirectionToWorld(foot.PalmModel);
         foot.ForearmWorld = editor.DirectionToWorld(Vector3.Normalize(foot.RestEnd.Pos - foot.RestLower.Pos));
+        (foot.UpperWorld, foot.LowerWorld) = (editor.ToWorld(foot.RestUpper.Pos), editor.ToWorld(foot.RestLower.Pos));
         foot.PalmLength = length * editor.WorldPerModel;
         foot.HasPalm = true;
 
@@ -3107,6 +3117,7 @@ internal sealed partial class LinkEngine
         hand.FingersModel = fingers;
         hand.PalmWorld = editor.DirectionToWorld(hand.PalmModel);
         hand.ForearmWorld = editor.DirectionToWorld(Vector3.Normalize(wrist - hand.RestLower.Pos));
+        (hand.UpperWorld, hand.LowerWorld) = (editor.ToWorld(hand.RestUpper.Pos), editor.ToWorld(hand.RestLower.Pos));
         hand.PalmLength = toFingers.Length() * editor.WorldPerModel;
         hand.HasPalm = true;
 

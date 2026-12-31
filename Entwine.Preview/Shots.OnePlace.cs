@@ -41,19 +41,19 @@ internal static partial class Shots
         static string Said(string[] names) => string.Join(", ", names);
 
         var usual = List();
-        check($"nothing chosen: the settings list their own five pages and About ({Said(usual)})", usual.SequenceEqual(["General", "Pairs", "Keys", "Toys", "Help and fixes", "About"]));
+        check($"nothing chosen: the settings list their own four pages and About ({Said(usual)})", usual.SequenceEqual(["General", "Keys", "Toys", "Help and fixes", "About"]));
 
         Switch(MainItem.Touch, false);
         var (without, row) = (List(), Tabs());
         check($"Touch switched off as a tab: it leaves the row ({Said(row)}) and is a page of the settings, after their own and before About ({Said(without)})",
-            !row.Contains("Touch") && without.SequenceEqual(["General", "Pairs", "Keys", "Toys", "Help and fixes", "Touch", "About"]));
+            !row.Contains("Touch") && without.SequenceEqual(["General", "Keys", "Toys", "Help and fixes", "Touch", "About"]));
 
         settings.ShowTab(MainItem.Touch);
-        PartsEditor.TouchTilesSeen = [];
+        Ui.TopicTilesSeen = [];
         RowsOf(settings, new Vector2(800, 1200));
-        var tiles = PartsEditor.TouchTilesSeen.Select(tile => tile.Name).Distinct().ToArray();
-        PartsEditor.TouchTilesSeen = null;
-        check($"...and opened there it shows the Touch card ({Said(tiles)})", tiles.Contains(PartsEditor.StayTile) && tiles.Contains(PartsEditor.LeanTile) && (MainItem?)tabOpenOf.GetValue(settings) == MainItem.Touch);
+        var tiles = Ui.TopicTilesSeen.Select(tile => tile.Name).Distinct().ToArray();
+        Ui.TopicTilesSeen = null;
+        check($"...and opened there it shows the tiles of Touch ({Said(tiles)})", tiles.Contains(PartsEditor.StayTile) && tiles.Contains(TopicPages.Name(Topic.TouchClicks)) && tiles.Contains(TopicPages.Name(Topic.TouchPlaces)) && (MainItem?)tabOpenOf.GetValue(settings) == MainItem.Touch);
         Shoot("settings-tab-touch", settings, new Vector2(800, 900));
 
         Switch(MainItem.Touch, true);
@@ -74,7 +74,7 @@ internal static partial class Shots
         settings.Show();
         var first = List();
         check($"the settings opened with nothing asked for: on the first page listed, not on one that is a tab now ({pageOf.GetValue(settings)}; {Said(first)})",
-            (SettingsWindow.Page)pageOf.GetValue(settings)! == SettingsWindow.Page.Pairs && !first.Contains("General") && first[0] == "Pairs");
+            (SettingsWindow.Page)pageOf.GetValue(settings)! == SettingsWindow.Page.Toys && !first.Contains("General") && first[0] == "Toys");
 
         game.Config.MainShown = MainMenu.All.ToDictionary(entry => entry.Item.ToString(), _ => true);
         settings.Show();

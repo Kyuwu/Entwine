@@ -19,7 +19,13 @@ internal sealed class AnimParcel
     private const int Head = 6;
 
     /// <summary> It lies in so many boxes at the most, each with this much room behind the lock (PairCrypto: a version, 12 bytes of nonce and 16 of tag, in 4096). </summary>
-    public const int MostBoxes = 3, BoxBytes = LookBox.MostBytes - 29, MostBytes = MostBoxes * BoxBytes;
+    public const int MostBoxes = 12, BoxBytes = LookBox.MostBytes - 29, MostBytes = MostBoxes * BoxBytes;
+
+    /// <summary> Nearly all go into this many. Only what does not takes more, and only for a pair whose Entwine knows of that (<see cref="ToolsWire.Knows.Longs"/>). </summary>
+    public const int UsualBoxes = 3, UsualBytes = UsualBoxes * BoxBytes;
+
+    /// <summary> Which of the addresses its box lies at (<see cref="PairCrypto.AnimAddress"/>): those of a solo come after the usual three, and the rest after those. </summary>
+    public static int Slot(int box) => box < UsualBoxes ? box : LoneParcel.MostBoxes + box;
 
     /// <summary> Letters of a title, and the furthest two stand apart, in metres. </summary>
     public const int MostTitle = 60;

@@ -8,7 +8,7 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary> The Body tab: what a character does for adults (one role over its parts), and below it Fine-tune for the parts one by one. </summary>
+/// <summary> What a character does for adults (one role over its parts), and its parts one by one for the page My parts. </summary>
 internal sealed partial class PartsEditor
 {
     private static readonly string[] RoleLabels = ["Just touch", "Giver", "Receiver", "Both"];
@@ -47,7 +47,7 @@ internal sealed partial class PartsEditor
     /// <summary> The pick on the first question, before Done; null while nothing is picked by hand. </summary>
     private PlayRole? rolePick;
 
-    private bool fineTune, addingPart;
+    private bool addingPart;
 
     /// <summary> "Really reset?" was asked at this time; 0 when not. </summary>
     private long resetAsked;
@@ -63,7 +63,7 @@ internal sealed partial class PartsEditor
     private readonly List<string> missing = new(), missingLast = new();
     private string missingWords = string.Empty;
     private readonly Dictionary<(PlayRole, BodyHas, int), string> roleLines = new();
-    private (object? A, object? B, bool Inside, bool Mine, string Words) rightNow = (null, null, false, true, "Nothing in or out.");
+    private (object? A, object? B, bool Inside, bool Mine, string Words) rightNow = (null, null, false, true, NothingIn);
 
     /// <summary> What a character's body has for adults, read now; unknown while it is not here. Call with the scene's lock held. </summary>
     internal BodyHas BodyFor(string name)
@@ -83,7 +83,7 @@ internal sealed partial class PartsEditor
     private BodyHas BodyOf(SceneMember? member, HashSet<string>? has)
     {
         if (has == null)
-            return BodyHas.Unknown;
+            return BodyHas.Unknown with { NoAdult = member?.Runtime.NoAdult ?? lookedSmall };
         bool? hidden = member?.Runtime.Surface is { } surface ? surface.ShaftHidden : null;
         return BodyHas.From(has, hidden, member != null ? member.Runtime.NoAdult : lookedSmall);
     }
@@ -91,7 +91,9 @@ internal sealed partial class PartsEditor
     /// <summary> What stands in place of anything for adults on a body that takes no part in it. </summary>
     internal const string TakesNoPart = "This body takes no part in anything for adults.";
 
-    /// <summary> The card at the top of Body with adult content on: the first question, or the role with what goes with it, and Fine-tune. </summary>
+    private const string RoleTitle = "What I do";
+
+    /// <summary> The card at the top of Body with adult content on: the first question, or the role with two lines under it that keep their place. </summary>
     private void DrawRoleCard(CharacterSetup setup, SceneMember? member, HashSet<string>? has, BodyHas body, bool mine, string name)
     {
         var seen = Seen;
@@ -101,14 +103,13 @@ internal sealed partial class PartsEditor
             return;
         }
 
-        var title = mine ? "What I do" : touchWords.Get(100, name, string.Empty, static (a, _) => $"What {a} does");
+        var title = mine ? RoleTitle : touchWords.Get(100, name, string.Empty, static (a, _) => $"What {a} does");
         if (body.NoAdult)
         {
-            Ui.CardTitle(FontAwesomeIcon.PuzzlePiece, title);
+            Ui.CardTitle(FontAwesomeIcon.UserTag, title);
             Ui.Wrapped(TakesNoPart);
             if (seen != null)
                 seen.NoAdultLine = true;
-            DrawFineTune(setup, member, has, body, mine, name, adult: false);
             Ui.EndCard();
             return;
         }
@@ -122,9 +123,25 @@ internal sealed partial class PartsEditor
 
         if (seen != null)
             seen.RoleCard = true;
-        Ui.CardTitle(FontAwesomeIcon.PuzzlePiece, title, mine
+        Ui.CardTitle(FontAwesomeIcon.UserTag, title, mine
             ? "Picks which of your parts take part. Your pairs see it."
             : Config.IsCompanion(name) ? "Picks which of its parts take part. Only on your screen: your pairs' copy of it takes no part." : "Picks which of its parts take part, on your screen only.");
+
+        if (!mine)
+            Search.Named(RoleTitle, title: true);
+
+        // What goes on right now, at the end of the title's line.
+        var words = member != null && has == null ? "Not here right now" : RightNow(member, mine);
+        ImGui.SameLine(0f, 14f * S);
+        var shown = Ui.Fit(words, ImGui.GetContentRegionMax().X - ImGui.GetCursorPosX());
+        ImGui.SetCursorPosX(ImGui.GetContentRegionMax().X - ImGui.CalcTextSize(shown).X);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(ReferenceEquals(words, NothingIn) || has == null ? Theme.Faint : Theme.Blend(0.5f), shown);
+        if (!ReferenceEquals(shown, words) && ImGui.IsItemHovered())
+            Ui.Tooltip(words);
+        if (seen != null)
+            seen.RightNow = words;
+
         if (mine && setup.RoleGuessed && body.Read)
             DrawGuessedLine(setup, body);
 
@@ -138,33 +155,24 @@ internal sealed partial class PartsEditor
             role = RoleValues[picked];
         }
 
-        // The body mod decides which penis shows. One with both always gives with the hard one: the soft one goes in nowhere.
-        if (body.BothPenises && PartTemplates.SoftPenis(setup))
-        {
-            PartTemplates.SetSoftPenis(setup, false);
-            Config.Save();
-        }
-
+        // Always as high as two lines, so nothing under them moves: what the role means for this body, or what keeps it from working.
         var line = RoleLine(role, body, setup, mine);
-        Ui.Wrapped(line);
         if (seen != null)
             seen.RoleLine = line;
-        if (member != null && has == null)
-            Ui.Wrapped("Not here right now, so its body can't be checked.", Theme.Faint);
-
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Faint, "Right now:");
-        ImGui.SameLine(0f, 6f * S);
-        var words = RightNow(member, mine);
-        Ui.Wrapped(words, words == "Nothing in or out." ? Theme.Muted : Theme.Blend(0.5f));
-        if (seen != null)
-            seen.RightNow = words;
-
-        DrawWarnings(setup, body, role, mine);
-        Ui.RowLine();
-        DrawFineTune(setup, member, has, body, mine, name, adult: true);
+        GatherWarnings(setup, body, role, mine);
+        var top = ImGui.GetCursorPosY();
+        Ui.Wrapped(warnings.Count > 0 ? warnings[0] : line, warnings.Count > 0 ? Theme.Warn : Theme.Text);
+        if (warnings.Count > 1 && ImGui.IsItemHovered())
+            Ui.Tooltip(string.Join("\n", warnings));
+        ImGui.SetCursorPosY(top + ImGui.GetTextLineHeight() * 2f);
+        ImGui.Dummy(Vector2.Zero);
         Ui.EndCard();
     }
+
+    private readonly List<string> warnings = new();
+
+    /// <summary> What the line for what goes on says while nothing does. </summary>
+    private const string NothingIn = "Nothing in or out.";
 
     /// <summary> The first time adult content is on: one question with a pick from the body, and Done. </summary>
     private void DrawFirstAsk(CharacterSetup setup, BodyHas body)
@@ -177,8 +185,8 @@ internal sealed partial class PartsEditor
             seen.Guess = guess is { } g ? $"Picked for your body: {PlayRoles.Name(g.Role)} ({g.Because})." : string.Empty;
         }
 
-        Ui.CardTitle(FontAwesomeIcon.PuzzlePiece, "What do you do?");
-        Ui.Wrapped("You can change this any time on Body.", Theme.Faint);
+        Ui.CardTitle(FontAwesomeIcon.UserTag, "What do you do?");
+        Ui.Wrapped("You can change this any time, here on Body.", Theme.Faint);
         var at = pick is { } p ? Array.IndexOf(RoleValues, p) : -1;
         var picked = Ui.RoleBar("first-role", at, RoleLabels, RoleIcons);
         if (picked != at && picked >= 0)
@@ -209,10 +217,6 @@ internal sealed partial class PartsEditor
         }
 
         ImGui.EndDisabled();
-
-        // Right after Reset everything the question is back: Undo stays here for its few seconds.
-        if (undoSetup != null && undoFor == setup.Name && Environment.TickCount64 < undoUntil)
-            DrawReset(setup);
     }
 
     /// <summary> Shown once after the update that added roles: the role we picked from the old setup, with a Keep button.
@@ -273,24 +277,20 @@ internal sealed partial class PartsEditor
         return gives == takes ? null : gives ? PlayRole.Give : PlayRole.Receive;
     }
 
-    /// <summary> One grey line for each thing that keeps the role from working, only when it is true. </summary>
-    private void DrawWarnings(CharacterSetup setup, BodyHas body, PlayRole role, bool mine)
+    /// <summary> What keeps the role from working, first what there is something to do about; only what is true. </summary>
+    private void GatherWarnings(CharacterSetup setup, BodyHas body, PlayRole role, bool mine)
     {
+        warnings.Clear();
         var penisOn = PartTemplates.IsWanted(setup, PartTemplates.Plug) && !PartTemplates.SoftPenis(setup);
         if (PlayRoles.Gives(role) && body.PenisHidden && penisOn)
-            Warn(mine ? "Your penis isn't showing on your body. Show it with your body mod and it works." : "Its penis isn't showing on its body. Show it with the body mod and it works.");
-        if (body.Read && !body.HardPenis && !body.PenisHidden && !body.SoftPenis && !body.Vagina && !body.Anus)
-            Warn(mine ? "Your body mod has no penis, vagina or anus. Hands, hugs, mouth and tongue still work." : "Its body mod has no penis, vagina or anus. Hands, hugs, mouth and tongue still work.");
+            warnings.Add(mine ? "Your penis isn't showing on your body. Show it with your body mod and it works." : "Its penis isn't showing on its body. Show it with the body mod and it works.");
         if (role == PlayRole.Give && !PlayRoles.CanGive(body, setup))
-            Warn("Nothing to give with. Add a part from a mod under Fine-tune.");
+            warnings.Add("Nothing to give with. Add a part from a mod, under My parts.");
         if (role == PlayRole.Receive && !PlayRoles.CanReceive(body, setup))
-            Warn(mine ? "Nothing to take in. Switch on Penis in my mouth under Fine-tune, or add a part from a mod." : "Nothing to take in. Switch on Penis in the mouth under Fine-tune, or add a part from a mod.");
-    }
-
-    private void Warn(string words)
-    {
-        Ui.Wrapped(words, Theme.Warn);
-        Seen?.Warnings.Add(words);
+            warnings.Add(mine ? "Nothing to take in. Switch on Penis in my mouth, under Mouth, or add a part from a mod." : "Nothing to take in. Switch on Penis in the mouth, under Mouth, or add a part from a mod.");
+        if (body.Read && !body.HardPenis && !body.PenisHidden && !body.SoftPenis && !body.Vagina && !body.Anus)
+            warnings.Add(mine ? "Your body mod has no penis, vagina or anus. Hands, hugs, mouth and tongue still work." : "Its body mod has no penis, vagina or anus. Hands, hugs, mouth and tongue still work.");
+        Seen?.Warnings.AddRange(warnings);
     }
 
     /// <summary> The role's line for this body, worked out once for each role, body and set of parts switched on. </summary>
@@ -364,116 +364,33 @@ internal sealed partial class PartsEditor
             SocketState { Occupant: { } plug } socket => mine
                 ? $"{ToolsView.FirstName(plug.Owner.Label)} is in your {Words.NameOf(socket.Setup).ToLowerInvariant()}."
                 : $"{ToolsView.FirstName(plug.Owner.Label)} is in {Words.SocketLabel(socket)}.",
-            _ => "Nothing in or out.",
+            _ => NothingIn,
         };
         rightNow = (a, b, inside, mine, words);
         return words;
     }
 
-    /// <summary> A line that folds what follows open and shut, like More but with its own name: the arrow points down while shut and up while open, as on every fold. </summary>
-    private static bool Fold(string id, string label, ref bool open)
+    /// <summary> What the last thing done with parts came to, and the way to Both when the role leaves the new one out. </summary>
+    private void DrawPartMessage(CharacterSetup setup)
     {
-        if (Search.Opens())
-            open = true;
-        ImGui.PushID(id);
-        var min = ImGui.GetCursorScreenPos();
-        var width = ImGui.GetContentRegionAvail().X;
-        var height = ImGui.GetFrameHeight();
-        if (ImGui.InvisibleButton("##fold", new Vector2(MathF.Max(width, 1f), height)))
-            open = !open;
-        Search.Named(label);
-        var hovered = ImGui.IsItemHovered();
-        var shown = open || Ui.AllMoreOpen;
-        var list = ImGui.GetWindowDrawList();
-        var middle = min.Y + height * 0.5f;
-        var colour = Theme.U32(hovered ? Theme.Text : Theme.Muted);
-        Ui.IconAt(list, shown ? FontAwesomeIcon.ChevronUp : FontAwesomeIcon.ChevronDown, new Vector2(min.X + 7f * S, middle), colour);
-        var size = ImGui.CalcTextSize(label);
-        list.AddText(new Vector2(min.X + 20f * S, middle - size.Y * 0.5f), colour, label);
-        ImGui.PopID();
-        return shown;
-    }
-
-    /// <summary> With adult content off: Fine-tune on its own card at the end, for the hands. </summary>
-    private void DrawFineTuneCard(CharacterSetup setup, SceneMember? member, HashSet<string>? has, bool mine, string name)
-    {
-        if (!Ui.BeginCard("fine-tune"))
-        {
-            Ui.EndCard();
-            return;
-        }
-
-        DrawFineTune(setup, member, has, BodyOf(member, has), mine, name, adult: false);
-        Ui.EndCard();
-    }
-
-    /// <summary> Fine-tune, closed as it comes: the parts one by one, grouped by what they do, a way to add one from a mod, and Reset everything. </summary>
-    private void DrawFineTune(CharacterSetup setup, SceneMember? member, HashSet<string>? has, BodyHas body, bool mine, string name, bool adult)
-    {
-        if (!Fold("fine-tune", "Fine-tune", ref fineTune))
+        if (message.Length == 0)
             return;
 
-        var seen = Seen;
-        if (seen != null)
-            seen.FineTune = true;
+        Ui.Wrapped(message, messageBad ? Theme.Bad : offerBoth ? Theme.Warn : Theme.Good);
+        if (Seen is { } seen)
+            seen.Message = message;
+        if (!offerBoth || PlayRoles.Effective(setup.Role) == PlayRole.Both)
+            return;
 
-        missing.Clear();
-        var role = PlayRoles.Effective(setup.Role);
-        if (adult)
+        const string both = "Switch to Both";
+        if (Ui.Button(both, FontAwesomeIcon.SyncAlt, tooltip: "You are Giver and Receiver at once, so the part you added works."))
         {
-            GatherGiving(setup, has, body);
-            DrawGroup(setup, member, has != null, "As giver", PlayRoles.Gives(role) ? null : OffLine(role, giving: true, mine));
-            GatherReceiving(setup, has, mine);
-            DrawGroup(setup, member, has != null, "As receiver", PlayRoles.Receives(role) ? null : OffLine(role, giving: false, mine));
+            PartTemplates.SetRole(setup, PlayRole.Both);
+            Say("Switched to Both.", bad: false);
+            Config.Save();
         }
 
-        GatherHands(setup, has);
-        DrawGroup(setup, member, has != null, "Hands", null);
-
-        if (missing.Count > 0)
-        {
-            if (!missing.SequenceEqual(missingLast))
-            {
-                missingLast.Clear();
-                missingLast.AddRange(missing);
-                missingWords = $"Not on this body: {string.Join(", ", missing)}.";
-            }
-
-            Ui.Wrapped(missingWords, Theme.Faint);
-            if (seen != null)
-                seen.Missing = missingWords;
-        }
-
-        ImGui.Spacing();
-        DrawAddPart(setup, member, has != null, adult);
-        if (message.Length > 0)
-        {
-            Ui.Wrapped(message, messageBad ? Theme.Bad : offerBoth ? Theme.Warn : Theme.Good);
-            if (seen != null)
-                seen.Message = message;
-        }
-
-        if (offerBoth && message.Length > 0 && PlayRoles.Effective(setup.Role) != PlayRole.Both)
-        {
-            const string both = "Switch to Both";
-            if (Ui.Button(both, FontAwesomeIcon.SyncAlt, tooltip: "You are Giver and Receiver at once, so the part you added works."))
-            {
-                PartTemplates.SetRole(setup, PlayRole.Both);
-                Say("Switched to Both.", bad: false);
-                Config.Save();
-            }
-
-            seen?.Buttons.Add(both);
-        }
-
-        ImGui.Spacing();
-        DrawReset(setup);
-        ImGui.SameLine();
-        const string more = "Back up and more";
-        ImGui.SetCursorPosX(MathF.Max(ImGui.GetCursorPosX(), ImGui.GetContentRegionMax().X - Ui.ButtonWidth(more, FontAwesomeIcon.Wrench)));
-        if (Ui.Button(more, FontAwesomeIcon.Wrench, tooltip: "Back up or restore this setup, and every setting of every part: on Help and fixes."))
-            plugin.OpenSetupTools(name);
-        seen?.Buttons.Add(more);
+        Seen?.Buttons.Add(both);
     }
 
     private const string OpensWords = "Opens as something goes in.";
@@ -485,14 +402,20 @@ internal sealed partial class PartsEditor
         _ => mine ? "Off while you are only a Giver." : "Off while it is only a Giver.",
     };
 
+    /// <summary> The one penis that has a row, hard or soft as the setup or the body has it; null while the setup has neither. </summary>
+    private static object? PenisOf(CharacterSetup setup, BodyHas body, out bool soft)
+    {
+        soft = PartTemplates.SoftPenis(setup) || (body.Read && body.SoftPenis && !body.HardPenis && !body.PenisHidden);
+        return TemplatePart(setup, PartTemplates.Find(soft ? PartTemplates.SoftPlug : PartTemplates.Plug)!) ?? TemplatePart(setup, PartTemplates.Find(soft ? PartTemplates.Plug : PartTemplates.SoftPlug)!);
+    }
+
     /// <summary> The giving parts: one Penis row for the hard and the soft one, then the plugs from mods. Not the tongue: it goes with receiving. </summary>
     private void GatherGiving(CharacterSetup setup, HashSet<string>? has, BodyHas body)
     {
         fineRows.Clear();
-        var soft = PartTemplates.SoftPenis(setup) || (body.Read && body.SoftPenis && !body.HardPenis && !body.PenisHidden);
+        var part = PenisOf(setup, body, out var soft);
         softPick = soft;
         var penis = PartTemplates.Find(soft ? PartTemplates.SoftPlug : PartTemplates.Plug)!;
-        var part = TemplatePart(setup, penis) ?? TemplatePart(setup, PartTemplates.Find(soft ? PartTemplates.Plug : PartTemplates.SoftPlug)!);
         bool? onBody = has == null ? null : body.HardPenis || body.PenisHidden || body.SoftPenis;
         if (part != null)
             fineRows.Add((part, "Penis", null, "Goes into others.", PartKind.Plug, onBody, PartTemplates.Plug));
@@ -511,8 +434,8 @@ internal sealed partial class PartsEditor
         }
     }
 
-    /// <summary> The receiving parts: vagina and anus, the mouth and tongue, then the sockets from mods. </summary>
-    private void GatherReceiving(CharacterSetup setup, HashSet<string>? has, bool mine)
+    /// <summary> The receiving parts: vagina and anus, then the sockets from mods. The mouth and the tongue have a page of their own. </summary>
+    private void GatherReceiving(CharacterSetup setup, HashSet<string>? has)
     {
         fineRows.Clear();
         foreach (var id in (ReadOnlySpan<string>)[PartTemplates.Vagina, PartTemplates.Anus])
@@ -526,7 +449,6 @@ internal sealed partial class PartsEditor
                 fineRows.Add(((object?)part ?? template, template.Label, null, OpensWords, PartKind.Socket, onBody, id));
         }
 
-        GatherOral(setup, has, mine);
         foreach (var socket in setup.Sockets ?? [])
         {
             if (socket == null || PartTemplates.IsOral(socket) || socket.Template.Length > 0)
@@ -536,7 +458,9 @@ internal sealed partial class PartsEditor
         }
     }
 
-    /// <summary> The mouth and the tongue, added to the receiving rows. </summary>
+    internal const string MyMouth = "Penis in my mouth", TheirMouth = "Penis in the mouth", MyTongue = "My tongue in them", TheirTongue = "Tongue in others";
+
+    /// <summary> The mouth and the tongue. </summary>
     private void GatherOral(CharacterSetup setup, HashSet<string>? has, bool mine)
     {
         foreach (var id in (ReadOnlySpan<string>)[PartTemplates.Mouth, PartTemplates.Tongue])
@@ -550,7 +474,7 @@ internal sealed partial class PartsEditor
             }
 
             var mouth = id == PartTemplates.Mouth;
-            var label = mouth ? (mine ? "Penis in my mouth" : "Penis in the mouth") : mine ? "My tongue in them" : "Tongue in others";
+            var label = mouth ? (mine ? MyMouth : TheirMouth) : mine ? MyTongue : TheirTongue;
             var description = mouth ? "Kneel in a looping emote and the mouth is found. The jaw opens by itself." : "The tongue goes in when the face is a few centimetres away.";
             fineRows.Add(((object?)TemplatePart(setup, template) ?? template, label, null, description, template.Kind, onBody, id));
         }
@@ -581,7 +505,7 @@ internal sealed partial class PartsEditor
         }
     }
 
-    /// <summary> One group of Fine-tune: its title, the line that says the role leaves it out, and its rows; rows the body lacks are left out and named once below. </summary>
+    /// <summary> One group of parts: its title, the line that says the role leaves it out, and its rows; rows the body lacks are left out and named once below. </summary>
     private void DrawGroup(CharacterSetup setup, SceneMember? member, bool bodyHere, string title, string? offLine)
     {
         var seen = Seen;
@@ -597,7 +521,8 @@ internal sealed partial class PartsEditor
         if (fineRows.Count == 0)
             return;
 
-        ImGui.TextColored(Theme.Faint, title);
+        if (title.Length > 0)
+            ImGui.TextColored(Theme.Faint, title);
         if (offLine != null)
         {
             ImGui.SameLine(0f, 8f * S);
@@ -606,7 +531,10 @@ internal sealed partial class PartsEditor
         }
 
         if (offLine != null)
+        {
             ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * 0.55f);
+            HelpLine.Kept($"{offLine[..^1]}, but kept.");
+        }
 
         ImGui.PushID(title);
         for (var i = 0; i < fineRows.Count; i++)
@@ -627,7 +555,7 @@ internal sealed partial class PartsEditor
                 used = PartTemplates.IsOn(setup, PartTemplates.Plug) || PartTemplates.IsOn(setup, PartTemplates.SoftPlug);
             seen?.Rows.Add(label);
 
-            if (DrawRow(label, note, description, ref on, used, member, real, onBody, kind, real != null && (used || ReferenceEquals(adjusting, real))))
+            if (DrawRow(label, note, description, ref on, used, member, real, onBody, kind, real != null && (used || ReferenceEquals(adjusting, real)), template != null && (!on || Moved(real))))
             {
                 Flip(setup, real, template, on);
                 Config.Save();
@@ -641,14 +569,18 @@ internal sealed partial class PartsEditor
 
         ImGui.PopID();
         if (offLine != null)
+        {
             ImGui.PopStyleVar();
+            HelpLine.Kept(string.Empty);
+        }
+
         ImGui.Spacing();
     }
 
-    /// <summary> The penis Fine-tune's Penis row switches on: the soft one when it is picked, or when the body has only that one. </summary>
+    /// <summary> The penis that the Penis row switches on: the soft one when it is picked, or when the body has only that one. </summary>
     private bool softPick;
 
-    /// <summary> A switch in Fine-tune: what the player wants, kept under the role; it never changes the role. </summary>
+    /// <summary> A part's switch: what the player wants, kept under the role; it never changes the role. </summary>
     private void Flip(CharacterSetup setup, object? part, string? template, bool on)
     {
         if (template == PartTemplates.Plug)
@@ -684,6 +616,8 @@ internal sealed partial class PartsEditor
         }
     }
 
+    private const string IntoOthers = "It goes into others", IntoIt = "Others go into it", ExtraArm = "An extra arm";
+
     /// <summary> "+ Add a part from a mod": a quiet link that opens the three kinds, each picked by clicking on the body. </summary>
     private void DrawAddPart(CharacterSetup setup, SceneMember? member, bool bodyHere, bool adult)
     {
@@ -698,6 +632,8 @@ internal sealed partial class PartsEditor
         if (ImGui.IsItemClicked())
             addingPart = !addingPart;
         Seen?.Buttons.Add(text);
+        if (Search.Wants(IntoOthers) || Search.Wants(IntoIt) || Search.Wants(ExtraArm))
+            addingPart = true;
         if (!addingPart && !Ui.AllMoreOpen)
             return;
 
@@ -707,13 +643,13 @@ internal sealed partial class PartsEditor
         {
             var plugsFull = PlugsFull(setup);
             ImGui.BeginDisabled(!can || plugsFull);
-            if (Ui.Button("It goes into others", Ui.Peg, tooltip: plugsFull ? Full(PartTemplates.MostOwnPlugs, "added parts like this") : "A strap-on, a tail or a toy. Click where it starts, shift-click where it ends."))
+            if (Ui.Button(IntoOthers, Ui.Peg, tooltip: plugsFull ? Full(PartTemplates.MostOwnPlugs, "added parts like this") : "A strap-on, a tail or a toy. Click where it starts, shift-click where it ends."))
                 PickPlug(setup, member!, null);
             ImGui.EndDisabled();
             ImGui.SameLine(0f, 4f * S);
             var socketsFull = (setup.Sockets?.Count ?? 0) >= MaxSockets;
             ImGui.BeginDisabled(!can || socketsFull);
-            if (Ui.Button("Others go into it", Ui.Ring, tooltip: socketsFull ? Full(MaxSockets, "parts like this") : "Click where things go in."))
+            if (Ui.Button(IntoIt, Ui.Ring, tooltip: socketsFull ? Full(MaxSockets, "parts like this") : "Click where things go in."))
                 PickSocket(setup, member!, null);
             ImGui.EndDisabled();
             ImGui.SameLine(0f, 4f * S);
@@ -721,7 +657,7 @@ internal sealed partial class PartsEditor
 
         var handsFull = (setup.Hands?.Count ?? 0) >= MaxHands;
         ImGui.BeginDisabled(!can || handsFull);
-        if (Ui.Button("An extra arm", FontAwesomeIcon.HandPaper, tooltip: handsFull ? Full(MaxHands, "arms") : "Click its hand. The arm comes along by itself."))
+        if (Ui.Button(ExtraArm, FontAwesomeIcon.HandPaper, tooltip: handsFull ? Full(MaxHands, "arms") : "Click its hand. The arm comes along by itself."))
             PickHand(setup, member!, null);
         ImGui.EndDisabled();
         if (!can)
@@ -749,7 +685,7 @@ internal sealed partial class PartsEditor
             ImGui.AlignTextToFramePadding();
             ImGui.TextColored(Theme.Warn, "Really reset?");
             ImGui.SameLine(0f, 8f * S);
-            if (Ui.Button("Yes", primary: true, tooltip: "Parts, touch, places, jiggle, face, speed and climax go back to how they come."))
+            if (Ui.Button("Yes", primary: true, tooltip: "Parts, touch, places, jiggle, face, speed and climax go back to how they come. Clothes stays as it is."))
             {
                 Remember(setup, "Reset.");
                 ResetToDefaults(Config, setup);
@@ -768,7 +704,7 @@ internal sealed partial class PartsEditor
         }
 
         resetAsked = 0;
-        if (Ui.Button("Reset everything", FontAwesomeIcon.Undo, tooltip: "Body, Touch and Intimate for this character back to how they come. You can undo it."))
+        if (Ui.Button("Reset everything", FontAwesomeIcon.Undo, tooltip: "This character's parts, touch, jiggle, face, speed and climax back to how they come. Not cum, sounds or the pace. You can undo it."))
             resetAsked = now;
         Seen?.Buttons.Add("Reset everything");
     }
@@ -827,26 +763,6 @@ internal sealed partial class PartsEditor
         setup.ClimaxFace = from.ClimaxFace;
         setup.ClimaxStrength = from.ClimaxStrength;
         PartTemplates.ApplyRole(setup);
-    }
-
-    /// <summary> How fast the character's looping animations play, on a card of its own. </summary>
-    private void DrawSpeedCard(CharacterSetup setup, bool mine, string name)
-    {
-        if (!mine && !Config.IsCompanion(name))
-            return;
-
-        if (!Ui.BeginCard("speed", setup.AnimSpeed is < 0.995f or > 1.005f ? Theme.Blend(0.5f) : null))
-        {
-            Ui.EndCard();
-            return;
-        }
-
-        Ui.CardTitle(FontAwesomeIcon.Running, "Speed", mine ? "How fast your looping emotes play." : touchWords.Get(101, name, string.Empty, static (a, _) => $"How fast {a}'s looping emotes play."));
-        Ui.RowLine();
-        DrawSpeedRow(setup, mine, Config.Works);
-        if (!Config.Works)
-            Ui.Wrapped(Config.OffWords, Theme.Faint);
-        Ui.EndCard();
     }
 
     /// <summary> Settings, Help and fixes: a copy of the setup as one line of text, and putting one back, with Undo. </summary>

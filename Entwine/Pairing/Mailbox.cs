@@ -116,11 +116,15 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, ILiveMail, IBriefMai
     /// <summary> How many seconds this mailbox said it can hold a read, or zero when it cannot or has not said. </summary>
     public int HoldsFor => holdsFor;
 
+    /// <summary> The time that goes into boxes, right even when this computer's clock is not. </summary>
+    public MailClock Clock { get; }
+
     /// <summary> True after the last call got an answer of any kind, false after it got none, null before the first call. </summary>
     public bool? Answered => answered switch { 1 => true, 2 => false, _ => null };
 
-    public HttpMailbox(Uri address, string version)
+    public HttpMailbox(Uri address, string version, MailClock? clock = null)
     {
+        Clock = clock ?? new MailClock();
         http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.None })
         {
             BaseAddress = address,
@@ -167,6 +171,8 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, ILiveMail, IBriefMai
             using var response = await http.GetAsync(string.Empty, limit.Token).ConfigureAwait(false);
             var hello = response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<Hello>(limit.Token).ConfigureAwait(false) : null;
             var isOne = hello is { Name: "entwine-mailbox", Version: 1 };
+            if (isOne)
+                Clock.Heard(response.Headers.Date);
             answered = isOne ? 1 : 2;
             if (isOne)
             {
@@ -226,8 +232,13 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, ILiveMail, IBriefMai
     }
 
     /// <summary> Whether an answer is one a mailbox gives, as opposed to whatever else may sit at the address. </summary>
-    private void Note(HttpStatusCode status)
-        => answered = (int)status is (>= 200 and < 300) or 400 or 403 or 413 or 429 or 507 ? 1 : 2;
+    private void Note(HttpResponseMessage response)
+    {
+        var isOne = (int)response.StatusCode is (>= 200 and < 300) or 400 or 403 or 413 or 429 or 507;
+        if (isOne)
+            Clock.Heard(response.Headers.Date);
+        answered = isOne ? 1 : 2;
+    }
 
     private sealed class Hello
     {
@@ -267,7 +278,7 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, ILiveMail, IBriefMai
             request.Headers.Add(TokenHeader, token);
 
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
-            Note(response.StatusCode);
+            Note(response);
 
             return (int)response.StatusCode switch
             {
@@ -292,7 +303,7 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, ILiveMail, IBriefMai
         try
         {
             using var response = await http.PostAsJsonAsync($"v1/{Path(kind)}/read", new ReadBody { Ids = addresses, Have = have, Wait = seconds }, limit.Token).ConfigureAwait(false);
-            Note(response.StatusCode);
+            Note(response);
             if (!response.IsSuccessStatusCode)
                 return null;
 

@@ -69,6 +69,8 @@ internal sealed partial class MainWindow : Window
         this.host = host;
         parts = new PartsEditor(plugin);
         intimate = new IntimatePanel(plugin);
+        parts.GoTo = GoToSetting;
+        finder = new Finder(plugin, GoToFound);
         SizeConstraints = new WindowSizeConstraints
         {
             MinimumSize = new Vector2(430, 340),
@@ -92,18 +94,50 @@ internal sealed partial class MainWindow : Window
 
     public override void OnClose() => RememberOpen(false);
 
-    public override void PreDraw() => Theme.Push();
+    public override void PreDraw()
+    {
+        // Escape shuts the search first. The same press, still held in the next frames, must not shut the window as well.
+        if (ImGui.IsKeyDown(ImGuiKey.Escape) && escapedAt != 0)
+            escapedAt = Environment.TickCount64;
+        if (Environment.TickCount64 - escapedAt > 250)
+            escapedAt = 0;
+        RespectCloseHotkey = !finding && escapedAt == 0;
+        Theme.Push();
+    }
 
-    public override void PostDraw() => Theme.Pop();
+    public override void PostDraw()
+    {
+        // Also after an error in the middle of a page: no other window may think it is still in it.
+        HelpLine.Forget();
+        Ui.ForgetUnseen();
+        TopicPages.Leaving = false;
+        Theme.Pop();
+    }
 
     /// <summary> Brings one of the tabs to the front, on the user's own setup. </summary>
     public void Show(Tab which)
     {
-        StopEditing();
+        // For a tab that shows nobody else it ends once that is in sight: the one before is still drawn for a moment.
+        if (ShowsWho(which) || !IsOpen)
+            StopEditing();
+        FirstPages();
+        ShutFinder();
         tab = which;
         visiting = which;
         IsOpen = true;
+        if (which == Tab.Pairs)
+            pages?.ShowPairList();
     }
+
+    /// <summary> Opens the page about one pair on Pairs, while that is a tab here. </summary>
+    public void ShowPerson(string mine, string identity)
+    {
+        Show(Tab.Pairs);
+        (pages ??= new SettingsWindow(plugin)).ShowPerson(mine, identity);
+    }
+
+    /// <summary> Body, Intimate and Companions start at their first page again: whoever comes to them from elsewhere finds the tiles, or the list. </summary>
+    internal void FirstPages() => (parts.Pages.Open, parts.TouchPages.Open, intimate.Pages.Open, who.Open) = (Topic.Home, Topic.Home, Topic.Home, Topic.Home);
 
     /// <summary> Opens Help and fixes, as a tab here, on one character's backup. </summary>
     public void ShowSetupTools(string name)
@@ -132,20 +166,177 @@ internal sealed partial class MainWindow : Window
         plugin.Picker.DrawBanner();
 
         ImGui.Spacing();
-        DrawTabs();
+        if (finding)
+        {
+            // The row of tabs is not drawn then, but a tab that may not be shown any more is left all the same.
+            var shown = TabsNow(out var own);
+            InRow(shown, own);
+            DrawFinder();
+        }
+        else
+        {
+            DrawTabs();
+        }
+
         ImGui.Spacing();
 
+        // While something is typed into the search, what it finds is listed where the tab is.
+        if (finding && finder.Shown)
+        {
+            shownTab = null;
+            DrawListing();
+        }
+        else
+        {
+            DrawShown();
+        }
+
+        DrawDialogs();
+    }
+
+    // The tab that is in sight, for a frame longer than it is the open one; null when none was in the last frame.
+    private Tab? shownTab, nextTab;
+    private int shownAt, laidOut;
+    private readonly HashSet<Tab> knownTabs = new();
+
+    /// <summary> The open tab. A new one is laid out unseen first, under the one before, so that nothing of it moves into place in sight. </summary>
+    private void DrawShown()
+    {
+        var frame = ImGui.GetFrameCount();
+        if (frame - shownAt > 1)
+            shownTab = null;
+        shownAt = frame;
+        var (goal, now, at) = (tab, shownTab ?? tab, ImGui.GetCursorPos());
+        TopicPages.Leaving = now != goal;
+        DrawBody(now);
+        TopicPages.Leaving = false;
+        if (now == goal)
+        {
+            (shownTab, laidOut) = (now, 0);
+            knownTabs.Add(now);
+            return;
+        }
+
+        // A click in the old one just now may have asked for yet another.
+        goal = tab == now ? goal : tab;
+        tab = goal;
+        laidOut = nextTab == goal ? laidOut + 1 : 1;
+        nextTab = goal;
+        Ui.BeginUnseen(at);
+        DrawBody(goal);
+        Ui.EndUnseen();
+        shownTab = laidOut >= Ui.UnseenFor(knownTabs.Contains(goal)) ? goal : now;
+    }
+
+    /// <summary> One tab in a part of the window that scrolls by itself. </summary>
+    private void DrawBody(Tab which)
+    {
+        var says = RowsSay(which);
+        Ui.BeforePages(BodyIds[(int)which]);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        var body = ImGui.BeginChild("body", Vector2.Zero, false, ImGuiWindowFlags.None);
+        var body = ImGui.BeginChild(BodyIds[(int)which], Vector2.Zero, false, ImGuiWindowFlags.None);
+        ImGui.PopStyleVar();
+        if (says)
+            HelpLine.Begin();
+        if (body)
+        {
+            DrawTabBody(which);
+            Ui.SeePage("main");
+            Ui.AfterPages(BodyIds[(int)which]);
+        }
+
+        HelpLine.End();
+        ImGui.EndChild();
+        if (says && !Ui.Unseen)
+            HelpLine.Draw();
+    }
+
+    private static readonly string[] BodyIds = Array.ConvertAll(Enum.GetValues<Tab>(), static which => $"body-{which}");
+
+    private void DrawListing()
+    {
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        var body = ImGui.BeginChild("body-found", Vector2.Zero, false, ImGuiWindowFlags.None);
         ImGui.PopStyleVar();
         if (body)
         {
-            DrawTabBody(tab);
-            Ui.SeePage("main");
+            if (finder.ToTop)
+                ImGui.SetScrollY(0f);
+            finder.ToTop = false;
+            finder.Refound();
+            ImGui.TextColored(Theme.Faint, finder.Title);
+            finder.DrawFound();
         }
 
         ImGui.EndChild();
-        DrawDialogs();
+    }
+
+    /// <summary> The search behind the magnifier in the head of the window. </summary>
+    private readonly Finder finder;
+
+    /// <summary> The search's box is there, in place of the row of tabs. </summary>
+    private bool finding;
+
+    // When Escape shut the search, or was seen held down since; 0 for not lately.
+    private long escapedAt;
+
+    /// <summary> For the checks: where the magnifier was drawn last. </summary>
+    internal static Vector2 FindAt { get; private set; }
+
+    private void ToggleFinder()
+    {
+        var opens = !finding;
+        ShutFinder();
+        if (!opens)
+            return;
+
+        finding = true;
+        finder.Focus();
+    }
+
+    private void ShutFinder() => (finding, finder.Text, finder.Shown) = (false, string.Empty, false);
+
+    /// <summary> The box where the tabs were, as high as they are, so nothing under it moves. </summary>
+    private void DrawFinder()
+    {
+        var pad = ImGui.GetStyle().FramePadding;
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, pad + new Vector2(4f, 4f) * Theme.Scale);
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 17f * Theme.Scale);
+        var shut = finder.DrawBox(ImGui.GetContentRegionAvail().X, alwaysCross: true);
+        ImGui.PopStyleVar(2);
+        var escaped = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows) && ImGui.IsKeyPressed(ImGuiKey.Escape);
+        if (escaped)
+            escapedAt = Environment.TickCount64;
+        if (shut || escaped)
+            ToggleFinder();
+    }
+
+    /// <summary> Goes to something that was found, wherever it lives; the tabs are back then. </summary>
+    private void GoToFound(SearchEntry entry)
+    {
+        ShutFinder();
+        if (Search.ItemOf(entry.Place) is { } item && Mine((Tab)item))
+        {
+            var who = KeptFor(plugin, entry);
+            Show((Tab)item);
+            editing = who;
+            Search.PointAt(entry);
+            return;
+        }
+
+        plugin.GoToSetting(entry);
+    }
+
+    /// <summary> The tabs on which a row says what it does wherever the mouse is on it, in place of question marks. </summary>
+    private static bool RowsSay(Tab which) => which is Tab.Touch or Tab.Body or Tab.Intimate or Tab.Companions;
+
+    /// <summary> Goes to a setting of Body or Intimate, on the page and in the window it lives in, and marks it there. </summary>
+    private void GoToSetting(string label, Topic topic, MainItem item)
+    {
+        var card = topic == Topic.Home ? item == MainItem.Intimate ? "intimate-mode" : "role" : TopicPages.Card(topic);
+        Search.PointAt(new SearchEntry(label, string.Empty, item.ToString(), card, string.Empty, SearchNeeds.None));
+        if (tab != (Tab)item)
+            GoTo((Tab)item);
     }
 
     /// <summary> What a tab holds, without the row of tabs; the settings draw a tab the user took out of the row with this too, as a page. </summary>
@@ -154,10 +345,14 @@ internal sealed partial class MainWindow : Window
         tab = which;
         FollowEditing();
 
-        // Someone else's setup is open only on Body, Touch and Intimate: this window leaving those for another tab goes back to the user's own.
-        if (ShowsWho(drawn) && !ShowsWho(which))
-            StopEditing();
-        drawn = which;
+        // Someone else's setup is open only on Body and Touch: this window leaving those for another tab goes back to the user's own.
+        // Only for the tab that is open and in sight: the one before is still drawn for a moment, and the next one is laid out before it is.
+        if (!Ui.Unseen && !TopicPages.Leaving)
+        {
+            if (ShowsWho(drawn) && !ShowsWho(which))
+                StopEditing();
+            drawn = which;
+        }
 
         var before = Search.Place;
         Search.Place = which.ToString();
@@ -225,20 +420,55 @@ internal sealed partial class MainWindow : Window
         if (!Mine(Tab.Companions) && plugin.OpenCompanion(companion))
             return;
 
-        if (companion != null)
-            ShowCompanion(companion);
         if (host != null)
             host.ShowTab(MainItem.Companions);
         else
             Show(Tab.Companions);
+        ShowCompanion(companion);
     }
 
     /// <summary> The row of tabs the user chose, in their order; a tab brought to the front from elsewhere joins it while it is the one shown. </summary>
     private void DrawTabs()
     {
+        var shown = TabsNow(out var own);
+        Span<string> labels = new string[shown.Count];
+        Span<FontAwesomeIcon> icons = new FontAwesomeIcon[shown.Count];
+        var at = 0;
+        for (var i = 0; i < shown.Count; i++)
+        {
+            labels[i] = MainMenu.Label(shown[i]);
+            icons[i] = IconOf(shown[i]);
+            if (shown[i] == (MainItem)tab)
+                at = i;
+        }
+
+        // The one in sight is the one lit, until the other is there.
+        if (shownTab is { } still && ImGui.GetFrameCount() - shownAt <= 1 && shown.IndexOf((MainItem)still) is var place and >= 0)
+            at = place;
+
+        TabsSeen = labels.ToArray();
+        var picked = Ui.Segmented("tabs", at, labels, icons);
+        if (picked != at || Ui.SegmentPressed)
+            FirstPages();
+        if (picked != at)
+            tab = (Tab)shown[picked];
+
+        InRow(shown, own);
+    }
+
+    /// <summary> Remembers whether the open tab is one of the user's own in the row: switched off after that, it stays as a visitor. </summary>
+    private void InRow(List<MainItem> shown, int own)
+    {
+        var place = shown.IndexOf((MainItem)tab);
+        (inRow, inRowFrame) = (place >= 0 && place < own ? tab : null, ImGui.GetFrameCount());
+    }
+
+    /// <summary> The tabs the row has now, and how many of them are the user's own; leaves a tab that may not be shown any more for the nearest one that may. </summary>
+    private List<MainItem> TabsNow(out int own)
+    {
         var shown = MainMenu.Shown(Config.MainOrder, Config.MainShown, Config.AdultContent);
         var item = (MainItem)tab;
-        var own = shown.Count;
+        own = shown.Count;
         if (!shown.Contains(item))
         {
             // Switched off while it was the one open: it stays, as a visitor, until another tab is picked.
@@ -254,32 +484,14 @@ internal sealed partial class MainWindow : Window
 
         if (visiting != tab)
             visiting = null;
-
-        Span<string> labels = new string[shown.Count];
-        Span<FontAwesomeIcon> icons = new FontAwesomeIcon[shown.Count];
-        var at = 0;
-        for (var i = 0; i < shown.Count; i++)
-        {
-            labels[i] = MainMenu.Label(shown[i]);
-            icons[i] = IconOf(shown[i]);
-            if (shown[i] == (MainItem)tab)
-                at = i;
-        }
-
-        TabsSeen = labels.ToArray();
-        var picked = Ui.Segmented("tabs", at, labels, icons);
-        if (picked != at)
-            tab = (Tab)shown[picked];
-
-        var place = shown.IndexOf((MainItem)tab);
-        (inRow, inRowFrame) = (place >= 0 && place < own ? tab : null, ImGui.GetFrameCount());
+        return shown;
     }
 
     // The tab this window drew last.
     private Tab drawn;
 
     /// <summary> Whether a tab can show someone else's setup, with the Editing bar. </summary>
-    internal static bool ShowsWho(Tab which) => which is Tab.Body or Tab.Touch or Tab.Intimate;
+    internal static bool ShowsWho(Tab which) => which is Tab.Body or Tab.Touch;
 
     // The tab that was open and in the row of the user's own tabs when the row was drawn last, and the frame that was.
     private Tab? inRow;
@@ -377,7 +589,7 @@ internal sealed partial class MainWindow : Window
         HeaderSeen = HeaderStatus();
 
         var frame = ImGui.GetFrameHeight();
-        var controls = Ui.SwitchSize.X + 6f * scale + frame;
+        var controls = Ui.SwitchSize.X + 12f * scale + frame * 2f;
 
         var right = min.X + width - controls - 8f * scale;
         var statusAt = new Vector2(textX, min.Y + line + 4f * scale);
@@ -412,6 +624,10 @@ internal sealed partial class MainWindow : Window
             }
         }
         ImGui.SetCursorScreenPos(new Vector2(min.X + width - controls, min.Y + (height - frame) * 0.5f));
+        if (Ui.IconButton("find", FontAwesomeIcon.Search, "Find a setting", finding ? Theme.Pink : null))
+            ToggleFinder();
+        FindAt = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f;
+        ImGui.SameLine(0f, 6f * scale);
         if (Ui.IconButton("settings", FontAwesomeIcon.Cog, "Settings"))
             plugin.OpenSettings();
         ImGui.SameLine(0f, 6f * scale);

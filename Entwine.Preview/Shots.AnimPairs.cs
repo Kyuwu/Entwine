@@ -42,7 +42,31 @@ internal static partial class Shots
                 return animFailed;
             }
 
+            if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "long")
+            {
+                PairTooLong(Path.Combine(root, "long"));
+                Console.WriteLine($"animations with a pair, too long: {animPassed} passed, {animFailed} failed");
+                return animFailed;
+            }
+
+            if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "loads")
+            {
+                PairOffered(root);
+                PairLoads(root);
+                PairPictures();
+                Console.WriteLine($"animations with a pair, who with and the bar: {animPassed} passed, {animFailed} failed");
+                return animFailed;
+            }
+
+            if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "starts")
+            {
+                PairStarts(root);
+                Console.WriteLine($"animations with a pair, those that begin by themselves: {animPassed} passed, {animFailed} failed");
+                return animFailed;
+            }
+
             PairOffered(root);
+            PairLoads(root);
             PairAsked(root);
             PairNotNow(root);
             PairEndsAsking(root);
@@ -52,6 +76,7 @@ internal static partial class Shots
             PairGoesOn(root);
             PairAsks(root);
             PairJudged(root);
+            PairStarts(root);
             PairEnds(root);
             PairAdjusted(root);
             PairSetApart(root);
@@ -222,12 +247,66 @@ internal static partial class Shots
         AnimCheck($"a pair in sight is among the people, after who is out and before who is at home ({string.Join(", ", scene.Service.People.Select(p => $"{p.Name} {p.Joins}"))})",
             scene.Service.People.SequenceEqual([new AnimPerson("Lina Faye", AnimJoins.AtOnce), new AnimPerson(MiraNamed, AnimJoins.SaysYes, MiraIs), new AnimPerson("Tali Moon", AnimJoins.Summoned), AnimPerson.Nobody]));
 
-        // With no companion at all the user themself is offered, or a click would ask somebody nobody picked.
+        // Who is with the user goes before a companion, but not somebody on the other side of the room, nor one who cannot be asked.
+        var beside = scene.Service.With;
+        scene.MiraAt = scene.On.At + new Vector3(4f, 0f, 0f);
+        scene.Run(1f);
+        var stepsBack = scene.Service.With;
+        scene.MiraAt = scene.On.At + new Vector3(6f, 0f, 0f);
+        scene.Run(1f);
+        var gone = scene.Service.With;
+        scene.MiraAt = scene.On.At + new Vector3(4f, 0f, 0f);
+        scene.Run(1f);
+        var far = scene.Service.With;
+        AnimCheck($"who stands beside the user is who it is played with, and stays it for a step back ({beside.Name}, {stepsBack.Name}), then it is the companion ({gone.Name}), also with her 4 m off ({far.Name})",
+            beside.Pair == MiraIs && stepsBack.Pair == MiraIs && gone.Name == "Lina Faye" && far.Name == "Lina Faye");
+
+        // A pick from before she came gives way to her, one with her there stays, also while she is off for a moment.
+        var near = scene.On.At + new Vector3(1.6f, 0.1f, 1.1f);
+        scene.Service.Pick(scene.Service.People.First(p => p.Name == "Tali Moon"));
+        scene.Run(1f);
+        var alone = scene.Service.With.Name;
+        scene.MiraAt = near;
+        scene.Run(1f);
+        var came = scene.Service.With.Pair;
+        scene.Service.Pick(scene.Service.People.First(p => p.Name == "Lina Faye"));
+        scene.Run(1f);
+        var chosen = scene.Service.With.Name;
+        scene.MiraAt = scene.On.At + new Vector3(4f, 0f, 0f);
+        scene.Run(1f);
+        scene.MiraAt = near;
+        scene.Run(1f);
+        AnimCheck($"a companion picked alone ({alone}) gives way to her as she comes, and one picked beside her stays ({chosen}, {scene.Service.With.Name})", alone == "Tali Moon" && came == MiraIs && chosen == "Lina Faye" && scene.Service.With.Name == "Lina Faye");
+
+        // In intimate mode with her, whatever was picked.
+        void With(object? partner)
+        {
+            var state = scene.On.Game.Plugin.Intimate.State.Watch;
+            state.GetType().GetProperty("Partner")!.SetValue(state, partner);
+            state.GetType().GetProperty("Active")!.SetValue(state, partner != null);
+        }
+
+        With(scene.Mira.Member.Runtime);
+        typeof(AnimService).GetMethod("See", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(scene.Service, null);
+        AnimCheck($"in intimate mode it is the one the user is in it with ({scene.Service.With.Name})", scene.Service.With.Pair == MiraIs);
+        scene.Service.Pick(scene.Service.People.First(p => p.Name == "Tali Moon"));
+        AnimCheck($"and whoever the user picks meanwhile is picked ({scene.Service.With.Name})", scene.Service.With.Name == "Tali Moon");
+        With(scene.On.Lina.Member.Runtime);
+        typeof(AnimService).GetMethod("See", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(scene.Service, null);
+        AnimCheck($"and with a companion it is that companion, though she stands there ({scene.Service.With.Name})", scene.Service.With.Name == "Lina Faye");
+        With(null);
+
+        // One whose Entwine cannot is never chosen by itself. With no companion at all it is the user themself then.
+        scene.MiraAt = scene.On.At + new Vector3(6f, 0f, 0f);
+        scene.Run(1f);
+        scene.Pairs.Not[MiraIs] = AnimSession.Older;
+        scene.MiraAt = near;
         scene.On.Leaves(scene.On.Lina);
         scene.On.Game.Config.Companions = [];
         scene.Run(0.1f);
-        AnimCheck($"nobody else there: still nobody picks a pair but the user (\"{scene.Service.With.Name}\")", scene.Service.With == AnimPerson.Nobody && scene.Service.People.Any(p => p.Pair == MiraIs));
+        AnimCheck($"nobody else there, and she cannot be asked: it is the user alone (\"{scene.Service.With.Name}\")", scene.Service.With == AnimPerson.Nobody && scene.Service.People.Any(p => p.Pair == MiraIs));
 
+        scene.Pairs.Not.Clear();
         scene.Service.Pick(scene.Person);
         scene.Pairs.Seen[0] = scene.Pairs.Seen[0] with { ObjectIndex = 9, GameObjectId = 1009 };
         scene.Run(0.1f);
@@ -370,7 +449,7 @@ internal static partial class Shots
     private static void PairEndsAsking(string root)
     {
         foreach (var (why, says) in new[] { (AnimEnding.SaidNo, "Mira said no."), (AnimEnding.RanOut, "Mira did not answer."), (AnimEnding.Cannot, "Mira cannot play that right now."), (AnimEnding.Silent, "No answer from Mira."),
-            (AnimEnding.Later, "Mira was asked just now. Try again in a while."), (AnimEnding.NotSent, "The mailbox does not answer. Try again in a moment.") })
+            (AnimEnding.Later, "Mira was asked just now. Try again in a while."), (AnimEnding.NotSent, "No answer from the Entwine server. Try again soon.") })
         {
             using var scene = new PairScene(root);
             var asked = scene.Ask(AnimHug);
@@ -431,7 +510,7 @@ internal static partial class Shots
         {
             var body = AnimsClipFiles.Person(0, 101);
             var hips = body.IndexOf("n_hara");
-            return AnimsClipFiles.Pap(AnimsClipFiles.Havok(5, AnimsClipFiles.Interleaved(Enumerable.Range(0, body.Names.Length).ToArray(), 8f, (bone, _) => bone == hips ? AnimsClipFiles.At(Vector3.UnitY, Quaternion.Identity)
+            return AnimsClipFiles.Pap(AnimsClipFiles.Havok(5, AnimsClipFiles.Interleaved(Enumerable.Range(0, body.Names.Length).ToArray(), 40f, (bone, _) => bone == hips ? AnimsClipFiles.At(Vector3.UnitY, Quaternion.Identity)
                 : body.Rest[bone] with { Rotation = Quaternion.CreateFromYawPitchRoll(random.NextSingle(), random.NextSingle(), random.NextSingle()) })).Write(), 101, 0, ("cbem_x_2lp", 0, 0));
         }
 
@@ -439,7 +518,7 @@ internal static partial class Shots
         using var scene = new PairScene(root);
         scene.Service.Pick(scene.Person);
         scene.Service.Play(scene.Tile("Wild Cuddle"));
-        var over = scene.On.Until(() => scene.Service.State == AnimState.Nothing, 6000) >= 0;
+        var over = scene.On.Until(() => scene.Service.State == AnimState.Nothing, 20000) >= 0;
         AnimCheck($"one that is too long to send says so, and nobody is asked (\"{scene.Service.Words}\")", over && scene.Service.Words == AnimTogether.TooLong && scene.Pairs.Sent.Count == 0);
         scene.Run(9f);
         AnimCheck("and so does its tile from then on", scene.Service.WhyNot(scene.Tile("Wild Cuddle")) == AnimTogether.TooLong && scene.Service.WhyNot(scene.Tile(AnimHug)).Length == 0);
@@ -725,12 +804,13 @@ internal static partial class Shots
             scene.On.Hand.Frames(2);
             scene.On.Hand.Click(scene.On.Hand.Seen.End);
             scene.Run(3f);
-            AnimCheck($"Stop here: she is told, both go back, and who was picked before is again (\"{scene.Service.With.Name}\")", pairs.Did[^1] == "stop" && scene.Home && scene.Service.With == with);
+            AnimCheck($"Stop here: she is told, both go back, and she stays who it is played with (\"{scene.Service.With.Name}\")", pairs.Did[^1] == "stop" && scene.Home && scene.Service.With.Pair == MiraIs);
         }
 
         using (var scene = new PairScene(root, told: true))
         {
             // With a companion at it when she asks: only the yes ends that.
+            scene.Service.Pick(scene.Service.People.First(p => p.Name == "Lina Faye"));
             scene.On.Click(AnimHug);
             scene.Run(1f);
             var up = scene.Asked(PairParcel("Soft Hug"));
@@ -1113,6 +1193,66 @@ internal static partial class Shots
         AnimCheck($"a step of either ends it for both, and both are where they really are (\"{asks.Service.Words}\")", asks.Home && told.Home && asks.Service.State == AnimState.Nothing && told.Service.State == AnimState.Nothing);
     }
 
+    /// <summary> The bar while a long one goes to her or comes from her: what it says, and that it is gone or a question afterwards. </summary>
+    private static void PairLoads(string root)
+    {
+        using var scene = new PairScene(root);
+        var parcel = PairParcel("Soft Hug");
+        const int all = 48276;
+        scene.Service.Pick(scene.Person);
+        scene.Service.Play(scene.Tile(AnimHug));
+        scene.On.Until(() => scene.Pairs.Sent.Count > 0, 900);
+        var quick = (scene.Service.Load, scene.Service.Words);
+        scene.Pairs.Sending = new AnimWay(all / 2, all);
+        var half = (scene.Service.Load, scene.Service.Words);
+        scene.Pairs.Sending = default;
+        var there = (scene.Service.Load, scene.Service.Words);
+        AnimCheck($"sending: a short one shows no bar (\"{quick.Words}\"), a long one says how much of it is there (\"{half.Words}\"), and then it is waited for (\"{there.Words}\")",
+            quick.Load == null && half is { Load: > 0.49f and < 0.51f, Words: "Sending 24 of 48 KB" } && there is { Load: null, Words: "Waiting for Mira" });
+        scene.Service.Stop();
+        scene.Run(0.5f);
+
+        void Comes(ushort number, int done, int of) => scene.Pairs.Receiving = new AnimComes(scene.Pairs.Seen[0], number, new AnimWay(done, of));
+        Toast? Up() => scene.Toasts.All.LastOrDefault(t => !t.Leaving);
+        Comes(3, 0, 4067);
+        scene.Run(1f);
+        var small = Up();
+        scene.Pairs.Receiving = null;
+        scene.Run(0.1f);
+        Comes(4, 0, 12 * 4067);
+        scene.Run(0.1f);
+        Comes(4, 24000, 12 * 4067);
+        scene.Run(0.1f);
+        var (toast, words, share) = (Up(), Up()?.Message, Up()?.Load);
+        AnimCheck($"receiving: a short one says nothing, a long one how much of it is here, with no name and no button (\"{toast?.Title}\", \"{words}\")",
+            small == null && toast is { Title: "Animation from Mira", Actions.Count: 0 } && words == "Receiving 24 of 48 KB" && share is > 0.48f and < 0.5f);
+
+        // It is taken back on the way, and the next one goes on to the question.
+        scene.Pairs.Receiving = null;
+        scene.Run(0.1f);
+        var gone = Up() == null;
+        scene.Run(6f);
+        scene.Pairs.Asks(MiraIs, parcel);
+        var number = scene.Pairs.Question!.Number;
+        scene.Pairs.Forgets();
+        Comes((ushort)(number + 1), 40000, 12 * 4067);
+        scene.Run(0.1f);
+        var again = Up();
+        scene.Pairs.Receiving = null;
+        scene.Pairs.Asks(MiraIs, parcel);
+        scene.On.Until(() => Up() is { Actions.Count: 2 }, 300);
+        AnimCheck($"receiving: gone when it is taken back, and the same message is the question once all of it is here (\"{Up()?.Message}\")",
+            gone && again is { Load: not null } or { Actions.Count: 2 } && ReferenceEquals(again, Up()) && Up() is { Actions.Count: 2, Load: null } && scene.Toasts.All.Count(t => !t.Leaving) == 1);
+        scene.Press("Decline");
+
+        // With what is for adults or in the way, nothing is said that is not asked in the end; in a fight nobody is told of it at all.
+        scene.Run(6f);
+        scene.On.Game.Conditions.Add(ConditionFlag.InCombat);
+        Comes(99, 0, 12 * 4067);
+        scene.Run(0.5f);
+        AnimCheck("receiving: in a fight nothing is said of it", Up() == null);
+    }
+
     // ---- pictures ----
 
     /// <summary> The list with pairs in it, one of whom cannot, the tab while two play, and the toast. </summary>
@@ -1140,6 +1280,10 @@ internal static partial class Shots
         stage.Pick(PretendStage.Mira);
         stage.Play(stage.Tiles[3]);
         Shoot("animpair-waiting", Settle(AnimTab(stage), AnimSize), AnimSize);
+        stage.Loads(-1f, "Getting ready");
+        Shoot("animpair-ready", Settle(AnimTab(stage), AnimSize), AnimSize);
+        stage.Loads(0.5f, "Sending 24 of 48 KB");
+        Shoot("animpair-sending", Settle(AnimTab(stage), AnimSize), AnimSize);
         stage.Comes();
         Shoot("animpair-playing", Settle(AnimTab(stage), AnimSize), AnimSize);
 
@@ -1156,6 +1300,12 @@ internal static partial class Shots
         hoverNext = Near(main, AnimSize, seen => (seen.Tiles.First(tile => tile.Name == stage.Tiles[0].Name) is var tile ? (tile.Min + tile.Max) * 0.5f : default));
         Shoot("animpair-note", main, AnimSize);
 
+        ToastSheet("animpair-comes", Palette.Entwine, 1f, toasts =>
+        {
+            var toast = toasts.Show(PairPrompts.Comes("l", MiraNamed));
+            (toast.Load, toast.Message) = (0.5f, "Receiving 24 of 48 KB");
+            Settled(toast, 0.1f);
+        });
         ToastSheet("animpair-toasts", Palette.Entwine, 1f, toasts =>
         {
             Settled(toasts.Show(PairPrompts.ToPlay("c", MiraNamed, "Bench Hug", false, _ => { }, "Too far away. Stand closer.")), 0.2f);

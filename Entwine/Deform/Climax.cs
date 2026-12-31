@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Entwine.Pairing;
 
 namespace Entwine.Deform;
 
@@ -289,6 +290,10 @@ internal sealed partial class LinkEngine
         return TurnBone(editor, spine, body.Side, -degrees * DeformMath.RadiansPerDegree);
     }
 
+    /// <summary> A plug that swells in its body's climax: the giver's, and the penis of the one entered too, where it shows one. </summary>
+    private static bool Swells(PlugState plug, in ClimaxBody c)
+        => (c.Gives || (plug.Setup.Template == PartTemplates.Plug && !Undrawn(plug))) && (c.Level > 0f || c.PulseStrength > 0f);
+
     /// <summary> After the plugs are bent: the plug of a body in its climax swells. </summary>
     private void WritePump(PlugState plug)
     {
@@ -297,7 +302,7 @@ internal sealed partial class LinkEngine
             return;
 
         var c = ClimaxOf(owner);
-        if (!c.Gives || (c.Level <= 0f && c.PulseStrength <= 0f))
+        if (!Swells(plug, c))
             return;
 
         var n = plug.Count;
@@ -357,13 +362,15 @@ internal sealed partial class LinkEngine
     private void OfferPump(PlugState plug, EnterState e, float alongAtEntrance)
     {
         var c = ClimaxOf(plug.Owner);
-        if (!c.Gives || (c.Level <= 0f && c.PulseStrength <= 0f))
+        if (!Swells(plug, c))
             return;
 
         e.PumpIn = e.Depth > 0f ? Climax.Girth(Math.Clamp(alongAtEntrance, 0f, 1f), c.Level, c.PulseTau, c.PulseStrength) : 1f;
         e.PumpTip = Climax.Girth(1f, c.Level, c.PulseTau, c.PulseStrength);
 
-        if (c.PulseNumber > 0 && c.PulseNumber != e.FillPulse && c.PulseTau >= Climax.TipAt && e.Depth > 0f)
+        // Nothing swells the belly of a body that lets none of this one's cum inside: a press of Cum while in fills nothing there.
+        if (c.PulseNumber > 0 && c.PulseNumber != e.FillPulse && c.PulseTau >= Climax.TipAt && e.Depth > 0f
+            && (plug.Target is not { } into || Cum.CumConsent.UpTo(into.Owner, plug.Owner) >= PairCum.Inside))
         {
             e.FillPulse = c.PulseNumber;
             e.Fill = e.FillTop = e.Fill + FillAPulse * c.PulseStrength;
@@ -512,6 +519,65 @@ internal sealed class IntimateState
 
     /// <summary> A change the partner has not been told yet; whoever tells them sets it back. </summary>
     public bool Dirty;
+
+    /// <summary> How far the partner's cum may go on the user, and the user's on the partner, as whoever's body it is picked: handed over by the host each frame (<see cref="KeepTo"/>). </summary>
+    public PairCum OnMe { get; private set; } = PairCum.Anywhere;
+    public PairCum OnThem { get; private set; } = PairCum.Anywhere;
+
+    /// <summary> Whose penis the rule pulls out for the climax: the partner's, as the user lets none of theirs inside, and the user's own, as they let none in.
+    /// Where each is in the other it may be both. </summary>
+    public bool BarsTheirs { get; private set; }
+    public bool BarsMine { get; private set; }
+
+    /// <summary> Each is in the other, or was until the rule pulled one of them out: until that climax is over it still goes by both. </summary>
+    private bool eachIn;
+
+    /// <summary> What counts of the two is what the user picked for the partner: the partner gives, or is the one pulled out; where both are, it is the one that allows less. </summary>
+    public bool ByMine => BarsTheirs != BarsMine ? BarsTheirs : BothGive || eachIn ? OnMe < OnThem : !Gives;
+    private PairCum Lands => ByMine ? OnMe : OnThem;
+
+    /// <summary> The climax ends pulled out whatever is picked, as whoever it would go into wants none inside: neither of the two can change that here. </summary>
+    public bool Settled => Active && Partner != null && Socket.Ruled;
+
+    /// <summary> True where a pull-out may be aimed there: none at a body it may not go on at all, nor at a face it may not go on. </summary>
+    public bool MayAim(FinishAim aim) => AimFor(aim, Partner != null ? Lands : PairCum.Anywhere) == aim;
+
+    /// <summary> Where a pull-out goes instead of a place it may not go: the chest for the face, and straight ahead where none may land. </summary>
+    internal static FinishAim AimFor(FinishAim aim, PairCum upTo) => upTo == PairCum.Nowhere ? FinishAim.Auto : aim == FinishAim.Face && upTo < PairCum.Anywhere ? FinishAim.Chest : aim;
+
+    /// <summary> Each frame, after the step: how far cum may go between the two, as each of them picked for the other. It holds at once, in the middle of a climax too. </summary>
+    public void KeepTo(PairCum onMe, PairCum onThem, long now)
+    {
+        (OnMe, OnThem) = (onMe, onThem);
+        if (!Active || Partner == null)
+        {
+            Socket.Ruled = BarsTheirs = BarsMine = eachIn = false;
+            return;
+        }
+
+        // Out by now, whoever may not be inside no longer counts as in the other: it goes by both all the same, or the rule would come and go with them.
+        var isOut = Socket.Ruled && PulledOut(now);
+        eachIn = BothGive || (eachIn && isOut);
+
+        // Only a penis ends inside or out; between two strokes nothing may be with the other for a moment. "Back": the other way round, of the one entered.
+        var gives = Sockets.Finishes || (Socket.Ruled && Sockets.In == SocketPick.None);
+        var back = eachIn && (Sockets.GivesBack || (isOut && (Gives ? BarsTheirs : BarsMine)));
+
+        // Let inside again in the middle of a climax, or just before it, it is still out for the rest of it.
+        var stays = isOut && Flow.Times(now).Phase != IntimatePhase.After;
+        var (theirs, mine) = (OnMe < PairCum.Inside && (Gives ? back : gives) || (stays && BarsTheirs), OnThem < PairCum.Inside && (Gives ? gives : back) || (stays && BarsMine));
+        Dirty |= (theirs, mine) != (BarsTheirs, BarsMine);
+        (BarsTheirs, BarsMine, Socket.Ruled) = (theirs, mine, theirs || mine);
+
+        // The partner takes no word that has no number. It gets one only once theirs was heard, so the aim they began the round with is not talked over.
+        var aim = AimFor(Socket.Aim, Lands);
+        if (aim == Socket.Aim && (!BarsTheirs || Socket.Rev != 0 || partnerOnAt == long.MinValue))
+            return;
+
+        Socket.SetFinish(Socket.OutMine, aim, ruled: aim != Socket.Aim);
+        partnerFinishAt = long.MinValue;
+        Dirty = true;
+    }
 
     /// <summary> Which socket the plug that is in goes into, as either of the two picked it in the menu, the newer pick counting (IntimatePick.cs). </summary>
     public readonly IntimatePick Socket = new();
@@ -789,7 +855,10 @@ internal sealed class IntimateState
     /// <summary> The user picked how the climax ends, or where a pull-out is aimed. Either of the two may ask for a pull-out, and only they take it back. </summary>
     public bool PickFinish(bool pullOut, FinishAim aim, long now)
     {
-        if (aim > FinishAim.Back || !MayFinish(now) || (Socket.OutMine == pullOut && Socket.Aim == aim))
+        // Settled, it stays a pull-out: the user's own word is not taken back meanwhile, nor is a place picked where it may not land.
+        if (Settled && Socket.OutMine)
+            pullOut = true;
+        if (aim > FinishAim.Back || !MayFinish(now) || !MayAim(aim) || (Socket.OutMine == pullOut && Socket.Aim == aim))
             return false;
 
         Socket.SetFinish(pullOut, aim);
@@ -821,7 +890,11 @@ internal sealed class IntimateState
 
     /// <summary> True while the plug is kept out: Outside is picked, or it is pulled out for the climax. An animation that waits for a pick keeps nothing out.
     /// Beside a mouth Outside does nothing, as the menu does not show it there, unless the animation stands still. </summary>
-    public bool KeepsOut(long now) => Active && ((Socket.Pick == SocketPick.Outside && (Paused || !Sockets.Mouth)) || PulledOut(now));
+    public bool KeepsOut(long now) => Active && (OutsidePicked || PulledOut(now));
+    private bool OutsidePicked => Socket.Pick == SocketPick.Outside && (Paused || !Sockets.Mouth);
+
+    /// <summary> One of the two picked Outside or a pull-out, whatever the rule says. The partner's word for a pull-out may be only their rule: that is no pick. </summary>
+    public bool PickedOut => OutsidePicked || Socket.OutMine || (Socket.OutTheirs && !BarsMine);
 
     /// <summary> The user pressed a socket of the menu's row. </summary>
     public PickResult Pick(SocketPick pick, long now)
@@ -924,7 +997,8 @@ internal sealed class IntimateState
     {
         Socket = Socket.Pick == SocketPick.Outside && !PartnerKnowsFinish ? SocketPick.None : Socket.Pick,
         SocketRev = Socket.Rev,
-        PullOut = Socket.OutMine,
+        // What the partner picked for the user they know by themselves, and it is not the user's to say; what the user picked for them an Entwine from before hears by this alone.
+        PullOut = Socket.OutMine || (Socket.Ruled && BarsTheirs),
         Aim = Socket.Aim,
         SaysRock = true,
         Rests = OwnRests,

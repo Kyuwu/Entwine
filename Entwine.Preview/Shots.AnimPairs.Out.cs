@@ -79,6 +79,25 @@ internal static partial class Shots
         yield return Evening.For(6.0);
         e.Check(FormattableString.Invariant($"a place again and it goes on once more, the two {Apart() * 1000.0:F0} ms apart six seconds later"), went && a.Playing && m.Playing && Math.Abs(Apart()) < 2.0 * SameMoment);
 
+        // A climax, and while they rest from it she picks Outside: he comes out on all three, they go on resting, and with a place picked he is in again.
+        static bool Rests(Computer on) => on.Game.Plugin.Intimate.State.Now.Phase == IntimatePhase.After;
+        a.With(() => a.Game.Plugin.Intimate.View.Climax?.Invoke());
+        yield return new Wait(() => Rests(a) && Rests(m) && a.Layer.Rests && m.Layer.Rests, 40.0);
+        var rested = e.Came;
+        yield return Evening.For(1.0);
+        Picks(m, SocketPick.Outside);
+        yield return new Wait(() => a.Layer.Paused && m.Layer.Paused && Third(static layer => layer.Paused), 10.0);
+        back = e.Came;
+        yield return Evening.For(2.0);
+        e.Check($"resting after a climax ({rested}) she picks Outside: he comes out on all three ({back}), kept out on both screens, and both still rest",
+            rested && back && a.Layer.Paused && m.Layer.Paused && Rests(a) && Rests(m) && KeptOut() && Lit(a) && Lit(m) && a.Own.Member.Runtime.Spent && m.Own.Member.Runtime.Spent);
+        Picks(a, SocketPick.Vagina);
+        yield return new Wait(() => a.Layer.Rests && m.Layer.Rests && NotKeptOut(), 30.0);
+        e.Check($"and he puts it back in: both screens come to rest there again ({a.Layer.Rests}, {m.Layer.Rests})", e.Came && Rests(a) && Rests(m) && a.Playing && m.Playing);
+        a.With(() => a.Game.Plugin.Intimate.View.Again?.Invoke());
+        yield return new Wait(() => !Rests(a) && !Rests(m) && !a.Layer.Rests && !m.Layer.Rests && !a.Layer.Thrusts && !m.Layer.Thrusts, 15.0);
+        e.Check("Again, and it goes on for both", e.Came && a.Playing && m.Playing);
+
         // Her switch off in the middle of it: Outside stops it on neither screen any more.
         m.With(() => m.Game.Config.AnimPauses = false);
         yield return new Wait(() => !Knows(a, m), 10.0);

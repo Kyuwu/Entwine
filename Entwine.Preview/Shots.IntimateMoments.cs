@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Entwine.Cum;
 using Entwine.Deform;
 using Entwine.Tests;
 using Entwine.Windows;
@@ -99,6 +101,155 @@ internal static partial class Shots
         }
     }
 
+    /// <summary> The vagina's and the anus's button fill with what is held there, of whoever they belong to; and Push out has its place from the start. </summary>
+    private static void HoldsShow(Action<string, bool> check)
+    {
+        static HeldNow Loads(float loads, HeldIs does = HeldIs.Held, bool plug = false) => new(does, loads, plug, does == HeldIs.Held ? 0f : loads * 90f);
+        static IntimateView Holding(HeldNow vagina, HeldNow anus, bool mine = true, bool friend = false)
+        {
+            var one = AtMoment(_ => { }, friend);
+            one.RoleLine = mine ? "Giver: Mira \u00b7 Receiver: you" : "Giver: you \u00b7 Receiver: Mira";
+            ((mine ? one.OwnHolds : one.TheirHolds)[0], (mine ? one.OwnHolds : one.TheirHolds)[1]) = (vagina, anus);
+            (one.Cum.Holds, one.Cum.MayPushOut, one.Cum.PushNot) = (true, mine && vagina.Loads + anus.Loads > 0f, "Nothing to push out.");
+            return one;
+        }
+
+        // A picture: empty, a little, some of both, full, theirs, running out, and a pulse on its way through.
+        var over = Holding(Loads(2f, HeldIs.Drips), Loads(1f, plug: true));
+        (over.Active, over.Lingers, over.MayStart, over.ShowSockets, over.ShowFinish, over.RoleLine) = (false, false, true, true, true, "Giver: Mira \u00b7 Receiver: you");
+        var pulse = Holding(Loads(1f), default);
+        IntimateView[] shown =
+        [
+            Holding(default, default), Holding(Loads(0.4f), default), Holding(Loads(2f), Loads(1f, plug: true)), Holding(Loads(5f), Loads(3.5f)),
+            Holding(Loads(1.5f), Loads(3f), mine: false), Holding(Loads(2f, HeldIs.Drips), Loads(2.5f, HeldIs.Pushed)), pulse, over,
+        ];
+        foreach (var (size, name) in new[] { (1f, "100"), (1.5f, "150") })
+        {
+            var cell = new Vector2(330, 200);
+            var rig = new Screen((int)((4 * cell.X + 16) * size), (int)((2 * cell.Y + 16) * size), fonts, size);
+            var menus = shown.Select((one, i) => (Menu: new IntimateWindow(one, () => true) { WindowName = $"Entwine intimate###held-{name}-{i}" }, At: (new Vector2(16, 16) + new Vector2(i % 4, i / 4) * cell) * size)).ToArray();
+            void Frames(int count)
+            {
+                for (var f = 0; f < count; f++)
+                    rig.Frame(() =>
+                    {
+                        foreach (var (menu, at) in menus)
+                        {
+                            menu.PreDraw();
+                            ImGui.SetNextWindowPos(at);
+                            ImGui.Begin(menu.WindowName, menu.Flags);
+                            menu.Draw();
+                            ImGui.End();
+                            menu.PostDraw();
+                        }
+                    });
+            }
+
+            Theme.PushIconFont = () =>
+            {
+                ImGui.PushFont(rig.IconFont);
+                return FontPop.Instance;
+            };
+            pulse.OwnHolds[0] = Loads(1f);
+            (over.Lingers, over.ShowSockets, over.ShowFinish) = (false, true, true);
+            Frames(60);
+            (over.Lingers, over.ShowSockets, over.ShowFinish) = (true, false, false);
+            Frames(30);
+            pulse.OwnHolds[0] = Loads(1.4f);
+            Frames(24);
+            rig.Save(System.IO.Path.Combine(output, $"moments-held-{name}.png"));
+        }
+
+        var view = Holding(default, default);
+        var pushes = 0;
+        view.Cum.PushOut = () => pushes++;
+        using (var rig = new DeskRig(new IntimateWindow(view, () => true) { WindowName = "Entwine intimate###held-fills" }, new Vector2(200, 200), new Vector2(1000, 800)))
+        {
+            rig.Frames(60);
+            var menu = rig.Window;
+            var (act, drop, push, size) = (menu.ActAt, menu.DropAt, menu.PushOutAt, rig.Size);
+            check($"with nothing held both are empty, and Push out has its place beside Cum ({push - drop})", menu.FullShown[0] == 0f && menu.FullShown[1] == 0f && menu.FullShown[2] < 0f && push.X > drop.X + 30f && push.Y == drop.Y && menu.PullAt.X < drop.X);
+            rig.Click(push);
+            check("with nothing to let out it does nothing", pushes == 0);
+            (view.OwnHolds[0], view.OwnHolds[1], view.Cum.MayPushOut) = (Loads(2f), Loads(5f), true);
+            rig.Frames(2);
+            var began = menu.FullShown[0];
+            rig.Frames(90);
+            check($"two loads fill it as far as the bar on Overview, two fifths, and not at once ({began:F2}, {menu.FullShown[0]:F2}); five are full ({menu.FullShown[1]:F2})", began is > 0f and < 0.3f && MathF.Abs(menu.FullShown[0] - 0.4f) < 0.01f && menu.FullShown[1] > 0.99f);
+            check("nothing moved for that", menu.ActAt == act && menu.DropAt == drop && menu.PushOutAt == push && rig.Size == size);
+            rig.Click(push);
+            check($"Push out lets it out, once ({pushes})", pushes == 1);
+            (view.OwnHolds[0], view.OwnHolds[1]) = (default, default);
+            rig.Frames(120);
+            check($"and they run empty ({menu.FullShown[0]:F3}, {menu.FullShown[1]:F3})", menu.FullShown[0] < 0.004f && menu.FullShown[1] < 0.004f);
+        }
+
+        // Of whoever they belong to: the partner's, and the user's own in a row under them where a friend goes.
+        var both = Holding(Loads(1f), Loads(2f), mine: false, friend: true);
+        both.OwnHolds[0] = Loads(3f);
+        using (var rig = new DeskRig(new IntimateWindow(both, () => true) { WindowName = "Entwine intimate###held-both" }, new Vector2(200, 200), new Vector2(1000, 800)))
+        {
+            rig.Frames(60);
+            var full = rig.Window.FullShown;
+            check($"the partner's places show what they hold and the user's own what the user does ({string.Join(", ", full.Select(f => f.ToString("F2")))})", MathF.Abs(full[0] - 0.6f) < 0.01f && full[1] == 0f && MathF.Abs(full[2] - 0.2f) < 0.01f && MathF.Abs(full[3] - 0.4f) < 0.01f);
+        }
+
+        // Without cum on there is neither.
+        var none = AtMoment(_ => { }, false);
+        none.Cum.Shows = false;
+        using (var rig = new DeskRig(new IntimateWindow(none, () => true) { WindowName = "Entwine intimate###held-none" }, new Vector2(200, 200), new Vector2(1000, 800)))
+        {
+            rig.Frames(20);
+            check("with cum off there is no Push out and no drop", rig.Window.PushOutAt == Vector2.Zero && rig.Window.DropAt == Vector2.Zero);
+        }
+    }
+
+    /// <summary> After a round the menu stays, at rest: nothing in it moves, only Start, Push out and the cross do something, in each of the three. </summary>
+    private static void MenuStays(Action<string, bool> check)
+    {
+        foreach (var (what, moments, compact) in new[] { ("new", true, false), ("full", false, false), ("compact", false, true) })
+        {
+            var view = AtMoment(_ => { }, false);
+            (view.Moments, view.Compact, view.Cum.Holds) = (moments, compact, true);
+            var picks = new List<string>();
+            view.Start = () => picks.Add("start");
+            view.Shut = () => picks.Add("shut");
+            view.Leave = () => picks.Add("leave");
+            view.Climax = () => picks.Add("climax");
+            view.Faster = () => picks.Add("faster");
+            view.Slower = () => picks.Add("slower");
+            view.PickSocket = _ => picks.Add("socket");
+            view.SetStay = _ => picks.Add("stay");
+            view.Cum.PushOut = () => picks.Add("push");
+            view.Tools.SwitchSync = () => picks.Add("sync");
+            using var rig = new DeskRig(new IntimateWindow(view, () => true) { WindowName = $"Entwine intimate###stays-{what}" }, new Vector2(200, 200), new Vector2(1000, 800));
+            rig.Frames(30);
+            var menu = rig.Window;
+            var (size, middle, end) = (rig.Size, menu.MiddleAt, menu.EndAt);
+            (view.Active, view.ShowSockets, view.ShowFinish, view.MayPickSocket, view.MaySlower, view.MayFaster, view.MayClimax, view.RoleLine) = (false, false, false, false, false, false, false, string.Empty);
+            check($"{what}: a round over without it staying is no menu", !menu.DrawConditions());
+            Entwine.Intimate.IntimateBridge.Linger(view, alone: false);
+            (view.Lingers, view.MayStart, view.Cum.MayPushOut) = (true, true, true);
+            rig.Frames(30);
+            check($"{what}: once it is over the menu stays{(moments ? " and nothing in it moved" : string.Empty)} ({rig.Size} for {size})", menu.DrawConditions() && (!moments || rig.Size == size && menu.MiddleAt == middle && menu.EndAt == end));
+            if (moments)
+            {
+                check($"new: it says so (\"{menu.NameShown}\", {menu.ActShown})", menu.NameShown == IntimateWindow.OverName && menu.ActShown == "Start");
+                foreach (var at in new[] { menu.PaceAt[5], menu.PlaceAt[0], menu.PlaceAt[1], menu.PlaceAt[3], menu.SyncAt, menu.LineUpAt })
+                    rig.Click(at);
+            }
+
+            if (menu.StayAt != Vector2.Zero)
+                rig.Click(menu.StayAt);
+            check($"{what}: what needs a round does nothing ({string.Join(", ", picks)})", picks.Count == 0);
+            rig.Click(menu.PushOutAt);
+            rig.Click(menu.MiddleAt);
+            rig.Click(menu.EndAt);
+            check($"{what}: Push out, Start and the cross do, the cross at once ({string.Join(", ", picks)})", string.Join(", ", picks) == "push, start, shut");
+            rig.Save(System.IO.Path.Combine(output, $"moments-stays-{what}.png"));
+        }
+    }
+
     /// <summary> Returns how many of the checks failed. </summary>
     private static int IntimateMoments()
     {
@@ -171,6 +322,8 @@ internal static partial class Shots
         }
 
         MouthShows(AtMoment, Check);
+        HoldsShow(Check);
+        MenuStays(Check);
 
         // Every thing in it pressed, on the real flow where that decides.
         var picks = new List<string>();
@@ -269,12 +422,26 @@ internal static partial class Shots
         Same("during it nothing can be pressed", Pressed(menu.ActAt) + Pressed(menu.PaceAt[0]), "");
         Check("and all is where it was", menu.PlaceAt[0] != Vector2.Zero && Pressed(menu.PlaceAt[1]) + Pressed(menu.SyncAt) + Pressed(menu.LineUpAt) == "" && menu.StayAt == stay && menu.ActAt.Y == act.Y && rig.Size == whole);
 
+        // Resting after it: it can come out, and from there go back in. A friend's place, and one it was never in, wait for Again.
+        (view.Stage, view.StageTime, view.StageLength, view.MayAgain, view.PullOut) = (IntimateStage.After, 5f, 4f, true, false);
+        rig.Frames(30);
+        Same("resting after the climax only Outside can be picked", Pressed(menu.PlaceAt[1]) + Pressed(menu.PlaceAt[2]) + Pressed(menu.PlaceAt[3]), "socket 2");
+        Check("and no place opens for that", menu.TakeOutAt == Vector2.Zero && menu.HereAt == Vector2.Zero && rig.Size == whole);
+        (view.SocketPicked, view.SocketIn) = (2, 2);
+        rig.Frames(5);
+        Same("outside then, it can go back in, and Outside does nothing any more", Pressed(menu.PlaceAt[3]) + Pressed(menu.PlaceAt[0]), "socket 0");
+        view.PullOut = true;
+        rig.Frames(5);
+        Same("pulled out for the climax it stays out until Again", Pressed(menu.PlaceAt[0]) + Pressed(menu.PlaceAt[1]), "");
+        (view.SocketPicked, view.SocketIn) = (-1, 0);
+        rig.Frames(5);
+
         // Whatever comes and goes in a round, its size stays: nothing in any more, a note, what can be let out, no Sync.
         (view.Stage, view.StageTime, view.StageLength, view.MayAgain) = (IntimateStage.After, 5f, 4f, true);
         (view.ShowSockets, view.ShowFinish, view.Tools.MaySync, view.Note, view.Cum.MayPushOut, view.Cum.MayCum) = (false, false, false, "No looping animation to slow.", true, false);
         Array.Fill(view.SocketNames, string.Empty);
         rig.Frames(30);
-        Check($"nothing in any more, a note and something to let out: the same size ({rig.Size} for {whole}), and the note beside the name (\"{menu.NoteShown}\")", rig.Size == whole && menu.NoteShown.StartsWith("No looping", StringComparison.Ordinal) && menu.PushOutAt == menu.DropAt);
+        Check($"nothing in any more, a note and something to let out: the same size ({rig.Size} for {whole}), and the note beside the name (\"{menu.NoteShown}\")", rig.Size == whole && menu.NoteShown.StartsWith("No looping", StringComparison.Ordinal) && menu.PushOutAt != Vector2.Zero && menu.PushOutAt.X > menu.DropAt.X && menu.PushOutAt.Y == menu.DropAt.Y);
 
         // The liquid: by the pulses, never back, full at the end and empty when Again is ready.
         var (last, steady) = (IntimateWindow.LiquidAt(IntimateStage.BuildUp, 6f, 6f), true);

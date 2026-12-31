@@ -38,17 +38,18 @@ internal static partial class Shots
 
         var seen = new Dictionary<string, List<(string Label, string[]? Choices)>>();
         var main = new MainWindow(game.Plugin);
-        typeof(MainWindow).GetField("companionOptionsOpen", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(main, true);
         foreach (var tab in OwnTabs)
         {
             main.Show(tab);
-            Ui.AllMoreOpen = tab == MainWindow.Tab.Touch;
+            Ui.AllMoreOpen = tab is MainWindow.Tab.Touch or MainWindow.Tab.Companions;
             seen[$"main window, {tab}"] = RowsOf(main, new Vector2(900, 2600));
             Ui.AllMoreOpen = false;
         }
 
         main.Show(MainWindow.Tab.Companions);
+        Ui.AllMoreOpen = true;
         seen["main window, Companions at 470"] = RowsOf(main, new Vector2(470, 2600));
+        Ui.AllMoreOpen = false;
 
         var settings = new SettingsWindow(game.Plugin);
         game.Config.DeveloperTools = false;
@@ -58,7 +59,7 @@ internal static partial class Shots
             helpRows.Any(row => row.Label == "Developer tools") && !helpRows.Any(row => row.Label == "Set up other characters by hand"));
 
         game.Config.DeveloperTools = true;
-        foreach (var fold in new[] { "showPairTest", "showMeasure", "showDiagnostics", "showMoreWays" })
+        foreach (var fold in new[] { "showPairTest", "showMeasure", "showDiagnostics" })
             typeof(SettingsWindow).GetField(fold, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, true);
         foreach (var page in Enum.GetValues<SettingsWindow.Page>())
         {
@@ -66,6 +67,18 @@ internal static partial class Shots
                 continue;
             SetPage(settings, page, "Lina Faye");
             seen[$"settings, {page}"] = RowsOf(settings, new Vector2(800, 2600));
+            if (page != SettingsWindow.Page.Pairs)
+                continue;
+
+            // The switches of this page are behind its cog, and are no usual rows.
+            var pairs = SettingsWindow.PairsNow = new();
+            View(settings, "How");
+            RowsOf(settings, new Vector2(800, 580));
+            var switches = pairs.At.Keys.Where(label => label.StartsWith("Others", StringComparison.Ordinal)).ToList();
+            seen[$"settings, {page}"].AddRange(switches.Select(label => (label, (string[]?)null)));
+            Check($"Pairs has its two switches behind the cog ({string.Join(", ", switches)})", switches.Count == 2);
+            settings.ShowPairList();
+            SettingsWindow.PairsNow = null;
         }
 
         SetPage(settings, SettingsWindow.Page.Menu, "Lina Faye");

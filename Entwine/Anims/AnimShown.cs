@@ -30,6 +30,9 @@ internal readonly record struct AnimCouple(string One, string Other, string Titl
 /// <summary> Why one ended, for the user. The log has words of its own (<see cref="AnimEnds"/>). </summary>
 internal static class AnimWhy
 {
+    /// <summary> The user picked that nothing for adults goes with this pair. </summary>
+    public const string NothingAdult = "nothing for adults goes with them";
+
     /// <summary> What goes on after "ended:", empty for what the user did on purpose. <paramref name="first"/>: the first name of the other one. </summary>
     public static string Words(string why, string first) => why switch
     {
@@ -41,6 +44,7 @@ internal static class AnimWhy
         "a cutscene" => "a cutscene began",
         "Entwine is off" => "Entwine was off",
         "adult content is off" => "adult content went off",
+        NothingAdult => $"nothing 18+ with {first}",
         "your character is not drawn" => "you were not drawn",
         "another plugin plays an animation on one of the two" => "another plugin plays an animation",
         "one of the two has another body now" => "a body changed",

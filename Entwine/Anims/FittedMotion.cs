@@ -28,6 +28,12 @@ internal sealed class FittedMotion
     /// <summary> By the movement it stands on its own feet, for most of the time: it does not sit, kneel or lie, and nobody carries it. </summary>
     public bool OnFeet { get; }
 
+    /// <summary> And that nothing of it is on the floor, for most of the time: somebody holds it up, or something does. </summary>
+    public bool Aloft { get; }
+
+    /// <summary> It stands and has somebody up off the floor: where the two go, it walks there (<see cref="Strides"/>). </summary>
+    public bool Carries { get; private set; }
+
     /// <summary> How far the body stands off its spot for the others, in its own space: the same all the time, so that it adds no movement. </summary>
     public Vector3 Aside { get; private set; }
 
@@ -104,7 +110,7 @@ internal sealed class FittedMotion
         var own = Figure.HipsAtRest(role.Wearer);
         Grown = Motion.Height > 0.2f && own > 0.2f ? Math.Clamp(own / Motion.Height, 0.4f, 2.5f) : 1f;
         (facing, far) = (opposite != null, (opposite ?? 0f) * Grown);
-        OnFeet = Stands(role);
+        (OnFeet, Aloft) = Stands(role);
         if (role.MadeOn is not { } made || made.Print == role.Wearer.Print)
             return;
 
@@ -112,16 +118,20 @@ internal sealed class FittedMotion
         lifts = Lifts(role, made);
     }
 
-    private static bool Stands(in AnimRole role)
+    private static (bool OnFeet, bool Aloft) Stands(in AnimRole role)
     {
-        var (body, stands) = (new Figure(role.Motion, role.MadeOn ?? role.Wearer), 0);
+        var (body, stands, hangs) = (new Figure(role.Motion, role.MadeOn ?? role.Wearer), 0, 0);
         for (var s = 0; s < Moments; s++)
         {
             body.At(role.Motion.Duration * s / Moments);
             stands += body.OnFeet ? 1 : 0;
+            var low = float.MaxValue;
+            for (var i = 0; i < Figure.Points; i++)
+                low = MathF.Min(low, body.Under(i));
+            hangs += low is > Hangs and < float.MaxValue ? 1 : 0;
         }
 
-        return stands * 2 > Moments;
+        return (stands * 2 > Moments, hangs * 2 > Moments);
     }
 
     /// <summary> Where the hips go at a moment of the movement. "apart" is how far the user set this one off by hand, as one piece turned on its own spot.
@@ -193,12 +203,16 @@ internal sealed class FittedMotion
             placed.Add(next);
         }
 
+        foreach (var one in made)
+            one.Carries = one.OnFeet && Array.Exists(made, other => other.Aloft);
+
         // The way in ends where the movement begins, so it is as far aside.
         for (var i = 0; i < made.Length; i++)
         {
             if (roles[i].Lead is { } lead)
             {
-                var into = new FittedMotion(roles[i] with { Motion = lead.Motion, MadeOn = lead.MadeOn, Lead = null }, i != still ? opposite : null) { Aside = made[i].Aside };
+                var into = new FittedMotion(roles[i] with { Motion = lead.Motion, MadeOn = lead.MadeOn, Lead = null }, i != still ? opposite : null)
+                    { Aside = made[i].Aside, Carries = made[i].Carries };
                 if (Flows(into, made[i], roles[i].Wearer))
                     made[i].Lead = into;
             }
@@ -278,6 +292,9 @@ internal sealed class FittedMotion
 
     /// <summary> How near two have to be to count as touching, and how high above the floor somebody is who is borne by nothing on it. </summary>
     private const float Touches = 0.05f, Floats = 0.12f;
+
+    /// <summary> With the lowest of the body this high over the floor, in metres, nothing of it is on that: who kneels has it at 0.07 at the most, by the bones. </summary>
+    private const float Hangs = 0.085f;
 
     /// <summary> Moments of the longest part that are looked at to see how two meet. </summary>
     private const int Moments = 32;

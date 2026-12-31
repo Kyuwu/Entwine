@@ -75,6 +75,24 @@ internal sealed class AnimPlay
     /// <summary> After how many of its seconds everybody in it begins again together; 0 when they never do, as two loops that do not go into each other. </summary>
     public double Round { get; private set; }
 
+    /// <summary> Somebody in it carries another, or their legs still walk from that: they are to be told of the steps (<see cref="Lay"/>). </summary>
+    public bool Carries
+    {
+        get
+        {
+            foreach (var pose in poses)
+            {
+                if (pose.Carries)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary> How much the legs of one of them walk now, 0 to 1, whatever the movement has them do. </summary>
+    public float WalksOn(int person) => poses[person].Walks;
+
     /// <summary> What one of them does; null for nothing. </summary>
     public FittedMotion? MotionOf(int person) => poses[person].Motion;
 
@@ -285,13 +303,13 @@ internal sealed class AnimPlay
     }
 
     /// <summary> Lays somebody's part on their body, right after its editor began. False when nothing was laid: then the game's own pose is shown. <paramref name="apart"/>: how far off the user set them by
-    /// hand. <paramref name="slide"/>: how much further off all of the body is drawn for now, in the world, in metres (<see cref="LastThrust.Slide"/>). </summary>
-    public bool Lay(int person, PoseEditor editor, in LineUpOffset apart = default, Vector3 slide = default)
+    /// hand. <paramref name="slide"/>: how much further off it is all drawn for now, in the world, in metres (<see cref="LastThrust.Slide"/>). <paramref name="steps"/>: of whoever walks. </summary>
+    public bool Lay(int person, PoseEditor editor, in LineUpOffset apart = default, Vector3 slide = default, Strides? steps = null)
     {
         var pose = poses[person];
         var flowsFrom = before[person] ?? float.NaN;
         before[person] = null;
-        return pose.Lay(editor, Now(person), apart, slide, flowsFrom);
+        return pose.Lay(editor, Now(person), apart, slide, flowsFrom, steps);
     }
 
     /// <summary> What a posing tool has otherwise on somebody's body (<see cref="AnimPose.Edits"/>). </summary>

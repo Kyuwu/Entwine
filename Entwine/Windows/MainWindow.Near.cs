@@ -18,7 +18,11 @@ internal sealed partial class MainWindow
     // ---- who is near ----
 
     /// <summary> A tile: somebody, or two who do something together; or a companion that is at home. </summary>
-    private readonly record struct NearTile(string Key, SceneMember? One, SceneMember? Other, string Words, Vector4 Ink, bool Wrong = false, CompanionConfig? Home = null, bool Holds = false);
+    private readonly record struct NearTile(string Key, SceneMember? One, SceneMember? Other, string Words, Vector4 Ink, bool Wrong = false, CompanionConfig? Home = null, bool Holds = false)
+    {
+        /// <summary> One of the user's own companions, out beside them: its body can be edited from here. </summary>
+        public bool Edits => Other == null && One is { FromCompanion: true };
+    }
 
     private readonly List<NearTile> nearTiles = new();
     private readonly List<SceneMember> nearAway = new(), nearNone = new();
@@ -52,7 +56,9 @@ internal sealed partial class MainWindow
 
             if (member.Source == SetupSource.None)
             {
-                nearNone.Add(member);
+                // One who is paused has a line of their own.
+                if (!IsPausedHere(member.Name))
+                    nearNone.Add(member);
                 continue;
             }
 
@@ -88,6 +94,17 @@ internal sealed partial class MainWindow
             var wrong = view.Note is { Length: > 0 };
             nearTiles.Add(new NearTile(config.Name, null, null, wrong ? view.Note! : "at home, click to call", wrong ? Theme.Warn : Theme.Faint, wrong, config));
         }
+    }
+
+    private bool IsPausedHere(string name)
+    {
+        foreach (var rule in plugin.Pairing.PausedHere)
+        {
+            if (rule.Identity.Length > name.Length && rule.Identity[name.Length] == '@' && rule.Identity.StartsWith(name, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
     }
 
     private bool InTile(SceneMember member)
@@ -187,7 +204,7 @@ internal sealed partial class MainWindow
     private string KindWords(SceneMember member) => member.Source switch
     {
         SetupSource.Pair when IsMirror(member) => phrases.Get(123, plugin.Companions!.OwnerOfMirror(member.Name), string.Empty, static (a, _) => $"{ToolsView.FirstName(a)}'s companion"),
-        SetupSource.Pair => "paired with you",
+        SetupSource.Pair => member.Received is { Trust: not Trust.Pair } ? "just met" : "paired with you",
         SetupSource.Debug when member.FromCompanion => "your companion",
         SetupSource.Debug => "only on your screen",
         _ => "without Entwine",
@@ -197,7 +214,7 @@ internal sealed partial class MainWindow
     private string KindTip(SceneMember member) => member.Source switch
     {
         SetupSource.Pair when IsMirror(member) => phrases.Get(6, plugin.Companions!.OwnerOfMirror(member.Name), string.Empty, static (a, _) => $"{a}'s companion. It uses {a}'s places. What you do to it stays on your screen."),
-        SetupSource.Pair => "Paired. Uses the setup its player chose.",
+        SetupSource.Pair => member.Received is { Trust: not Trust.Pair } ? "Just met, on Anyone near. Paired until you part." : "Paired. Uses the setup its player chose.",
         SetupSource.Debug when member.FromCompanion => "Your companion. Your pairs nearby see it too.",
         SetupSource.Debug => "A setup you made on this computer. They see none of it.",
         _ => "Sends no setup, so nothing happens with them.",
@@ -210,17 +227,33 @@ internal sealed partial class MainWindow
         _ => Theme.Muted,
     };
 
+    /// <summary> "You picked Hands off for Mira, on Pairs.", or for everyone else where they have no choices of their own; empty for somebody the user lets as close as anybody. </summary>
+    private string PickedFor(SceneMember member)
+    {
+        if (member.Received is not { Close: < Pairing.PairClose.All and var close } sent)
+            return string.Empty;
+        var own = sent.Whose.Length == 0 || Pairing.PairRules.IsOwn(Config, plugin.Pairing.Identity, sent.Whose);
+        return phrases.Get(125, own ? First(member.Name) : "everyone else", PairPicks.CloseLabels[(int)close], static (a, b) => $"You picked {b} for {a}, on Pairs.");
+    }
+
     /// <summary> What the user has on and this one has not, so nobody wonders why it never happens; empty for nothing. </summary>
     private string OffForThem(SceneMember member, SceneMember? own)
     {
         if (own == null || !Config.Works || member.Source == SetupSource.None)
             return string.Empty;
 
-        var (me, them) = (own.Runtime.Setup, member.Runtime.Setup);
-        var (hands, kiss) = (me.Holding && !them.Holding, me.Kiss && !them.Kiss);
-        var hug = Together.HugsOf(me) != HugKinds.None ? Together.HugsOf(them) == HugKinds.None ? 1 : (Together.HugsOf(me) & Together.HugsOf(them)) == HugKinds.None ? 2 : 0 : 0;
+        // Of somebody just met kisses and hugs from behind are cut on both sides: that is not their choice.
+        var (me, them, met) = (own.Runtime.Setup, member.Runtime.Setup, member.Received is { Trust: Trust.Stranger });
+        var (hands, kiss) = (me.Holding && !them.Holding, me.Kiss && !them.Kiss && !met);
+        var (mine, theirs) = (Together.HugsOf(me) & (met ? ~HugKinds.Behind : ~HugKinds.None), Together.HugsOf(them));
+        var hug = mine == HugKinds.None ? 0 : theirs == HugKinds.None ? 1 : (mine & theirs) == HugKinds.None ? 2 : 0;
         var what = hands && hug == 1 && kiss ? "holding hands, hugs and kisses off" : hands && hug == 1 ? "holding hands and hugs off" : hands && kiss ? "holding hands and kisses off"
             : hug == 1 && kiss ? "hugs and kisses off" : hands ? "holding hands off" : hug == 1 ? "hugs off" : kiss ? "kisses off" : hug == 2 ? "other kinds of hugs on than you" : string.Empty;
+        // What the user picked for them is no doing of theirs.
+        if (what.Length > 0 && PickedFor(member) is { Length: > 0 } picked)
+            return picked;
+        if (what.Length == 0 && met && me.Kiss)
+            return "No kisses with somebody you just met.";
         return what.Length > 0 ? phrases.Get(124, First(member.Name), what, static (a, b) => $"{a} has {b}.") : string.Empty;
     }
 
@@ -247,8 +280,24 @@ internal sealed partial class MainWindow
         {
             var tile = nearTiles[i];
             var at = min + new Vector2(i % across * (size.X + gap), i / across * (size.Y + gap));
-            ImGui.SetCursorScreenPos(at);
             ImGui.PushID(tile.Key);
+
+            // A companion's body is one click away; asked first, so it is not a click on the tile it lies on.
+            var editAt = at + new Vector2(size.X - 32f * scale, 0f);
+            var (edits, overEdit) = (tile.Edits, false);
+            if (edits)
+            {
+                ImGui.SetCursorScreenPos(editAt);
+                if (ImGui.InvisibleButton("edit", new Vector2(32f * scale, size.Y)))
+                {
+                    var whose = tile.One!.Name;
+                    later = () => GoToCharacter(whose);
+                }
+
+                overEdit = ImGui.IsItemHovered();
+            }
+
+            ImGui.SetCursorScreenPos(at);
             var pressed = ImGui.InvisibleButton("near", size);
             var (hovered, open) = (ImGui.IsItemHovered(), tile.Home == null && tile.Key == openTile);
             ImGui.PopID();
@@ -265,6 +314,17 @@ internal sealed partial class MainWindow
             if (open)
                 opened = tile;
             DrawTile(list, tile, at, size, hovered, open, scale);
+            if (edits)
+            {
+                Ui.IconAt(list, FontAwesomeIcon.UserEdit, editAt + new Vector2(15f * scale, size.Y * 0.5f), Theme.U32(overEdit ? Theme.Text : Theme.Muted));
+                EditsSeen?.Add((tile.One!.Name, editAt + new Vector2(15f * scale, size.Y * 0.5f)));
+                if (overEdit)
+                {
+                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    Ui.Tooltip(CompanionEditWords);
+                }
+            }
+
             if (GuideMarks.Active && tile.One is { Source: SetupSource.Pair } pair)
             {
                 if (!guidePair)
@@ -323,7 +383,7 @@ internal sealed partial class MainWindow
         }
 
         var x = middle.X + radius + 9f * scale;
-        var room = max.X - x - (tile.Home != null ? 26f : 8f) * scale;
+        var room = max.X - x - (tile.Home != null ? 26f : tile.Edits ? 32f : 8f) * scale;
         var top = min.Y + (size.Y - line * 2f - 1f * scale) * 0.5f;
         var (name, words) = (NameOf(tile), tile.Words);
         var (shownName, shownWords) = (Ui.Fit(name, room), Ui.Fit(words, room));
@@ -416,6 +476,7 @@ internal sealed partial class MainWindow
         {
             (card.Edit, card.Out) = (edits, member.FromCompanion ? "Send home" : "Take out");
             card.Off = OffForThem(member, own);
+            card.May = PairOf(member) != null ? MayWords(member) : string.Empty;
         }
 
         if (!ImGui.BeginPopup(id))
@@ -435,11 +496,50 @@ internal sealed partial class MainWindow
                 Ui.Tooltip(member.FromCompanion ? CompanionEditTip : "Its setup. Only on your screen.");
         }
 
+        if (PairOf(member) is { } pair)
+        {
+            if (ImGui.MenuItem("Pause"))
+                later = () => PairPrompts.Pause(plugin, pair.Mine, pair.Identity, null);
+            var pauseAt = Middle();
+            if (ImGui.IsItemHovered())
+                Ui.Tooltip(PairPrompts.PausedWords);
+            if (ImGui.MenuItem(MayWords(member)))
+                later = () => plugin.OpenPair(pair.Mine, pair.Identity);
+            if (card != null)
+                (card.PauseAt, card.MayAt) = (pauseAt, Middle());
+            if (ImGui.IsItemHovered())
+                Ui.Tooltip("How close they may get, their animations, and more.");
+        }
+
         if (ImGui.MenuItem(member.FromCompanion ? "Send home" : "Take out"))
             leaves = member;
         if (ImGui.IsItemHovered())
             Ui.Tooltip(member.FromCompanion ? "Sends it away. It keeps its name, look and parts." : "They come back when you bring them back.");
         ImGui.EndPopup();
+    }
+
+    private string MayWords(SceneMember member) => phrases.Get(134, First(member.Name), string.Empty, static (a, _) => $"What {a} may do");
+
+    /// <summary> The real pair somebody in the scene is; null for one paired with only while near, a companion and anybody else. </summary>
+    private PairLink? PairOf(SceneMember member)
+    {
+        if (member.Source != SetupSource.Pair || member.FromCompanion || IsMirror(member))
+            return null;
+        if (member.Slot.IsSet && plugin.Pairing.RealPair(member.Slot.ObjectIndex, member.Slot.GameObjectId) is { } there)
+            return there;
+
+        // Not seen by pairing under that number yet: by the name, when only one pair has it.
+        PairLink? named = null;
+        foreach (var link in Config.Links ?? [])
+        {
+            if (link.Name != member.Name || !link.IsFor(plugin.Pairing.Identity) || Config.Rests(link))
+                continue;
+            if (named != null)
+                return null;
+            named = link;
+        }
+
+        return named != null && plugin.Pairing.IsHere(named) ? named : null;
     }
 
     /// <summary> Who was taken out while the page was drawn: they go after it. </summary>
@@ -461,8 +561,9 @@ internal sealed partial class MainWindow
     private void DrawAside(OverviewSeen? seen)
     {
         DrawNames(nearAway, "Away", FontAwesomeIcon.Walking, "They are back here when they appear.", seen);
-        DrawNames(nearNone, "Without Entwine", FontAwesomeIcon.UserSlash, "They send no setup, so nothing happens with them. With Entwine and pairing on you can pair with them.", seen);
+        DrawNames(nearNone, "Without Entwine", FontAwesomeIcon.UserSlash, "They send no setup, so nothing happens with them. With Entwine and pairing on you can ask them to pair.", seen);
         TakeOut();
+        DrawPaused(seen);
 
         var deformer = plugin.Deformer;
         if (deformer.LeftOutOfParty.Count == 0)
@@ -475,6 +576,43 @@ internal sealed partial class MainWindow
         if (QuietLine(FontAwesomeIcon.Undo, leftOutWords, "Click to bring them back."))
             deformer.BringBackParty();
     }
+
+    /// <summary> Whom of those near the user paused, and the way to go on with them: at once for one, and of several the one picked. </summary>
+    private void DrawPaused(OverviewSeen? seen)
+    {
+        var paused = plugin.Pairing.PausedHere;
+        if (paused.Count == 0)
+            return;
+
+        var names = PausedName(paused[0]);
+        for (var i = 1; i < paused.Count; i++)
+            names = phrases.Get(135, names, PausedName(paused[i]), static (a, b) => $"{a}, {b}");
+        var words = phrases.Get(136, names, string.Empty, static (a, _) => $"Paused: {a}");
+        var alone = paused.Count == 1;
+        if (QuietLine(FontAwesomeIcon.Pause, words, alone ? "Click to resume. Everything you picked for them is as it was." : "Click to pick who to resume."))
+        {
+            if (alone)
+                Resume(paused[0]);
+            else
+                ImGui.OpenPopup("paused");
+        }
+
+        if (seen != null)
+            (seen.Paused, seen.PausedAt) = (words, Middle());
+        if (!ImGui.BeginPopup("paused"))
+            return;
+        foreach (var rule in paused)
+        {
+            if (ImGui.MenuItem(phrases.Get(137, PausedName(rule), rule.Identity, static (a, b) => $"Resume {a}###{b}")))
+                Resume(rule);
+        }
+
+        ImGui.EndPopup();
+    }
+
+    private string PausedName(PairRule rule) => phrases.Get(138, rule.Identity, string.Empty, static (a, _) => ToolsView.FirstName(a.Split('@')[0]));
+
+    private void Resume(PairRule rule) => later = () => plugin.Pairing.Resume(rule.Mine, rule.Identity);
 
     private void DrawNames(List<SceneMember> who, string what, FontAwesomeIcon icon, string tip, OverviewSeen? seen)
     {
@@ -547,9 +685,9 @@ internal sealed partial class MainWindow
         foreach (var request in requests)
         {
             var sends = request.Auto && AutoPairs.Asks(pairing.Identity, request.Identity);
-            var words = sends ? "also uses Entwine. Pair with them?" : "wants to pair with you";
+            var words = sends ? "has Entwine too. Ask them?" : "wants to pair with you";
             ImGui.PushID(request.Identity);
-            var answer = DrawAsk("ask-pair", request.Name, words, false, sends ? "No" : "Decline", sends ? "Send request" : "Accept", null, seen);
+            var answer = DrawAsk("ask-pair", request.Name, words, false, request.Auto ? "Keep away" : "Decline", sends ? "Ask to pair" : "Accept", null, seen);
             ImGui.PopID();
             if (answer is not { } said)
                 continue;
@@ -630,9 +768,6 @@ internal sealed partial class MainWindow
 
     // ---- the user's own ----
 
-    /// <summary> Which hugs the user had on when they switched them off here, to have the same ones back. </summary>
-    private HugKinds hugsWere = HugKinds.None;
-
     /// <summary> The user's own switches in one line: hands, hugs and kisses, what they do in play for adults, and the way to put somebody in. </summary>
     private void DrawSelf(SceneMember? own, OverviewSeen? seen)
     {
@@ -655,6 +790,24 @@ internal sealed partial class MainWindow
 
             var chips = OwnChipWidth("Hands", FontAwesomeIcon.HandPaper) + OwnChipWidth("Hug", FontAwesomeIcon.UserFriends) + OwnChipWidth("Kiss", FontAwesomeIcon.KissWinkHeart) + 6f * scale;
             var you = 30f * scale + ImGui.CalcTextSize("You").X + 7f * scale;
+
+            // Only while something is off: a sign that puts it back on.
+            var undressed = adult && setup.Clothes.Undressed && plugin.Clothes != null;
+            if (undressed)
+                chips += 3f * scale + OwnChipWidth(string.Empty, FontAwesomeIcon.Tshirt);
+
+            // With little room the plug is only its sign and the number, then the word "You" goes, and then the number.
+            var (holds, slim) = (HeldShows(own), 0);
+            if (holds)
+            {
+                var room = right - start.X - chips - 3f * scale - roleWide;
+                slim = you + HeldChipWidth(0) <= room ? 0 : 30f * scale + HeldChipWidth(1) <= room ? 1 : 2;
+                chips += 3f * scale + HeldChipWidth(slim);
+            }
+
+            // With the sign of the clothes as well it can be too much: the role is on Body too.
+            var roleShows = adult && !(undressed && 30f * scale + chips + roleWide > right - start.X);
+            roleWide = roleShows ? roleWide : 0f;
             if (you + chips + roleWide > right - start.X)
                 you = 30f * scale;
             Face(list, min + new Vector2(12f * scale, frame * 0.5f), 10f * scale, name, Theme.Pink, Theme.Window, faint: false, with: false);
@@ -679,19 +832,29 @@ internal sealed partial class MainWindow
             };
             if (OwnChip("Hug", FontAwesomeIcon.UserFriends, hugs != HugKinds.None, kinds, seen))
             {
-                // Off and on again has the same ways on as before.
-                var next = hugs != HugKinds.None ? HugKinds.None : hugsWere != HugKinds.None ? hugsWere : HugKinds.Front;
-                if (hugs != HugKinds.None)
-                    hugsWere = hugs;
-                SetOwn(mine => (mine.Hugs, mine.HugBehind, mine.HugSide) = (next.HasFlag(HugKinds.Front), next.HasFlag(HugKinds.Behind), next.HasFlag(HugKinds.Side)));
+                SetOwn(mine => HugMemory.Switch(mine, hugs == HugKinds.None));
             }
 
             GuideMarks.Item("overview-hug");
             ImGui.SameLine(0f, 3f * scale);
             if (OwnChip("Kiss", FontAwesomeIcon.KissWinkHeart, setup.Kiss && !none, none ? "Your body holds hands and hugs. It takes no part in kisses." : "Stand closer than for a hug, face to face, to kiss.", seen, may: !none) && !none)
                 SetOwn(mine => mine.Kiss = !mine.Kiss);
+            if (holds)
+            {
+                ImGui.SameLine(0f, 3f * scale);
+                DrawHeldChip(slim, seen);
+                if (seen != null)
+                    seen.OwnGap = right - roleWide - (ImGui.GetItemRectMax().X - min.X + start.X);
+            }
 
-            if (adult)
+            if (undressed)
+            {
+                ImGui.SameLine(0f, 3f * scale);
+                if (OwnChip(string.Empty, FontAwesomeIcon.Tshirt, true, "Get dressed: puts back on what was pulled off.", seen, id: "dress"))
+                    plugin.Toasts.Say("Clothes", plugin.Clothes!.DressAgain(), ToastKind.Info, TimeSpan.FromSeconds(3));
+            }
+
+            if (roleShows)
             {
                 var at = new Vector2(right - roleWide, start.Y);
                 ImGui.SetCursorPos(at);
@@ -706,6 +869,8 @@ internal sealed partial class MainWindow
                     (seen.Role, seen.RoleAt, seen.RoleWarns) = (role, Middle(), hidden);
             }
 
+            if (holds)
+                DrawHeldList(plugin.Cum!, seen);
             if (seen != null)
                 seen.Own = name;
         }
@@ -716,13 +881,13 @@ internal sealed partial class MainWindow
 
     private static float OwnChipWidth(string label, FontAwesomeIcon icon) => Ui.ChipWidth(label, icon) - 3f * Theme.Scale;
 
-    /// <summary> One of the user's own switches: filled softly while it is on, only its words while it is off. </summary>
-    private static bool OwnChip(string label, FontAwesomeIcon icon, bool on, string tip, OverviewSeen? seen, bool may = true)
+    /// <summary> One of the user's own switches: filled softly while it is on, only its words while it is off. "Wide" and "id" are for one whose words change; without words it is only its sign. </summary>
+    private static bool OwnChip(string label, FontAwesomeIcon icon, bool on, string tip, OverviewSeen? seen, bool may = true, float wide = 0f, string? id = null)
     {
         var (scale, frame) = (Theme.Scale, ImGui.GetFrameHeight());
         var min = ImGui.GetCursorScreenPos();
-        var size = new Vector2(OwnChipWidth(label, icon), frame);
-        var pressed = ImGui.InvisibleButton(label, size);
+        var size = new Vector2(wide > 0f ? wide : OwnChipWidth(label, icon), frame);
+        var pressed = ImGui.InvisibleButton(id ?? label, size);
         var hovered = ImGui.IsItemHovered();
         var list = ImGui.GetWindowDrawList();
         var inset = new Vector2(0f, MathF.Round(1.5f * scale));
@@ -730,9 +895,19 @@ internal sealed partial class MainWindow
             list.AddRectFilled(min + inset, min + size - inset, Theme.U32(on ? Theme.Pink : Theme.RaisedHover, on ? hovered ? 0.32f : 0.22f : 0.6f), size.Y * 0.5f);
         var text = ImGui.CalcTextSize(label);
         var ink = Theme.U32(on ? Vector4.Lerp(Theme.Pink, Theme.Text, 0.55f) : hovered && may ? Theme.Muted : Theme.Faint);
-        var x = min.X + size.X - 9f * scale - text.X;
-        list.AddText(new Vector2(MathF.Round(x), MathF.Round(min.Y + (frame - text.Y) * 0.5f)), ink, label);
-        Ui.IconAt(list, icon, new Vector2((min.X + 8f * scale + x - 5f * scale) * 0.5f, min.Y + frame * 0.5f), ink, 0.9f);
+        if (label.Length == 0)
+        {
+            Ui.IconAt(list, icon, min + size * 0.5f, ink, 0.9f);
+        }
+        else
+        {
+            // In a wider one the sign and the words stand in the middle.
+            var from = min.X + (wide > 0f ? (size.X - OwnChipWidth(label, icon)) * 0.5f : 0f);
+            var x = min.X + size.X - (from - min.X) - 9f * scale - text.X;
+            list.AddText(new Vector2(MathF.Round(x), MathF.Round(min.Y + (frame - text.Y) * 0.5f)), ink, label);
+            Ui.IconAt(list, icon, new Vector2((from + 8f * scale + x - 5f * scale) * 0.5f, min.Y + frame * 0.5f), ink, 0.9f);
+        }
+
         if (hovered)
             Ui.Tooltip(tip);
         seen?.Chips.Add((label, on, min + size * 0.5f));

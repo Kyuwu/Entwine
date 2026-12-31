@@ -63,6 +63,8 @@ internal static partial class Shots
                 new("a third one watches the two", root, [60, 90, 120], [60, 45, 60], TheThirdSees),
                 new("a third one, for adults", root, [60, 90, 60], [60, 45, 60], TheThirdAdult),
                 new("a third one, pulled out", root, [60, 90, 60], [60, 45, 60], TheThirdPulledOut),
+                new("a third one, and both shoot", root, [60, 90, 60], [60, 45, 60], e => BothShoot(e, false), 1f, (AnimBones(101, true), AnimBones(801, true, both: true))),
+                new("a third one, and both shoot, her penis off", root, [60, 90, 60], [60, 45, 60], e => BothShoot(e, true), 1f, (AnimBones(101, true), AnimBones(801, true, both: true))),
                 new("a third one, and Adjust", root, [60, 90, 60], [60, 45, 60], TheThirdAdjust),
                 new("a third one, on emotes", root, [60, 90, 60], [60, 45, 60], TheThirdEmotes),
                 new("what is never seen of a dance", AloneMods(root, "never"), [60, 90], [60, 45], NeverSeen),
@@ -84,6 +86,10 @@ internal static partial class Shots
             const string Outside = "it stands still outside";
             if (Environment.GetEnvironmentVariable("ENTWINE_EVENING") is not { Length: > 0 } those || Outside.Contains(those, StringComparison.OrdinalIgnoreCase))
                 GoOn([new(Outside, root, [60, 90, 60], [60, 45, 60], StandsOutside)]);
+
+            // The same goes for those that begin without a question.
+            var wanted = Environment.GetEnvironmentVariable("ENTWINE_EVENING") ?? string.Empty;
+            GoOn([.. Starting(root).Where(e => e.Called.Contains(wanted, StringComparison.OrdinalIgnoreCase))]);
             if (Environment.GetEnvironmentVariable("ENTWINE_MODS") is "1" or "2")
                 RealOnTwo(root, Environment.GetEnvironmentVariable("ENTWINE_MODS") == "2");
         }
@@ -648,7 +654,7 @@ internal static partial class Shots
         (a.Way.Cut, m.Way.Cut) = (true, true);
         a.Click(AnimHands, m);
         yield return new Wait(() => a.Service.State == AnimState.Nothing, 14.0);
-        e.Check($"it is not her who did not answer (\"{a.Words}\")", e.Came && a.Words == "The mailbox does not answer. Try again in a moment." && m.Questions == 0);
+        e.Check($"it is not her who did not answer (\"{a.Words}\")", e.Came && a.Words == "No answer from the Entwine server. Try again soon." && m.Questions == 0);
         (a.Way.Cut, m.Way.Cut) = (false, false);
         yield return new Wait(() => a.WhyNot(m).Length == 0, 25.0);
         a.Click(AnimHands, m);

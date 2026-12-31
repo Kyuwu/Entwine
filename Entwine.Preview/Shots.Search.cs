@@ -60,7 +60,8 @@ internal static partial class Shots
 
     private static (FakeGame Game, FakeGame Companions) SearchScene(bool adult, bool developer)
     {
-        var game = Populated();
+        // A body with every part and every soft bone: what a body lacks has no row, and would be missing from the list.
+        var game = Populated(Entwine.Tests.FakeCharacter.WithEverything(Vector3.Zero, 0f));
         game.Config.AdultContent = adult;
         game.Config.IntimateMode = adult;
         game.Config.DeveloperTools = developer;
@@ -89,6 +90,14 @@ internal static partial class Shots
             walk.Frames(window, size, 3);
             Search.Seen = seen;
             walk.Wheel(window, size, page, mouse, down: true, slow: true);
+
+            // On Pairs each card behind the cog is a page of its own.
+            foreach (var view in place == nameof(MainItem.Pairs) ? new[] { "How", "Rest", "Kept", "See" } : [])
+            {
+                View((SettingsWindow)window, view);
+                walk.Frames(window, size, 3);
+            }
+
             Search.Seen = null;
             walk.Wheel(window, size, page, mouse, down: false);
             walk.AllFolds(window, false);
@@ -100,7 +109,7 @@ internal static partial class Shots
     private static string Tidy(string text) => Blank.Replace(text, " ").Trim();
 
     /// <summary> Names that say nothing by themselves: a button like these is found by the thing it belongs to. </summary>
-    private static readonly HashSet<string> SaysNothing = new(StringComparer.OrdinalIgnoreCase) { "none", "Default", "Edit", "Turn on", "Ask", "Check", "New", "More", "Less" };
+    private static readonly HashSet<string> SaysNothing = new(StringComparer.OrdinalIgnoreCase) { "none", "Default", "Edit", "Turn on", "Turn off", "Ask", "Check", "New", "More", "Less", TopicPages.UsualLabel, TopicPages.UndoLabel };
 
     private static bool Kept(SearchSeen seen)
     {
@@ -245,6 +254,11 @@ internal static partial class Shots
         Check($"the search's list in the plugin is the one the windows give now ({Search.All.Length} in the plugin, {list.Count} drawn); when not, run this with ENTWINE_WRITE=1 and build again", same);
         var named = Search.All.Where(entry => SceneNames.Any(name => entry.Label.Contains(name) || entry.Hint.Contains(name))).Select(entry => entry.Label).ToList();
         Check($"nothing in the list carries a name out of the made-up scenes ({(named.Count == 0 ? "none" : string.Join(", ", named))})", named.Count == 0);
+        var unsaid = Search.Said.Keys.Where(key => !Search.All.Any(entry => entry.Place == key.Place && entry.Label == key.Label)).ToList();
+        Check($"the words people say all belong to a setting that is there ({string.Join(", ", unsaid)})", unsaid.Count == 0);
+        string[] hidden = ["Vagina", "Anus", "Butt", "Thighs", "Belly", "Chest", "How it moves", "How strong", "How wide"];
+        var missed = hidden.Where(label => !Search.All.Any(entry => entry.Place == "Body" && entry.Label == label)).ToList();
+        Check($"what was behind a fold or another setting is in the list too ({string.Join(", ", missed)} missing)", missed.Count == 0);
         var perPlace = Search.All.GroupBy(entry => entry.Place).ToDictionary(group => group.Key, group => group.Count());
         var empty = MainMenu.All.Select(entry => entry.Item.ToString()).Append(Search.About).Where(place => !perPlace.ContainsKey(place)).ToList();
         Check($"every tab and page has things to find ({string.Join(", ", perPlace.Select(pair => $"{pair.Key} {pair.Value}"))})", empty.Count == 0 && Search.All.Length > 150);
@@ -283,8 +297,8 @@ internal static partial class Shots
         var plainReset = found.Where(entry => entry.Label == "Reset everything").ToList();
         Search.Find("reset everything", true, false, found);
         var adultReset = found.Where(entry => entry.Label == "Reset everything").ToList();
-        Check($"a thing that sits in another card without adult content is found either way, once ({string.Join(", ", plainReset.Select(entry => entry.Card))} without, {string.Join(", ", adultReset.Select(entry => entry.Card))} with)",
-            plainReset.Count == 1 && adultReset.Count == 1 && adultReset[0].Card != plainReset[0].Card);
+        Check($"a thing that is there with and without adult content is found either way, once ({string.Join(", ", plainReset.Select(entry => entry.Card))} without, {string.Join(", ", adultReset.Select(entry => entry.Card))} with)",
+            plainReset.Count == 1 && adultReset.Count == 1);
         var allE = Search.Find("e", true, true, found);
         Check($"a list that is cut says so: the best {found.Count} of {allE}", found.Count == 60 && allE > 60);
         Search.Find("companions", true, true, found);
@@ -353,8 +367,44 @@ internal static partial class Shots
 
         SearchBoxChecks(Check, walk, game, outputFolder);
         walk.Done();
+        WhileEditing(Check, companions, "Lina Faye", "a companion");
+        WhileEditing(Check, game, "Brio Two", "somebody set up by hand");
         Console.WriteLine($"the settings' search: {passed} passed, {failed} failed");
         return failed;
+    }
+
+    /// <summary> Everything of Body and Touch looked for while somebody else is edited: marked on their page where they have it, and otherwise on the user's own. </summary>
+    private static void WhileEditing(Action<string, bool> check, FakeGame game, string who, string kind)
+    {
+        const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+        (game.Config.AdultContent, game.Config.DebugSetups) = (true, true);
+        var size = new Vector2(470, 660);
+        var walk = new Walker(510, 700);
+        var main = Editing(game.Plugin, who);
+
+        // What these two bodies do not have: a line on the page says so, and the card is marked.
+        string[] lacks = ["Penis", "Butt", "Thighs", "Belly"];
+        var go = typeof(MainWindow).GetMethod("GoToFound", hidden)!;
+        var (theirs, own, wrong) = (0, new List<string>(), new List<string>());
+        foreach (var entry in Search.All.Where(entry => entry.Place is "Body" or "Touch" && !entry.Needs.HasFlag(SearchNeeds.NoAdult) && !entry.Needs.HasFlag(SearchNeeds.Developer)))
+        {
+            game.Plugin.EditingWho = who;
+            walk.Frames(main, size, 2);
+            go.Invoke(main, [entry]);
+            walk.Frames(main, size, 24);
+            var stays = game.Plugin.EditingWho == who;
+            if (stays)
+                theirs++;
+            else
+                own.Add(entry.Label);
+            if (Search.Marked.Frame != walk.Frame || Search.Marked.Row == lacks.Contains(entry.Label))
+                wrong.Add($"{entry.Label} ({entry.Place}, {(stays ? "theirs" : "own")})");
+        }
+
+        Search.Forget();
+        game.Plugin.EditingWho = string.Empty;
+        walk.Done();
+        check($"looking for something while editing {kind} marks it each time: {theirs} on their page, {own.Count} on the user's own ({string.Join(", ", own)}); not marked: {string.Join("; ", wrong)}", theirs > 0 && wrong.Count == 0);
     }
 
     /// <summary> The box at the right of the page's title: typing lists what is found where the page is, a click goes there, the cross empties it. </summary>
@@ -365,8 +415,9 @@ internal static partial class Shots
         SetPage(settings, SettingsWindow.Page.General, "Aria Vale");
         var size = new Vector2(800, 520);
         var screen = walk.Screen;
-        bool Listing() => (bool)typeof(SettingsWindow).GetField("searchShown", hidden)!.GetValue(settings)!;
-        string Text() => (string)typeof(SettingsWindow).GetField("searchText", hidden)!.GetValue(settings)!;
+        var finder = (Finder)typeof(SettingsWindow).GetField("finder", hidden)!.GetValue(settings)!;
+        bool Listing() => finder.Shown;
+        string Text() => finder.Text;
         void Click(Vector2 at)
         {
             screen.Press(at);
@@ -376,27 +427,27 @@ internal static partial class Shots
         }
 
         walk.Frames(settings, size, 4);
-        var box = SettingsWindow.SearchBoxSeen;
+        var box = Finder.BoxSeen;
         check($"the search box is in the page's head, at its right, with no cross while empty ({box.Min.X:0},{box.Min.Y:0} to {box.Max.X:0},{box.Max.Y:0})",
-            box.Max.X > box.Min.X && box.Min.Y < walk.At.Y + 70f && box.Min.X > walk.At.X + size.X * 0.5f && SettingsWindow.SearchClearSeen == default && !Listing());
+            box.Max.X > box.Min.X && box.Min.Y < walk.At.Y + 70f && box.Min.X > walk.At.X + size.X * 0.5f && Finder.ClearSeen == default && !Listing());
 
         Click((box.Min + box.Max) * 0.5f);
         foreach (var c in "stay")
             ImGui.GetIO().AddInputCharacter(c);
         walk.Frames(settings, size, 4);
-        var listed = SettingsWindow.FoundSeen.ToList();
+        var listed = Finder.FoundSeen.ToList();
         check($"typed \"stay\": the page lists what was found, each with where it is ({listed.Count}: {string.Join("; ", listed.Take(4).Select(row => $"{row.Label} · {row.Where}"))})",
             Text() == "stay" && Listing() && listed.Count > 1 && listed.Any(row => row is { Label: "Holds stay" } && row.Where.StartsWith("Main window > Touch", StringComparison.Ordinal)));
-        check("...and the cross is at the end of the box", SettingsWindow.SearchClearSeen.Max.X > SettingsWindow.SearchClearSeen.Min.X && SettingsWindow.SearchClearSeen.Min.X >= SettingsWindow.SearchBoxSeen.Max.X - 1f);
+        check("...and the cross is at the end of the box", Finder.ClearSeen.Max.X > Finder.ClearSeen.Min.X && Finder.ClearSeen.Min.X >= Finder.BoxSeen.Max.X - 1f);
         screen.MoveMouse(new Vector2(-10_000f, -10_000f));
         walk.Frames(settings, size, 2);
         screen.Save(Path.Combine(outputFolder, "settings-search.png"));
 
         // General is a page of the settings: a click on something found there shows that page, marked, and keeps the text.
         Click(walk.At + new Vector2(60f, 24f));
-        typeof(SettingsWindow).GetField("searchText", hidden)!.SetValue(settings, "adult content");
+        finder.Text = "adult content";
         walk.Frames(settings, size, 3);
-        typeof(SettingsWindow).GetField("searchShown", hidden)!.SetValue(settings, true);
+        finder.Shown = true;
         walk.Frames(settings, size, 3);
         var general = Search.All.First(entry => entry is { Place: "General", Card: "adult" });
         settings.GoTo(general);
@@ -405,12 +456,12 @@ internal static partial class Shots
             !Listing() && Text() == "adult content" && Search.Marked.Frame == walk.Frame);
         screen.Save(Path.Combine(outputFolder, "settings-search-marked.png"));
 
-        Click((SettingsWindow.SearchBoxSeen.Min + SettingsWindow.SearchBoxSeen.Max) * 0.5f);
+        Click((Finder.BoxSeen.Min + Finder.BoxSeen.Max) * 0.5f);
         check("a click in the box brings the list back", Listing());
-        var cross = SettingsWindow.SearchClearSeen;
+        var cross = Finder.ClearSeen;
         Click((cross.Min + cross.Max) * 0.5f);
         walk.Frames(settings, size, 3);
-        check($"the cross empties the box and the page is back (\"{Text()}\")", Text().Length == 0 && !Listing() && SettingsWindow.SearchClearSeen == default);
+        check($"the cross empties the box and the page is back (\"{Text()}\")", Text().Length == 0 && !Listing() && Finder.ClearSeen == default);
         Search.Forget();
     }
 }

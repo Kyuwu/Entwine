@@ -121,7 +121,14 @@ internal static class AnimsKindTests
 
         Is("two who stand", Of(Stands(0f, -0.15f, 0f), Stands(0f, 0.15f, 180f)), AnimFolder.Standing);
         Is("one who stands and one who kneels are standing, and no picture of it", Of(Stands(0f, -0.2f, 0f), Kneels(0f, 0.2f, 180f)), AnimFolder.Standing, plain: false);
-        Is("whoever is carried counts as whoever carries them", Of(Stands(0f, -0.1f, 0f), OnBack(0f, 0.2f, 90f) with { Hips = new Vector3(0f, 1f, 0.2f) }), AnimFolder.Standing, plain: false);
+        Is("one who stands and one across their arms", Of(Stands(0f, -0.1f, 0f), OnBack(0f, 0.2f, 90f) with { Hips = new Vector3(0f, 1f, 0.2f) }), AnimFolder.Carrying);
+        Is("one who has the other on their back", Of(Stands(0f, 0.1f, 0f), Sits(0f, -0.15f, 0f) with { Hips = new Vector3(0f, 1.05f, -0.15f) }), AnimFolder.Carrying);
+        Is("one who has the other before them, legs round them", Of(Stands(0f, -0.1f, 0f), Sits(0f, 0.12f, 180f) with { Hips = new Vector3(0f, 0.86f, 0.12f) }), AnimFolder.Carrying);
+        Is("one who has the other over their shoulder", Of(Stands(0f, 0f, 0f), Sits(0f, 0.1f, 180f) with { Hips = new Vector3(0f, 1.35f, 0.1f), Lean = 170f }), AnimFolder.Carrying);
+        foreach (var size in new[] { 0.85f, 1.3f })
+            Is($"the same with one {size} times as large", Of(Stands(0f, -0.1f, 0f) with { Size = size }, OnBack(0f, 0.2f, 90f) with { Hips = new Vector3(0f, 1f, 0.2f) }), AnimFolder.Carrying);
+        Is("one held up by somebody who kneels", Of(Kneels(0f, 0f, 0f), OnBack(0f, 0.2f, 90f) with { Hips = new Vector3(0f, 1f, 0.2f) }), AnimFolder.Sitting);
+        Is("one held up by somebody on a chair", Of(Stands(0f, 0f, 0f), OnBack(0f, 0.2f, 90f) with { Hips = new Vector3(0f, 1f, 0.2f) }, AnimPlace.Chair), AnimFolder.Seat, plain: false);
         Is("two who sit on the ground", Of(Sits(-0.2f, 0f, 0f), Sits(0.2f, 0f, 0f)), AnimFolder.Sitting);
         Is("two who kneel, and one bent over on their knees", Of(Kneels(0f, -0.2f, 0f), Kneels(0f, 0.25f, 0f, lean: 80f)), AnimFolder.Sitting);
         Is("one who lies on the back, and one who kneels", Of(OnBack(0f, 0f, 0f), Kneels(0f, 0.4f, 180f)), AnimFolder.OneLies);
@@ -354,6 +361,29 @@ internal static class AnimsKindTests
             Write(made);
             using var library = AnimsLibraryTests.Open(mods, kept);
             t.Check($"kept: {what} it is sorted anew", Kinds(library) == first && library is { Opened: 0, Failed: null });
+        }
+
+        // Sorted another way, what is known of those for one is still good: it stands behind the folders.
+        {
+            var (beside, facts) = (Path.Combine(kept, "alone.index"), new ClipFacts(null, "one", 2f, 801, 0f, 0f, 0f));
+            AnimTile tile;
+            using (var library = AnimsLibraryTests.Open(mods, kept))
+                tile = library.Tiles[0];
+            var written = new AnimIndex(beside);
+            written.Keep(tile, new AnimKind(AnimFolder.Sitting, AnimWays.Calm, true));
+            written.KeepAlone(facts, false, LoneSigns.Calm);
+            written.Save(false);
+            var made = File.ReadAllBytes(beside);
+            // After the mark, the sum and two empty lists.
+            made[24] = (byte)(AnimIndex.Sorting - 1);
+            var sum = 14695981039346656037ul;
+            foreach (var b in made.AsSpan(16))
+                sum = (sum ^ b) * 1099511628211ul;
+            BitConverter.TryWriteBytes(made.AsSpan(8), sum);
+            File.WriteAllBytes(beside, made);
+            var read = new AnimIndex(beside);
+            read.Load();
+            t.Check($"kept: sorted another way only the folders are made anew, and not what is known of those for one ({read.FindAlone(facts, false)})", read.FindAlone(facts, false) == LoneSigns.Calm && read.Find(tile) == null);
         }
 
         // A disk that takes no previews: a file stands where their folder should be. What was seen of the files is known, or it is not.

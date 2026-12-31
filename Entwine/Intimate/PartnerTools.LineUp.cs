@@ -543,6 +543,20 @@ internal sealed partial class PartnerTools
         }
     }
 
+    /// <summary> The line-up with this one is over by what the user picked, which "why" says in a few words. </summary>
+    public void Part(string name, string why)
+    {
+        lock (gate)
+        {
+            if (!lineUps.TryGetValue(name, out var line) || !line.State.On)
+                return;
+
+            line.State.EndBy(why);
+            FileLog.Write($"line-up: switched off ({why}), with {name}");
+            Told(name, IntimateDid.LetGo, IntimateWho.Nobody, why);
+        }
+    }
+
     /// <summary> This one is drawn with the user, where the user put it: adjusted or lined up, or standing in them for an emote. With the gate held. </summary>
     public bool OnOneSpot(string name) => standingIn.Contains(name) || (lineUps.TryGetValue(name, out var line) && line.State.Showing);
 

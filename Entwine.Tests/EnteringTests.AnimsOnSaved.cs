@@ -55,6 +55,11 @@ internal static partial class EnteringTests
         public Vector3 Inward;
         public bool FirstGives;
 
+        /// <summary> The steps the legs of whoever carries the other go by, and whose they are; and what the game has somebody do instead of what was saved. </summary>
+        public Strides? Steps;
+        public int Walker;
+        public Func<int, Xform[], float, Xform[]>? GameOf;
+
         private readonly int[] who;
         private readonly float length;
         private float clock;
@@ -140,13 +145,15 @@ internal static partial class EnteringTests
                         Play.Step(dt, Speed);
                     }
 
+                    Steps?.See(World.Editors[Walker], dt);
                     for (var b = 0; b < who.Length; b++)
                     {
                         // As the layer does it (AnimLayer): nobody is moved for a pull-out, the engine has one of the two draw the hips back. "WholeSlide" moves all of one
                         // body instead, as it was before, for the measure of that.
                         var isGiver = (b == 0) == FirstGives;
                         var slide = Slid[b] = Thrust != null && WholeSlide ? Thrust.Slide(Inward, isGiver, moved: b == 1) : default;
-                        Play.Tell(b, World.Members[b], Laid[b] = Play.Lay(b, World.Editors[b], default, slide), Waits, Thrust is { Clears: > 0f } && !WholeSlide);
+                        Play.Tell(b, World.Members[b], Laid[b] = Play.Lay(b, World.Editors[b], default, slide, Steps), Waits, Thrust is { Clears: > 0f } && !WholeSlide);
+                        World.Members[b].Strides = Play.WalksOn(b);
                         World.Members[b].NotDrawn();
                         if (Laid[b] && Thrust != null && !WholeSlide && !NoDraw && who.Length == 2)
                             (World.Members[b].DrawnWay, World.Members[b].DrawnGives, World.Members[b].DrawnWith) = (Thrust.Draw(Inward, isGiver), isGiver, World.Members[1 - b]);
@@ -189,7 +196,7 @@ internal static partial class EnteringTests
             (this.dt, clock) = (dt, clock + dt);
             for (var b = 0; b < who.Length; b++)
             {
-                Game[b] = like != null ? like.Found[b] : GameAt(b);
+                Game[b] = like != null ? like.Found[b] : GameOf?.Invoke(b, GameAt(b), clock) ?? GameAt(b);
                 if (like != null)
                     (World.Members[b].Laid, World.Members[b].Animated, World.Members[b].Everyday) = (like.World.Members[b].Laid, like.World.Members[b].Animated, like.World.Members[b].Everyday);
                 Pose(Fakes[b], Bodies[b], Roots[b], Game[b]);

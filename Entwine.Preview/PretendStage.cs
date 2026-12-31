@@ -130,6 +130,10 @@ internal sealed class PretendStage : IAnimStage
 
     public string Note(AnimTile tile) => tile.Solo ? With.Joins == AnimJoins.SaysYes ? AnimService.OnlyYou : string.Empty : Notes.GetValueOrDefault(tile.Name, string.Empty);
 
+    /// <summary> What was clicked is on its way to a pair. </summary>
+    public float? Load { get; private set; }
+    public void Loads(float? share, string words) => (Load, Words) = (share, words);
+
     /// <summary> One that a pair chose plays: there is no tile for it here. </summary>
     public void PlaysTheirs(string title) => (Now, State, Words) = (null, AnimState.Playing, $"{title} with {With.Name}");
 
@@ -146,7 +150,7 @@ internal sealed class PretendStage : IAnimStage
     /// <summary> Whoever was waited for is there, or said yes. </summary>
     public void Comes()
     {
-        State = AnimState.Playing;
+        (State, Load) = (AnimState.Playing, null);
         Plays(Now!);
         Say();
     }

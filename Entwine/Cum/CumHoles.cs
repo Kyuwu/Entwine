@@ -51,10 +51,57 @@ internal sealed partial class CumSim
     /// <summary> The giver's tip this near an opening (m, past how deep it is) counts as the giver in it, when the opening does not say whose penis is in. </summary>
     public const float GiverNear = 0.05f;
 
+    /// <summary> Whose cum it is that others left in an opening: the last few who gave, the newest first; nobody (0) for the shooter's own.
+    /// In there it is mixed, so what is picked for any of them goes for all of it. </summary>
+    [System.Runtime.CompilerServices.InlineArray(MostGivers)]
+    private struct Givers
+    {
+        private ulong newest;
+    }
+
+    private const int MostGivers = 4;
+
+    private static bool Has(in Givers of, ulong giver)
+    {
+        for (var g = 0; g < MostGivers && of[g] != 0; g++)
+        {
+            if (of[g] == giver)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary> With one more who gave, now the newest. Without room for them all, whoever gave longest ago is no longer known. </summary>
+    private static Givers With(Givers of, ulong giver)
+    {
+        if (giver == 0)
+            return of;
+
+        var at = 0;
+        while (at < MostGivers - 1 && of[at] != 0 && of[at] != giver)
+            at++;
+        for (; at > 0; at--)
+            of[at] = of[at - 1];
+        of[0] = giver;
+        return of;
+    }
+
+    /// <summary> The two run together. </summary>
+    private static Givers With(Givers of, in Givers more)
+    {
+        for (var g = MostGivers - 1; g >= 0; g--)
+            of = With(of, more[g]);
+        return of;
+    }
+
     private struct Hole
     {
         public bool On, In;
         public ulong Body, Giver;
+
+        /// <summary> All who gave what is in it: the look is the last one's, the rules are everybody's. </summary>
+        public Givers Of;
 
         /// <summary> What was in it last is the giver's penis: only then does a rope string to the giver's tip on pulling out. </summary>
         public bool GiverIn;
@@ -93,6 +140,8 @@ internal sealed partial class CumSim
         var look = LookFor(giver, out var lk, out var stays);
         var s = float.IsFinite(strength) ? Math.Clamp(strength, 0f, 1f) : 0.5f;
         hole.Giver = giver;
+        // Nothing left in it, nor yet to come out of a push: from here on it is only the new one's.
+        hole.Of = With(hole.Fill > 0f || hole.PushLeft > 0 ? hole.Of : default, giver);
         hole.Look = lk;
         hole.Slot = (byte)look;
         hole.Stays = stays;
@@ -115,6 +164,9 @@ internal sealed partial class CumSim
         var h = HoleOf(receiver, socket, false);
         return h >= 0 ? holes[h].Fill : 0f;
     }
+
+    /// <summary> Whether <see cref="PushOut(ulong, int)"/> would empty this one: filled, and with nothing in it. </summary>
+    public bool MayPush(ulong receiver, int socket) => HoleOf(receiver, socket, false) is >= 0 and var h && holes[h] is { Fill: > 0f, In: false, PushLeft: 0 };
 
     /// <summary> Empties one filled opening as a stream onto the floor; a mouth spits.
     /// Takes "only" if given, or else the first filled of vagina, anus, mouth. </summary>
@@ -255,16 +307,16 @@ internal sealed partial class CumSim
 
     /// <summary> A splat by a vagina or an anus, on its body's skin; what runs out of a mouth is drool (<see cref="LipSplatAt"/>). </summary>
     private bool OpeningSplat(int b, ref Hole hole, in CumOpening opening, Vector3 at, float radius)
-        => SplatOn(b, hole.Body, HoleSlot(ref hole), hole.Stays, at, opening.Out, radius);
+        => SplatOn(b, hole.Body, HoleSlot(ref hole), hole.Stays, at, opening.Out, radius, of: hole.Of);
 
     /// <summary> Drool by a mouth: more down the strand that already begins there, else a new bead that runs down for its own while and lays one. </summary>
     private bool LipSplatAt(int b, ref Hole hole, in CumOpening opening, Vector3 at, float radius, float runs)
     {
         var look = HoleSlot(ref hole);
-        if (FeedStrand(hole.Body, look, at, runs, hole.Look.Thick, hole.Stays))
+        if (FeedStrand(hole.Body, look, at, runs, hole.Look.Thick, hole.Stays, hole.Of))
             return true;
 
-        var k = SplatAt(b, hole.Body, look, hole.Stays, at, opening.Out, radius, hole.Socket, opening);
+        var k = SplatAt(b, hole.Body, look, hole.Stays, at, opening.Out, radius, hole.Socket, opening, hole.Of);
         if (k < 0)
             return false;
 
@@ -336,7 +388,9 @@ internal sealed partial class CumSim
 
             hole.Seen = Now;
 
+            // None of it on this face, as one who gave may not be there: what fills the mouth stays in it until it is swallowed or spat.
             var mouth = hole.Socket == Mouth;
+            var bare = mouth && KeptBare(hole.Of, b);
             if (opening.Depth > 0.001f)
             {
                 // Back in before the rope snapped: it was a stroke.
@@ -346,7 +400,7 @@ internal sealed partial class CumSim
                     hole.NextDrip = 0;
                 hole.In = true;
                 hole.GiverIn = GiverIsIn(hole, opening);
-                var leaking = hole.Fill > 0f && Now - hole.LastPulse < LeakFor;
+                var leaking = hole.Fill > 0f && Now - hole.LastPulse < LeakFor && !bare;
                 if (leaking && Now >= hole.NextLeak)
                 {
                     // A mouth less often: each leak is a streak down the chin, and many would make a beard of it.
@@ -380,7 +434,7 @@ internal sealed partial class CumSim
             if (hole.In)
             {
                 hole.In = false;
-                if (hole.Fill > PullOutFill)
+                if (hole.Fill > PullOutFill && !bare)
                 {
                     // A rope strings to the giver's tip only; out from under anything else it only spills.
                     if (hole.GiverIn)
@@ -413,7 +467,8 @@ internal sealed partial class CumSim
             if (hole.Dribble)
             {
                 hole.Dribble = false;
-                LipSplatAt(b, ref hole, opening, opening.At - MouthUp(opening) * 0.002f, LipSplat * 1.2f * hole.Look.Thick, 0.5f);
+                if (!bare)
+                    LipSplatAt(b, ref hole, opening, opening.At - MouthUp(opening) * 0.002f, LipSplat * 1.2f * hole.Look.Thick, 0.5f);
             }
 
             if (mouth && hole.SwallowFrom > 0 && Now >= hole.SwallowFrom && hole.PushLeft == 0 && hole.Fill > 0f)
@@ -430,7 +485,7 @@ internal sealed partial class CumSim
             }
 
             // A chin drips while the string from the lip still hangs: they are not in the same place, as at other openings.
-            if (hole.Fill > 0f && (mouth || hole.Pull < 0) && hole.Drip < 0 && hole.PushLeft == 0 && Now >= hole.NextDrip && Now < hole.DripsUntil)
+            if (hole.Fill > 0f && !bare && (mouth || hole.Pull < 0) && hole.Drip < 0 && hole.PushLeft == 0 && Now >= hole.NextDrip && Now < hole.DripsUntil)
             {
                 var takes = true;
                 if (mouth)
@@ -443,7 +498,7 @@ internal sealed partial class CumSim
                 }
                 else
                 {
-                    var r = StartDrip(hole.Body, hole.Socket, HoleSlot(ref hole), hole.Stays, opening.Low, opening.Out, hole.Random.Next(), 2.5f, 4f);
+                    var r = StartDrip(hole.Body, hole.Socket, HoleSlot(ref hole), hole.Stays, opening.Low, opening.Out, hole.Random.Next(), 2.5f, 4f, hole.Of);
                     if (r >= 0)
                     {
                         ropes[r].SnapsMost = 1;
@@ -474,7 +529,7 @@ internal sealed partial class CumSim
         if (head < 0)
             return false;
 
-        var r = StartDrip(hole.Body, hole.Socket, HoleSlot(ref hole), hole.Stays, blobs[head].At, Vector3.Normalize(opening.Out - MouthUp(opening)), seed, 2.5f, 4.5f);
+        var r = StartDrip(hole.Body, hole.Socket, HoleSlot(ref hole), hole.Stays, blobs[head].At, Vector3.Normalize(opening.Out - MouthUp(opening)), seed, 2.5f, 4.5f, With(blobs[head].Of, hole.Of));
         if (r < 0)
             return false;
 
@@ -499,7 +554,7 @@ internal sealed partial class CumSim
         ref var rope = ref ropes[r];
         rope.Owner = rope.Shooter = hole.Body;
         rope.Socket = hole.Socket;
-        rope.Giver = hole.Giver;
+        (rope.Giver, rope.Of) = (hole.Giver, hole.Of);
         rope.From = rope.Launch = opening.At + opening.Out * 0.003f;
         var g = BodyIndex(hole.Giver);
         rope.To = g >= 0 && world.TipOf(g, out var tip, out _) && float.IsFinite(tip.X + tip.Y + tip.Z) ? tip : rope.From;
@@ -544,13 +599,13 @@ internal sealed partial class CumSim
             if (d < 0)
                 continue;
 
-            blobs[d].ClearAfter = OpeningClear;
+            (blobs[d].ClearAfter, blobs[d].Of) = (OpeningClear, hole.Of);
             Counts.Gushes++;
         }
 
         var side = Across(opening.Out);
         for (var k = 0; k < 2; k++)
-            SplatOn(b, hole.Body, look, hole.Stays, opening.Low + side * hole.Random.Range(-0.008f, 0.008f), opening.Out, 0.0042f * thick * hole.Random.Range(0.85f, 1.15f));
+            SplatOn(b, hole.Body, look, hole.Stays, opening.Low + side * hole.Random.Range(-0.008f, 0.008f), opening.Out, 0.0042f * thick * hole.Random.Range(0.85f, 1.15f), of: hole.Of);
     }
 
     /// <summary> Push out, once a frame: the drops due by now let out; spat out of a mouth, quicker and forward. </summary>
@@ -569,7 +624,7 @@ internal sealed partial class CumSim
             var d = StartDrop(hole.Body, look, hole.Stays, opening.At + opening.Out * 0.004f, way * speed,
                 (spit ? 0.0026f : 0.0032f) * thick * hole.Random.Range(0.8f, 1.3f), 0f, true);
             if (d >= 0)
-                blobs[d].ClearAfter = OpeningClear;
+                (blobs[d].ClearAfter, blobs[d].Of) = (OpeningClear, hole.Of);
             hole.PushLeft--;
         }
     }
@@ -612,7 +667,7 @@ internal sealed partial class CumSim
             if (d < 0)
                 continue;
 
-            blobs[d].ClearAfter = OpeningClear;
+            (blobs[d].ClearAfter, blobs[d].Of) = (OpeningClear, hole.Of);
             Counts.Gushes++;
         }
     }
@@ -631,6 +686,7 @@ internal sealed partial class CumSim
         rope.Socket = hole.Socket;
         rope.From = rope.Launch = opening.At + opening.Out * 0.003f;
         rope.Way = opening.Out;
+        rope.Of = hole.Of;
         rope.Count = 8;
         rope.Stays = hole.Stays;
         rope.Thick = hole.Look.Thick;

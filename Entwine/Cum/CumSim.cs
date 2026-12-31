@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Entwine.Pairing;
 
 namespace Entwine.Cum;
 
@@ -285,6 +286,9 @@ internal sealed partial class CumSim
         return l;
     }
 
+    /// <summary> How much this one gives, against <see cref="CumLook.UsualMuch"/>. </summary>
+    public float MuchOf(ulong shooter) => LookOf(shooter, out _).Much / CumLook.UsualMuch;
+
     // ---- bodies -------------------------------------------------------------------------------------------------------------------------------------------
 
     private readonly CumBody[] bodies = new CumBody[MostBodies];
@@ -293,7 +297,7 @@ internal sealed partial class CumSim
     // This frame, lazily: skin begun (single points), skin posed (hits and nearest), who may be landed on per shooter.
     private readonly sbyte[] begun = new sbyte[MostBodies], posed = new sbyte[MostBodies];
     private readonly ulong[] takesKey = new ulong[MostShooters];
-    private readonly uint[] takesMask = new uint[MostShooters];
+    private readonly uint[] takesMask = new uint[MostShooters], bareMask = new uint[MostShooters], neverMask = new uint[MostShooters];
     private int takesCount;
 
     // Each body's skin version this frame, and how many pieces on it found their place on a new read of it, or lost it.
@@ -337,28 +341,73 @@ internal sealed partial class CumSim
     }
 
     /// <summary> The bodies a shooter's cum may land on, one bit each. </summary>
-    private uint Takes(ulong shooter)
+    private uint Takes(ulong shooter) => Takes(shooter, out _, out _);
+
+    /// <summary> The same, and those whose face it may not go on ("bare"), and those it may go nowhere on ("never"). </summary>
+    private uint Takes(ulong shooter, out uint bare, out uint never)
     {
         for (var k = 0; k < takesCount; k++)
         {
             if (takesKey[k] == shooter)
+            {
+                (bare, never) = (bareMask[k], neverMask[k]);
                 return takesMask[k];
+            }
         }
 
         var mask = 0u;
+        bare = never = 0u;
         for (var b = 0; b < bodyCount; b++)
         {
             if (world.Takes(b, shooter))
                 mask |= 1u << b;
+            var upTo = world.UpTo(b, shooter);
+            if (upTo < PairCum.Anywhere)
+                bare |= 1u << b;
+            if (upTo == PairCum.Nowhere)
+                never |= 1u << b;
         }
 
         if (takesCount < takesKey.Length)
         {
             takesKey[takesCount] = shooter;
+            (bareMask[takesCount], neverMask[takesCount]) = (bare, never);
             takesMask[takesCount++] = mask;
         }
 
         return mask;
+    }
+
+    /// <summary> The bodies that what these gave may go nowhere on, and those whose face it may not go on: mixed, it may only go where all of theirs may. </summary>
+    private uint Never(in Givers of, out uint bare)
+    {
+        bare = 0u;
+        var never = 0u;
+        for (var g = 0; g < MostGivers && of[g] != 0; g++)
+        {
+            Takes(of[g], out var face, out var whole);
+            (bare, never) = (bare | face, never | whole);
+        }
+
+        return never;
+    }
+
+    /// <summary> A skin point of a face this cum may not go on. "Of": whose it is, where it comes out of an opening they filled; nobody for the shooter's own. </summary>
+    private bool KeptBare(ulong shooter, in Givers of, int b, int point)
+    {
+        uint bare;
+        if (of[0] != 0)
+            Never(of, out bare);
+        else
+            Takes(shooter, out bare, out _);
+        return (bare & (1u << b)) != 0 && world.OnFace(b, point);
+    }
+
+    /// <summary> No cum of one of these on this body's face, so none runs out of a mouth they fill. </summary>
+    private bool KeptBare(in Givers of, int b)
+    {
+        Never(of, out var bare);
+        return (bare & (1u << b)) != 0;
     }
 
     private void ReadBodies()
@@ -615,13 +664,13 @@ internal sealed partial class CumSim
         return ended;
     }
 
-    /// <summary> A body takes no part any more: it is wiped, and all that came from it goes, wherever it lies, with what was yet to come. </summary>
+    /// <summary> A body takes no part any more: it is wiped, and all that came from it goes, wherever it lies or whatever it fills, with what was yet to come. </summary>
     public int TakeOut(ulong body)
     {
         var ended = Clean(body);
         for (var k = 0; k < blobs.Length; k++)
         {
-            if (blobs[k].Shooter == body && blobs[k].Stage != BlobStage.Free)
+            if ((blobs[k].Shooter == body || Has(blobs[k].Of, body)) && blobs[k].Stage != BlobStage.Free)
             {
                 EndBlob(k);
                 ended++;
@@ -630,15 +679,87 @@ internal sealed partial class CumSim
 
         for (var r = 0; r < ropes.Length; r++)
         {
-            if (ropes[r].On && ropes[r].Owner == body)
+            if (ropes[r].On && (ropes[r].Owner == body || Has(ropes[r].Of, body)))
             {
                 EndRope(r);
                 ended++;
             }
         }
 
+        return ended + Empty(0, body);
+    }
+
+    /// <summary> What this giver filled, alone or with others, is empty at once, with nothing running out of it: of one body, or with 0 of every body. How many openings that were. </summary>
+    private int Empty(ulong body, ulong giver)
+    {
+        var emptied = 0;
+        for (var h = 0; h < holes.Length; h++)
+        {
+            if (!holes[h].On || !Has(holes[h].Of, giver) || (body != 0 && holes[h].Body != body))
+                continue;
+
+            EndHole(h);
+            emptied++;
+        }
+
+        return emptied;
+    }
+
+    /// <summary> This one's cum may go only so far on this body from now on: what of it lies or fills past that is gone at once. Everything with nowhere; else what is on the face,
+    /// and what is inside where it may not be. How much went. </summary>
+    public int KeepTo(ulong body, ulong shooter, PairCum upTo)
+    {
+        if (upTo >= PairCum.Anywhere || body == shooter)
+            return 0;
+
+        // By the world's bodies as they are now, as with a push: the last step's may stand in another order.
+        var b = -1;
+        for (var k = 0; k < world.Bodies && b < 0; k++)
+        {
+            if (world.BodyAt(k).Key == body)
+                b = k;
+        }
+
+        var ended = upTo < PairCum.Inside ? Empty(body, shooter) : 0;
+        for (var k = 0; k < blobs.Length; k++)
+        {
+            ref var blob = ref blobs[k];
+            if (blob.Stage == BlobStage.Free || (blob.Shooter != shooter && !Has(blob.Of, shooter)))
+                continue;
+
+            // With nowhere also what has just come out of the body and is still in the air.
+            if (blob.Stage == BlobStage.Skin && blob.Anchor.Body == body ? Bars(b, blob.Anchor, upTo) : upTo == PairCum.Nowhere && Has(blob.Of, shooter) && blob.Shooter == body)
+            {
+                EndBlob(k);
+                ended++;
+            }
+        }
+
+        for (var r = 0; r < ropes.Length; r++)
+        {
+            if (!ropes[r].On || (ropes[r].Shooter != shooter && !Has(ropes[r].Of, shooter)))
+                continue;
+
+            var goes = Has(ropes[r].Of, shooter) && ropes[r].Owner == body && (upTo == PairCum.Nowhere || ropes[r].Socket == Mouth);
+            for (var i = 0; i < ropes[r].Count && !goes; i++)
+            {
+                ref var p = ref points[r * RopePoints + i];
+                goes = p.State == PointState.Pinned && p.Anchor.Body == body && Bars(b, p.Anchor, upTo);
+            }
+
+            if (!goes)
+                continue;
+
+            EndRope(r);
+            ended++;
+        }
+
         return ended;
     }
+
+    /// <summary> A place on a body where cum that may go only so far has nothing to do any more: all of it with nowhere, else the face. Found by where it lay at rest on a skin read anew. </summary>
+    private bool Bars(int b, in Anchor anchor, PairCum upTo)
+        => upTo == PairCum.Nowhere || (b >= 0 && world.OnFace(b, anchor.Version == world.SkinVersion(b) ? anchor.Point : world.NearestAtRest(b, anchor.Rest, anchor.Bone, 0.03f)));
 
     /// <summary> Wipes everything on this screen. </summary>
     public int CleanAll()

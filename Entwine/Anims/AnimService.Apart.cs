@@ -103,7 +103,7 @@ internal sealed partial class AnimService
             else
             {
                 // Then it is as it was on their screen too.
-                FileLog.Write($"animations: {on.With.Name} set the two in {on.Called} as is not shown with adult content off, so they are back as they were");
+                FileLog.Write($"animations: {on.With.Name} set the two in {on.Called} so that it shows what is for adults, which you did not allow here, so they are back as they were");
                 pairs.SetApart(apart.Kept, apart.Host);
             }
         }
@@ -114,11 +114,12 @@ internal sealed partial class AnimService
     /// <summary> How a pair would like the two to be, being looked at on a worker. </summary>
     private (Duo On, LineUpOffset At, Task<bool> Shows)? apartLooks;
 
-    /// <summary> With adult content off a pair does not set the two so that it shows what is for adults: only the movements were looked at before the yes, a step from each other perhaps. Null while that is
-    /// looked at. What shows it as the two are now, <paramref name="now"/>, is the user's own, who chose it. </summary>
+    /// <summary> Where the user did not allow what is for adults, a pair does not set the two so that it shows that: before the yes they may have stood a step apart. Null while it is looked at.
+    /// What shows it as the two are now, <paramref name="now"/>, is the user's own, who chose it. </summary>
     private bool? MayBeApart(Duo on, LineUpOffset theirs, LineUpOffset now)
     {
-        if (Config.AdultContent || theirs.Near(now) || on.Bodies is not { } bodies)
+        var grown = Config.AdultContent && (on.Adult || Pairs is not { } pairs || pairs.GrownWith(on.With.Pair) && !pairs.EverydayOnly);
+        if (grown || theirs.Near(now) || on.Bodies is not { } bodies)
             return true;
 
         if (apartLooks is not { } looks || !ReferenceEquals(looks.On, on) || looks.At != theirs)

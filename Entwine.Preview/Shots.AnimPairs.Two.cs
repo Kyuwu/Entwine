@@ -78,8 +78,60 @@ internal static partial class Shots
         int Lying(Computer of, Computer to)
         {
             var secret = of.Game.Config.Links!.First(l => l.Identity == to.Game.Identity).SecretBytes()!;
-            return Enumerable.Range(AnimParcel.MostBoxes, LoneParcel.MostBoxes).Sum(i => e.Box.Peek(MailKind.Box, PairCrypto.AnimAddress(secret, of.Game.Identity, i)) is { } lies ? lies.Length - 29 : 0);
+            return Enumerable.Range(0, CoupleParcel.MostBoxes).Select(LoneParcel.Slot).Sum(i => e.Box.Peek(MailKind.Box, PairCrypto.AnimAddress(secret, of.Game.Identity, i)) is { } lies ? lies.Length - 29 : 0);
         }
+    }
+
+    /// <summary> He gives, and she has a penis too and is on Both: at the climax he fills her and she shoots and squirts, on all three screens; with her penis off she only squirts. </summary>
+    private static IEnumerable<Wait> BothShoot(Evening e, bool off)
+    {
+        var (a, m, j) = (e.Aria, e.Mira, e.Computers[2]);
+        a.With(() => PlayRoles.Choose(a.Game.Config.SetupFor(a.Name), PlayRole.Give));
+        m.With(() => PlayRoles.Choose(m.Game.Config.SetupFor(m.Name), PlayRole.Both));
+        if (off)
+        {
+            m.With(() =>
+            {
+                var setup = m.Game.Config.SetupFor(m.Name);
+                PartTemplates.Wish(setup, setup.Plugs!.First(static p => p.Template == PartTemplates.Plug), false);
+            });
+        }
+
+        yield return e.Meet();
+        a.Open = true;
+        var grown = a.Service.Tiles.FirstOrDefault(static tile => tile is { Adult: true, Solo: false });
+        if (grown == null)
+        {
+            e.Check("there is one for adults to try it with", false);
+            yield break;
+        }
+
+        foreach (var one in e.Computers)
+            one.With(() => (one.Game.Config.CumEnabled, one.Game.StepsCum) = (true, true));
+        a.With(() => a.Game.Config.ClimaxBuildUp = 1f);
+        a.Click(grown, m);
+        yield return e.Asked(m);
+        m.Press("Accept");
+        yield return e.BothPlay();
+        yield return new Wait(() => a.Game.Plugin.Intimate.State.Active && m.Game.Plugin.Intimate.State.Active && j.Of(a).Editor.Laid && j.Of(m).Editor.Laid && j.Game.Deformer.RoundsWatched == 2, 14.0);
+        var round = e.Came && a.Game.Plugin.Intimate.State.Gives && !m.Game.Plugin.Intimate.State.Gives;
+        yield return Evening.For(1.0);
+        foreach (var one in e.Computers)
+            one.Log.Clear();
+        a.With(() => a.Game.Plugin.Intimate.View.Climax?.Invoke());
+        static int Count(Computer on, string what) => on.Log.Count(line => line.Contains(what, StringComparison.Ordinal));
+        bool Hers(string line, string what) => line.Contains(what, StringComparison.Ordinal) && line.Contains("from Mira Sol", StringComparison.Ordinal);
+        yield return new Wait(() => e.Computers.TrueForAll(on => on.Log.Count(line => Hers(line, "cum: squirt ")) >= Entwine.Deform.Climax.Pulses), 25.0);
+        yield return Evening.For(2.0);
+        int[] hers = [.. e.Computers.Select(on => on.Log.Count(line => Hers(line, "cum: shot ")))], wet = [.. e.Computers.Select(on => on.Log.Count(line => Hers(line, "cum: squirt ")))], fills = [.. e.Computers.Select(on => Count(on, "filled to"))];
+        e.Check($"he gives and she is on Both with a pussy, her penis {(off ? "off" : "on")}: on all three screens she shoots {(off ? "none" : "each pulse")} ({string.Join(", ", hers)}) and squirts each ({string.Join(", ", wet)}), and he fills her as before ({string.Join(", ", fills)})",
+            round && hers.All(n => n == (off ? 0 : Entwine.Deform.Climax.Pulses)) && fills.All(n => n > 0 && n == fills[0])
+            && wet.All(static n => n == Entwine.Deform.Climax.Pulses));
+        foreach (var one in new[] { a, m })
+            one.With(() => one.Game.Command("intimate off"));
+        a.Stop();
+        yield return new Wait(() => j.Home && a.Home && m.Home && j.Game.Deformer.RoundsWatched == 0, 12.0);
+        e.Check("and over, all three screens are as the game has them", e.Came);
     }
 
     /// <summary> One for adults: only on the screen of a third who has adult content on, and gone at once with it. </summary>

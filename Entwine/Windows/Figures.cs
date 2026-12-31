@@ -9,6 +9,9 @@ namespace Entwine.Windows;
 /// <summary> What a preview's people are drawn in: the colour of the user, of everybody else and of what they sit on, and which of them is the user. </summary>
 internal readonly record struct FigureLook(Vector4 Me, Vector4 Others, Vector4 Seat, int Mine);
 
+/// <summary> From where people whose joints are handed in are seen: the point looked at, how far from above in radians, where that is in the picture, and how many pixels a metre is there. </summary>
+internal readonly record struct FigureCamera(Vector3 Middle, float High, Vector2 At, float Metre);
+
 /// <summary> One moment of a preview as ImGui's own corners, counted from the upper left of its place, so it can be drawn again elsewhere.
 /// On a wall full of previews only some move on in each frame. </summary>
 internal sealed unsafe class FigureShape
@@ -114,6 +117,23 @@ internal sealed unsafe class FigureShape
             Three(first + i, first + next, first + count + next);
             Three(first + i, first + count + next, first + count + i);
         }
+    }
+
+    /// <summary> A round light on the floor that fades out to its edge. </summary>
+    public void Light(Vector2 middle, Vector2 size, uint colour)
+    {
+        const int around = 24;
+        Room(around + 1, 3 * around);
+        var first = cornerCount;
+        Put(middle, colour);
+        for (var i = 0; i < around; i++)
+        {
+            var (sin, cos) = MathF.SinCos(MathF.Tau * i / around);
+            Put(middle + new Vector2(cos, sin) * size, colour & 0x00FFFFFF);
+        }
+
+        for (var i = 0; i < around; i++)
+            Three(first, first + 1 + i, first + 1 + (i + 1) % around);
     }
 
     /// <summary> Where a corner goes when both its sides move out by theirs; a sharp corner not all the way, or it would be a spike. </summary>
@@ -240,9 +260,14 @@ internal static class Figures
         public readonly Vector3 Up, Across, Light;
 
         public Eye(PairView view, Vector2 middle, float focal)
+            : this(view.Middle, view.Round, view.High, middle, focal)
         {
-            (var back, right, up) = PairView.Eye(view.Round, view.High);
-            (at, forward, this.middle, Focal) = (view.Middle + back * PairView.Far, -back, middle, focal);
+        }
+
+        public Eye(Vector3 looksAt, float round, float high, Vector2 middle, float focal)
+        {
+            (var back, right, up) = PairView.Eye(round, high);
+            (at, forward, this.middle, Focal) = (looksAt + back * PairView.Far, -back, middle, focal);
             strength = (uint)(Math.Clamp(ImGui.GetStyle().Alpha, 0f, 1f) * 255f + 0.5f);
             (Up, Across, Light) = (Way(Vector3.UnitY), Way(Vector3.UnitX), Way(Sun));
             fall = Way(new Vector3(Slant * Sun.X / Sun.Y, 1f, Slant * Sun.Z / Sun.Y));
@@ -316,7 +341,39 @@ internal static class Figures
             Body(into, eye, joints, Vector3.Lerp(Rgb(person == look.Mine ? look.Me : look.Others), Vector3.One, 0.10f));
         }
 
-        // From the back to the front, so what is nearer covers what is behind it.
+        Paint(into);
+    }
+
+    /// <summary> The same with joints that are handed in, those of the first person first and then the next one's, and a colour for each: dimmed by the caller for who is not all there.
+    /// Each stands in a little light, as strong as "lights" says, of their own colour or the one in "floors". The joints are used up by this. </summary>
+    public static void Make(FigureShape into, Span<Vector3> joints, ReadOnlySpan<Vector4> colours, ReadOnlySpan<float> lights, in FigureCamera camera, ReadOnlySpan<Vector4> floors = default)
+    {
+        into.Clear();
+        var eye = new Eye(camera.Middle, 0f, camera.High, camera.At, camera.Metre * PairView.Far);
+        count = 0;
+        for (var person = 0; person < colours.Length; person++)
+        {
+            var own = joints.Slice(person * PreviewClip.Joints, PreviewClip.Joints);
+            var floor = (own[(int)FigureJoint.FootL] + own[(int)FigureJoint.FootR]) * 0.5f;
+            var wide = 0.42f * camera.Metre;
+            into.Light(eye.Show(eye.See(floor with { Y = 0f })), new Vector2(wide, wide * 0.24f), eye.Pack(Rgb(floors.IsEmpty ? colours[person] : floors[person]), lights[person]));
+        }
+
+        for (var person = 0; person < colours.Length; person++)
+            Body(into, eye, joints.Slice(person * PreviewClip.Joints, PreviewClip.Joints), Vector3.Lerp(Rgb(colours[person]), Vector3.One, 0.10f));
+        Paint(into);
+    }
+
+    /// <summary> Where a place in the world is in such a picture. </summary>
+    public static Vector2 Place(in FigureCamera camera, Vector3 world)
+    {
+        var eye = new Eye(camera.Middle, 0f, camera.High, camera.At, camera.Metre * PairView.Far);
+        return eye.Show(eye.See(world));
+    }
+
+    /// <summary> Puts down all that was gathered, from the back to the front, so what is nearer covers what is behind it. </summary>
+    private static void Paint(FigureShape into)
+    {
         Array.Sort(depths, places, 0, count);
         Span<Vector2> points = stackalloc Vector2[4];
         for (var i = count - 1; i >= 0; i--)

@@ -74,6 +74,11 @@ internal sealed partial class LinkEngine
     public bool MaySlap(Member actor, Member target, SpotState spot, bool foot)
         => !foot && !spot.IsShaft && AdultBetween(actor, target) && target.Setup.Adult && !actor.Stranger && !target.Stranger;
 
+    /// <summary> True when the one may pull at the other's clothes, or at their own: adult content on for both, two bodies that take part in it, and two who know each other.
+    /// A body drawn as a Lalafell or a child never does, and nobody pulls while one is with them. </summary>
+    public bool MayUndress(Member actor, Member target)
+        => AdultBetween(actor, target) && target.Setup.Adult && actor.KeptOut == KeptOut.No && target.KeptOut == KeptOut.No && !actor.Stranger && !target.Stranger;
+
     /// <summary> What comes of an act asked for: a slap where there may be none is a pet. </summary>
     private ActKind KindOf(HandState hand, ActAsk ask)
         => ActKinds.Played(ask.Kind) is var kind && kind == ActKind.Slap && (ask.World != null || !MaySlap(hand.Owner, ask.Target, ask.Spot, hand.Foot)) ? ActKind.Tap : kind;

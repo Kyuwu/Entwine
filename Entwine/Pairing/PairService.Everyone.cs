@@ -20,8 +20,8 @@ internal sealed partial class PairService
     /// <summary> The user has adult content on with everyone. </summary>
     private bool GrownHere => config.EveryoneAdult && config.AdultContent;
 
-    /// <summary> Both the user and this light pair have adult content on with everyone. </summary>
-    private bool BothGrown(string identity) => GrownHere && sync?.GrownOf(identity) == true;
+    /// <summary> Both the user and this light pair have adult content on with everyone, and the user lets them come that close. </summary>
+    private bool BothGrown(string identity) => GrownHere && CloseOf(identity) == PairClose.All && sync?.GrownOf(identity) == true;
 
     /// <summary> How far what comes from this one is gone by, their companions included. </summary>
     private Pairs.Trust TrustOf(string identity) => !lights.ContainsKey(identity) ? Pairs.Trust.Pair : BothGrown(identity) ? Pairs.Trust.Light : Pairs.Trust.Stranger;
@@ -96,7 +96,7 @@ internal sealed partial class PairService
         {
             // Who is one already stays it unless somebody is clearly nearer.
             var skip = config.EveryoneSkip ?? [];
-            var all = players.Where(seen => seen.Distance <= NearEnough && seen.Identity != Identity && !skip.Contains(seen.Identity) && !Stands(seen.Identity))
+            var all = players.Where(seen => seen.Distance <= NearEnough && seen.Identity != Identity && !skip.Contains(seen.Identity) && !Stands(seen.Identity) && !IsPaused(seen.Identity))
                 .OrderBy(seen => seen.Distance - (lights.ContainsKey(seen.Identity) ? 5f : 0f));
             foreach (var seen in all)
             {
@@ -111,7 +111,7 @@ internal sealed partial class PairService
         foreach (var link in strangers.Links)
         {
             // One made a moment ago with somebody who is a real pair by now, or was sent away, is none.
-            if (link.Mine == Identity && !(config.EveryoneSkip ?? []).Contains(link.Identity) && !Stands(link.Identity))
+            if (link.Mine == Identity && !(config.EveryoneSkip ?? []).Contains(link.Identity) && !Stands(link.Identity) && !IsPaused(link.Identity))
                 lights.TryAdd(link.Identity, link);
         }
 
@@ -137,32 +137,8 @@ internal sealed partial class PairService
     private readonly Dictionary<string, string> aside = new(StringComparer.Ordinal);
 
     /// <summary> A light pair here of whom nothing came for half a minute: as when they have the user as a pair still, on an Entwine that leaves it at that. </summary>
-    public bool IsSilent(string identity) => silentLights.TryGetValue(identity, out var since) && since == 0;
-
-    /// <summary> Keeps somebody away from pairing with everyone, until the user lets them back. </summary>
-    public void KeepAwayLight(string identity)
-    {
-        strangers?.Forget(identity);
-        if ((config.EveryoneSkip ?? []).Contains(identity))
-            return;
-
-        FileLog.Write($"pairing: {NameOf(identity)} is kept away from pairing with everyone");
-        config.EveryoneSkip = new List<string>(config.EveryoneSkip ?? []) { identity };
-        config.SaveNow();
-        lastTick = 0;
-    }
-
-    /// <summary> Whoever was kept away from pairing with everyone may be a light pair again. </summary>
-    public void LetBackLights()
-    {
-        if ((config.EveryoneSkip ?? []).Count == 0)
-            return;
-
-        FileLog.Write($"pairing: {Windows.Words.Count(config.EveryoneSkip!.Count, "player")} kept away from pairing with everyone let back");
-        config.EveryoneSkip = [];
-        config.SaveNow();
-        lastTick = 0;
-    }
+    public bool IsSilent(string identity)
+        => lights.ContainsKey(identity) && sync?.ReceivedOf(identity) is { Length: 0 } || silentLights.TryGetValue(identity, out var since) && since == 0;
 
     /// <summary> The link with somebody as of the last look around, a pair's or a light one's. </summary>
     private PairLink? LinkOf(string identity) => lights.GetValueOrDefault(identity) ?? LinkWith(identity);

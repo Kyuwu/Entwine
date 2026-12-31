@@ -480,6 +480,8 @@ internal static partial class Shots
             Frames(6);
         }
 
+        public void Save(string file) => screen.Save(file);
+
         /// <summary> The whole window is on the screen. </summary>
         public bool OnScreen => At.X >= -0.5f && At.Y >= -0.5f && At.X + Size.X <= ScreenSize.X + 0.5f && At.Y + Size.Y <= ScreenSize.Y + 0.5f;
 
@@ -694,12 +696,10 @@ internal static partial class Shots
         var config = game.Config;
         var main = new MainWindow(game.Plugin);
         main.Show(MainWindow.Tab.Intimate);
-        Ui.AllMoreOpen = true;
-        var rows = RowsOf(main, new Vector2(900, 2600)).ConvertAll(row => row.Label);
-        CompactCheck($"under More on the Intimate tab there is the \"{IntimatePanel.CompactRow}\" switch, before the pace's rows, off as it comes",
-            rows.Contains(IntimatePanel.CompactRow) && rows.IndexOf(IntimatePanel.CompactRow) < rows.IndexOf(IntimatePanel.RockRow) && !config.IntimateCompact && !new Configuration().IntimateCompact);
-        Shoot("intimate-card-compact-switch", main, new Vector2(470, 760));
-        Ui.AllMoreOpen = false;
+        PagesOf(main).Intimate.Open = Topic.Menu;
+        Shoot("intimate-page-menu", main, new Vector2(470, 660));
+        CompactCheck("the strip is one of the three menus to pick from on Intimate, and not the one it comes with",
+            IntimatePanel.Menus[2].Name == "Compact" && !config.IntimateCompact && new Configuration() is { IntimateNewMenu: true, IntimateCompact: false });
 
         var service = game.Plugin.Intimate;
         config.IntimateCompact = true;

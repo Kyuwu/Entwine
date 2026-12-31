@@ -24,6 +24,7 @@
     <Compile Include="..\Entwine\Deform\ReachSolver.cs" Link="Plugin\ReachSolver.cs" />
     <Compile Include="..\Entwine\Deform\HandShape.cs" Link="Plugin\HandShape.cs" />
     <Compile Include="..\Entwine\Deform\Setups.cs" Link="Plugin\Setups.cs" />
+    <Compile Include="..\Entwine\Clothes\ClothesSetup.cs" Link="Plugin\ClothesSetup.cs" />
     <Compile Include="..\Entwine\Deform\Templates.cs" Link="Plugin\Templates.cs" />
     <Compile Include="..\Entwine\Deform\PlayRole.cs" Link="Plugin\PlayRole.cs" />
     <Compile Include="..\Entwine\Deform\Together.cs" Link="Plugin\Together.cs" />
@@ -152,10 +153,13 @@
     <Compile Include="..\Entwine\Pairing\SystemCrypto.cs" Link="Plugin\SystemCrypto.cs" />
     <Compile Include="..\Entwine\Pairing\PairLog.cs" Link="Plugin\PairLog.cs" />
     <Compile Include="..\Entwine\Pairing\Mailbox.cs" Link="Plugin\Mailbox.cs" />
+    <Compile Include="..\Entwine\Pairing\MailClock.cs" Link="Plugin\MailClock.cs" />
     <Compile Include="..\Entwine\Pairing\PairingSession.cs" Link="Plugin\PairingSession.cs" />
     <Compile Include="..\Entwine\Pairing\PairSync.cs" Link="Plugin\PairSync.cs" />
+    <Compile Include="..\Entwine\Pairing\PairRule.cs" Link="Plugin\PairRule.cs" />
     <Compile Include="..\Entwine\Pairing\BoxNotes.cs" Link="Plugin\BoxNotes.cs" />
     <Compile Include="..\Entwine\Pairing\PairLive.cs" Link="Plugin\PairLive.cs" />
+    <Compile Include="..\Entwine\Pairing\PullWire.cs" Link="Plugin\PullWire.cs" />
     <Compile Include="..\Entwine\Pairing\ThingWire.cs" Link="Plugin\ThingWire.cs" />
     <Compile Include="..\Entwine\Pairing\PairRequests.cs" Link="Plugin\PairRequests.cs" />
     <Compile Include="..\Entwine\Pairing\AutoPairs.cs" Link="Plugin\AutoPairs.cs" />
@@ -211,6 +215,9 @@
     <Compile Include="..\Entwine\Cum\CumDrool.cs" Link="Plugin\CumDrool.cs" />
     <!-- The cum between screens and who it lands on -->
     <Compile Include="..\Entwine\Cum\CumWire.cs" Link="Plugin\CumWire.cs" />
+    <!-- What an opening holds, and how pairs hear of it -->
+    <Compile Include="..\Entwine\Cum\CumHeld.cs" Link="Plugin\CumHeld.cs" />
+    <Compile Include="..\Entwine\Cum\HeldWire.cs" Link="Plugin\HeldWire.cs" />
     <Compile Include="..\Entwine\Cum\CumConsent.cs" Link="Plugin\CumConsent.cs" />
     <Compile Include="..\Entwine\Windows\CumView.cs" Link="Plugin\CumView.cs" />
     <!-- The cum stand-ins: their life on a made-up game, their files, and the bone writer. -->

@@ -8,6 +8,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Entwine.Anims;
+using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
@@ -153,6 +154,96 @@ internal static class AnimsMakes
             var tight = rows.Where(r => r.Size > boxes * box).ToList();
             var off = tight.Where(r => r.Within[at] != null).Select(r => (double)r.Within[at]!.Value).Order().ToList();
             Console.WriteLine($"  {boxes} of 4 kB: {rows.Count - tight.Count} fit as they are, {off.Count} are made to fit{(off.Count > 0 ? $" with 99 in 100 joints within {AnimsClipWord.Mid(off):F0} mm in the middle and {off[^1]:F0} at most" : "")}, {tight.Count - off.Count} cannot ({string.Join(", ", tight.Where(r => r.Within[at] == null).Select(r => $"{r.Seconds:F0} s").Order().Take(12))})");
+        }
+
+        return 0;
+    }
+
+    /// <summary> "anims-makes room FOLDER [TEXT]": how many bytes both movements of a tile for two take at a few steps, without tail and skirt, for those that are long. </summary>
+    public static int Room(string folder, string text)
+    {
+        AnimsClipWord.Dressed(101);
+        using var library = new AnimLibrary(AnimsFind.Mods, folder, AnimsClipWord.Dressed);
+        library.Refresh().Wait();
+        float[] nears = [0.0007f, 0.002f, 0.003f, 0.0045f, 0.008f];
+        var rows = new ConcurrentBag<(string Name, float Seconds, int[] Sizes)>();
+        var (looked, unread, late) = (0, 0, 0);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        // In a mixed order that is the same each time: what there is no time for is left out evenly.
+        var tiles = library.Tiles.Where(t => t.People == 2 && (t.Name + " " + t.Anim.Mod).Contains(text, StringComparison.OrdinalIgnoreCase)).ToArray();
+        new Random(1).Shuffle(tiles);
+        Parallel.ForEach(Partitioner.Create(tiles, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = 3 }, tile =>
+        {
+            if (clock.Elapsed.TotalSeconds > 50)
+            {
+                System.Threading.Interlocked.Increment(ref late);
+                return;
+            }
+
+            System.Threading.Interlocked.Increment(ref looked);
+            try
+            {
+                var read = new List<(Clip Clip, IClipTracks Tracks, ClipBody Body)>();
+                var sizes = new int[nears.Length];
+                var seconds = 0f;
+                foreach (var part in tile.Anim.Parts)
+                {
+                    var file = ClipFile.Read(File.ReadAllBytes(library.PathOf(part, part.Shown!)));
+                    var clip = file.Of(file.Pap.Entries[0]);
+                    seconds = MathF.Max(seconds, clip.Duration);
+                    if (clip.Duration > BoneMotion.LongestSeconds || AnimsClipWord.Dressed(file.Pap.ModelId) is not { } body || ClipTracks.Open(clip, body) is not { } tracks)
+                    {
+                        rows.Add((tile.Name, clip.Duration, []));
+                        return;
+                    }
+
+                    read.Add((clip, tracks, body));
+                }
+
+                // The coarsest first: what goes into three boxes then is sent today, and is not looked at any finer.
+                for (var i = nears.Length - 1; i >= 0 && (i == nears.Length - 1 || sizes[^1] + 200 > 3 * AnimParcel.BoxBytes); i--)
+                    foreach (var (clip, tracks, body) in read)
+                        sizes[i] += BoneMotion.Make(clip, tracks, body, nears[i], tile.Adult, false)?.Write().Length ?? 0;
+
+                rows.Add((tile.Name, seconds, sizes));
+            }
+            catch (Exception e) when (e is InvalidDataException or IOException)
+            {
+                System.Threading.Interlocked.Increment(ref unread);
+            }
+        });
+        Console.WriteLine($"{looked} for two ({late} left out for time), {unread} not read, {rows.Count(r => r.Sizes.Length == 0)} over {BoneMotion.LongestSeconds:F0} s");
+        foreach (var row in rows.Where(r => r.Sizes.Length > 0 && r.Sizes[^1] + 200 > 3 * AnimParcel.BoxBytes).OrderBy(r => r.Sizes[^1]))
+            Console.WriteLine($"  {row.Name,-40} {row.Seconds,6:F1} s  {string.Join("  ", row.Sizes.Select((s, i) => $"{nears[i] * 1000:F1} mm {s,6}"))}");
+        foreach (var boxes in new[] { 3, 4, 5, 6, 8, 10, 12, 16 })
+            Console.WriteLine($"  {boxes} boxes: {string.Join(", ", nears.Select((n, i) => $"{rows.Count(r => r.Sizes.Length > 0 && r.Sizes[^1] + 200 > 3 * AnimParcel.BoxBytes && r.Sizes[i] + 200 <= boxes * AnimParcel.BoxBytes)} within {n * 1000:F1} mm"))} of those too long today");
+        return 0;
+    }
+
+    /// <summary> "anims-makes longs FOLDER [TEXT]": the real packing of tiles for two, for a pair with this Entwine and for one with 1.10.0: how large, how far joints are off, and how long it takes. </summary>
+    public static int Longs(string folder, string text)
+    {
+        AnimsClipWord.Dressed(101);
+        using var library = new AnimLibrary(AnimsFind.Mods, folder, AnimsClipWord.Dressed);
+        library.Refresh().Wait();
+        foreach (var tile in library.Tiles.Where(t => t.People == 2 && text.Split('|').Any(name => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase))))
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var older = AnimCast.Pack(library, tile, [801, 801], 0, AnimsClipWord.Dressed, out var why, longer: false);
+            var first = clock.Elapsed.TotalSeconds;
+            clock.Restart();
+            var made = AnimCast.Pack(library, tile, [801, 801], 0, AnimsClipWord.Dressed, out var not);
+            var packed = clock.Elapsed.TotalSeconds;
+            clock.Restart();
+            var read = made != null ? AnimParcel.Read(made.Bytes) : null;
+            var opened = clock.Elapsed.TotalSeconds;
+            clock.Restart();
+            var body = new AnimBody(AnimsClipWord.Dressed(801)!, 1f, true);
+            AnimLooked? look = read != null ? AnimTogether.Look(read, body, body, AnimsClipWord.Dressed) : null;
+            var looked = clock.Elapsed.TotalSeconds;
+            clock.Restart();
+            var fitted = read != null && AnimTogether.Fit(read, 0, true, body, body, AnimsClipWord.Dressed) != null;
+            Console.WriteLine($"{tile.Name}: 1.10.0 {(older != null ? $"{older.Bytes.Length} bytes" : why)} in {first:F1} s; now {(made != null ? $"{made.Bytes.Length} bytes in {made.Boxes} boxes, tail {made.First.Count}+{made.Second.Count} bones, same as before {older != null && older.Bytes.AsSpan().SequenceEqual(made.Bytes)}" : not)} in {packed:F1} s; there read in {opened:F2} s, looked at in {looked:F1} s ({look}), fitted {fitted} in {clock.Elapsed.TotalSeconds:F1} s");
         }
 
         return 0;

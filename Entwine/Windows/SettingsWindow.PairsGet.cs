@@ -35,7 +35,7 @@ internal sealed partial class SettingsWindow
                 ImGui.TextColored(Theme.Faint, "Close by");
                 At(to, "To them", Theme.Faint);
                 if (ImGui.IsItemHovered())
-                    Ui.Tooltip("What lies in the mailbox for them. Whether their screen shows it only their own page can say, under From them.");
+                    Ui.Tooltip("What lies on the Entwine server for them. Whether their screen shows it only their own page can say, under From them.");
                 At(from, "From them", Theme.Faint);
                 if (ImGui.IsItemHovered())
                     Ui.Tooltip("What came from them, and whether your screen shows it.");

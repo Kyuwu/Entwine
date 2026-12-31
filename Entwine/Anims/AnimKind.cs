@@ -4,8 +4,8 @@ using System.Numerics;
 
 namespace Entwine.Anims;
 
-/// <summary> The folders of the tab, in their order. The first two are the user's own and lie over the others; of the rest each animation is in one: an everyday one among the cuddles, and the others by
-/// how the two are (<see cref="AnimKind"/>). </summary>
+/// <summary> The folders of the tab, in their order. The first two are the user's own and lie over the others; of the rest each animation is in one:
+/// an everyday one among the cuddles, unless one carries the other, and the others by how the two are (<see cref="AnimKind"/>). </summary>
 internal enum AnimFolder : byte
 {
     None,
@@ -18,6 +18,9 @@ internal enum AnimFolder : byte
 
     /// <summary> One of them stands at least, and nobody lies. </summary>
     Standing,
+
+    /// <summary> One of them stands and holds the other one up. </summary>
+    Carrying,
 
     /// <summary> Both sit or kneel. </summary>
     Sitting,
@@ -59,8 +62,12 @@ internal readonly record struct AnimKind(AnimFolder Folder, AnimWays Ways, bool 
     internal const float Quiet = 0.045f, Busy = 0.21f;
 
     /// <summary> Metres: with the hips higher than the first over the floor nobody lies on it, but up to the second on a table or on the other one, as long as no knee is as far under them as the
-    /// last. Whoever bends over on their knees counts as kneeling, and who is carried as whoever carries them. </summary>
+    /// last. Whoever bends over on their knees counts as kneeling. </summary>
     private const float Low = 0.36f, Table = 0.95f, Under = 0.17f;
+
+    /// <summary> With every joint this high, as a share of how long their leg is, somebody is off the floor; and with the trunk this upright,
+    /// or upside down, they do not lie on a table that is as high as their hips. </summary>
+    private const float Off = 0.14f, Upright = 0.7f;
 
     /// <summary> Metres between the hips of two who are close; and how much of that goes to the side when they sit beside each other. </summary>
     private const float Close = 0.46f, Aside = 0.6f;
@@ -83,6 +90,7 @@ internal readonly record struct AnimKind(AnimFolder Folder, AnimWays Ways, bool 
         lie += lie > 0 ? bend : 0;
         var (folder, plain) = place == AnimPlace.Chair ? (AnimFolder.Seat, stand + lie == 0)
             : place == AnimPlace.Bed ? (AnimFolder.Bed, lie == seen)
+            : clips is [{ } first, { } second] && (Carries(first, second) || Carries(second, first)) ? (AnimFolder.Carrying, true)
             : lie > 1 ? (AnimFolder.BothLie, true)
             : lie > 0 ? (AnimFolder.OneLies, true)
             : stand > 0 ? (AnimFolder.Standing, stand == seen)
@@ -91,6 +99,26 @@ internal readonly record struct AnimKind(AnimFolder Folder, AnimWays Ways, bool 
         if (seen > 0)
             ways |= move <= Quiet ? AnimWays.Calm : move >= Busy ? AnimWays.Lively : AnimWays.None;
         return new AnimKind(folder, ways, plain && seen > 0 && seen == clips.Count);
+    }
+
+    /// <summary> The one stands and has the other one up in the air, for most of the time. Who lies on a table is not held; who sits upright on one looks as if, and counts. </summary>
+    private static bool Carries(PreviewClip one, PreviewClip other)
+    {
+        Span<Vector3> joints = stackalloc Vector3[PreviewClip.Joints];
+        var held = 0;
+        for (var k = 0; k < Moments; k++)
+        {
+            other.At(other.Shown * k / Moments, joints);
+            var (low, hips) = (float.MaxValue, joints[(int)FigureJoint.Hips]);
+            foreach (var joint in joints)
+                low = MathF.Min(low, joint.Y);
+            var trunk = Vector3.Normalize(joints[(int)FigureJoint.Neck] - hips).Y;
+            var knee = joints[(int)FigureJoint.KneeL];
+            var leg = Vector3.Distance(joints[(int)FigureJoint.HipL], knee) + Vector3.Distance(knee, joints[(int)FigureJoint.FootL]);
+            held += low > Off * leg && (hips.Y > Table || MathF.Abs(trunk) > Upright) ? 1 : 0;
+        }
+
+        return held > Moments / 2 && One(one).Pose == Pose.Stands;
     }
 
     /// <summary> How somebody is, and how much they move. </summary>

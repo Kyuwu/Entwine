@@ -31,6 +31,15 @@ public class PairLink
     /// <summary> Made by auto-pairing with somebody a sync plugin syncs the user with, not by asking. </summary>
     public bool Auto { get; set; }
 
+    /// <summary> Which of their animations the user said yes to for good. It stands on the pair and ends with it: pairing anew asks again, as nobody can prove who is there. </summary>
+    public PairPlays Yes { get; set; } = PairPlays.Ask;
+
+    /// <summary> Whether they may take the user's clothes off, where the user has that on. It stands on the pair and ends with it, as a yes does. </summary>
+    public PairClothes Clothes { get; set; } = PairClothes.Ask;
+
+    /// <summary> The user pressed Stop on one of theirs, before it began or soon after: they ask again until the next yes. </summary>
+    public bool AsksAgain { get; set; }
+
     /// <summary> Made without a question with somebody near who pairs with everyone too (<see cref="Strangers"/>). Never saved, and good for less than a real pair. </summary>
     internal bool Light { get; init; }
 
@@ -72,6 +81,9 @@ internal readonly record struct SyncActivity(int Sending, long SentAt, string Se
 /// <summary> Keeps the setups of the user and their pairs in step through the mailbox. </summary>
 internal sealed class PairSync
 {
+    /// <summary> What is said when the server refused the user's box. That is no reason to pair anew: the box of a new pair would be refused just the same. </summary>
+    public const string NotTaken = "The Entwine server did not take what you have on.";
+
     /// <summary> How long a nearby pair's box is left alone after it was asked about. </summary>
     public static TimeSpan FetchEvery { get; set; } = TimeSpan.FromSeconds(2);
 
@@ -154,9 +166,13 @@ internal sealed class PairSync
     /// <summary> How long the setup has to be the same before light pairs get a new one: they may be many. </summary>
     public static TimeSpan LightSettleFor { get; set; } = TimeSpan.FromSeconds(8);
 
-    private Dictionary<string, (string Code, bool Grown)> lightSays = new(StringComparer.Ordinal);
+    /// <summary> What is said to somebody in place of the usual code: to light pairs, and to pairs the user picked something for. </summary>
+    private Dictionary<string, (string Code, bool Grown)> ownSays = new(StringComparer.Ordinal);
     private readonly List<(byte[] Secret, string Sender, bool Light)> goodbyes = new();
     private long goodbyeTriedAt = LongAgo;
+
+    /// <summary> The secrets of resting pairs who have their empty last word, or have it waiting. </summary>
+    private readonly HashSet<string> restsTold = new(StringComparer.Ordinal), restsNow = new(StringComparer.Ordinal);
 
     private string character = string.Empty;
 
@@ -192,9 +208,10 @@ internal sealed class PairSync
         addressOf = address ?? PairCrypto.BoxAddress;
     }
 
-    /// <summary> Tells it how things are right now. </summary>
+    /// <summary> Tells it how things are right now. "toPair": what a real pair gets in place of the usual code, null for the usual one.
+    /// "resting": pairs that are kept while nothing goes to them. Each gets an empty last word once, also when its box was written before this plugin started. </summary>
     public void Update(string identity, string code, IReadOnlyList<PairLink> pairs, byte[] device, IEnumerable<string> nearbyIdentities, IEnumerable<string>? inSight = null,
-        Func<string, (string Code, bool Grown)>? toLight = null)
+        Func<string, (string Code, bool Grown)>? toLight = null, Func<string, string?>? toPair = null, IReadOnlyList<PairLink>? resting = null)
     {
         lock (gate)
         {
@@ -206,11 +223,13 @@ internal sealed class PairSync
             myCode = code;
             deviceSecret = device;
             links = new List<PairLink>(pairs);
-            lightSays = new(StringComparer.Ordinal);
+            ownSays = new(StringComparer.Ordinal);
             foreach (var link in links)
             {
                 if (link.Light && toLight != null)
-                    lightSays[link.Identity] = toLight(link.Identity);
+                    ownSays[link.Identity] = toLight(link.Identity);
+                else if (!link.Light && link.IsFor(myIdentity) && toPair?.Invoke(link.Identity) is { } theirs)
+                    ownSays[link.Identity] = (theirs, false);
             }
 
             nearby = new HashSet<string>(nearbyIdentities, StringComparer.Ordinal);
@@ -231,7 +250,11 @@ internal sealed class PairSync
             if (myIdentity.Length > 0)
             {
                 if (character.Length > 0 && !string.Equals(character, myIdentity, StringComparison.Ordinal))
+                {
                     states.Clear();
+                    restsTold.Clear();
+                }
+
                 character = myIdentity;
             }
 
@@ -251,6 +274,24 @@ internal sealed class PairSync
 
             foreach (var known in gone ?? [])
                 states.Remove(known);
+
+            restsNow.Clear();
+            foreach (var link in resting ?? [])
+            {
+                if (!link.IsFor(character) || link.SecretBytes() is not { } secret)
+                    continue;
+
+                restsNow.Add(link.Secret);
+                if (restsTold.Contains(link.Secret) || goodbyes.Count >= MaxGoodbyes)
+                    continue;
+
+                restsTold.Add(link.Secret);
+                if (!goodbyes.Exists(goodbye => secret.AsSpan().SequenceEqual(goodbye.Secret)))
+                    goodbyes.Add((secret, character, false));
+            }
+
+            // One in use again gets its last word anew the next time it rests.
+            restsTold.RemoveWhere(secret => !restsNow.Contains(secret));
 
             // A pair that rested and is back: a last word still waiting for it would come after the setup and empty its box again.
             if (goodbyes.Count > 0)
@@ -304,8 +345,8 @@ internal sealed class PairSync
     {
         lock (gate)
         {
-            // What is meant for this one: a light pair is told what was agreed on, everybody else all of it.
-            var wanted = lightSays.TryGetValue(identity, out var toThem) ? toThem.Code : myCode;
+            // What is meant for this one: a light pair is told what was agreed on, a pair what the user picked for them.
+            var wanted = ownSays.TryGetValue(identity, out var toThem) ? toThem.Code : myCode;
             if (!states.TryGetValue(identity, out var state))
                 return BoxStanding.Nothing with { Any = wanted.Length > 0 };
 
@@ -343,7 +384,7 @@ internal sealed class PairSync
                     if (link.Light || character.Length == 0 || !link.IsFor(character) || !sight.Contains(link.Identity) || link.SecretBytes() == null)
                         continue;
 
-                    var wanted = myCode;
+                    var wanted = ownSays.TryGetValue(link.Identity, out var theirs) ? theirs.Code : myCode;
                     if (!states.TryGetValue(link.Identity, out var state))
                         sending++;
                     else if (state.Published != wanted && !state.Problem.StartsWith("Your box", StringComparison.Ordinal))
@@ -387,7 +428,7 @@ internal sealed class PairSync
             pairs = links;
 
             // Together with who they are: one gone in between would else get what everybody gets.
-            says = lightSays;
+            says = ownSays;
             seen = sight;
             changedAt = codeChangedAt;
         }
@@ -444,9 +485,11 @@ internal sealed class PairSync
                 continue;
 
             // What light pairs get is said for each of them. One of whom nothing is said gets nothing: never what is meant for pairs.
-            var toThem = (Code: code, Grown: false);
-            if (link.Light && !says.TryGetValue(link.Identity, out toThem))
+            var own = says.TryGetValue(link.Identity, out var toThem);
+            if (link.Light && !own)
                 continue;
+            if (!own)
+                toThem = (code, false);
             var (wanted, grown) = toThem;
             var inSight = seen.Contains(link.Identity);
             if (SightOnly && !inSight)
@@ -532,10 +575,10 @@ internal sealed class PairSync
 
                         break;
                     case PutResult.NotYours:
-                        state.Problem = "Your box for this pair is held by another computer. Pair again to get a new one.";
+                        state.Problem = "Your box for this pair is held by another computer. Ask them to pair again.";
                         break;
                     case PutResult.Refused:
-                        state.Problem = "The mailbox did not take your setup.";
+                        state.Problem = NotTaken;
                         break;
                 }
             }
@@ -668,7 +711,7 @@ internal sealed class PairSync
                 state.Tag = box.Tag;
                 if (!PairCrypto.TryOpen(secret, link.Identity, address, box.Data, out var content) || content.From != link.Identity)
                 {
-                    state.Problem = "What is in this pair's box could not be opened.";
+                    state.Problem = "What is in this pair's box could not be opened. Ask them to pair again.";
                     continue;
                 }
 

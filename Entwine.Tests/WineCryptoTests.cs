@@ -555,7 +555,7 @@ internal static class WineCryptoTests
     private static void WhenTheSystemFails(T t)
     {
         using var other = PairKey.MakeOwn();
-        const string madeNoSense = "What came back from the mailbox made no sense. Press Pair again.";
+        const string madeNoSense = "What came back from the Entwine server made no sense. Ask again.";
 
         SystemCrypto.Reset();
         PairKey.SystemMaker = () => throw new CryptographicException(NotSupported);
@@ -618,7 +618,7 @@ internal static class WineCryptoTests
             return box;
         });
         t.Check("something unexpected: the user is told what they were told before",
-            RunUntilDone(odd) && odd.Stage == PairingStage.Failed && odd.Problem == "Something unexpected went wrong (InvalidOperationException). Press Pair again.");
+            RunUntilDone(odd) && odd.Stage == PairingStage.Failed && odd.Problem == "Something unexpected went wrong (InvalidOperationException). Ask again.");
         t.Check("something unexpected: the log has its type, message and step",
             Since(from).Any(line => line == "pairing: with Mira Sol it went wrong while waiting for their promise: InvalidOperationException: Something odd. (0x80131509)"));
 

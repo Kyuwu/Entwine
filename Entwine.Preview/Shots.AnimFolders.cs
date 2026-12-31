@@ -12,7 +12,7 @@ namespace Entwine.Preview;
 internal static partial class Shots
 {
     private static readonly Vector2 AnimNarrow = new(430, 620);
-    private static readonly string[] Nine = ["Loved", "Last played", "Cuddles", "Standing", "Sitting", "One lying down", "Both lying down", "Chair or bench", "In bed"];
+    private static readonly string[] Ten = ["Loved", "Last played", "Cuddles", "Standing", "Carrying", "Sitting", "One lying down", "Both lying down", "Chair or bench", "In bed"];
 
     /// <summary> The shot's button on the line of what plays, off and on: nothing lies on anything else, whatever stands there, and nothing moves when it is switched. </summary>
     private static void ShotFits(Hand line, PretendStage stage, Vector2 size, Action<string, bool> check)
@@ -163,18 +163,18 @@ internal static partial class Shots
             return words;
         }
 
-        Check($"the tab opens on nine folders ({string.Join(", ", Shown())})", Shown().SequenceEqual(Nine));
+        Check($"the tab opens on ten folders ({string.Join(", ", Shown())})", Shown().SequenceEqual(Ten));
         Check($"all of them in sight at 470 by 660 (down to {hand.Seen.Tiles.Max(t => t.Max.Y):F0})", hand.Seen.Tiles.All(t => t.Max.Y <= 20 + 660));
         var counts = many.Tiles.GroupBy(t => t.Adult ? t.Kind.Folder : AnimFolder.Cuddles).OrderBy(g => g.Key).Select(g => g.Count()).ToArray();
-        Check($"each animation is in one of the seven ({string.Join(", ", counts)})", many.Tiles.Count == 289 && counts.SequenceEqual([14, 71, 46, 76, 21, 45, 16]));
-        Check($"each has a picture, that shows what it is called and is no other folder's ({string.Join(", ", hand.Seen.Pictures)})", hand.Seen.Pictures.Count == 9 && hand.Seen.Pictures.All(p => p.There && (p.Folder is "Loved" or "Last played" || Tile(p.Name).Kind.Plain))
-            && hand.Seen.Pictures.DistinctBy(p => p.Name).Count() == 9);
-        Check($"only their nine pictures are asked for ({stage.Looked.Count})", stage.Looked.Count == 9);
+        Check($"each animation is in one of the eight ({string.Join(", ", counts)})", many.Tiles.Count == 289 && counts.SequenceEqual([14, 57, 14, 46, 76, 21, 45, 16]));
+        Check($"each has a picture, that shows what it is called and is no other folder's ({string.Join(", ", hand.Seen.Pictures)})", hand.Seen.Pictures.Count == 10 && hand.Seen.Pictures.All(p => p.There && (p.Folder is "Loved" or "Last played" || Tile(p.Name).Kind.Plain))
+            && hand.Seen.Pictures.DistinctBy(p => p.Name).Count() == 10);
+        Check($"only their ten pictures are asked for ({stage.Looked.Count})", stage.Looked.Count == 10);
         var narrow = AnimTab(many.Stage());
         Settle(narrow, AnimNarrow);
         var small = new Hand(narrow, AnimNarrow);
         small.Frames(4);
-        Check($"and at 430 by 620 (down to {small.Seen.Tiles.Max(t => t.Max.Y):F0})", small.Seen.Tiles.Count == 9 && small.Seen.Tiles.All(t => t.Max.Y <= 20 + 620));
+        Check($"and at 430 by 620 (down to {small.Seen.Tiles.Max(t => t.Max.Y):F0})", small.Seen.Tiles.Count == 10 && small.Seen.Tiles.All(t => t.Max.Y <= 20 + 620));
 
         // Two clicks to a loved one.
         hand = new Hand(main, AnimSize);
@@ -189,7 +189,7 @@ internal static partial class Shots
         Check("a heart taken away leaves the tile where it is until the folder is opened again", Asked() == "unlove Waltz" && Shown().Contains("Waltz"));
         hand.Click(hand.Seen.Back);
         hand.Frames(3);
-        Check($"the arrow brings the folders back ({string.Join(", ", Shown().Order())})", Shown().Order().SequenceEqual(Nine.Order()) && hand.Seen.Back == default && hand.Seen.End != default);
+        Check($"the arrow brings the folders back ({string.Join(", ", Shown().Order())})", Shown().Order().SequenceEqual(Ten.Order()) && hand.Seen.Back == default && hand.Seen.End != default);
         hand.Click(hand.On("Loved"));
         hand.Frames(2);
         Check($"...and opened again it is gone ({string.Join(", ", Shown())})", !Shown().Contains("Waltz") && Shown().Contains("Sunday hug"));
@@ -244,7 +244,7 @@ internal static partial class Shots
             Shoot($"animtab-theirs-{size.X}", Settle(tab, size), size);
             line.Click(line.Seen.BackEnd - new Vector2(8f, 10f));
             line.Frames(2);
-            Check($"at {size.X} a click on the end of its name goes back as well", line.Seen.Tiles.Count == 9);
+            Check($"at {size.X} a click on the end of its name goes back as well", line.Seen.Tiles.Count == 10);
         }
 
         // Narrowed, and what that survives.
@@ -312,6 +312,10 @@ internal static partial class Shots
         // What was played last: only what came to play.
         string[] Lately() => [.. stage.Lately.Select(t => t.Name)];
         var played = Lately();
+        hand.Click(hand.Seen.Back);
+        hand.Frames(3);
+        hand.Click(hand.On("Carrying"));
+        hand.Frames(3);
         hand.Click(hand.On("Princess carry"));
         hand.Click(hand.Seen.Back);
         hand.Frames(3);
@@ -320,7 +324,7 @@ internal static partial class Shots
         hand.Frames(3);
         Check($"nobody came: it is not one of them ({hand.Seen.Pictures.First(p => p.Folder == "Last played").Name})", hand.Seen.Pictures.First(p => p.Folder == "Last played").Name == played[0] && Lately().SequenceEqual(played));
         stage.Pick(PretendStage.Lina);
-        hand.Click(hand.On("Standing"));
+        hand.Click(hand.On("Carrying"));
         hand.Frames(3);
         hand.Click(hand.On("Princess carry"));
         hand.Click(hand.Seen.Back);
@@ -353,7 +357,7 @@ internal static partial class Shots
         var fewer = Pictures();
         stage.Shows = _ => true;
         hand.Frames(3);
-        Check($"mods that come and go leave the pictures as they are ({string.Join(", ", fewer)})", fewer.SequenceEqual(pictures) && Pictures().SequenceEqual(pictures) && Shown().Order().SequenceEqual(Nine.Order()));
+        Check($"mods that come and go leave the pictures as they are ({string.Join(", ", fewer)})", fewer.SequenceEqual(pictures) && Pictures().SequenceEqual(pictures) && Shown().Order().SequenceEqual(Ten.Order()));
         stage.Shows = t => t.Name != pictures.First(p => p.Item1 == "In bed").Item2;
         hand.Frames(3);
         Check($"a picture whose mod is gone is another one then ({Pictures().First(p => p.Item1 == "In bed")})", Pictures().Zip(pictures).All(p => p.First.Item1 == p.Second.Item1 && p.First == p.Second != (p.First.Item1 == "In bed")));
@@ -363,13 +367,13 @@ internal static partial class Shots
         // The search opened and left empty: the folders are still there, and one that is opened then has its way back.
         hand.Click(hand.Seen.Search);
         hand.Frames(3);
-        var stays = Shown().Order().SequenceEqual(Nine.Order());
+        var stays = Shown().Order().SequenceEqual(Ten.Order());
         hand.Click(hand.On("Standing"));
         hand.Frames(3);
         Check("a folder opened with the search open and empty has its way back", stays && hand.Seen.Back != default && Shown().All(n => Tile(n).Kind.Folder == AnimFolder.Standing));
         hand.Click(hand.Seen.Back);
         hand.Frames(3);
-        Check("...and it is one click", Shown().Order().SequenceEqual(Nine.Order()));
+        Check("...and it is one click", Shown().Order().SequenceEqual(Ten.Order()));
 
         FolderFills(many, Check);
         FolderSlips(many, Check);
@@ -380,7 +384,7 @@ internal static partial class Shots
         var figures = MadeUpAnims.Many().ToDictionary(a => a.Tile.Name, a => AnimKind.Of(a.Tile.Anim.Place, a.Tile.OwnSpots, a.Clips), StringComparer.Ordinal);
         foreach (var (name, folder, ways, plain) in new[]
         {
-            ("Waltz", AnimFolder.Standing, AnimWays.Facing | AnimWays.Lively, true), ("Back hug", AnimFolder.Standing, AnimWays.Behind | AnimWays.Calm, true), ("Princess carry", AnimFolder.Standing, AnimWays.Calm, false),
+            ("Waltz", AnimFolder.Standing, AnimWays.Facing | AnimWays.Lively, true), ("Back hug", AnimFolder.Standing, AnimWays.Behind | AnimWays.Calm, true), ("Princess carry", AnimFolder.Carrying, AnimWays.Calm, true),
             ("Side by side", AnimFolder.Standing, AnimWays.Calm, true), ("Back to back", AnimFolder.Sitting, AnimWays.Calm, true), ("Lap pillow", AnimFolder.OneLies, AnimWays.Calm, true),
             ("Big spoon", AnimFolder.BothLie, AnimWays.Behind | AnimWays.Calm, true), ("Two readers", AnimFolder.Seat, AnimWays.Calm, true), ("Shoulder rub", AnimFolder.Seat, AnimWays.Calm, false), ("Sleeping in", AnimFolder.Bed, AnimWays.Calm, true),
         })
@@ -403,7 +407,7 @@ internal static partial class Shots
         few = Opens(stage);
         Check($"nor with adult content off and fourteen left ({string.Join(", ", few)})", few.Contains("Bear hug") && !few.Contains("Cuddles") && !few.Contains("Loved"));
         few = Opens(many.Stage(everyday: true));
-        Check($"many everyday ones are in the same folders, without the cuddles ({string.Join(", ", few)})", few.SequenceEqual(Nine.Where(n => n != "Cuddles")));
+        Check($"many everyday ones are in the same folders, without the cuddles ({string.Join(", ", few)})", few.SequenceEqual(Ten.Where(n => n != "Cuddles")));
 
         // Off while a folder is open: what is left is shown, and nothing says that there was more.
         stage = many.Stage();
@@ -418,7 +422,7 @@ internal static partial class Shots
         Check($"adult content off while a folder is open: the everyday ones, and no way back to anywhere ({string.Join(", ", Shown())})", hand.Seen.Back == default && Ways().Length == 0 && Shown().Count > 5 && Shown().All(n => !Tile(n).Adult));
         stage.Shows = _ => true;
         hand.Frames(3);
-        Check("...and on again: the folders", Shown().SequenceEqual(Nine));
+        Check("...and on again: the folders", Shown().SequenceEqual(Ten));
 
         Console.WriteLine($"the folders of the Animations tab: {passed} passed, {failed} failed");
         return failed;
@@ -439,7 +443,7 @@ internal static partial class Shots
         foreach (var size in new[] { AnimSize, AnimNarrow, new Vector2(900, 660) })
         {
             var asked = new List<string>();
-            foreach (var folder in Nine)
+            foreach (var folder in Ten)
             {
                 var stage = many.Stage();
                 var hand = Opened(stage, size);
@@ -597,7 +601,7 @@ internal static partial class Shots
             var stage = many.Stage(times: times);
             var hand = Opened(stage, new Vector2(430f, tall));
             check($"at 430 by {tall} with {289 * times} animations every folder has its whole name, and with 289 how many are in it ({string.Join(", ", hand.Seen.Named.Where(n => n.Name != n.Shown || n.Count.Length == 0))})",
-                hand.Seen.Named.Count == 9 && hand.Seen.Named.All(n => n.Name == n.Shown) && (times > 1 || hand.Seen.Named.All(n => n.Count.Length > 0)));
+                hand.Seen.Named.Count == 10 && hand.Seen.Named.All(n => n.Name == n.Shown) && (times > 1 || hand.Seen.Named.All(n => n.Count.Length > 0)));
         }
     }
 
@@ -623,11 +627,11 @@ internal static partial class Shots
 
         for (var i = 0; i < 60; i++)
         {
-            whole &= hand.Seen.Tiles.Select(t => t.Name).SequenceEqual(Nine) && hand.Seen.Pictures.All(p => p.There);
+            whole &= hand.Seen.Tiles.Select(t => t.Name).SequenceEqual(Ten) && hand.Seen.Pictures.All(p => p.There);
             hand.Frames(1);
         }
 
-        check($"then all nine are there at once, each with its picture, and stay where they are (after {frames} frames)", whole && frames < 200);
+        check($"then all ten are there at once, each with its picture, and stay where they are (after {frames} frames)", whole && frames < 200);
 
         // One whose preview is lost, and nothing can make it again.
         stage = many.Stage();
@@ -646,6 +650,6 @@ internal static partial class Shots
         }
 
         var instead = hand.Seen.Pictures.First(p => p.Folder == "Standing");
-        check($"one picture that never comes keeps nobody waiting, and gives way to the next ({lost}, then {instead})", hand.Seen.Tiles.Count == 9 && instead.There && instead.Name != lost && hand.Seen.Pictures.All(p => p.There));
+        check($"one picture that never comes keeps nobody waiting, and gives way to the next ({lost}, then {instead})", hand.Seen.Tiles.Count == 10 && instead.There && instead.Name != lost && hand.Seen.Pictures.All(p => p.There));
     }
 }

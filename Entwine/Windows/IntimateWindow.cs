@@ -22,7 +22,7 @@ internal sealed partial class IntimateWindow : Window
     private readonly Func<bool> allowed;
 
     /// <summary> For the offline preview's checks: where the middle of each thing to press was drawn last. </summary>
-    internal Vector2 SlowerAt, FasterAt, MiddleAt, SoundsAt, StayAt, ShotAt, EndAt;
+    internal Vector2 SlowerAt, FasterAt, MiddleAt, SoundsAt, StayAt, ShotAt, EndAt, PauseAt;
 
     /// <summary> For the offline preview's checks: the full menu's header, and the cross that ends the round, as they were drawn last. </summary>
     internal (Vector2 Min, Vector2 Max) HeaderRect, EndRect;
@@ -44,6 +44,16 @@ internal sealed partial class IntimateWindow : Window
 
     /// <summary> The same for a round alone. </summary>
     internal const string EndTipSolo = "End this round.\nThe animation and the camera stop too. It asks once first.", EndSureSolo = "Click again to end";
+
+    /// <summary> The menu's title and the line under it once the round is over and the menu stays, and what its cross says then. </summary>
+    internal const string OverName = "Round over", OverWords = "Starts again once something goes in", ShutTip = "Close the menu. The next round brings it back.";
+
+    /// <summary> Start on the menu that stayed after a round: what it does, and what it says while it cannot. </summary>
+    internal const string StartTip = "Starts on your own. With somebody it starts by itself once something goes in.", StartNotTip = "Not right now.";
+
+    /// <summary> Who the round is with, and under it who sees the pace; or that it is over. </summary>
+    private string WithWhom => view.Lingers ? OverName : view.Solo ? SoloName : view.Partner;
+    private string PaceWords => view.Lingers ? OverWords : view.Solo ? view.OnlyHere ? SoloHere : SoloSeen : view.InStep ? SharedPace : OwnPace;
 
     /// <summary> The menu's title and the line under it in a round alone: what pairs see of it, or that nobody does. </summary>
     internal const string SoloName = "Solo", SoloSeen = "Pairs near see it too", SoloHere = "Only on your screen";
@@ -86,8 +96,8 @@ internal sealed partial class IntimateWindow : Window
         return words;
     }
 
-    /// <summary> The menu is there while the mode is on, and never without adult content and the mode's own switch. </summary>
-    public override bool DrawConditions() => view.Active && allowed();
+    /// <summary> The menu is there while the mode is on, or stays after a round, and never without adult content and the mode's own switch. </summary>
+    public override bool DrawConditions() => (view.Active || view.Lingers) && allowed();
 
     public override void PreDraw()
     {
@@ -166,23 +176,25 @@ internal sealed partial class IntimateWindow : Window
         var closeGap = 3f * S;
         var controls = frame * 5f + gap * 3f + closeGap;
         var textX = min.X + ringsWidth + 13f * S;
-        var room = min.X + width - controls - 8f * S - textX;
+        var pause = view.MayPause ? frame + 4f * S : 0f;
+        var room = min.X + width - controls - pause - 8f * S - textX;
 
         const string with = "With";
-        var withWidth = view.Solo ? 0f : ImGui.CalcTextSize(with).X + 5f * S;
-        if (!view.Solo)
+        var withWidth = view.Solo || view.Lingers ? 0f : ImGui.CalcTextSize(with).X + 5f * S;
+        if (withWidth > 0f)
             list.AddText(new Vector2(textX, min.Y), Theme.U32(Theme.Muted), with);
-        NameShown = Ui.Fit(view.Solo ? SoloName : view.Partner, MathF.Max(40f * S, room - withWidth));
+        NameShown = Ui.Fit(WithWhom, MathF.Max(40f * S, room - withWidth));
         list.AddText(new Vector2(textX + withWidth, min.Y), Theme.U32(Theme.Text), NameShown);
 
         // The second line asks while the cross waits for its second click; nothing moves.
         var asks = EndAsks(ImGui.GetTime());
         var second = min.Y + line + 4f * S;
         list.AddCircleFilled(new Vector2(textX + 4f * S, second + line * 0.5f + 1f * S), 3f * S, Theme.U32(asks ? Theme.Bad : view.InStep ? Theme.Good : Theme.Faint), 12);
-        PaceShown = Ui.Fit(asks ? view.Solo ? EndSureSolo : EndSure : view.Solo ? view.OnlyHere ? SoloHere : SoloSeen : view.InStep ? SharedPace : OwnPace, min.X + width - textX - 13f * S);
+        PaceShown = Ui.Fit(asks ? view.Solo ? EndSureSolo : EndSure : PaceWords, min.X + width - textX - 13f * S);
         list.AddText(new Vector2(textX + 13f * S, second), Theme.U32(asks ? Theme.Bad : Theme.Muted), PaceShown);
 
         var buttonY = min.Y + MathF.Round((line - frame) * 0.5f);
+        DrawPause(new Vector2(min.X + width - controls - pause, buttonY));
         ImGui.SetCursorScreenPos(new Vector2(min.X + width - controls, buttonY));
         var first = ImGui.GetCursorScreenPos() + new Vector2(frame * 0.5f);
         FormAt = new Vector2(MathF.Floor(first.X), MathF.Floor(first.Y));
@@ -201,7 +213,7 @@ internal sealed partial class IntimateWindow : Window
         ImGui.SameLine(0f, gap);
         var cannotStay = view.StayNote.Length > 0 && !view.Stay;
         if (Ui.IconButton("stay", view.Stay ? FontAwesomeIcon.Lock : FontAwesomeIcon.LockOpen, cannotStay ? StayCannotTip + view.StayNote + "." : StayWords,
-                view.Stay ? Theme.Pink : cannotStay ? Theme.Faint : null) && !cannotStay)
+                view.Stay ? Theme.Pink : cannotStay || view.Lingers ? Theme.Faint : null) && !cannotStay && !view.Lingers)
         {
             view.Stay = !view.Stay;
             view.SetStay?.Invoke(view.Stay);
@@ -227,6 +239,22 @@ internal sealed partial class IntimateWindow : Window
 
     /// <summary> What the lock says now: while the shot is on it has the keys, whatever the lock is. </summary>
     private string StayWords => view.Shot ? view.Stay ? StayOnShotTip : StayShotTip : view.Stay ? StayOnTip : StayTip;
+
+    /// <summary> What the pause sign says: one press is enough, as whoever wants out should not be asked first. </summary>
+    internal const string PauseTip = "Pause this pair. The round ends, and nothing goes to them or comes from them until you resume.";
+
+    /// <summary> The pause sign, a little away from the others, in a round with a real pair. </summary>
+    private void DrawPause(Vector2 at)
+    {
+        PauseAt = Vector2.Zero;
+        if (!view.MayPause)
+            return;
+
+        ImGui.SetCursorScreenPos(at);
+        if (Ui.IconButton("pause-pair", FontAwesomeIcon.Pause, PauseTip))
+            view.PausePair?.Invoke();
+        PauseAt = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f;
+    }
 
     /// <summary> The camera sign: a good shot of the two, and the usual camera again. </summary>
     private void DrawShot(string id)
@@ -261,6 +289,16 @@ internal sealed partial class IntimateWindow : Window
     /// <summary> The cross: the first click asks, red, with the menu's second line saying so; a second one a moment later ends the round for both, as the Leave key does. </summary>
     private void DrawEnd(string id)
     {
+        // No round to end: it closes the menu, at once.
+        if (view.Lingers)
+        {
+            if (Ui.IconButton(id, FontAwesomeIcon.Times, ShutTip))
+                view.Shut?.Invoke();
+            EndRect = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+            (EndAt, EndArmed, endArmedAt) = ((EndRect.Min + EndRect.Max) * 0.5f, false, double.MinValue);
+            return;
+        }
+
         var now = ImGui.GetTime();
         var armed = EndAsks(now);
         if (Ui.IconButton(id, FontAwesomeIcon.Times, view.Solo ? armed ? EndSureSolo : EndTipSolo : armed ? EndSureTip : EndTip, armed ? Theme.Bad : null))
@@ -323,13 +361,13 @@ internal sealed partial class IntimateWindow : Window
     }
 
     /// <summary> What the pace is called right now: its name, or "Building up", "Together" or "Resting". </summary>
-    private string PaceName => view.PaceLabel.Length > 0 ? view.PaceLabel : Deform.IntimatePace.Labels[Math.Clamp(view.Pace, 0, IntimateView.Paces - 1)];
+    private string PaceName => view.Lingers ? string.Empty : view.PaceLabel.Length > 0 ? view.PaceLabel : Deform.IntimatePace.Labels[Math.Clamp(view.Pace, 0, IntimateView.Paces - 1)];
 
     /// <summary> The pace's steps in a row, each <paramref name="high"/> high, filled from the slow end, rose, to the fast end, gold; the one picked glows. </summary>
     private void DrawSteps(ImDrawListPtr list, Vector2 min, float width, float high, float gap, int glowReach)
     {
         var pace = Math.Clamp(view.Pace, 0, IntimateView.Paces - 1);
-        var want = pace + 1f;
+        var want = view.Lingers ? 0f : pace + 1f;
         var dt = ImGui.GetIO().DeltaTime;
         shownSteps = shownSteps < 0f || !float.IsFinite(shownSteps) ? want : shownSteps + (want - shownSteps) * (1f - MathF.Exp(-MathF.Max(0f, dt) * 14f));
         if (MathF.Abs(want - shownSteps) < 0.01f)
@@ -416,6 +454,10 @@ internal sealed partial class IntimateWindow : Window
             case IntimateStage.After:
                 if (RoundButton("again", centre, across * 0.5f, FontAwesomeIcon.Redo, "Again", Theme.Blue, AgainTip, view.MayAgain, Ready(view.AgainIn, view.StageLength)))
                     view.Again?.Invoke();
+                break;
+            case IntimateStage.Going when view.Lingers:
+                if (RoundButton("start", centre, across * 0.5f, FontAwesomeIcon.Play, "Start", Theme.Pink, StartTip, view.MayStart))
+                    view.Start?.Invoke();
                 break;
             default:
                 if (RoundButton("climax", centre, across * 0.5f, FontAwesomeIcon.Heart, "Climax", Theme.Pink, ClimaxTip, view.MayClimax, Ready(view.ClimaxIn, Deform.Climax.RestAfterAgain), view.Solo ? view.Ring : -1f))
@@ -600,6 +642,9 @@ internal sealed partial class IntimateWindow : Window
     /// <summary> The line of status as it reads now: a press of a moment ago for a few seconds, else a note, else what either can do. </summary>
     private string Status()
     {
+        if (view.Lingers)
+            return string.Empty;
+
         var press = (view.Stage, view.LastBy, view.LastMove, view.Pace);
         var dt = ImGui.GetIO().DeltaTime;
         if (press != pressFor)

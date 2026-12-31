@@ -154,7 +154,7 @@ internal static partial class AnimsPairTests
             for (var i = 0; i < parcel.Boxes; i++)
             {
                 var from = i * AnimParcel.BoxBytes;
-                var at = PairCrypto.AnimAddress(secret, Aria, i);
+                var at = PairCrypto.AnimAddress(secret, Aria, AnimParcel.Slot(i));
                 var part = change(i, parcel.Bytes[from..Math.Min(from + AnimParcel.BoxBytes, parcel.Bytes.Length)]);
                 if (part == null)
                     box.Remove(MailKind.Box, at);
@@ -216,19 +216,21 @@ internal static partial class AnimsPairTests
     private static readonly Dictionary<int, AnimParcel> LongOnes = [];
 
     /// <summary> An animation that takes so many boxes. </summary>
-    private static AnimParcel Long(int boxes)
+    internal static AnimParcel Long(int boxes)
     {
         if (LongOnes.TryGetValue(boxes, out var known))
             return known;
 
         var body = AnimsClipFiles.Person();
-        for (var seconds = 10f; ; seconds *= 1.35f)
+        // The long ones are kept as fine as it goes, or a dance of the longest there may be would not fill them.
+        var many = boxes > AnimParcel.UsualBoxes;
+        for (var seconds = many ? 5f * boxes : 10f; ; seconds *= many ? 1.07f : 1.35f)
         {
             var made = new BoneMotion[2];
             for (var i = 0; i < 2; i++)
             {
                 var (clip, tracks) = AnimsClipTests.Danced(body, seconds, 0.97f + 0.34f * i);
-                made[i] = BoneMotion.Make(clip, tracks, body, hanging: false)!;
+                made[i] = BoneMotion.Make(clip, tracks, body, many ? 0.0002f : 0.001f, hanging: false) ?? throw new InvalidOperationException($"no {boxes} boxes in {seconds:F0} s");
             }
 
             if (AnimParcel.Make("A Long One", false, string.Empty, true, null, 0, made[0], made[1]) is not { } parcel)

@@ -271,7 +271,7 @@ internal sealed partial class LinkEngine
 
         written &= member.Stands;
         var upright = written ? KissUpright(member, editor) : Vector3.Dot(BodyFrame.Of(editor).Up, up);
-        var stands = DeformMath.SmoothStep(0.85f, 0.95f, upright) * (joined ? 1f - HipsJoined(member) : 1f);
+        var stands = DeformMath.SmoothStep(0.85f, 0.95f, upright) * (joined ? 1f - HipsJoined(member) : 1f) * (1f - member.Strides);
         var first = 0f;
         for (var i = 0; i < 2; i++)
         {

@@ -1,6 +1,127 @@
 {
   "versions": [
     {
+      "number": "1.11.0.0",
+      "date": "December 31st 2026",
+      "tagline": "Your people, your rules",
+      "sections": [
+        {
+          "title": "Pairs",
+          "picture": "1.11-pairs",
+          "items": [
+            "Pairs is a tab of the main window now, unless you had switched it off there.",
+            "The page itself is new. Everybody is on one list at the left: who is here, and who is away. Click a name, and all about them is at the right.",
+            "Somebody asks you to pair? That is on the page too now, with Accept and Decline, not only on the pop-up.",
+            "Nobody on the list yet? Three steps show how to get your first pair.",
+            "How you pair is behind the cog, with clearer names: By asking, Synced people too, Anyone near too. They do what By hand, Auto-ask and Everyone did.",
+            "Whoever you remove stays away now, also with Anyone near too on. Undo is right there. Kept away, behind the cog, lists everybody you sent away, and lets them back one by one.",
+            "Asking somebody while another request still waits no longer drops the first one. It says who you are asking.",
+            "What others can see, behind the cog, tells what your pairs, people you just met and the Entwine server get."
+          ]
+        },
+        {
+          "title": "Permissions for each pair",
+          "picture": "1.11-asking",
+          "items": [
+            "New: click a name on the Pairs page and pick how close they may get and whether their animations ask first. As it comes, nothing changes.",
+            "Two little figures show it at a glance: far apart, asking \"May I?\", or hand in hand.",
+            "Pause a pair with one click, until you resume or for an hour. Also in the right-click menu, on Overview and in the menu of a round. Whatever is on with them ends at once.",
+            "Say yes to a pair for good, with the tick on their question or on their page, and their animations just start. You get three seconds to stop it first, and Ask me again takes your yes back. While you two are already playing, the next one follows at once.",
+            "That tick is never on by itself, and a yes to everyday animations is none to 18+ ones: for those they still ask.",
+            "Everyone else: the same choices for new pairs, and for everybody you picked nothing for.",
+            "How close others may get is gone from Touch, as it is picked per person now. Places you had closed stay closed: they are under Nobody may touch my. Companions keep their four steps."
+          ]
+        },
+        {
+          "title": "What they may do",
+          "adult": true,
+          "items": [
+            "Pick for each pair where their cum may go: Nowhere, On my body, Inside too or Anywhere. What is already past it is gone at once.",
+            "With nothing allowed inside, a climax ends pulled out for both, and the menu says why. On their own screen this takes the new version.",
+            "My clothes: whether a pair may pull at them. Never, Ask me or Always."
+          ]
+        },
+        {
+          "title": "Clothes come off",
+          "adult": true,
+          "items": [
+            "New: pull somebody's clothes off with your hand. A quick drag up for a top, down for a bottom. The other way puts it back on.",
+            "It needs Glamourer and is off from the start. Switch it on under Body, Clothes, and pick what is left after one pull and after a second one: nothing, smallclothes or any piece of the game's.",
+            "Pull at a pair's clothes and they are asked first. A yes counts until they are dressed again. Only pairs you made yourself, with How close on Everything, can ask.",
+            "Get dressed puts it all back on: on that page, on Overview, with a key or /entwine dress. Or by itself after a round.",
+            "Entwine sends no clothes. A pair sees yours come off through your sync plugin, so without one they see nothing change."
+          ]
+        },
+        {
+          "title": "Everything easier to find",
+          "picture": "1.11-pages",
+          "items": [
+            "Touch and Body have a new look: tiles that say how things stand, with a page behind each. Nothing is hidden under More any more.",
+            "The magnifier beside the cog finds any option by name. Type what you want to change and click it.",
+            "A dot marks what you changed. Back to usual, on each page, puts that page back to how it comes, and Undo takes that back.",
+            "Something grey? Point at it and it says why. Click it and you go to what it needs.",
+            "Companions: one list, and a page behind each of them with Look, With me, Emotes and Body. Every companion has its own Edit, on Overview too.",
+            "What an option does is said at your mouse, anywhere on its row."
+          ]
+        },
+        {
+          "title": "Animations with pairs",
+          "items": [
+            "The Animations tab now starts on the person beside you, not on a companion. Pick somebody else, and that stays until somebody new comes.",
+            "Long animations work with a pair too. Until now some said \"Too long to send.\" You both need this version for those, and a bar shows how far they are."
+          ]
+        },
+        {
+          "title": "Carrying",
+          "items": [
+            "Whoever carries now takes real steps while you two walk, instead of gliding. For animations that go on while you walk.",
+            "Carries have a folder of their own in the Animations tab. Real steps when carrying, in the menu beside the search, turns the steps off."
+          ]
+        },
+        {
+          "title": "The good shot",
+          "items": [
+            "The camera now hides all names, the ring round your target and the arrow over it. They are back when it stops. Your game settings are not touched."
+          ]
+        },
+        {
+          "title": "The intimate menu",
+          "adult": true,
+          "items": [
+            "The Intimate tab has the new look of Touch and Body too: Cum, Sounds, Pace and climax, and The menu, each with a page of its own.",
+            "The menu stays open after a round and says Round over, with Start for a new one. Close it with its cross. Liked it better the old way? Switch off Stays open on the Intimate tab, under The menu.",
+            "The buttons for vagina and anus fill up with what is held there, yours and your partner's, with every pulse.",
+            "Push out has a button of its own in the menu, at the end of the row."
+          ]
+        },
+        {
+          "title": "Held inside",
+          "adult": true,
+          "items": [
+            "New: a plug. It keeps in what fills you, also once they are out. Put it in with Plug on Overview, a key or /entwine plug.",
+            "Overview counts how much you hold and says how long it lasts. Without a plug it runs out slowly: how fast is Drips out, on the Cum page.",
+            "Push out empties you in a few seconds, and a plug comes out with it.",
+            "Your pairs see how much you hold in their menu and on Overview. What you see on the body does not go by this count yet."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            "Animation requests that never arrived although touching worked: a PC clock that was a few minutes off kept them back. It no longer matters.",
+            "Overview no longer jumps when a line of text comes or goes."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "adult": true,
+          "items": [
+            "At a climax with somebody each of you comes by what you have on: a penis shoots, a vagina squirts, and with both on you do both. Until now only the one who gives came. Pairs on an older version still see it that way.",
+            "Send a floating friend away while it is in, and it is gone from the menu too. Call it back, and it floats round you until you send it in again."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.10.0.0",
       "date": "December 28th 2026",
       "tagline": "Lights, camera, action",
@@ -346,7 +467,7 @@
             "One row says who is where. Click a place to go there, to send a friend, or for how deep.",
             "The button shows what happens: its heart beats faster toward the climax, each pulse swells through it and fills it, and it runs empty while you rest.",
             "Sync is on from the start and keeps the two of you in step; its sign turns while it does. Stay is on from the start too, so a key does not walk you out of it: press it, or keep trying to walk, and you're free. Adjust opens under the menu, and Cum is the small drop beside Climax. Everything keeps its place while a round goes on. The sounds have their switch on the Intimate tab.",
-            "Liked the old one better? Switch off New menu on the Intimate tab, under More."
+            "Liked the old one better? Pick Full or Compact on the Intimate tab, under The menu."
           ]
         },
         {
@@ -380,7 +501,7 @@
           "adult": true,
           "picture": "1.9-size",
           "items": [
-            "New: Keep penis size, on the Intimate tab under More, on from the start. Some animations shrink or stretch it; now everyone keeps their own. Off, it is as the animation has it.",
+            "New: Keep penis size, on Body under My parts, on from the start. Some animations shrink or stretch it; now everyone keeps their own. Off, it is as the animation has it.",
             "What goes in goes by the body's real skin now: it gets thinner, and goes in less deep, where there is no room for it."
           ]
         },
@@ -470,7 +591,6 @@
       "sections": [
         {
           "title": "Touch the world",
-          "picture": "1.8-things",
           "items": [
             "New: put your hands and feet on the floor, walls and furniture. Hold your touch key (Alt), point at a spot and keep the mouse button down. Your hand or foot goes there and stays.",
             "Too far, low or high? The rest of you comes along: you bow from the hips, bend your knees or go up on your toes. A foot out to the side takes your hips with it.",
@@ -484,7 +604,6 @@
         },
         {
           "title": "Marks while touching",
-          "picture": "1.8-holds",
           "items": [
             "New: marks show what a click will do before you click. A pad on the skin is where your hand goes, and a dashed line says which hand.",
             "They take the place of the outline, the rings and the words beside the mouse.",
@@ -497,7 +616,6 @@
         },
         {
           "title": "Hugs",
-          "picture": "1.8-hugs",
           "items": [
             "New: two more ways to hold someone, From behind and Side by side. They are tiles under When someone is close.",
             "From behind: stand close behind them, facing the same way. Your arms go round to the front and they lean back into you a little.",
@@ -521,7 +639,6 @@
         },
         {
           "title": "Also new",
-          "picture": "1.8-companions",
           "items": [
             "Companions touch the way you do. On a companion's Touch card, press Keep mouse on: your mouse then moves its hands and feet instead of yours, to pet, hold and drag, on things too. Press it again to have your own back.",
             "That takes the place of Place hands and its purple handles. Hands you had placed stay where they were. Under More the card has Marks while petting and the old touching, one setting with your own.",

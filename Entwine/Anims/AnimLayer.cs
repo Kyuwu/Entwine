@@ -28,6 +28,7 @@ internal sealed partial class AnimLayer
     private AnimSpots nextSpots;
 
     private readonly AnimSight sight = new();
+    private readonly Strides strides = new();
 
     private float share, shareVelocity;
 
@@ -501,6 +502,7 @@ internal sealed partial class AnimLayer
         for (var i = 0; !other && i < members.Count; i++)
         {
             members[i].Animated = members[i].Laid = members[i].Everyday = members[i].Waits = members[i].Still = members[i].Spent = false;
+            members[i].Strides = 0f;
             members[i].NotDrawn();
             members[i].SpentTime = 1f;
         }
@@ -540,6 +542,8 @@ internal sealed partial class AnimLayer
             return;
         }
 
+        // Before anybody is laid: after that the legs of whoever walks are the animation's.
+        strides.See(Steps && play.Carries && Walker() is { Posed: false } walker ? walker.Editor : null, dt);
         step = -play.Clock;
         var runs = float.IsFinite(time) ? Math.Clamp(time, 0f, 1f) : 1f;
         Go(dt, runs);
@@ -553,7 +557,10 @@ internal sealed partial class AnimLayer
 
             // Nothing has begun while it stands still: not once a climax is coming or on, which is felt wherever the plug is. Pulled out for a climax nothing strokes either: what
             // is kept out lies as it has to now, and is not held turned as it had to be on the way out.
-            play.Tell(i, member, play.Lay(i, editor, play.People == 2 ? Apart.ShownOf(user: i == 0) : default), still.Holds && Coming is { Coming: false, On: false }, still.Holds || thrust.Clears > 0f);
+            strides.Floor = Floor(member, i);
+            var laid = play.Lay(i, editor, play.People == 2 ? Apart.ShownOf(user: i == 0) : default, steps: strides);
+            play.Tell(i, member, laid, still.Holds && Coming is { Coming: false, On: false }, still.Holds || thrust.Clears > 0f);
+            member.Strides = play.WalksOn(i);
             if (!member.Animated)
                 continue;
 
@@ -571,6 +578,27 @@ internal sealed partial class AnimLayer
         }
 
         another = changed ? another + (float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f) : 0f;
+    }
+
+    /// <summary> Whoever carries the other one walks on their own legs while the two go on: the user's switch. </summary>
+    public bool Steps { get; set; } = true;
+
+    /// <summary> How much higher the ground is under whoever walks than under this one, by where the two are drawn without their shoes. A companion with longer legs of its own
+    /// is drawn that much higher; whoever is drawn at the other's spot stands on the same ground. </summary>
+    private float Floor(Member member, int person)
+    {
+        if (Walker() is not { Editor: { Ready: true } theirs } walker || ReferenceEquals(walker, member) || Guest.Shows && names[person] == Guest.Name || member.Editor is not { } own)
+            return 0f;
+
+        var apart = theirs.RootPosition.Y - walker.Lift - (own.RootPosition.Y - member.Lift);
+        return float.IsFinite(apart) ? Math.Clamp(apart, -LinkEngine.LiftMost, LinkEngine.LiftMost) : 0f;
+    }
+
+    /// <summary> Whose own steps the two go by: of the one at whose spot the other is drawn, and else the user, as a companion is put where they are. </summary>
+    private Member? Walker()
+    {
+        var host = Guest.Shows && Array.IndexOf(names, Guest.Name) >= 0 ? Array.IndexOf(names, Guest.Host) : 0;
+        return on[Math.Max(host, 0)];
     }
 
     /// <summary> Once a frame after <see cref="Frame"/>, before the engine's step: whoever is only drawn where the other one stands goes there (<see cref="AnimGuest"/>). </summary>

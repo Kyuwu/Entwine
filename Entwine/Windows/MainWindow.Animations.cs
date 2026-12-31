@@ -162,7 +162,7 @@ internal sealed partial class MainWindow
     private readonly AnimCard[] animCards =
     [
         new(AnimFolder.Loved, "Loved"), new(AnimFolder.Lately, "Last played"), new(AnimFolder.Cuddles, "Cuddles"),
-        new(AnimFolder.Standing, "Standing"), new(AnimFolder.Sitting, "Sitting"), new(AnimFolder.OneLies, "One lying down"),
+        new(AnimFolder.Standing, "Standing"), new(AnimFolder.Carrying, "Carrying"), new(AnimFolder.Sitting, "Sitting"), new(AnimFolder.OneLies, "One lying down"),
         new(AnimFolder.BothLie, "Both lying down"), new(AnimFolder.Seat, "Chair or bench"), new(AnimFolder.Bed, "In bed"),
         new(AnimFolder.Dances, "Dances"), new(AnimFolder.Solo, "Solo"), new(AnimFolder.Own, "Test animations"),
     ];
@@ -303,11 +303,15 @@ internal sealed partial class MainWindow
         // Everyday ones for two are the cuddles; where there are many of them and no others they are sorted by how the two are, as those would be. For one person they have folders of their own.
         var (places, couples) = (new Dictionary<string, int>(StringComparer.Ordinal), animWall.Count(static tile => !tile.Solo && !OwnAnims.Is(tile)));
         var mixed = couples <= FewTiles || animWall.Exists(static tile => tile is { Adult: true, Solo: false });
+
+        // Whoever looks for a carry looks for all of them, everyday ones too. With next to none they are where they would be without that folder.
+        var carries = animWall.Count(static tile => tile.Kind.Folder == AnimFolder.Carrying && !OwnAnims.Is(tile)) >= FewInWay;
         for (var i = 0; i < animWall.Count; i++)
         {
             var tile = animWall[i];
             places[tile.Id] = i;
-            Card(OwnAnims.Is(tile) ? AnimFolder.Own : mixed && tile is { Adult: false, Solo: false } ? AnimFolder.Cuddles : tile.Kind.Folder).In.Add(i);
+            var carry = tile.Kind.Folder == AnimFolder.Carrying;
+            Card(OwnAnims.Is(tile) ? AnimFolder.Own : carry && carries ? AnimFolder.Carrying : mixed && tile is { Adult: false, Solo: false } ? AnimFolder.Cuddles : carry ? AnimFolder.Standing : tile.Kind.Folder).In.Add(i);
             if (now.Stage.Loved(tile))
                 Card(AnimFolder.Loved).In.Add(i);
         }
@@ -359,10 +363,13 @@ internal sealed partial class MainWindow
     private int PictureOf(AnimCard card, HashSet<int> pictured)
     {
         var any = card.Folder is AnimFolder.Loved or AnimFolder.Cuddles;
-        var at = card.In.FindIndex(i => animWall[i].Id == card.Shows && (any || animWall[i].Kind.Plain) && pictured.Add(i));
+        var at = card.In.FindIndex(i => animWall[i].Id == card.Shows && Fits(i) && pictured.Add(i));
         if (at < 0)
-            at = card.In.FindIndex(i => (any || animWall[i].Kind.Plain) && pictured.Add(i));
+            at = card.In.FindIndex(i => Fits(i) && pictured.Add(i));
         return at >= 0 ? at : Math.Max(0, card.In.FindIndex(pictured.Add));
+
+        // A carry is only a picture of carrying, also where there are too few for that folder.
+        bool Fits(int i) => any || animWall[i].Kind.Plain && (animWall[i].Kind.Folder != AnimFolder.Carrying || card.Folder == AnimFolder.Carrying);
     }
 
     /// <summary> What the open folder can be narrowed to. A small one is seen at a glance as it is. </summary>
@@ -1080,6 +1087,8 @@ internal sealed partial class MainWindow
             if (swaps)
                 Ui.IconAt(list, FontAwesomeIcon.ExchangeAlt, swapAt, Theme.U32(swap ? Theme.Text : Theme.Muted), 0.72f);
             LitFrame(now, list, min, max, scale);
+            if (waiting && now.Stage.Load is { } load)
+                Ui.LoadBar(list, new Vector2(min.X + 10f * scale, max.Y - strip - 4f * scale), new Vector2(size.X - 20f * scale, 4f * scale), load, now.Mine(tile), now.Theirs(tile));
         }
         else
         {
@@ -1163,6 +1172,10 @@ internal sealed partial class MainWindow
         animSeenNow++;
         if (figure.View is not { } view)
             return false;
+
+        // Only laid out: a figure made now would keep the colours nobody can see.
+        if (Ui.Unseen)
+            return true;
 
         var due = figure.Made < 0 || figure.There < 1f || figure.Room != room || (uint)(frame - figure.Made) >= animEvery;
         if (lively || due && animLeft > 0)

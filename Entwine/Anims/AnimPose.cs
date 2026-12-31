@@ -6,7 +6,7 @@ namespace Entwine.Anims;
 
 /// <summary> Puts a movement on one body, bone by bone, before anything else moves a bone. Nothing snaps: how the body was shown is kept
 /// as a difference to the new movement, and that fades out. So a change halfway through another change needs nothing special. </summary>
-internal sealed class AnimPose
+internal sealed partial class AnimPose
 {
     /// <summary> How long the body takes from one movement to the next, in seconds. </summary>
     public const float BlendSeconds = 0.4f;
@@ -174,7 +174,7 @@ internal sealed class AnimPose
     private void Unseen()
     {
         Array.Clear(wasShown);
-        (ownKnown, held, skirtHeld) = (false, 0f, 0f);
+        (ownKnown, held, skirtHeld, strides, Walks) = (false, 0f, 0f, 0f, 0f);
         Rise();
     }
 
@@ -194,8 +194,8 @@ internal sealed class AnimPose
     }
 
     /// <summary> Lays the movement on the body at a moment of it, right after the editor began. False when nothing was laid. "apart" is what the user set by hand,
-    /// "slide" how much further off it is drawn for now, and "was" the moment before, when it goes on from another movement without a stop. </summary>
-    public bool Lay(PoseEditor editor, float time, in LineUpOffset apart = default, Vector3 slide = default, float was = float.NaN)
+    /// "slide" how much further off it is drawn for now, "was" the moment before, when it goes on from another movement without a stop, and "steps" those of whoever walks. </summary>
+    public bool Lay(PoseEditor editor, float time, in LineUpOffset apart = default, Vector3 slide = default, float was = float.NaN, Strides? steps = null)
     {
         if (!Shows || !editor.Ready || !Bind(editor))
             return false;
@@ -235,6 +235,7 @@ internal sealed class AnimPose
         held = motion != null ? MathF.Max(held, 1f - left) : MathF.Min(held, left);
         skirtHeld = motion != null && !skirtSaid ? MathF.Max(skirtHeld, 1f - left) : MathF.Min(skirtHeld, left);
         shown.CopyTo(put, 0);
+        Walk(steps, held, left > 0f, since, editor.RootScale.Y);
         Hold(held, skirtHeld, since);
         var count = 0;
         for (var i = 0; i < Names.Length; i++)
@@ -262,6 +263,7 @@ internal sealed class AnimPose
         }
 
         seatAtRest = here[Hips] && here[Seat] ? Quaternion.Normalize(rest[Hips].Rot * rest[Seat].Rot) : Quaternion.Identity;
+        BindLegs();
         (boundTo, boundRig, ownKnown) = (editor, editor.Rigs, false);
         ForgetEdits();
         Rise();

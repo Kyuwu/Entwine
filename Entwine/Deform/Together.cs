@@ -24,6 +24,26 @@ internal enum HugKinds
     Side = 4,
 }
 
+/// <summary> The ways somebody had on to hug when one switch took them all off, on Overview or on Touch: that switch brings the same ones back, once. </summary>
+internal static class HugMemory
+{
+    private static readonly System.Collections.Generic.Dictionary<string, HugKinds> were = new(System.StringComparer.Ordinal);
+
+    public static void Switch(CharacterSetup setup, bool on)
+    {
+        var now = Together.HugsOf(setup);
+        var next = HugKinds.None;
+        if (on)
+            next = were.Remove(setup.Name, out var had) ? had : HugKinds.Front;
+        else if (now != HugKinds.None)
+            were[setup.Name] = now;
+        (setup.Hugs, setup.HugBehind, setup.HugSide) = (next.HasFlag(HugKinds.Front), next.HasFlag(HugKinds.Behind), next.HasFlag(HugKinds.Side));
+    }
+
+    /// <summary> One of the ways was picked by itself: what was on before says nothing any more. </summary>
+    public static void Forget(CharacterSetup setup) => were.Remove(setup.Name);
+}
+
 /// <summary> Why nothing goes in between two characters who are close and both have adult content on; the first reason that is true (see <see cref="Together.WhyNot"/>). </summary>
 internal enum WhyNotIn
 {

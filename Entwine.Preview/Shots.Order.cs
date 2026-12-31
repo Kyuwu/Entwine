@@ -103,6 +103,26 @@ internal static partial class Shots
         const string far = "A bit too far: step closer.";
         SceneCheck($"order: out of reach, the card and the tab say so while one plays a looping emote (\"{tries.Card}\", \"{tries.Tab}\") and always in GPose (\"{poses.Card}\"), not of two who only stand (\"{stands.Card}\", \"{stands.Tab}\") nor in an everyday animation (\"{plays.Card}\", \"{plays.Tab}\")",
             tries == (far, far) && poses == tries && stands == (IntimatePanel.StartWords, string.Empty) && plays == stands);
+
+        // In, and then out as on the way out of a stroke: nothing is said of it at once, so nothing below moves; after a while it is.
+        scene.Game.GPosing = false;
+        var (off, inside) = (0.6f, false);
+        for (; off > 0.05f && !inside; off -= inside ? 0f : 0.05f)
+        {
+            juno.Character.Place(new Vector3(0f, 0f, off), 180f, 1f);
+            scene.Frames(40);
+            inside = Entwine.Deform.Together.Inside(aria.Member.Runtime, juno.Member.Runtime, out _) != null;
+        }
+
+        var with = Says(true, false);
+        juno.Character.Place(new Vector3(0f, 0f, 2.5f), 0f, 1f);
+        scene.Frames(40);
+        var isOut = Entwine.Deform.Together.Inside(aria.Member.Runtime, juno.Member.Runtime, out _) == null;
+        var stroke = Says(true, false);
+        System.Threading.Thread.Sleep((int)MainWindow.InLatelyFor + 200);
+        var after = Says(true, false);
+        SceneCheck($"order: out for a moment after being in (in {inside}, out {isOut}), neither the card nor the tab says a word of it (\"{stroke.Card}\", \"{stroke.Tab}\"), so nothing jumps; still out {MainWindow.InLatelyFor / 1000} s later both do (\"{after.Card}\", \"{after.Tab}\")",
+            inside && isOut && with.Card == string.Empty && stroke.Card == string.Empty && stroke.Tab != far && after == (far, far));
     }
 
     /// <summary> A chat command answers, whatever comes of it, and so does the wheel's key with nobody out for it. </summary>

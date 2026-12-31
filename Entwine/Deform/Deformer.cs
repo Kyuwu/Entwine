@@ -262,9 +262,10 @@ internal sealed unsafe class Deformer
         }
     }
 
-    private string CurrentLocalCode() => EncodeLocal();
+    /// <summary> For a sync plugin, whose road can't tell people apart: the least of what was picked for anybody. Pairs have their own box, which goes first. </summary>
+    private string CurrentLocalCode() => Pairing.PairRules.Least(plugin.Configuration) is var (close, cum) ? EncodeLocal(close, cum) : string.Empty;
 
-    private string EncodeLocal()
+    private string EncodeLocal(Pairing.PairClose close = Pairing.PairClose.All, Pairing.PairCum cum = Pairing.PairCum.Anywhere, Clothes.Loose loose = Clothes.Loose.None)
     {
         if (LocalName.Length == 0)
             return string.Empty;
@@ -277,17 +278,18 @@ internal sealed unsafe class Deformer
         }
 
         var noAdult = Find(LocalName)?.Runtime.NoAdult ?? false;
-        return ShareCode.EncodeForPairs(setup, plugin.Configuration.AdultContent && !noAdult, plugin.Configuration.IntimateMode, Cum.CumService.Share(plugin.Configuration), noPart: noAdult);
+        return ShareCode.EncodeFor(setup, close, cum, plugin.Configuration.AdultContent && !noAdult, plugin.Configuration.IntimateMode, Cum.CumService.Share(plugin.Configuration), noPart: noAdult, loose: loose);
     }
 
     /// <summary> The setups that came from the people the user paired with in Entwine itself. </summary>
     public PairSetups Links { get; } = new();
 
-    /// <summary> The user's setup as a code for the people they paired with in Entwine itself, or nothing while nobody is logged in. </summary>
-    public string LocalCodeForLinks()
+    /// <summary> The user's setup as a code for the people they paired with in Entwine itself, or nothing while nobody is logged in. With less than all of it
+    /// for a pair who may only come so close, or whose cum may only go so far; and with what this one may do to the user's clothes. </summary>
+    public string LocalCodeForLinks(Pairing.PairClose close = Pairing.PairClose.All, Pairing.PairCum cum = Pairing.PairCum.Anywhere, Clothes.Loose loose = Clothes.Loose.None)
     {
         lock (Gate)
-            return EncodeLocal();
+            return EncodeLocal(close, cum, loose);
     }
 
     /// <summary> The user's setup for light pairs: only what is for everyone (<see cref="ShareCode.ForStrangers"/>). </summary>
@@ -310,12 +312,12 @@ internal sealed unsafe class Deformer
     }
 
     /// <summary> Takes the setup one of the user's own pairs sent for the character at this index. </summary>
-    public bool ReceiveFromLink(int objectIndex, string? code, out string problem, Trust trust = Trust.Pair)
+    public bool ReceiveFromLink(int objectIndex, string? code, out string problem, Trust trust = Trust.Pair, Pairing.PairClose close = Pairing.PairClose.All, string whose = "")
     {
         lock (Gate)
         {
             var now = Environment.TickCount64;
-            var ok = Links.Set(objectIndex, code, now, out problem, trust);
+            var ok = Links.Set(objectIndex, code, now, out problem, trust, close, whose);
             if (Plugin.Framework.IsInFrameworkUpdateThread)
                 Links.Settle(WhoIsAt, now);
 
@@ -423,9 +425,12 @@ internal sealed unsafe class Deformer
         foreach (var member in scene)
         {
             var id = member.Slot.IsSet ? member.Slot.GameObjectId : 0;
-            var received = Links.Find(member.Slot.ObjectIndex, id, member.Name) ?? Pairs.Find(member.Slot.ObjectIndex, id, member.Name);
+            var received = Links.Find(member.Slot.ObjectIndex, id, member.Name)
+                ?? (Pairing.PairRules.Bars(config, member.Name) ? null : Pairs.Find(member.Slot.ObjectIndex, id, member.Name));
             member.Received = received;
 
+            // One made by hand on this computer is no way round what the user picked for them.
+            var byHand = config.DebugSetups && !Pairing.PairRules.Limited(config, member.Name);
             CharacterSetup setup;
             if (LocalName.Length > 0 && string.Equals(member.Name, LocalName, StringComparison.Ordinal))
             {
@@ -438,12 +443,12 @@ internal sealed unsafe class Deformer
                 setup = config.SetupFor(member.Name);
                 member.Source = SetupSource.Debug;
             }
-            else if (received != null && !(config.DebugSetups && config.PrefersOwn(member.Name)))
+            else if (received != null && !(byHand && config.PrefersOwn(member.Name)))
             {
                 setup = received.Setup;
                 member.Source = SetupSource.Pair;
             }
-            else if (config.DebugSetups)
+            else if (byHand)
             {
                 setup = config.SetupFor(member.Name);
                 member.Source = SetupSource.Debug;
@@ -980,7 +985,8 @@ internal sealed unsafe class Deformer
             {
                 foreach (var received in table.All)
                 {
-                    if (!received.Settled || string.IsNullOrWhiteSpace(received.Name) || !wantedByPairs.Add(received.Name))
+                    if (!received.Settled || string.IsNullOrWhiteSpace(received.Name) || (ReferenceEquals(table, Pairs) && Pairing.PairRules.Bars(plugin.Configuration, received.Name))
+                        || !wantedByPairs.Add(received.Name))
                         continue;
 
                     // Real pairs first, however far off: there are only so many places.
@@ -1222,6 +1228,7 @@ internal sealed unsafe class Deformer
                 member.EndedLoop = string.Empty;
                 member.Moves.Reset();
                 member.Moving = member.Walks = member.Runtime.Animated = member.Runtime.Laid = member.Runtime.Everyday = member.Runtime.Waits = member.Runtime.Still = false;
+                member.Runtime.Strides = 0f;
                 member.Runtime.NotDrawn();
             }
 
@@ -1327,7 +1334,9 @@ internal sealed unsafe class Deformer
             member.Runtime.Companion = member.FromCompanion && !member.Runtime.IsLocal;
             var posed = inGPose && member.Slot.ObjectIndex >= ActorSlot.GPoseFirst;
             member.Runtime.Kin = member.FromCompanion || posed || member.Received != null || member.Source == SetupSource.Pair ? Kin.Pair : member.InParty ? Kin.Party : Kin.Other;
-            (member.Runtime.Light, member.Runtime.Stranger, member.Runtime.InParty) = (member.Received is { Trust: not Trust.Pair }, member.Received is { Trust: Trust.Stranger }, member.InParty);
+            (member.Runtime.Light, member.Runtime.InParty) = (member.Received is { Trust: not Trust.Pair }, member.InParty);
+            (member.Runtime.Stranger, member.Runtime.Apart) = member.Received is { } sent
+                ? (sent.Trust == Trust.Stranger || sent.Close <= Pairing.PairClose.Friends, sent.Close == Pairing.PairClose.HandsOff) : (false, false);
             member.Present = editor != null;
             member.Hidden = editor != null && NotDrawn(actor, member.Runtime.IsLocal);
             // Not by Emoting, which says when hands let go and gives up on an emote that lasts; nor by one of the Animations tab, which changes no sizes.
@@ -1507,6 +1516,7 @@ internal sealed unsafe class Deformer
         try
         {
             Anims.Rest = own != null && plugin.Tools is { } speeds ? speeds.SpeedOf(own) : 1f;
+            Anims.Steps = plugin.Configuration.AnimCarrierWalks;
             Anims.Frame(members, dt, own?.GameTime ?? 1f);
         }
         catch (Exception e)
@@ -1518,6 +1528,7 @@ internal sealed unsafe class Deformer
         {
             try
             {
+                other.Steps = plugin.Configuration.AnimCarrierWalks;
                 other.Frame(members, dt, 1f, other: true);
             }
             catch (Exception e)
@@ -1700,6 +1711,7 @@ internal sealed unsafe class Deformer
 
     /// <summary> Cum, which pairing hands a pair's shots and cleans to and takes the user's from. </summary>
     public Cum.CumService? CumService => plugin.Cum;
+    internal Clothes.ClothesService? ClothesService => plugin.Clothes;
 
     /// <summary> Which of the pairs' companions show here, for the page of what pairs get. </summary>
     public Companions.CompanionService? CompanionService => plugin.Companions;
@@ -1768,7 +1780,7 @@ internal sealed unsafe class Deformer
                 member.Walks = member.Moves.Step(member.Place, dt);
             }
 
-            // With an animation laid on it no legs walk; one that sets off ends it in a moment.
+            // With an animation laid on it this counts as no walking, also where a carrier takes steps in it.
             member.Moving = member.Walks && !member.Runtime.Animated;
         }
     }
@@ -1795,11 +1807,24 @@ internal sealed unsafe class Deformer
         return false;
     }
 
+    /// <summary> Each frame, how far cum may go between the user and everybody else here: theirs on the user as the user picked it for them (a pair's companions go by their owner),
+    /// and the user's on them as their setup says. Read anew each time, so a change holds at once. </summary>
+    private void MarkCum()
+    {
+        foreach (var member in scene)
+        {
+            (member.Runtime.CumOnUser, member.Runtime.CumFromUser) = member.Received is { } sent && !member.Runtime.IsLocal
+                ? (sent.Whose.Length > 0 && plugin.Pairing is { } pairing ? pairing.CumOf(sent.Whose) : Pairing.PairRules.CumNamed(plugin.Configuration, member.Name), (Pairing.PairCum)sent.Setup.CumUpTo)
+                : (Pairing.PairCum.Anywhere, Pairing.PairCum.Anywhere);
+        }
+    }
+
     /// <summary> One frame of intimate mode, with the gate held, before the engine's step. </summary>
     internal void StepIntimate(Configuration config, bool enabled, bool stepped, float dt)
     {
         HandOutLinks(enabled && stepped);
         MarkKeptOut(dt);
+        MarkCum();
         var service = plugin.Intimate;
         if (service == null)
             return;
@@ -1871,6 +1896,9 @@ internal sealed unsafe class Deformer
             state.Sockets = state.Gives ? LinkEngine.SocketsToPick(own?.Runtime, toPick) : LinkEngine.SocketsToPick(toPick, own?.Runtime);
         state.BothGive = stepped && state.Active && own != null && state.Partner is Member partner
                          && LinkEngine.GivesInto(own.Runtime, partner) && LinkEngine.GivesInto(partner, own.Runtime);
+        // Inside is not everybody's to pick: where the one it would go into said no, the climax ends pulled out.
+        var other = state.Partner as Member;
+        state.KeepTo(other?.CumOnUser ?? Pairing.PairCum.Anywhere, other?.CumFromUser ?? Pairing.PairCum.Anywhere, service.Clock());
         picksOut = false;
         foreach (var member in scene)
         {
@@ -2761,6 +2789,20 @@ internal sealed unsafe class Deformer
     /// <summary> Whether the body this character is drawn with right now takes part in what is for adults; null while it has none, as while it is drawn anew. </summary>
     internal static bool? TakesPart(GameObject* actor) => HasCharacterModel(actor) ? !DrawnSmall(actor) : null;
 
+    /// <summary> Whether the user's own body takes no part in anything for adults, also while it is in no scene, as when Entwine is off or waits. </summary>
+    public bool OwnTakesNoPart()
+    {
+        lock (Gate)
+        {
+            if (LocalName.Length > 0 && Find(LocalName) is { Runtime.NoAdult: true })
+                return true;
+        }
+
+        // What the scene knows of a body stands still while Entwine is off, so the drawn one is asked too.
+
+        return Plugin.ObjectTable.LocalPlayer is { } player && player.Address != 0 && DrawnSmall((GameObject*)player.Address);
+    }
+
     /// <summary> True for a body drawn as one that takes no part in anything for adults (see <see cref="TakesNoPart"/>). </summary>
     private static bool DrawnSmall(GameObject* actor)
     {
@@ -2831,6 +2873,13 @@ internal sealed unsafe class Deformer
         var count = Sound.SoundRecipes.SlapHit(landed.Strength, slapLayers);
         for (var i = 0; i < count; i++)
             sounds.PlayLayer(slapLayers[i], landed.World);
+    }
+
+    /// <summary> Whether a hand of the one may take hold of the other's clothes (<see cref="LinkEngine.MayUndress"/>). </summary>
+    public bool MayUndress(SceneMember actor, SceneMember target)
+    {
+        lock (Gate)
+            return engine.MayUndress(actor.Runtime, target.Runtime);
     }
 
     /// <summary> Whether a hand of the one may slap this place on the other (<see cref="LinkEngine.MaySlap"/>). </summary>
@@ -2992,7 +3041,7 @@ internal sealed unsafe class Deformer
     }
 
     /// <summary> What the setup of the pair at this place says of what their screen shows: adult content, null while their setup is not here, or their body is one that takes no part (that says it is off
-    /// either way); cum, which goes with intimate mode; and that their body, or the user's own, takes no part in anything for adults. </summary>
+    /// either way); cum, which goes with intimate mode; that their body, or the user's own, takes no part in anything for adults. </summary>
     public (bool? Adult, bool Cum, bool NoPart) PairShows(int index, ulong id)
     {
         lock (Gate)
@@ -3001,6 +3050,13 @@ internal sealed unsafe class Deformer
             var noAdult = MemberAt(index, id)?.Runtime.NoAdult;
             return (setup == null || (!setup.Adult && noAdult != false) ? null : setup.Adult, setup?.Cum != null, noAdult == true || scene.Exists(static member => member.Runtime is { IsLocal: true, NoAdult: true }));
         }
+    }
+
+    /// <summary> Whether a pair's body is in the scene, so that it is known whether it takes part in anything for adults. </summary>
+    public bool PairBodyKnown(int index, ulong id)
+    {
+        lock (Gate)
+            return MemberAt(index, id) is { Present: true };
     }
 
     private void TellBegan(HandState hand, ActRun act)

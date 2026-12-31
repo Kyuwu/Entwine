@@ -21,6 +21,9 @@ internal sealed class CoupleParcel : IShownParcel
     /// <summary> The most it takes, in bytes and in boxes: the lock and the half come on top of the animation. </summary>
     public const int MostBytes = PairCrypto.CoupleHalf + PairCrypto.AnimLock + AnimParcel.MostBytes, MostBoxes = AnimParcel.MostBoxes + 1;
 
+    /// <summary> An Entwine from before 1.11.0 reads no more boxes than this. </summary>
+    public const int UsualBoxes = AnimParcel.UsualBoxes + 1;
+
     /// <summary> What is in it, for whoever made it; null on the other side. </summary>
     public AnimParcel? Of { get; private init; }
     public byte[] Bytes { get; private init; } = [];
@@ -57,6 +60,9 @@ internal sealed class LoneParcel : IShownParcel
 
     /// <summary> It lies in so many boxes at the most: more than one for two, as a dance goes on for the whole song. </summary>
     public const int MostBoxes = 6, MostBytes = MostBoxes * AnimParcel.BoxBytes;
+
+    /// <summary> Which of the addresses a box of this or of a <see cref="CoupleParcel"/> lies at: never one of an <see cref="AnimParcel"/>. </summary>
+    public static int Slot(int box) => box < MostBoxes ? AnimParcel.UsualBoxes + box : AnimParcel.MostBoxes + box;
 
     /// <summary> The longest there is, in seconds. </summary>
     public const float Longest = BoneMotion.LongestHere;

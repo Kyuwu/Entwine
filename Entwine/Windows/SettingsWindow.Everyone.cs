@@ -7,31 +7,58 @@ using Entwine.Pairing;
 
 namespace Entwine.Windows;
 
-/// <summary> The stage Everyone on the Pairs page: what is said before it is picked for the first time, its switch for adult content, and who near the user is paired through it. </summary>
+/// <summary> Anyone near on the Pairs page: what is said before it is picked for the first time, its switch for adult content, and the card of somebody just met. </summary>
 internal sealed partial class SettingsWindow
 {
-    internal const string EveryoneAdultTitle = "Adult content with Everyone";
-    private const string EveryoneAdultHelp = "People you don't know can see and touch what you allow, and you them. Only with those who have this on too.";
+    internal const string EveryoneAdultTitle = "18+ with people I just met";
+    private const string EveryoneAdultHelp = "With people you don't know who have this on too: they get all your pairs get, 18+ and kisses too. Only starting animations is left out.";
 
-    /// <summary> Everyone was picked for the first time, and the question before it is on screen. </summary>
+    /// <summary> Anyone near was picked for the first time, and the question before it is on the card. </summary>
     private bool everyoneAsks;
-
-    private int everyonePage;
-    private readonly Dictionary<string, (long Came, int Frame)> everyoneCame = new(StringComparer.Ordinal);
 
     /// <summary> For the offline checks: what of this was drawn last. </summary>
     internal static (bool Asks, bool Switch, string Line, List<(string Name, string Pill)> Rows) EveryoneSeen = (false, false, string.Empty, []);
 
-    /// <summary> Before Everyone is picked for the first time: what it means, in two lines, and the two answers. </summary>
-    private void DrawEveryoneAsk(PairService pairing)
+    /// <summary> Before Anyone near is picked for the first time: what it means, and the two answers. </summary>
+    private void DrawEveryoneAsk()
     {
-        Ui.Wrapped("Pair with everyone near you?", Theme.Text);
-        Ui.Wrapped("Whoever near you picked this too sees your setup, companions and dances, without a question. Nobody checks who is who, and anyone who knows your name can look up that you use Entwine: see it as public.");
-        if (Ui.Button("Turn on", FontAwesomeIcon.Globe, primary: true))
-            TurnOnEveryone(pairing);
-        ImGui.SameLine();
-        if (Ui.Button("Not now"))
+        Gap(12f);
+        var list = ImGui.GetWindowDrawList();
+        var (min, wide) = (ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
+        list.ChannelsSplit(2);
+        list.ChannelsSetCurrent(1);
+        ImGui.Indent(13f * S);
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + wide - 26f * S);
+        Gap(10f);
+        CardTitle("Pair with anyone near you?", keep: 13f * S);
+        Gap(2f);
+        const string words = $"Whoever is near and picked this too is paired with you, without a question, until you part. {MetSees}", all = $"{words}{MetTouch}";
+        ImGui.TextColored(Theme.Muted, (PairRules.ForRest(Config).Close, Config.AdultContent) switch
+        {
+            (PairClose.HandsOff, _) => $"{words}{MetNoTouch}everyone else.",
+            (PairClose.All, true) => $"{all} Nothing 18+, unless you switch that on too.",
+            (_, true) => $"{all} Nothing 18+.",
+            _ => all,
+        });
+        Gap(3f);
+        ImGui.TextColored(Theme.Muted, "Nobody checks who is who.");
+        Gap(3f);
+        ImGui.TextColored(Theme.Muted, "Anyone who knows your name can look up that you use Entwine, and when you are on. See it as public.");
+        Gap(9f);
+        if (CardButton("Turn on", FontAwesomeIcon.Globe, primary: true))
+            TurnOnEveryone(plugin.Pairing);
+        ImGui.SameLine(0f, 8f * S);
+        if (CardButton("Not now", null))
             everyoneAsks = false;
+        Gap(12f);
+        ImGui.PopTextWrapPos();
+        ImGui.Unindent(13f * S);
+        var max = new Vector2(min.X + wide, ImGui.GetCursorScreenPos().Y);
+        list.ChannelsSetCurrent(0);
+        list.AddRectFilled(min, max, Theme.U32(Theme.Window, 0.35f), 8f * S);
+        list.AddRect(min, max, Theme.U32(Theme.Line), 8f * S, ImDrawFlags.None, S);
+        list.ChannelsMerge();
+        EveryoneSeen.Asks = true;
     }
 
     private void TurnOnEveryone(PairService pairing)
@@ -42,145 +69,74 @@ internal sealed partial class SettingsWindow
         plugin.Deformer.Refresh();
     }
 
-    /// <summary> Under the stage: whether light pairs see and do what is for adults. Not there with adult content off. </summary>
-    private void DrawEveryoneAdult()
+    /// <summary> What keeps anybody from being met right now, for the head of the page; empty while nothing does. </summary>
+    private (string Words, bool Warns) EveryoneTrouble(PairService pairing)
     {
-        if (!Config.AdultContent)
-            return;
-
-        var on = Config.EveryoneAdult;
-        if (!Ui.SwitchRow(EveryoneAdultTitle, EveryoneAdultHelp, ref on))
-            return;
-
-        Config.EveryoneAdult = on;
-        Config.Save();
+        var trouble = pairing.EveryoneFits == false ? ("This server can't do Anyone near yet", true)
+            : pairing.EveryoneTaken ? ("Entwine is on with your name on another computer, so nobody finds you here", true)
+            : Config.Paused.Length > 0 ? (pairsSays.Get(30, Config.Paused, string.Empty, static (a, _) => $"Meeting people waits while you're {a}"), false)
+            : (string.Empty, false);
+        EveryoneSeen.Line = trouble.Item1;
+        return trouble;
     }
 
-    /// <summary> Why nobody is paired through it right now, or that nobody is there. </summary>
-    private string EveryoneLine(PairService pairing)
-        => pairing.EveryoneFits == false ? "This mailbox can't do that yet."
-            : Config.Paused.Length > 0 ? $"Waits while you're {Config.Paused}."
-            : pairing.EveryoneTaken ? "Your name is in use by Entwine on another computer, so nobody finds you here."
-            : pairing.Identity.Length == 0 ? "Log in with a character first."
-            : "Nobody near you is on Everyone right now.";
+    private const string MetSees = "They see your companions, your dances and solos, and what your hands do", MetTouch = ", can hug you, and can touch your head, shoulders, arms and back.", MetNoTouch = ". No hugs and no touch, as you picked Hands off for ";
 
-    /// <summary> Who near the user is paired through Everyone, the nearest first, and who is kept away from it. </summary>
-    private void DrawEveryone(PairService pairing)
+    /// <summary> What somebody just met gets, as it is with what the user picked for them, or else for everyone. </summary>
+    private string MetGets(PairService pairing, string identity, bool grown)
     {
-        EveryoneSeen.Rows.Clear();
-        EveryoneSeen.Line = string.Empty;
-        if (Config.Stage != PairStage.Everyone)
-            return;
-
-        if (!Ui.BeginCard("everyone", null, "pairs-everyone"))
-        {
-            Ui.EndCard();
-            return;
-        }
-
-        var lights = pairing.LightsHere;
-        Ui.CardTitle(FontAwesomeIcon.Globe, lights.Count == 0 ? "Near you through Everyone" : $"Near you through Everyone ({lights.Count})",
-            "Paired without a question, for as long as you're near each other. They don't count toward your pairs.");
-        if (lights.Count == 0)
-        {
-            EveryoneSeen.Line = EveryoneLine(pairing);
-            Ui.Wrapped(EveryoneSeen.Line);
-        }
-
-        var frame = ImGui.GetFrameCount();
-        var (from, to) = Ui.PageOf(ref everyonePage, lights.Count, PairsPerPage);
-        for (var i = from; i < to; i++)
-        {
-            Ui.RowLine();
-            DrawEveryoneRow(pairing, lights[i].Link, lights[i].Grown, i, frame);
-        }
-
-        if (lights.Count > PairsPerPage)
-        {
-            Ui.RowLine();
-            Ui.Pager(ref everyonePage, lights.Count, PairsPerPage);
-        }
-
-        // Whoever left slides in anew when they are back.
-        if (everyoneCame.Count > lights.Count)
-        {
-            foreach (var who in new List<string>(everyoneCame.Keys))
-            {
-                if (!lights.Exists(light => light.Link.Identity == who))
-                    everyoneCame.Remove(who);
-            }
-        }
-
-        if ((Config.EveryoneSkip ?? []).Count is > 0 and var kept)
-            DrawKeptAway(kept, lineFirst: true, "You kept them away from Everyone.", "Everyone may pair you with them again.", pairing.LetBackLights);
-        Ui.EndCard();
-    }
-
-    private void DrawEveryoneRow(PairService pairing, PairLink link, bool grown, int index, int frame)
-    {
-        // A new one slides in from the left and comes up on the way.
-        var tick = Environment.TickCount64;
-        if (!everyoneCame.TryGetValue(link.Identity, out var came))
-            came = (tick, frame);
-        everyoneCame[link.Identity] = (came.Came, frame);
-        var shown = 1f - MathF.Pow(1f - Math.Clamp((tick - came.Came) / 350f, 0f, 1f), 3f);
-
-        ImGui.PushID(2000 + index);
-        ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * MathF.Max(shown, 0.05f));
-        var list = ImGui.GetWindowDrawList();
-        var min = ImGui.GetCursorScreenPos();
-        var size = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetFrameHeight());
-        var breath = 0.5f + 0.5f * MathF.Sin((float)(ImGui.GetTime() * Math.PI * 0.6));
+        const string sees = $"Paired until you part, without a question. {MetSees}", touch = $"{sees}{MetTouch} No kisses";
         if (grown)
-            Ui.RowGlow(list, min - new Vector2(4f * S, 2f * S), min + size + new Vector2(4f * S, 2f * S), Theme.Pink, 0.14f + 0.06f * breath);
+            return "Paired until you part. 18+ is on for you both, so they get what your pairs get: kisses, and every place you have open. They can't start animations with you.";
+        if (pairing.CloseOf(identity) > PairClose.HandsOff)
+            return Config.AdultContent ? $"{touch}, nothing 18+." : $"{touch}.";
 
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() - 18f * S * (1f - shown));
-        Ui.Dot(grown ? Theme.Pink : Theme.Blue);
-        ImGui.SameLine(0f, 7f * S);
+        // Their own choice counts in full while a pair of before is on the list still, and otherwise only where it is less than everyone's.
+        var own = PairRules.IsOwn(Config, pairing.Identity, identity) && (PairRules.ForRest(Config).Close > PairClose.HandsOff || EndedPair(pairing, identity) != null);
+        return own ? $"{sees}{MetNoTouch}them." : $"{sees}{MetNoTouch}everyone else.";
+    }
 
-        var status = pairing.StatusOf(link);
-        var (pill, colour, tip) = grown ? ("18+", Theme.Pink, "You both have adult content on with Everyone.")
-            : !string.IsNullOrEmpty(status.Received) ? ("Ready", Theme.Blue, "Their setup is here.")
-            : ("Nearby", Theme.Muted, pairing.IsSilent(link.Identity) ? "Nothing of theirs comes. Maybe you are still on their list of pairs: then let them remove you there." : "Their setup is on its way.");
-
-        const string label = "Pair for real";
-        var bin = ImGui.GetFrameHeight();
-        var gap = 8f * S;
-        var pillWidth = Ui.PillWidth(pill);
-        var right = ImGui.GetContentRegionMax().X;
-        var wide = Ui.ButtonWidth(label, FontAwesomeIcon.Link);
-
-        // With little room the button is its icon alone, so the name stays readable.
-        var roomy = right - ImGui.GetCursorPosX() - ImGui.CalcTextSize(link.Name).X - wide - bin - pillWidth - gap * 4f > 0f;
-        var ask = roomy ? wide : bin;
-        var room = right - bin - ask - pillWidth - gap * 3f - ImGui.GetCursorPosX();
-        ImGui.AlignTextToFramePadding();
-        var name = Ui.Fit(link.Name, room);
-        ImGui.TextUnformatted(name);
-        if (link.World.Length > 0 && room > ImGui.CalcTextSize(name).X + ImGui.CalcTextSize(link.World).X + 6f * S)
+    /// <summary> The pair they were until they ended it: it is still on the user's list, and goes with them. </summary>
+    private PairLink? EndedPair(PairService pairing, string identity)
+    {
+        foreach (var link in Config.Links ?? [])
         {
-            ImGui.SameLine(0f, 6f * S);
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Faint, link.World);
+            if (link.Identity == identity && link.IsFor(pairing.Identity))
+                return link;
         }
 
-        ImGui.SameLine(right - bin - ask - pillWidth - gap * 2f);
-        Ui.Pill(pill, colour, tip);
-        EveryoneSeen.Rows.Add((link.Name, pill));
+        return null;
+    }
 
-        ImGui.SameLine(right - bin - ask - gap);
+    /// <summary> Somebody just met, or who only lets others find them: what they get, the way to pair, and the way to be rid of them. </summary>
+    private void DrawMet(PairService pairing, PairsName row, bool narrow)
+    {
+        var light = row.Kind == NameKind.Met;
+        CardPicture(row.Here ? PairScene.Of(PairStand.Met, lit: row.Grown) : PairScene.Of(PairStand.Apart), row.Identity, FirstOf(pairsSays, row.Name), OtherHigh(narrow));
+        CardTitle(row.Name, row.World, grown: row.Grown && row.Here);
+        var silent = light && row.Here && pairing.IsSilent(row.Identity);
+        CardWords(!row.Here ? "Not near you any more." : silent ? "They share nothing with you now. You can ask them to pair."
+            : light ? MetGets(pairing, row.Identity, row.Grown) : "Has Entwine too. Not paired with you.");
+
+        var seen = light ? pairing.SeenHere(row.Identity) : pairing.NearbyOf(row.Identity);
         var why = string.Empty;
-        var can = pairing.SeenHere(link.Identity) is { } seen && pairing.CanAsk(seen, out why);
-        var words = can ? $"Sends {link.Name} a pair request. Then you stay paired, and everything you allow your pairs goes." : why;
-        ImGui.BeginDisabled(!can);
-        if ((roomy ? Ui.Button(label, FontAwesomeIcon.Link, tooltip: words) : Ui.IconButton("##real", FontAwesomeIcon.Link, words)) && pairing.SeenHere(link.Identity) is { } them)
-            plugin.Prompts.Ask(them);
-        ImGui.EndDisabled();
+        if (seen is not { } near || !row.Here)
+            why = "They are not near you now.";
+        else if (!row.Takes)
+            why = pairsSays.Get(25, row.Name, string.Empty, static (a, _) => $"{ToolsView.FirstName(a)} lets nobody ask them.");
+        else
+            pairing.CanAsk(near, out why);
+        if (CardButton(AskLabel, FontAwesomeIcon.Link, primary: true, tip: "Then you stay paired, and each of you picks what the other may do.", why: why) && seen is { } them)
+            AskThem(them);
+        if (light && row.Here)
+        {
+            ImGui.SameLine(0f, 8f * S);
+            if (CardButton(KeepAwayLabel, FontAwesomeIcon.Times, tip: "Not paired with them by itself again. You can let them back."))
+                SendOff(row.Identity, row.Name, EndedPair(pairing, row.Identity));
+        }
 
-        ImGui.SameLine(right - bin);
-        if (Ui.IconButton("##away", FontAwesomeIcon.TrashAlt, $"Keep {link.Name} away. You can let them back below."))
-            pairing.KeepAwayLight(link.Identity);
-        ImGui.PopStyleVar();
-        ImGui.PopID();
+        if (why.Length > 0 && row.Here)
+            CardWords(why, Theme.Faint, 0f);
+        EveryoneSeen.Rows.Add((row.Name, row.Grown ? "18+" : silent ? "Silent" : row.Here ? "Here" : "Gone"));
     }
 }
