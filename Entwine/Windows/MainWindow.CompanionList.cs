@@ -86,7 +86,7 @@ internal sealed partial class MainWindow
             pages[1] = Topic.CompanionOptions;
         who.Follow(any ? pages : pages[..2], []);
         if (partsFollowed != Search.Asked && (Search.Opens("companion") || Search.Opens("orbiter")))
-            (partsFollowed, companionPage, friendPage) = (Search.Asked, Part(CompanionRows, CompanionPages, companionPage), Part(FriendRows, FriendPages, friendPage));
+            (partsFollowed, companionPage, friendPage) = (Search.Asked, PartWanted(CompanionRows, CompanionPages, companionPage), PartWanted(FriendRows, FriendPages, friendPage));
 
         // The guide points at the list. Without a floating friend nothing there takes its request, and it would hold the list open.
         if (GuideMarks.Scrolls("companions-edit") || any && GuideMarks.Scrolls("friend-summon"))
@@ -95,17 +95,18 @@ internal sealed partial class MainWindow
             GuideMarks.TakeScroll("friend-summon");
         if (GuideMarks.TakeScroll("companions-edit"))
             ImGui.SetScrollY(0f);
+    }
 
-        static int Part(string[][] rows, string[] names, int now)
+    /// <summary> The part of a page that has what the search looks for, by its own name or one of its rows; the one that shows where none has. </summary>
+    internal static int PartWanted(string[][] rows, string[] names, int now)
+    {
+        for (var i = 0; i < rows.Length; i++)
         {
-            for (var i = 0; i < rows.Length; i++)
-            {
-                if (Search.Wants(names[i]) || Array.Exists(rows[i], Search.Wants))
-                    return i;
-            }
-
-            return now;
+            if (Search.Wants(names[i]) || Array.Exists(rows[i], Search.Wants))
+                return i;
         }
+
+        return now;
     }
 
     private void DrawCompanionsTab()
@@ -244,7 +245,7 @@ internal sealed partial class MainWindow
         GuideMarks.Item("companions-new");
         ImGui.SameLine(0f, 6f * scale);
         var optionsOpen = wide && who.Open == Topic.CompanionOptions;
-        if (Ui.Button("Options", FontAwesomeIcon.SlidersH))
+        if (Ui.Button("Options", FontAwesomeIcon.Cog))
             who.Open = optionsOpen ? Topic.Home : Topic.CompanionOptions;
         if (optionsOpen)
             ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), Theme.U32(Theme.Pink), ImGui.GetStyle().FrameRounding, ImDrawFlags.None, scale);
@@ -296,13 +297,10 @@ internal sealed partial class MainWindow
         companionPage = 0;
     }
 
-    /// <summary> How somebody is shown: a round face with the first letter of their name, or with an icon. Dim while they are at home. </summary>
+    /// <summary> How somebody is shown: their own face as they look, the first letter of their name while that is not known, or an icon. Dim while they are at home. </summary>
     private readonly record struct WhoFace(string Name, FontAwesomeIcon? Icon, Vector4 Tint, bool Lively);
 
-    // The first letter of each name, made once.
-    private static readonly Dictionary<string, string> Initials = new();
-
-    private static void DrawFace(ImDrawListPtr list, Vector2 middle, in WhoFace face, Vector4 dot, Vector4 behind)
+    private void DrawFace(ImDrawListPtr list, Vector2 middle, in WhoFace face, Vector4 dot, Vector4 behind)
     {
         var (scale, seen) = (Theme.Scale, face.Lively ? 1f : 0.55f);
         list.AddCircleFilled(middle, 15f * scale, Theme.U32(Vector4.Lerp(Theme.Window, face.Tint, 0.26f), seen), 28);
@@ -311,12 +309,9 @@ internal sealed partial class MainWindow
         {
             Ui.IconAt(list, icon, middle, ink);
         }
-        else
+        else if (!ShowFace(list, middle, 15f * scale, face.Name, seen, scale))
         {
-            if (!Initials.TryGetValue(face.Name, out var letter))
-                Initials[face.Name] = letter = System.Globalization.StringInfo.GetNextTextElement(face.Name);
-            var size = ImGui.CalcTextSize(letter);
-            list.AddText(new Vector2(MathF.Round(middle.X - size.X * 0.5f), MathF.Round(middle.Y - size.Y * 0.5f)), ink, letter);
+            DrawLetter(list, middle, face.Name, ink);
         }
 
         if (dot == Theme.Faint)
@@ -329,7 +324,7 @@ internal sealed partial class MainWindow
 
     /// <summary> One of the list: a face, the name with what they do just now under it, and one button. A click on the rest of it opens their page, when they have one.
     /// With <paramref name="editTip"/> a small button to its body stands before that. Says which was pressed. </summary>
-    private static (bool Opens, bool Pressed, bool Edits) WhoRow(in WhoFace face, in WhoState state, bool picked, string button, string buttonTip, string editTip = "", bool opens = true)
+    private (bool Opens, bool Pressed, bool Edits) WhoRow(in WhoFace face, in WhoState state, bool picked, string button, string buttonTip, string editTip = "", bool opens = true)
     {
         var (scale, frame, line) = (Theme.Scale, ImGui.GetFrameHeight(), ImGui.GetTextLineHeight());
         var (width, height) = (ImGui.GetContentRegionAvail().X, MathF.Round(line * 2f + 14f * scale));
@@ -423,12 +418,12 @@ internal sealed partial class MainWindow
         var (words, tip, ink) = view.ComingBack ? ("comes back soon", "It comes back once you're in the world again, or a duty or a fight is over.", Theme.Warn)
             : !view.Drawn ? ("appearing", "The game is making it.", Theme.Muted)
             : view.StandingIn ? ("stands in your place", "It stands where you stand for your emote, then steps out.", Theme.Lilac)
-            : view.Seated ? ("rests here", "It sits or lies here. Stop its pose or call it to make it follow.", Theme.Muted)
+            : view.Seated ? ("rests here", "It sits or lies here. Stop its pose or press Come to me, and it follows.", Theme.Muted)
             : view.Mode switch
             {
                 CompanionMode.Following => ("follows you", "It keeps its spot beside you.", Theme.Blue),
                 CompanionMode.Coming => ("on its way to you", "It is on its way to you.", Theme.Blue),
-                _ => ("stays here", "It stays where it is until you call it.", Theme.Muted),
+                _ => ("stays here", "It stays where it is until you press Come to me.", Theme.Muted),
             };
         return new WhoState(words, tip, ink, view.Out && view.Drawn ? Theme.Good : Theme.Warn);
     }
@@ -444,7 +439,7 @@ internal sealed partial class MainWindow
         CompanionPillsSeen?.Add((companion.Name, lively ? StateOf(view).Words : string.Empty, SharedOf(companion, view).Words));
         var picked = wide && WhoBeside(who.Open) == Topic.Companion && ReferenceEquals(companionOpen, companion);
         var (opens, pressed, edits) = WhoRow(FaceOf(companion, lively), RowOf(view), picked, lively ? DismissLabel : SummonLabel, lively ? DismissTip : SummonTip, CompanionEditWords);
-        if (ReferenceEquals(companion, Config.Companions[0]))
+        if (Config.Companions is [var first, ..] && ReferenceEquals(companion, first))
             GuideMarks.Rect("companions-edit", whoEdit.Min, whoEdit.Max);
         EditsSeen?.Add((companion.Name, (whoEdit.Min + whoEdit.Max) * 0.5f));
         if (edits)
@@ -527,7 +522,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary> This part of a page is drawn: the one that is open, and for the checks and the search's list every one, under its own name. </summary>
-    private static bool Part(string[] names, int which, int open)
+    internal static bool Part(string[] names, int which, int open)
     {
         if (Ui.AllMoreOpen)
             Search.Named(names[which], title: true);

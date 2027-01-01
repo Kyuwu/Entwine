@@ -8,8 +8,8 @@ using FFXIVClientStructs.FFXIV.Component.GUI;
 
 namespace Entwine.Interop;
 
-/// <summary> While the good shot is on: no names over anybody, and no circle round the target or arrow over it. Only what the game draws by is changed, never the user's settings,
-/// so nothing of it is saved. On the game's main thread. </summary>
+/// <summary> While the good shot is on: no names over anybody, no circle round the target or arrow over it, and none of the other windows unless the user wants them. Only what the game draws by is
+/// changed, never the user's settings, so nothing of it is saved. On the game's main thread. </summary>
 internal sealed unsafe class ShotClear : IShotClear
 {
     /// <summary> What the game marks as it takes over another setting for the circle and the lines of targets. Read from the game's own code in December 2026. </summary>
@@ -22,10 +22,12 @@ internal sealed unsafe class ShotClear : IShotClear
     private readonly bool[] gone = new bool[Windows.Length];
     private bool listens, circleGone, failed;
     private byte circleWas;
+    private readonly ShotScreen screen = new();
 
     /// <inheritdoc/>
-    public void Keep(bool clear)
+    public void Keep(bool clear, bool windows = false, bool chat = true)
     {
+        screen.Keep(clear && windows, chat);
         clear &= !failed;
         if (!clear && !listens && !circleGone)
             return;

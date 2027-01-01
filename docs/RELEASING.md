@@ -45,6 +45,14 @@ gitGraph
 
 2. **Version and notes.** Set `<Version>` in `Entwine/Entwine.csproj` and add the same version at the top of `Entwine/changelog.json`. The workflow stops when the two differ, when the tagline is longer than 42 characters, or when the file has characters outside ASCII. Mark sections for adults with `"adult": true`.
 
+   Commit files by name, not with `git add -A`: the notes and drafts under `docs` stay out. Before the push, look for the folder of a Windows user in what is committed:
+
+   ```powershell
+   git grep -n -i -E "c:[\\/]+users[\\/]"
+   ```
+
+   It may only show the made-up paths in `Entwine.Preview/Shots.CompanionMore.cs` and `Entwine.Tests/VoicePackTests.cs`.
+
 3. **Testing build.** Push the branch, then on GitHub: Actions, Release, Run workflow. Pick the branch, switch testing on, leave the tag empty. Or:
 
    ```powershell

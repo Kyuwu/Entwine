@@ -483,6 +483,8 @@ internal static partial class Shots
         SceneCheck("asked for (/entwine intimate): it is back, and nothing is said in the chat", service.Window.IsOpen && scene.Game.Chat.Count == chat);
 
         var asked = scene.Game.Deformer.SoundsAsked;
+        var (he, her) = (scene.Mine.Member.Runtime, scene.Brio.Member.Runtime);
+        (he.Race, her.Race) = (101, 801);
         var gushesBefore = asked[(int)Entwine.Sound.SoundKind.Cum];
         view.Climax?.Invoke();
         scene.Until(() => state.Now.Phase == IntimatePhase.Climax, 10f);
@@ -494,6 +496,42 @@ internal static partial class Shots
         var gushes = asked[(int)Entwine.Sound.SoundKind.Cum] - gushesBefore;
         SceneCheck($"sounds: no gush before the climax, then two to four in its first 2.2 s ({gushes})",
             gushesBefore == 0 && gushes is >= 2 and <= 4);
+
+        // Whose voices they are, pulse by pulse: each of the two has one of their own sex, two men never the same by themselves, and a body that takes no part has none.
+        (string He, string Her) Heard(int gives, int takes, string picked = "")
+        {
+            (he.Race, her.Race, her.Setup.Voice) = (gives, takes, picked);
+            var moans = asked[(int)Entwine.Sound.SoundKind.Moan];
+            scene.Until(() => asked[(int)Entwine.Sound.SoundKind.Moan] > moans, 2f);
+            scene.Frame();
+            var both = scene.Game.Deformer;
+            return (both.GivesSeen.Voice?.Id ?? "none", both.TakesSeen.Voice?.Id ?? "none");
+        }
+
+        bool Is(string id, bool woman) => Entwine.Sound.Voices.Find(id) is { } voice && voice.Woman == woman;
+        var (two, men, small, chosen) = (Heard(101, 801), Heard(101, 301), Heard(101, 1201), Heard(101, 801, "gentle"));
+        her.Setup.Voice = string.Empty;
+        SceneCheck($"moans in the climax: his and hers ({two.He} and {two.Her}), two men each their own ({men.He} and {men.Her}), none of a body that takes no part ({small.Her}), and the voice that is picked ({chosen.Her})",
+            Is(two.He, false) && Is(two.Her, true) && Is(men.He, false) && Is(men.Her, false) && men.He != men.Her && small.Her == "none" && chosen.Her == "gentle" && state.Now.Phase == IntimatePhase.Climax);
+
+        // Whoever of the two takes, and whoever picked: the pick stays, else the voice of the user's own character does.
+        (string He, string Her) Rule(string his, string hers, bool heTakes)
+        {
+            (he.Race, her.Race, he.Setup.Voice, her.Setup.Voice) = (101, 301, his, hers);
+            var (takes, gives) = heTakes ? Entwine.Deform.Deformer.VoicesOf(he, her) : Entwine.Deform.Deformer.VoicesOf(her, he);
+            (he.Setup.Voice, her.Setup.Voice) = (string.Empty, string.Empty);
+            return heTakes ? (takes!.Id, gives!.Id) : (gives!.Id, takes!.Id);
+        }
+
+        var usual = Rule(string.Empty, string.Empty, true);
+        var wrong = new[] { true, false }.SelectMany(way => new[]
+        {
+            (Why: "nothing picked", Got: Rule("", "", way), Want: usual), (Why: "the other picked the user's", Got: Rule("", usual.He, way), Want: (He: usual.Her, Her: usual.He)),
+            (Why: "a pack that is not here", Got: Rule("", "own:00000000", way), Want: usual), (Why: "the user picked", Got: Rule("gentle", "", way), Want: (He: "gentle", Her: "rough")),
+            (Why: "both picked the same", Got: Rule("rough", "rough", way), Want: (He: "rough", Her: "rough")),
+        }).Where(one => one.Got != one.Want).Select(one => $"{one.Why}: {one.Got}").ToList();
+        SceneCheck($"moans: two together never sound the same by themselves, whoever takes, and what somebody picked stays ({(wrong.Count == 0 ? "all" : string.Join("; ", wrong))})", usual.He != usual.Her && wrong.Count == 0);
+        (he.Race, her.Race) = (0, 0);
 
         var writes = written.Count;
         scene.Game.Config.IntimateMode = false;
@@ -561,8 +599,8 @@ internal static partial class Shots
         var toastsBefore = scene.Game.Plugin.Toasts.All.Count;
         var heard = service.Hear(5, 1005, IntimateWire.Says.Left, default(IntimateShared), 80, true);
         var told = scene.Game.Plugin.Toasts.All.Count > toastsBefore ? scene.Game.Plugin.Toasts.All[^1] : null;
-        SceneCheck($"the partner ended the round: a toast says so, with their first name and how to go on (\"{told?.Title}\": \"{told?.Message}\")",
-            told is { Title: IntimateService.RoundOverTitle } && told.Message.EndsWith(" ended the round. It starts again once you pull out.", StringComparison.Ordinal) && told.Message.IndexOf(' ') == told.Message.IndexOf(" ended", StringComparison.Ordinal));
+        SceneCheck($"the partner ended the round: a toast says so, with the whole name of a Brio actor and how to go on (\"{told?.Title}\": \"{told?.Message}\")",
+            told is { Title: IntimateService.RoundOverTitle } && told.Message == "Brio Two ended the round. It starts again once you pull out.");
         var endedAtOnce = !state.Active;
         scene.Run(1.5f);
         SceneCheck($"the partner ended the round (End, their key or /entwine intimate off): it ends here too, and the speeds go back (paced before: {paced}, {scene.Pace.GaveBack - gaveBefore} given back): \"{string.Join("\", \"", scene.Log.Skip(logBefore))}\"",

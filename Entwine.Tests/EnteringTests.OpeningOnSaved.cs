@@ -200,6 +200,17 @@ internal static partial class EnteringTests
                     string Span(List<Vector3> of) => of.Count == 0 ? "none" : $"{of.Count} vertices, middle ({Cm(of.Aggregate(Vector3.Zero, (s, q) => s + q) / of.Count)}), up {of.Min(q => q.Y) * 100f:F1}..{of.Max(q => q.Y) * 100f:F1}, front {of.Min(q => q.Z) * 100f:F1}..{of.Max(q => q.Z) * 100f:F1}, side {of.Min(q => q.X) * 100f:F1}..{of.Max(q => q.X) * 100f:F1}";
                     Console.WriteLine($"   skin at least {least * 100f:F0} % on {own}: {Span(pts)}");
                     Console.WriteLine($"   skin at least {least * 100f:F0} % on its side bones: {Span(sides)}");
+
+                    // By how deep it lies (up, at rest): where along the opening the skin its own bone carries is, within 4 mm of the middle plane.
+                    if (least == 0.3f)
+                    {
+                        foreach (var from in new[] { -0.002f, 0f, 0.002f, 0.004f, 0.006f, 0.008f, 0.010f, 0.014f })
+                        {
+                            var band = pts.Where(q => q.Y >= from && q.Y < from + (from >= 0.010f ? 0.004f : 0.002f) && MathF.Abs(q.X) <= 0.004f).ToList();
+                            if (band.Count > 0)
+                                Console.WriteLine(FormattableString.Invariant($"      {from * 1000f:F0} mm up and further: {band.Count} of them, front {band.Min(q => q.Z) * 1000f:F0}..{band.Max(q => q.Z) * 1000f:F0} mm, on average {band.Average(q => q.Z) * 1000f:F1}"));
+                        }
+                    }
                 }
             }
         }

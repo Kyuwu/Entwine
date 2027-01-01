@@ -22,6 +22,7 @@ internal sealed class AnimPlay
     private const float Fastest = 4f;
 
     private readonly AnimPose[] poses = MakePoses();
+    private readonly FacePose[] faces = Array.ConvertAll(new FacePose[Most], _ => new FacePose());
     private readonly double[] rounds = new double[Most];
     private readonly FittedMotion?[] mains = new FittedMotion?[Most];
 
@@ -244,7 +245,10 @@ internal sealed class AnimPlay
     public void Leave(int person, bool atOnce)
     {
         if (atOnce)
+        {
             poses[person].Drop();
+            faces[person].Drop();
+        }
         else
             poses[person].Play(null);
     }
@@ -256,6 +260,8 @@ internal sealed class AnimPlay
         Array.Clear(mains);
         foreach (var pose in poses)
             pose.Drop();
+        foreach (var face in faces)
+            face.Drop();
     }
 
     /// <summary> Time goes on: <paramref name="dt"/> seconds of the world, <paramref name="speed"/> times as fast as it was made (the pace; 0 holds it still). Once a frame, before <see cref="Lay"/>. </summary>
@@ -280,6 +286,7 @@ internal sealed class AnimPlay
         for (var i = 0; i < Most; i++)
         {
             poses[i].Pass(dt);
+            faces[i].Pass(dt);
             if (i < people && poses[i].Motion is { } does && Wanted(i) is { } wanted && !ReferenceEquals(does, wanted))
             {
                 // The way in is over.
@@ -322,6 +329,18 @@ internal sealed class AnimPlay
         var motion = laid ? poses[person].Motion?.Motion : null;
         (member.Laid, member.Animated, member.Everyday, member.Waits, member.Still) = (laid, motion != null, laid && everyday[person], motion != null && waits, motion != null && (still || waits));
         member.FaceCue = motion is { Faces.Count: > 0 } && !waits ? ClipFaces.At(motion.Faces, Now(person)) : string.Empty;
+    }
+
+    /// <summary> Lays the face a mod made for this movement on somebody, once their body is laid and it was told (<see cref="Tell"/>). One of their own wins, and so does all
+    /// that Entwine does to a face. </summary>
+    public void Face(int person, PoseEditor editor, Member member)
+    {
+        var moves = member is { Animated: true, Waits: false } ? poses[person].Motion?.Motion.Moves : null;
+        var now = Now(person);
+        (member.FaceMoves, member.FaceMoved) = (moves != null, moves?.At(now, lips: false) != null);
+        var react = member.React;
+        var kept = (1f - MathF.Max(member.KissFace, member.KissEyes)) * (1f - react.Peak) * (1f - react.Held) * (1f - react.Face) * (1f - LinkEngine.SpentFace(member));
+        faces[person].Lay(editor, member.OwnFace ? null : moves, now, Math.Clamp(kept, 0f, 1f), 1f - LinkEngine.MouthFilled(member));
     }
 
     /// <summary> How long somebody takes until they begin again, on a clock on which the longest part of all takes <paramref name="longest"/> seconds. One that goes into that nearly a whole number

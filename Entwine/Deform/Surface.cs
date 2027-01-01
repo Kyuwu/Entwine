@@ -36,6 +36,13 @@ internal sealed class RimSkin
     /// 0 when the skin does not show it. </summary>
     public float HoleShare;
 
+    /// <summary> Where the opening leads on inside, the same way: the canal itself, between the edge's middle and the hole. What fills it shows there. </summary>
+    public float CanalShare;
+
+    /// <summary> The canal of the opening with its edge at <paramref name="placed"/>: where cum shows and leaves. </summary>
+    public Vector3 CanalAt(ReadOnlySpan<Vector3> placed, Vector3 between)
+        => CanalShare != 0f && FirstSide > 1 && placed.Length >= FirstSide ? between + (placed[FirstSide - 1] - placed[0]) * CanalShare : between;
+
     /// <summary> The hole of the opening with its edge at <paramref name="placed"/>: the point between its two sides, moved along it to where the hole's own skin is. </summary>
     public Vector3 HoleAt(ReadOnlySpan<Vector3> placed, Vector3 between)
         => HoleShare != 0f && FirstSide > 1 && placed.Length >= FirstSide ? between + (placed[FirstSide - 1] - placed[0]) * HoleShare : between;
@@ -962,6 +969,10 @@ internal static class SurfaceMeasure
     internal const float HoleOwn = 0.3f, HoleAside = 0.015f;
     internal const int HoleLeast = 6;
 
+    /// <summary> The canal of an opening: that skin from this far to this far inside the edge, no further to a side of the middle than this (metres), and at least this many vertices. </summary>
+    internal const float CanalFrom = 0.004f, CanalTo = 0.010f, CanalAside = 0.004f;
+    internal const int CanalLeast = 3;
+
     /// <summary> The edge of an opening from the skin its two side bones carry (<see cref="SurfaceCloud.Edge"/>). </summary>
     public static RimSkin? Rim(SurfaceCloud cloud, BindPose bind, SurfaceRules.Opening opening, out string why)
     {
@@ -1216,6 +1227,7 @@ internal static class SurfaceMeasure
         if (rim.FirstSide > 1 && chord.LengthSquared() > 1e-8f && SidesApart(rim, rim.At, out var between) >= 0f)
         {
             var (sum, weight, found) = (0f, 0f, 0);
+            var (canalSum, canalFound) = (0f, 0);
             var toward = Vector3.Normalize(chord);
             foreach (var vertex in cloud.Edge)
             {
@@ -1225,10 +1237,14 @@ internal static class SurfaceMeasure
 
                 var from = vertex.At - between;
                 var deep = Vector3.Dot(vertex.At - middle, inward);
-                if (deep > level + RimInside || deep < level - 2f * RimInside || MathF.Abs(Vector3.Dot(from, across)) > HoleAside)
+                var (far, aside) = (Vector3.Dot(from, toward), MathF.Abs(Vector3.Dot(from, across)));
+
+                // Further inside and near the middle: the canal itself.
+                if (deep > level + CanalFrom && deep <= level + CanalTo && aside <= CanalAside && MathF.Abs(far) <= chord.Length())
+                    (canalSum, canalFound) = (canalSum + far, canalFound + 1);
+                if (deep > level + RimInside || deep < level - 2f * RimInside || aside > HoleAside)
                     continue;
 
-                var far = Vector3.Dot(from, toward);
                 if (MathF.Abs(far) > chord.Length())
                     continue;
 
@@ -1242,6 +1258,11 @@ internal static class SurfaceMeasure
                 var (first, last) = (Vector3.Dot(rim.At[0] - between, toward), Vector3.Dot(rim.At[rim.FirstSide - 1] - between, toward));
                 rim.HoleShare = Math.Clamp(sum / weight, first, last) / chord.Length();
             }
+
+            // The canal: never outside the stretch from the edge's middle to the hole; where it is not seen, at the hole.
+            rim.CanalShare = canalFound >= CanalLeast
+                ? Math.Clamp(canalSum / canalFound / chord.Length(), MathF.Min(0f, rim.HoleShare), MathF.Max(0f, rim.HoleShare))
+                : rim.HoleShare;
         }
 
         return rim;
@@ -1909,7 +1930,11 @@ internal static class SurfaceMeasure
 /// <summary> Everything it takes to measure one body, gathered from the game in one go so that the measuring can be done elsewhere. </summary>
 internal sealed class SurfaceJob
 {
-    public readonly record struct ModelSeen(string Path, string GamePath, uint Attributes);
+    public readonly record struct ModelSeen(string Path, string GamePath, uint Attributes)
+    {
+        /// <summary> Where on the character it is shown: its materials are found by that. </summary>
+        public int Slot { get; init; }
+    }
 
     /// <summary> The kind of body this is, as the game numbers them (201 for c0201); 0 where that is not known. </summary>
     public ushort Kind;
@@ -2180,7 +2205,8 @@ internal static class SurfaceWork
             said.Add($"the edge of the {opening.Label}: {rim.FirstSide} and {rim.SecondSide} vertices along its two sides, {lengthOf * 100f:F1} cm long, {wide * 1000f:F0} mm apart at rest, "
                      + $"{(ends == 2 ? "closed at both ends" : ends == 1 ? "closed at one end" : "open at its ends")}, on {rim.Bones.Length} bones; "
                      + $"in its middle it follows its side bones {rim.Carry * 100f:F0} %; "
-                     + (rim.HoleShare != 0f ? $"the hole itself lies {MathF.Abs(rim.HoleShare) * Vector3.Distance(rim.At[0], rim.At[rim.FirstSide - 1]) * 100f:F1} cm from its middle along it" : "the hole is taken to lie in its middle"));
+                     + (rim.HoleShare != 0f ? $"the hole itself lies {MathF.Abs(rim.HoleShare) * Vector3.Distance(rim.At[0], rim.At[rim.FirstSide - 1]) * 100f:F1} cm from its middle along it" : "the hole is taken to lie in its middle")
+                     + (rim.CanalShare != rim.HoleShare ? $", and leads on inside {MathF.Abs(rim.CanalShare) * Vector3.Distance(rim.At[0], rim.At[rim.FirstSide - 1]) * 100f:F1} cm from that middle (cum shows there)" : string.Empty));
         }
 
         said.Add($"{surface.Count + (surface.ShaftCount > 0 ? 1 : 0)} of {places} places measured");

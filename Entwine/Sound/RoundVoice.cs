@@ -13,7 +13,7 @@ internal sealed class RoundVoice
     /// <summary> Which pulses of its climax reached the tip since the last step. </summary>
     public PulseCues Cues { get; } = new();
 
-    public MoanBeat Moans { get; } = new();
+    public RoundMoans Moans { get; } = new();
 
     /// <summary> The socket the strokes were heard in at the last step (see LinkEngine.StrokeHeard). </summary>
     public SocketState? In;

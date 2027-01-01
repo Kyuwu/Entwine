@@ -28,6 +28,9 @@ internal enum CueFrom : byte
 internal sealed record ClipAsks(IReadOnlyList<string> Sounds, IReadOnlyList<string> Effects)
 {
     public static readonly ClipAsks Nothing = new([], []);
+
+    /// <summary> The file most of its faces are in, as its timeline names it; empty for none. </summary>
+    public string Library { get; init; } = string.Empty;
 }
 
 /// <summary> What is picked in the mod of an animation, as far as it matters for that one: which make plays, and which files its sounds and effects are.
@@ -171,6 +174,9 @@ internal sealed class TileChoice
             var asks = reads.Clip(file);
             foreach (var sound in asks.Sounds)
                 Say(sound);
+            if (asks.Library.Length > 0 && race != 0)
+                foreach (var face in options!.FacesOf(race, asks.Library))
+                    Say(face);
             foreach (var effect in asks.Effects)
                 if (Say(effect) is { } shows)
                     foreach (var name in reads.Effect(shows))

@@ -686,7 +686,7 @@ internal sealed partial class IntimateWindow : Window
             return view.ToolNote;
 
         var letGo = !view.ToolNoteFresh ? view.ToolNote : string.Empty;
-        var them = FirstName(view.Partner);
+        var them = ToolsView.FirstName(view.Partner);
         var theirs = view.LastBy == IntimateBy.Them && them.Length > 0;
         return view.Stage switch
         {
@@ -1084,12 +1084,5 @@ internal sealed partial class IntimateWindow : Window
                 pick?.Invoke(next);
             return;
         }
-    }
-
-    /// <summary> The first of somebody's names: "Mira" of "Mira Sol". </summary>
-    private static string FirstName(string name)
-    {
-        var cut = name.IndexOf(' ', StringComparison.Ordinal);
-        return cut > 0 ? name[..cut] : name;
     }
 }

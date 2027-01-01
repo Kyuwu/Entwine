@@ -244,6 +244,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
     /// <summary> As many of them are out as can be at once. </summary>
     public bool Full => OwnOut >= CompanionConfig.MaxOut;
 
+    /// <summary> And so many more can be summoned. </summary>
+    public int Room => Math.Max(0, CompanionConfig.MaxOut - OwnOut);
+
     /// <summary> For the offline preview, which has no game to summon into: what the window is to show for a companion. </summary>
     internal Dictionary<string, CompanionView>? Pretend = null;
 
@@ -327,6 +330,16 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
     public void AskDismiss(string name) => Ask(() => Dismiss(name, "dismissed by hand"));
 
+    /// <summary> Sends all of the user's own away, those that were about to come back too. </summary>
+    public void AskDismissAll(string why) => Ask(() =>
+    {
+        foreach (var config in Config.Companions ?? [])
+            Dismiss(config.Name, why);
+    });
+
+    /// <summary> Why nobody is summoned while the main switch is off. </summary>
+    private const string SwitchedOff = "Entwine is off. Switch it on first.";
+
     /// <summary> Does what a chat command asks, and says in a line what it did. </summary>
     public string Command(CompanionAsk ask, string typed)
     {
@@ -359,6 +372,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
             AskDismiss(config.Name);
             return $"{config.Name} is sent away.";
         }
+
+        if (!Config.Enabled)
+            return SwitchedOff;
 
         Ask(() =>
         {
@@ -462,6 +478,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         {
             Config.Companions = next;
             Config.Save();
+            plugin.Portraits?.Forget(config.Name);
             FileLog.Write($"companions: {config.Name} deleted; its parts stay saved under its name");
         }
     });
@@ -535,6 +552,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         config.CollectionAssigned = false;
         comeBack.RemoveAll(entry => entry.Name == old);
         Config.Save();
+        plugin.Portraits?.Forget(old, name);
         FileLog.Write($"companions: {old} is now called {name}");
         return true;
     }
@@ -905,6 +923,12 @@ internal sealed unsafe partial class CompanionService : IDisposable
             if (local == null || !Plugin.ClientState.IsLoggedIn)
             {
                 Problem(name, "Log in with a character first.");
+                return false;
+            }
+
+            if (!Config.Enabled)
+            {
+                Problem(name, SwitchedOff);
                 return false;
             }
 
@@ -1878,7 +1902,16 @@ internal sealed unsafe partial class CompanionService : IDisposable
     /// <summary> The companion that is asked to stay where it is now; empty for none. </summary>
     internal string StayNow { get; private set; } = string.Empty;
 
-    private bool AskedStay(Summoned companion) => companion.Pair == null && companion.Name == StayNow;
+    /// <summary> And these play an animation without the user: each stays on its spot until it is no longer among them. Said every frame while there are any. </summary>
+    public void AskStand(IReadOnlyList<string> names)
+    {
+        Standing.Clear();
+        Standing.AddRange(names);
+    }
+
+    internal List<string> Standing { get; } = new();
+
+    private bool AskedStay(Summoned companion) => companion.Pair == null && (companion.Name == StayNow || Standing.Contains(companion.Name));
 
     private bool AskedWithYou(Summoned companion) => companion.Pair == null && companion.Name == WithYouNow;
 

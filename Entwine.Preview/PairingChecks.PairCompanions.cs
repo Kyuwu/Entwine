@@ -63,6 +63,7 @@ internal static partial class PairingChecks
         var ariaSeen = mira.Player("Aria Vale", AriaAt);
         aria.Target = miraSeen;
         mira.Target = ariaSeen;
+        aria.Config.Enabled = mira.Config.Enabled = true;
         aria.Config.PairingEnabled = mira.Config.PairingEnabled = true;
 
         var out1 = new List<SharedCompanion>();
@@ -219,6 +220,11 @@ internal static partial class PairingChecks
         Check("pairs' companions: its owner out of sight, it goes at once", Run(() => mira.Companions.PairCompanionsOut == 0 && mira.Companions.PairCompanions().Count == 0));
         mira.Players.Add(ariaSeen);
         Check("pairs' companions: its owner in sight again and it still out, it comes back", Run(() => mira.Companions.PairCompanionsOut == 1));
+
+        mira.Plugin.SetEnabled(false, announce: false);
+        var gone = Run(() => mira.Companions.PairCompanionsOut == 0);
+        mira.Plugin.SetEnabled(true, announce: false);
+        Check("pairs' companions: Entwine switched off it goes, and switched on again it comes back while it is still out", gone && Run(() => mira.Companions.PairCompanionsOut == 1));
 
         out1.Clear();
         Check("pairs' companions: the last one dismissed, it goes", Run(() => mira.Companions.PairCompanionsOut == 0 && mira.Companions.PairCompanions().Count == 0));

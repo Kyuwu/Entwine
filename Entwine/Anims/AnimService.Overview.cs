@@ -28,6 +28,25 @@ internal sealed partial class AnimService
 
     private AnimPicture PictureOf(AnimParcel parcel, bool adult) => ReferenceEquals(pictured?.Parcel, parcel) && pictured!.Adult == adult ? pictured : pictured = AnimPicture.Of(parcel, adult);
 
+    private AnimPicture? stillPictured;
+
+    public AnimPicture? Still
+    {
+        get
+        {
+            if (StillOwn is { } own)
+                return ReferenceEquals(stillPictured?.Tile, own.Tile) ? stillPictured : stillPictured = AnimPicture.Of(own.Tile);
+            if (round is not { Pair.Length: > 0 } || (coming ?? duo) is not { } both)
+                return null;
+            if (both.Tile is { } tile)
+                return ReferenceEquals(stillPictured?.Tile, tile) ? stillPictured : stillPictured = AnimPicture.Of(tile);
+            return ReferenceEquals(stillPictured?.Parcel, both.Duet.Parcel) && stillPictured!.Adult == both.Adult ? stillPictured : stillPictured = AnimPicture.Of(both.Duet.Parcel, both.Adult);
+        }
+    }
+
+    /// <summary> What the user plays, while the companion for the next one is still on its way; null for nothing. </summary>
+    private Round? StillOwn => round is { Plays: false } next && before is { Plays: true } own && !AllThere(next) ? own : null;
+
     public (int Mine, bool Gives) PartIn(AnimPicture shown)
         => shown.Tile is { } tile ? (Mine(tile), Gives(tile)) : ((coming ?? duo)?.Duet.Mine ?? 0, Gives(null));
 
@@ -76,7 +95,7 @@ internal sealed partial class AnimService
 
     /// <summary> The one the user plays by themself or with a companion. </summary>
     private void KeepLast(Round over, string why)
-        => KeepLast(AnimPicture.Of(over.Tile), over.With.Length > 0 ? new AnimPerson(over.With, AnimJoins.AtOnce) : AnimPerson.Nobody, why);
+        => KeepLast(AnimPicture.Of(over.Tile), over.With.Length > 0 ? new AnimPerson(over.With, AnimJoins.AtOnce, Actor: IsActor(over.With)) : AnimPerson.Nobody, why);
 
     /// <summary> And the one with a pair. </summary>
     private void KeepLast(Duo over, string why)
@@ -183,6 +202,13 @@ internal sealed partial class AnimService
                     couples.Add(new AnimCouple(one.Host, one.Guest, one.Heard.Parcel.Title));
             }
 
+            // And the user's companions among themselves.
+            foreach (var run in runs)
+            {
+                if (run is { Goes: true, On: { } on, Other.Length: > 0 })
+                    couples.Add(new AnimCouple(run.One, run.Other, on.Name));
+            }
+
             return couples;
         }
     }
@@ -193,6 +219,8 @@ internal sealed partial class AnimService
             return null;
         if (Companion(name) is { } config)
             return new AnimPerson(name, plugin.Companions.View(config) is { Out: true } or { ComingBack: true } ? AnimJoins.AtOnce : AnimJoins.Summoned);
+        if (IsActor(name))
+            return new AnimPerson(name, AnimJoins.AtOnce, Actor: true);
 
         if (Pairs?.Pals is { } pals)
         {

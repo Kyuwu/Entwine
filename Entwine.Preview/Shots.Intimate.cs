@@ -252,9 +252,19 @@ internal static partial class Shots
 
         var pace = On(Topic.Pace, "intimate-page-pace");
         Check($"Pace and climax: the lead-up, the climax by itself and the body's own ({string.Join(", ", pace)})", pace.SequenceEqual([IntimatePanel.LeadUpRow, "Climax by itself", "My climax"]));
-        var sounds = On(Topic.Sounds, "intimate-page-sounds");
-        Check($"Sounds: the volume, one row for each kind, then how they carry and sound ({string.Join(", ", sounds)})",
-            sounds.SequenceEqual(["Sounds", "Volume", "Plap sounds", "Slides", "Mouth sounds", "Gags", "Climax sounds", "Moans", "Distance", "Left and right", "Mute while tabbed out", "Wetness", "Weight"]));
+        string[][] inSounds =
+        [
+            ["Sounds", "Voice of", "Name", "Its voice", "How much", "How intense", "Goes by"], ["Sounds", "Volume", "Plap sounds", "Slides", "Mouth sounds", "Gags", "Climax sounds", "Moans"],
+            ["Sounds", "Wetness", "Weight", "Distance", "Left and right", "Mute while tabbed out"],
+        ];
+        for (var part = 0; part < inSounds.Length; part++)
+        {
+            SoundsPart(main, part);
+            var sounds = On(Topic.Sounds, $"intimate-page-sounds-{part + 1}");
+            Check($"Sounds, {IntimatePanel.SoundParts[part]}: its rows and no others ({string.Join(", ", sounds)})", sounds.SequenceEqual(inSounds[part]));
+        }
+
+        SoundsPart(main, 0);
         string[] moved = ["Climax face", "Face", "Jiggle", "Mouth face", "At the climax", "While it goes on", "On thrusts", "Body reacts", "Trembles", "Opens up", "Bulge"];
         var open = Whole();
         Check($"what the body does by itself is on Body, not here ({string.Join(", ", open.Where(moved.Contains))})", !Array.Exists(moved, open.Contains));
@@ -267,17 +277,17 @@ internal static partial class Shots
         var withCum = On(Topic.Cum, "intimate-cum-card");
         var fromPenis = IntimatePanel.CumFromSeen;
 
-        // With Pussy picked the rows under the bar are the squirt's: how far it sprays where cum has how thick it is.
+        // With Vagina picked the rows under the bar are the squirt's: how far it sprays where cum has how thick it is.
         var fromWas = config.CumFrom;
         config.CumFrom = 1;
-        var withSquirt = On(Topic.Cum, "intimate-cum-card-pussy");
-        Check($"the Cum page starts on Penis, and Pussy can be picked: nothing on it waits to be made any more ({string.Join(", ", IntimatePanel.CumFrom)})",
+        var withSquirt = On(Topic.Cum, "intimate-cum-card-vagina");
+        Check($"the Cum page starts on Penis, and Vagina can be picked: nothing on it waits to be made any more ({string.Join(", ", IntimatePanel.CumFrom)})",
             fromPenis == 0 && IntimatePanel.CumFromSeen == 1 && !Array.Exists(IntimatePanel.CumFrom, label => label.Contains("WIP")));
-        Check($"with Pussy picked its rows are the squirt's: colour, amount, reach, see-through and how long it stays ({string.Join(", ", withSquirt)})",
-            withSquirt.SequenceEqual(["Cum", "Colour", "Amount", "Reach", "See-through", "Stays", "Drips out"]));
+        Check($"with Vagina picked its rows are the squirt's: whether it comes out, colour, amount, reach, see-through and how long it stays ({string.Join(", ", withSquirt)})",
+            withSquirt.SequenceEqual(["Cum", "Comes out", "Colour", "Amount", "Reach", "See-through", "Stays", "Drips out"]));
         config.CumFrom = fromWas;
         config.CumEnabled = cumWas;
-        Check($"off it keeps its rows, grey ({string.Join(", ", cumOff)})", cumOff.SequenceEqual(withCum) && withCum.SequenceEqual(["Cum", "Colour", "Amount", "Thickness", "See-through", "Stays", "Drips out"]));
+        Check($"off it keeps its rows, grey ({string.Join(", ", cumOff)})", cumOff.SequenceEqual(withCum) && withCum.SequenceEqual(["Cum", "Comes out", "Colour", "Amount", "Thickness", "See-through", "Stays", "Drips out"]));
         main.Show(MainWindow.Tab.Intimate);
         Shoot("intimate-tab-large", main, new Vector2(470, 660) * 1.5f, 1.5f);
         Shoot("intimate-tab-smallest", main, new Vector2(430, 660));
@@ -337,10 +347,10 @@ internal static partial class Shots
         }
 
         PlayRoles.Choose(mine, PlayRole.Both);
-        Check($"Openings: what they do, how wide and the bulge ({string.Join(", ", OnBody(Topic.Openings))})",
-            edged.Count > 0 && edged.TrueForAll(s => !s.OpenToFit) && OnBody(Topic.Openings).SequenceEqual([PartsEditor.OpensRow, PartsEditor.WideRow, "Bulge"]));
+        Check($"Openings: what they do, how wide, the bulge and how much of it stays while full ({string.Join(", ", OnBody(Topic.Openings))})",
+            edged.Count > 0 && edged.TrueForAll(s => !s.OpenToFit) && OnBody(Topic.Openings).SequenceEqual([PartsEditor.OpensRow, PartsEditor.WideRow, "Bulge", PartsEditor.StaysRow]));
         edged.ForEach(s => s.OpenToFit = true);
-        Check("...the same three as wide as what is in", OnBody(Topic.Openings).SequenceEqual([PartsEditor.OpensRow, PartsEditor.WideRow, "Bulge"]));
+        Check("...the same four as wide as what is in", OnBody(Topic.Openings).SequenceEqual([PartsEditor.OpensRow, PartsEditor.WideRow, "Bulge", PartsEditor.StaysRow]));
         Shoot("body-openings-fit", main, new Vector2(470, 660));
         edged.ForEach(s => s.OpenToFit = false);
 

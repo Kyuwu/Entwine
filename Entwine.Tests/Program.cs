@@ -24,6 +24,9 @@ if (args.Contains("groupchecks"))
     return onlyG.Failed == 0 ? 0 : 1;
 }
 
+if (args.Length > 3 && args[0] == "hear")
+    return SoundStage.Run(args[1], args[2], args[3], args.Length > 4 ? float.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture) : 1f, args.Length > 5 && args[5] == "mouth");
+
 if (args.Contains("pairrules"))
 {
     var onlyP = new T { ShowPasses = args.Contains("all") };
@@ -165,6 +168,9 @@ if (args is ["friend-fly", ..])
 if (args is ["orbiter-models", var modelsFolder])
     return OrbiterTests.Dump(modelsFolder);
 
+if (args is ["anims-faces", ..])
+    return AnimsFaces.Run(args[1..]);
+
 if (args is ["anims-facts", var factsTo])
     return AnimsFacts.Run(factsTo);
 
@@ -176,6 +182,8 @@ if (args is ["anims-library", var libraryTo, ..])
 
 if (args is ["anims-thrust", var thrustTo, ..])
     return EnteringTests.AnimsThrust(thrustTo, args[2..]);
+if (args is ["swap-saved", var swapCache, ..])
+    return EnteringTests.SwapOnSaved(swapCache, args[2..]);
 if (args is ["anims-walk", "saved", var savedTo, ..])
     return EnteringTests.AnimsWalkSaved(savedTo, args[3..]);
 if (args is ["anims-walk", "look", var walkPicture])
@@ -296,6 +304,7 @@ if (args.Contains("only"))
     switch (which)
     {
         case "choices": AnimChoiceTests.Run(only); break;
+        case "portraits": PortraitTests.Run(only); break;
         case "fold": ShoulderFoldTests.Run(only); break;
         case "acts": ActTests.Run(only); break;
         case "slap": SlapTests.Run(only); break;
@@ -346,6 +355,7 @@ if (args.Contains("only"))
         case "selfacts": SelfActTests.Run(only); break;
         case "sound": SoundTests.Run(only); break;
         case "soundpack": SoundPackTests.Run(only); break;
+        case "voicepack": VoicePackTests.Run(only); break;
         case "cumfloor": CumFloorTests.Run(only); break;
         case "cumsim": CumSimTests.Run(only); break;
         case "cummouth": CumMouthTests.Run(only); break;
@@ -630,6 +640,15 @@ if (args.Contains("shows-saved"))
     return 0;
 }
 
+if (args.Contains("stays-saved"))
+{
+    // "stays-saved FOLDER... [loads=2] [anus=0] [share=0.5] [seconds=3]": how far the real skin of a belly comes out for what it holds, and how far the opening stays open, on saved scenes.
+    float Said(string word, float otherwise) => args.FirstOrDefault(a => a.StartsWith(word + "=")) is { } said ? float.Parse(said[(word.Length + 1)..], System.Globalization.CultureInfo.InvariantCulture) : otherwise;
+    foreach (var folder in args.Where(System.IO.Directory.Exists))
+        EnteringTests.StaysOnSaved(folder, Said("loads", 2f), Said("anus", 0f), Said("share", -1f), Said("seconds", 3f));
+    return 0;
+}
+
 if (args.Contains("size-saved"))
 {
     OwnSizeTests.OnSaved(args.Where(System.IO.Directory.Exists).ToArray());
@@ -890,6 +909,7 @@ if (args.Contains("sockets"))
 {
     var only = new T { ShowPasses = args.Contains("all") };
     EnteringTests.RunPick(only);
+    EnteringTests.RunSwap(only);
     PickTests.Run(only);
     PairLiveTests.RunPick(only);
     EnteringTests.RunJoin(only);
@@ -931,6 +951,15 @@ if (args.Contains("mode") || args.Contains("pace") || args.Contains("cues") || a
         ClimaxPlanTests.Run(only);
     if (args.Contains("mode") || args.Contains("toys"))
         ToyTests.Run(only);
+    Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
+    return only.Failed == 0 ? 0 : 1;
+}
+
+if (args.Contains("lips"))
+{
+    var only = new T { ShowPasses = args.Contains("all") };
+    AnimFaceTests.Run(only);
+    AnimsLibraryTests.RunLips(only);
     Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
     return only.Failed == 0 ? 0 : 1;
 }

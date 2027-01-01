@@ -6,7 +6,7 @@ using Entwine.Sound;
 namespace Entwine.Tests;
 
 /// <summary> The sounds Entwine brings along and how they are mixed: the pack inside the plugin, the shuffled decks, and which sounds a stroke makes by how fast, how hard and how wet. </summary>
-internal static class SoundPackTests
+internal static partial class SoundPackTests
 {
     public static void Run(T t)
     {
@@ -20,6 +20,10 @@ internal static class SoundPackTests
         Places(t);
         Choices(t);
         MouthsAndClimaxes(t);
+        TheVoice(t);
+        TheQueue(t);
+        WhoseVoice(t);
+        TheMix(t);
     }
 
     /// <summary> A mouth's own sounds, and each pulse of a climax by where it lands. </summary>
@@ -60,8 +64,8 @@ internal static class SoundPackTests
         }
 
         var inside = SoundRecipes.Slide(1, 1f, 0.5f).Gain;
-        t.Check($"outside: rubbing there is a soft slide for each way, no hit and nothing else ({slides} in ten seconds of one stroke a second), and lying still there is silent",
-            slides is >= 17 and <= 21 && rubs.Count == slides && ways == slides && rubs.All(layer => layer.Pool is SoundRecipes.SlideSlow or SoundRecipes.SlideFast && layer.Gain < 0.75f * inside));
+        t.Check($"outside: rubbing there is a soft slide now and then, no hit and nothing else ({slides} in ten seconds for {ways} strokes), and lying still there is silent",
+            slides is >= 6 and <= 14 && rubs.Count == slides && ways is >= 9 and <= 11 && rubs.All(layer => layer.Pool is SoundRecipes.SlideSlow or SoundRecipes.SlideFast && layer.Gain < 0.75f * inside));
 
         var light = SoundRecipes.SlapHit(0.4f, layers);
         var (lightPool, lightGain) = (layers[0].Pool, layers[0].Gain);
@@ -218,10 +222,10 @@ internal static class SoundPackTests
         if (list == null)
             return;
 
-        var missing = SoundRecipes.All.Where(name => list.Pools.All(pool => pool.Id != name)).ToList();
+        var missing = SoundRecipes.All.Concat(Voices.Pools).Where(name => list.Pools.All(pool => pool.Id != name)).ToList();
         t.Check($"sound pack: every category a recipe names is in it ({(missing.Count == 0 ? "all" : string.Join(", ", missing) + " missing")})", missing.Count == 0);
-        t.Check($"sound pack: every category has 1 to 8 sounds, to stay small ({string.Join(", ", list.Pools.Select(pool => $"{pool.Id} {pool.Clips.Count}"))})",
-            list.Pools.All(pool => pool.Clips.Count is >= 1 and <= 8));
+        t.Check($"sound pack: every category has 1 to 8 sounds, one of a voice up to 24, to stay small ({string.Join(", ", list.Pools.Select(pool => $"{pool.Id} {pool.Clips.Count}"))})",
+            list.Pools.All(pool => pool.Clips.Count >= 1 && pool.Clips.Count <= (Voices.IdOf(pool.Id).Length > 0 ? 24 : 8)));
 
         var bytes = 0L;
         var unread = new List<string>();
@@ -238,13 +242,13 @@ internal static class SoundPackTests
             }
 
             var seconds = read.Samples.Length / (float)(read.Channels * read.Rate);
-            if (MathF.Abs(seconds - clip.Seconds) > 0.06f || seconds < 0.05f || seconds > 3f)
+            if (MathF.Abs(seconds - clip.Seconds) > 0.06f || seconds < 0.05f || seconds > (clip.File.Contains(".peak.", StringComparison.Ordinal) ? 3.5f : 3f))
                 offLength.Add($"{clip.File} {seconds:F2} s");
         }
 
         t.Check($"sound pack: every sound in the list is there and plays ({(unread.Count == 0 ? "all" : string.Join(", ", unread))})", unread.Count == 0);
         t.Check($"sound pack: each is as long as the list says, and short ({(offLength.Count == 0 ? "all" : string.Join(", ", offLength))})", offLength.Count == 0);
-        t.Check($"sound pack: it stays under 4 MB ({bytes / 1024} KB)", bytes is > 0 and < 4L * 1024 * 1024);
+        t.Check($"sound pack: it stays under 7 MB ({bytes / 1024} KB)", bytes is > 0 and < 7L * 1024 * 1024);
 
         var said = new List<string>();
         var loaded = SoundPack.Load(here, SoundVoice.MixRate, said);
@@ -271,6 +275,11 @@ internal static class SoundPackTests
         t.Check($"sound deck: the order changes from round to round ({orders} orders in 40 rounds)", orders >= 15);
         var alone = new SoundDeck(1, 1);
         t.Check("sound deck: one sound alone just plays, again and again; none at all says so", alone.Draw() == 0 && alone.Draw() == 0 && new SoundDeck(0, 1).Draw() == -1);
+
+        // The checks with a fixed seed are tuned to these numbers: with others they would hear another round.
+        var (one, none) = (new Chances(1), new Chances(0));
+        var numbers = new[] { one.Next(), one.Next(), one.Next() };
+        t.Check($"chance: the same numbers for the same seed ({string.Join(", ", numbers)}), and a seed of 0 is no dead end", numbers is [270369u, 67634689u, 2647435461u] && none.Next() != none.Next() && none.Share() is >= 0f and <= 1f);
     }
 
     private static string PoolOf(float hard, float wet, float chance = 0.5f)

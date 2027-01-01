@@ -126,6 +126,12 @@ internal sealed class PreviewClip
             }
         }
 
+        return Of(places, keys, length, body.Model, clip.Duration);
+    }
+
+    /// <summary> Out of joints that are known: all of the first key, then those of the second. Null where one is nowhere near. </summary>
+    public static PreviewClip? Of(ReadOnlySpan<Vector3> places, int keys, float shown, int model, float? duration = null)
+    {
         var numbers = new int[3 * places.Length];
         for (var i = 0; i < places.Length; i++)
         {
@@ -135,7 +141,7 @@ internal sealed class PreviewClip
                 numbers[3 * i + axis] = (int)MathF.Round(places[i][axis] / Step);
         }
 
-        return new PreviewClip(numbers) { Duration = clip.Duration, Shown = length, Model = body.Model, Keys = keys };
+        return new PreviewClip(numbers) { Duration = duration ?? shown, Shown = shown, Model = model, Keys = keys };
     }
 
     /// <summary> The two bones of a body that each joint lies between; false for a body that lacks one. </summary>
@@ -156,10 +162,16 @@ internal sealed class PreviewClip
     internal static void Take(ClipPose pose, ReadOnlySpan<int> bones, float time, Span<Vector3> into)
     {
         pose.Move(time);
+        Take(pose.Places, pose.Turns, bones, into);
+    }
+
+    /// <summary> And on a body whose bones are there, and turned, like this. </summary>
+    internal static void Take(ReadOnlySpan<Vector3> places, ReadOnlySpan<Quaternion> turns, ReadOnlySpan<int> bones, Span<Vector3> into)
+    {
         for (var j = 0; j < Joints; j++)
-            into[j] = (pose.Place(bones[2 * j]) + pose.Place(bones[2 * j + 1])) * 0.5f;
+            into[j] = (places[bones[2 * j]] + places[bones[2 * j + 1]]) * 0.5f;
         // The head's bone hangs upside down: its crown is the way its y axis does not point.
-        into[(int)FigureJoint.Crown] += Vector3.Transform(new Vector3(0f, -Crown, 0f), pose.Turn(bones[2 * (int)FigureJoint.Crown]));
+        into[(int)FigureJoint.Crown] += Vector3.Transform(new Vector3(0f, -Crown, 0f), turns[bones[2 * (int)FigureJoint.Crown]]);
     }
 
     // ---- bytes ----

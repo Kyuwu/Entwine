@@ -81,6 +81,13 @@ internal static class ShareCode
         // A role not chosen yet is left out: an older Entwine has no roles and reads the same either way.
         if (setup.Role == PlayRole.Unset)
             node.AsObject().Remove(nameof(CharacterSetup.Role));
+        if (setup.Voice.Length == 0)
+            node.AsObject().Remove(nameof(CharacterSetup.Voice));
+        if (setup.VoiceWays == Sound.VoiceWays.Usual)
+        {
+            foreach (var name in new[] { nameof(CharacterSetup.VoiceMuch), nameof(CharacterSetup.VoiceIntense), nameof(CharacterSetup.VoiceByVibe) })
+                node.AsObject().Remove(name);
+        }
         if (setup.Cum == null)
             node.AsObject().Remove(nameof(CharacterSetup.Cum));
         if (!setup.MouthLean)
@@ -150,6 +157,8 @@ internal static class ShareCode
 
             Expression = adult && setup.Faces ? setup.Expression : string.Empty,
             ExpressionStrength = setup.ExpressionStrength,
+            Voice = adult ? setup.Voice : string.Empty,
+            VoiceMuch = adult ? setup.VoiceWays.Much : 0.5f, VoiceIntense = adult ? setup.VoiceWays.Intense : 0.5f, VoiceByVibe = adult && setup.VoiceByVibe,
             HeldFace = setup.Faces && (adult || Expressions.Find(setup.HeldFace) is not { Adult: true }) ? setup.HeldFace : string.Empty,
             HeldFaceStrength = setup.HeldFaceStrength,
             AnimSpeed = setup.AnimSpeed,
@@ -245,7 +254,7 @@ internal static class ShareCode
 
     private static CumShare Copy(CumShare cum)
     {
-        var copy = new CumShare { Colour = cum.Colour, Amount = cum.Amount, Thickness = cum.Thickness, SeeThrough = cum.SeeThrough, Stays = cum.Stays, From = cum.From, Squirt = cum.Squirt?.Copy() };
+        var copy = new CumShare { Colour = cum.Colour, Amount = cum.Amount, Thickness = cum.Thickness, SeeThrough = cum.SeeThrough, Stays = cum.Stays, From = cum.From, Squirt = cum.Squirt?.Copy(), NoShots = cum.NoShots };
         copy.Sanitize();
         return copy;
     }

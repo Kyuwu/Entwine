@@ -75,6 +75,9 @@ internal sealed class BoneMotion
 
         /// <summary> A curve of the four numbers of the turn itself, for a bone that goes round and round. </summary>
         Round,
+
+        /// <summary> Moment by moment, as it was looked at: for a picture on this screen, and never sent. </summary>
+        Frames,
     }
 
     private sealed class Line
@@ -113,6 +116,12 @@ internal sealed class BoneMotion
         {
             if (Kept is Kept.Still or Kept.Rest)
                 return Middle;
+            if (Kept == Kept.Frames)
+            {
+                var (first, over) = Between(part, 4);
+                var (one, two) = (new Quaternion(Points[first], Points[first + 1], Points[first + 2], Points[first + 3]), new Quaternion(Points[first + 4], Points[first + 5], Points[first + 6], Points[first + 7]));
+                return Quaternion.Normalize(Quaternion.Lerp(one, two, over));
+            }
 
             Span<float> n = stackalloc float[4];
             Read(part, n);
@@ -124,8 +133,22 @@ internal sealed class BoneMotion
             return length > 1e-3f ? turn * (1f / length) : Middle;
         }
 
+        /// <summary> Where in the numbers the moment before this one begins, and how far on from it this is. </summary>
+        private (int First, float Over) Between(float part, int each)
+        {
+            var at = Math.Clamp(part, 0f, 1f) * (Points.Length / each - 1);
+            var first = Math.Min((int)at, Points.Length / each - 2);
+            return (each * first, at - first);
+        }
+
         public Vector3 Move(float part)
         {
+            if (Kept == Kept.Frames)
+            {
+                var (first, over) = Between(part, 3);
+                return Vector3.Lerp(new Vector3(Points[first], Points[first + 1], Points[first + 2]), new Vector3(Points[first + 3], Points[first + 4], Points[first + 5]), over);
+            }
+
             if (Kept != Kept.Curve)
                 return At;
 
@@ -150,8 +173,15 @@ internal sealed class BoneMotion
     /// <summary> The body it was made on: 801 for c0801. </summary>
     public int Model { get; private set; }
 
-    /// <summary> The faces that go with it. Not sent to a pair: their screen shows the movement alone. </summary>
+    /// <summary> The game's faces that go with it, by name and moment. Pairs get them too (<see cref="Pairing.AnimExtras"/>); what a mod itself does to a face (<see
+    /// cref="Moves"/>) stays here. </summary>
     public IReadOnlyList<FaceCue> Faces { get; private set; } = [];
+
+    /// <summary> What the mod itself does to the face meanwhile, for the one it is played on here; null for nothing. And what came of looking for it, for the log. </summary>
+    public FaceMotion? Moves { get; private set; }
+    public string MovesSaid { get; private set; } = string.Empty;
+
+    public void Face(FaceMotion? moves, string said) => (Moves, MovesSaid) = (moves, said);
 
     /// <summary> And the sounds, the same way. </summary>
     public IReadOnlyList<SoundCue> Sounds { get; private set; } = [];
@@ -211,7 +241,7 @@ internal sealed class BoneMotion
     public float Shift(int i)
     {
         var (line, most) = (moves[i], Vector3.Zero);
-        for (var k = 0; line.Kept == Kept.Curve && k + 2 < line.Points.Length; k += 3)
+        for (var k = 0; line.Kept is Kept.Curve or Kept.Frames && k + 2 < line.Points.Length; k += 3)
             most = Vector3.Max(most, Vector3.Abs(new Vector3(line.Points[k], line.Points[k + 1], line.Points[k + 2])));
         return (Vector3.Abs(line.At) + most).Length();
     }
@@ -224,6 +254,9 @@ internal sealed class BoneMotion
     /// <summary> The error of the last <see cref="Make"/>, of all but the tail and the skirt. </summary>
     public Error Off { get; private set; }
 
+    /// <summary> Takes a clip as it is, for a picture on this screen: nothing is packed, which is what takes the time. It cannot be sent. </summary>
+    public static BoneMotion? Show(Clip clip, IClipTracks tracks, ClipBody body, bool adult) => Make(clip, tracks, body, 0f, adult);
+
     /// <summary> Packs a clip. "near" is about how far off a joint may be, in metres; "adult" and "hanging" also take those bones.
     /// Null for a clip that moves no body or is longer than "longest". A damaged movement throws InvalidDataException. </summary>
     public static BoneMotion? Make(Clip clip, IClipTracks tracks, ClipBody body, float near = 0.001f, bool adult = true, bool hanging = true, float longest = LongestSeconds)
@@ -231,7 +264,8 @@ internal sealed class BoneMotion
         var hips = body.IndexOf("j_kosi");
         if (clip.Additive || clip.Duration > longest || hips < 0)
             return null;
-        near = Math.Clamp(near, 0.0002f, 0.01f);
+        var plain = near <= 0f;
+        near = plain ? 0f : Math.Clamp(near, 0.0002f, 0.01f);
 
         var motion = new BoneMotion { Duration = clip.Duration, Model = body.Model, Faces = clip.Faces, Sounds = clip.Sounds, Effects = clip.Effects };
         var at = new List<int>();
@@ -254,7 +288,7 @@ internal sealed class BoneMotion
         motion.Height = Rest(body, hips).Place.Y;
         // A tail that ends elsewhere than it began does not make it a movement that is over.
         motion.Loops = Closes(pose, clip.Duration, at.Take(sent.Count(i => i < FirstHanging)).ToList());
-        var stretches = Math.Max((int)MathF.Round(clip.Duration * PerSecond), 1);
+        var stretches = Math.Max((int)MathF.Round(clip.Duration * (plain ? ShownPerSecond : PerSecond)), 1);
         var samples = stretches + 1;
         var real = new Dictionary<int, (Vector3 At, Quaternion Turn)[]>();
         foreach (var bone in at)
@@ -371,6 +405,12 @@ internal sealed class BoneMotion
 
             // Nobody sees a tail that is a little off.
             var within = bones[k] >= FirstHanging ? HangingNear * near : near;
+            if (near <= 0f)
+            {
+                (turns[k], moves[k]) = (Frames(want), Frames(shift));
+                continue;
+            }
+
             turns[k] = FitTurn(want, local[k], Quaternion.Normalize(rest.Rotation), within / reach[k], plans);
             moves[k] = FitMove(shift, local[k], place, within, plans);
 
@@ -383,12 +423,46 @@ internal sealed class BoneMotion
             }
         }
 
+        if (near <= 0f)
+            return;
+
         var off = new List<float>(samples * count);
         for (var k = 0; k < count; k++)
             for (var s = 0; bones[k] < FirstHanging && s < samples; s++)
                 off.Add(1000f * Vector3.Distance(made[at[k]][s].At, real[at[k]][s].At));
         off.Sort();
         Off = new Error(off[off.Count / 2], off[(int)(0.99 * (off.Count - 1))], off[^1]);
+    }
+
+    /// <summary> How many moments a second are looked at for a picture. </summary>
+    private const float ShownPerSecond = 15f;
+
+    private static Line Frames(Quaternion[] turns)
+    {
+        var points = new float[4 * turns.Length];
+        for (var s = 0; s < turns.Length; s++)
+        {
+            // Of the two ways to say a turn the one nearer to the last, so that halfway is between them.
+            if (s > 0 && Quaternion.Dot(turns[s], turns[s - 1]) < 0f)
+                turns[s] = -turns[s];
+            (points[4 * s], points[4 * s + 1], points[4 * s + 2], points[4 * s + 3]) = (turns[s].X, turns[s].Y, turns[s].Z, turns[s].W);
+        }
+
+        return new Line { Kept = Kept.Frames, Points = points };
+    }
+
+    private static Line Frames(Vector3[] shifts)
+    {
+        var still = true;
+        foreach (var shift in shifts)
+            still &= Vector3.DistanceSquared(shift, shifts[0]) < 1e-9f;
+        if (still)
+            return new Line { Kept = shifts[0].LengthSquared() < 1e-9f ? Kept.Rest : Kept.Still, At = shifts[0] };
+
+        var points = new float[3 * shifts.Length];
+        for (var s = 0; s < shifts.Length; s++)
+            shifts[s].CopyTo(points, 3 * s);
+        return new Line { Kept = Kept.Frames, Points = points };
     }
 
     /// <summary> How long the end of a tail's movement goes over into its beginning where the two do not meet, in seconds: the game's physics hides that jump, and here is none. </summary>
@@ -636,6 +710,9 @@ internal sealed class BoneMotion
 
     public byte[] Write()
     {
+        if (Array.Exists(turns, line => line.Kept == Kept.Frames))
+            throw new InvalidOperationException("a movement for a picture is not sent");
+
         var to = new NumberPacker();
         var book = new Book();
         to.Plain(Version, 4);

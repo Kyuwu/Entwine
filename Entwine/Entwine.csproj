@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>1.11.0.0</Version>
+    <Version>1.12.0.0</Version>
     <!-- Manifest fields, read by DalamudPackager -->
     <Author>Choco</Author>
     <Name>Entwine</Name>
@@ -25,11 +25,21 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The graphics card's own language. Dalamud ships this one; the SDK does not reference it by itself. -->
+    <Reference Include="TerraFX.Interop.Windows">
+      <HintPath>$(DalamudLibPath)TerraFX.Interop.Windows.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- What is new in each version, shown in the plugin. Every release adds its entry at the top of this file. -->
     <EmbeddedResource Include="changelog.json" LogicalName="Entwine.changelog.json" />
     <EmbeddedResource Include="contributors.json" LogicalName="Entwine.contributors.json" />
     <!-- The small pictures in What's new: a section of changelog.json names its own. -->
     <EmbeddedResource Include="Pictures\*.png" LogicalName="Entwine.Pictures.%(Filename)%(Extension)" />
+    <!-- What draws the people of the pictures: compiled ahead from Portraits/Shaders/body.hlsl. Each by its name, so that a build without one of them stops. -->
+    <EmbeddedResource Include="Portraits\Shaders\body-corners.cso;Portraits\Shaders\body-paint.cso;Portraits\Shaders\whole-corners.cso;Portraits\Shaders\whole-paint.cso" LogicalName="Entwine.Shaders.%(Filename)%(Extension)" />
     <!-- The sounds Entwine brings along, and the list that sorts them; made by tools/soundpack. -->
     <EmbeddedResource Include="SoundPack\*" LogicalName="Entwine.SoundPack.%(Filename)%(Extension)" />
   </ItemGroup>

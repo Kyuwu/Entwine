@@ -23,6 +23,7 @@ internal sealed partial class IntimatePanel
         if (GuideMarks.Scrolls("intimate-mode"))
             Pages.Open = Topic.Home;
         Pages.Follow(Topics, HomeCards);
+        FollowSounds();
     }
 
     /// <summary> Under the first card: a tile for each topic, and cleaning up. </summary>
@@ -45,7 +46,7 @@ internal sealed partial class IntimatePanel
         if (Ui.Button("Clean up", FontAwesomeIcon.Broom, tooltip: "Takes the cum off you, on your pairs' screens too. Also /entwine clean."))
             plugin.Cum?.Clean(all: false);
         ImGui.SameLine(0f, 6f * S);
-        if (Ui.Button("Clean everyone", FontAwesomeIcon.Broom, tooltip: "Takes away all cum on your screen, whoever's it is. Also /entwine clean all."))
+        if (Ui.Button("Clean everyone", FontAwesomeIcon.Broom, tooltip: "Takes away all cum on your screen, whoever's it is. What a pair still holds in them stays. Also /entwine clean all."))
             plugin.Cum?.Clean(all: true);
         HelpLine.Works();
         var status = Config.CumEnabled ? plugin.Cum?.Status ?? string.Empty : string.Empty;
@@ -94,7 +95,10 @@ internal sealed partial class IntimatePanel
                     return ("off", false);
                 if (plugin.Cum is { Troubled: true } cum)
                     return (cum.Status, false);
-                var stays = Math.Clamp(CumFromNow().From == 1 ? Config.SquirtStays : Config.CumStays, 0, Cum.CumLook.StaysMost);
+                var (hasPenis, hasPussy) = plugin.Cum?.OwnParts ?? (false, false);
+                if (!(hasPenis && Config.CumShoots || hasPussy && Config.CumSquirts) && (hasPenis || hasPussy || !Config.CumShoots && !Config.CumSquirts))
+                    return ("nothing comes out", false);
+                var stays = Math.Clamp((hasPenis == hasPussy ? Config.ComesFrom : CumFromNow().From) == 1 ? Config.SquirtStays : Config.CumStays, 0, Cum.CumLook.StaysMost);
                 return (stays == Cum.CumLook.StaysMost ? "on, until cleaned" : tileWords.Get(0, Cum.CumLook.StaysLabels[stays], string.Empty, static (a, _) => $"on, stays {a}"), true);
 
             case Topic.Sounds:
@@ -129,13 +133,14 @@ internal sealed partial class IntimatePanel
         var (now, was) = (Config, Configuration.Defaults);
         return topic switch
         {
-            Topic.Cum => ownSwitch && now.CumEnabled != was.CumEnabled || now.CumFrom != was.CumFrom || now.HeldDrips != was.HeldDrips
+            Topic.Cum => ownSwitch && now.CumEnabled != was.CumEnabled || now.CumFrom != was.CumFrom || now.CumShoots != was.CumShoots || now.CumSquirts != was.CumSquirts || now.HeldDrips != was.HeldDrips
                 || now.CumColour != was.CumColour || Differs(now.CumAmount, was.CumAmount) || Differs(now.CumThickness, was.CumThickness) || Differs(now.CumSeeThrough, was.CumSeeThrough) || now.CumStays != was.CumStays
                 || now.SquirtColour != was.SquirtColour || Differs(now.SquirtAmount, was.SquirtAmount) || Differs(now.SquirtFar, was.SquirtFar) || Differs(now.SquirtSeeThrough, was.SquirtSeeThrough) || now.SquirtStays != was.SquirtStays,
             Topic.Sounds => ownSwitch && now.IntimateSounds != was.IntimateSounds || Differs(now.IntimateVolume, was.IntimateVolume) || now.SlideSounds != was.SlideSounds || now.GagSounds != was.GagSounds
                 || Array.Exists(Kinds, kind => now.SoundsOf(kind).Source != was.SoundsOf(kind).Source)
                 || Differs(now.ThrustVolume, was.ThrustVolume) || Differs(now.SlideVolume, was.SlideVolume) || Differs(now.MouthVolume, was.MouthVolume) || Differs(now.CumVolume, was.CumVolume) || Differs(now.MoanVolume, was.MoanVolume)
-                || Differs(now.SoundDistance, was.SoundDistance) || now.SoundSides != was.SoundSides || now.SoundMuteInBackground != was.SoundMuteInBackground || now.SoundWetness != was.SoundWetness || now.SoundWeight != was.SoundWeight,
+                || Differs(now.SoundDistance, was.SoundDistance) || now.SoundSides != was.SoundSides || now.SoundMuteInBackground != was.SoundMuteInBackground || now.SoundWetness != was.SoundWetness || now.SoundWeight != was.SoundWeight
+                || VoiceProfiles.Changed(Config, Voiced(parts, name)),
             Topic.Pace => Differs(now.ClimaxBuildUp, was.ClimaxBuildUp) || Differs(now.ClimaxTimer, was.ClimaxTimer) || name != null && parts.ClimaxChanged(name),
             _ => now.IntimateMenuStays != was.IntimateMenuStays || now.IntimateNewMenu != was.IntimateNewMenu || !now.IntimateNewMenu && now.IntimateCompact != was.IntimateCompact,
         };
@@ -151,6 +156,8 @@ internal sealed partial class IntimatePanel
             case Topic.Cum:
                 var cum = (now.CumFrom, now.HeldDrips, now.CumColour, now.CumAmount, now.CumThickness, now.CumSeeThrough, now.CumStays);
                 var squirt = (now.SquirtColour, now.SquirtAmount, now.SquirtFar, now.SquirtSeeThrough, now.SquirtStays);
+                var comes = (now.CumShoots, now.CumSquirts);
+                (now.CumShoots, now.CumSquirts) = (was.CumShoots, was.CumSquirts);
                 (now.CumFrom, now.HeldDrips, now.CumColour, now.CumAmount, now.CumThickness, now.CumSeeThrough, now.CumStays)
                     = (was.CumFrom, was.HeldDrips, was.CumColour, was.CumAmount, was.CumThickness, was.CumSeeThrough, was.CumStays);
                 (now.SquirtColour, now.SquirtAmount, now.SquirtFar, now.SquirtSeeThrough, now.SquirtStays) = (was.SquirtColour, was.SquirtAmount, was.SquirtFar, was.SquirtSeeThrough, was.SquirtStays);
@@ -158,6 +165,7 @@ internal sealed partial class IntimatePanel
                 {
                     (now.CumFrom, now.HeldDrips, now.CumColour, now.CumAmount, now.CumThickness, now.CumSeeThrough, now.CumStays) = cum;
                     (now.SquirtColour, now.SquirtAmount, now.SquirtFar, now.SquirtSeeThrough, now.SquirtStays) = squirt;
+                    (now.CumShoots, now.CumSquirts) = comes;
                 };
                 break;
 
@@ -171,8 +179,13 @@ internal sealed partial class IntimatePanel
                     = (was.IntimateVolume, was.ThrustVolume, was.SlideVolume, was.MouthVolume, was.CumVolume, was.MoanVolume);
                 (now.SlideSounds, now.GagSounds, now.SoundDistance, now.SoundSides, now.SoundMuteInBackground, now.SoundWetness, now.SoundWeight)
                     = (was.SlideSounds, was.GagSounds, was.SoundDistance, was.SoundSides, was.SoundMuteInBackground, was.SoundWetness, was.SoundWeight);
+                Action voices;
+                lock (plugin.Deformer.Gate)
+                    voices = VoiceProfiles.ToUsual(Config, Voiced(parts, name), PickedNow(name).Id);
                 undo = () =>
                 {
+                    lock (plugin.Deformer.Gate)
+                        voices();
                     for (var i = 0; i < Kinds.Length; i++)
                         now.SoundsOf(Kinds[i]).Source = kinds[i];
                     (now.IntimateVolume, now.ThrustVolume, now.SlideVolume, now.MouthVolume, now.CumVolume, now.MoanVolume) = loud;
@@ -285,6 +298,7 @@ internal sealed partial class IntimatePanel
 
         CumFromSeen = from;
         ImGui.Spacing();
+        DrawComesOut(from);
         if (from == 1)
             DrawSquirtRows();
         else
@@ -308,36 +322,6 @@ internal sealed partial class IntimatePanel
     }
 
     internal const string CumFromHelp = "What you come from on your own. With somebody, a body with both comes from both. Each has a look of its own.";
-
-    private void DrawSoundsPage(PartsEditor parts, string? name)
-    {
-        var sounds = Config.IntimateSounds;
-        var begun = Pages.Begin(Topic.Sounds, null, null, Changed(Topic.Sounds, parts, name), () => BackToUsual(Topic.Sounds, parts, name), ref sounds, true, out var flipped, rows: 2f);
-        if (flipped)
-        {
-            Config.IntimateSounds = sounds;
-            Config.Save();
-        }
-
-        if (!begun)
-        {
-            TopicPages.End();
-            return;
-        }
-
-        // Not behind intimate mode: with that off, what pairs near do is still heard.
-        HelpLine.Because(sounds ? string.Empty : "Sounds are off: switch them on above.");
-        var loud = Config.IntimateVolume * 100f;
-        Ui.NotUsual = Differs(Config.IntimateVolume, Configuration.Defaults.IntimateVolume);
-        if (Ui.SliderRow("Volume", "On top of the game's own sound effect volume. Muted where the game is.", ref loud, 0f, 100f, "%.0f %%", Configuration.Defaults.IntimateVolume * 100f, out var loudDone))
-            Config.IntimateVolume = Math.Clamp(loud / 100f, 0f, 1f);
-        if (loudDone)
-            Config.Save();
-
-        DrawSoundDetails();
-        HelpLine.Works();
-        TopicPages.End();
-    }
 
     private void DrawPacePage(PartsEditor parts, string? name)
     {

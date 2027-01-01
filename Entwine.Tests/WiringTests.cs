@@ -10,18 +10,18 @@ internal static class WiringTests
 {
     /// <summary> The only things the draw pass may call: all of it is for the screen. </summary>
     private static readonly string[] DrawMay =
-        ["drawWatch.Drawn", "Theme.Tick", "ImGui.GetIO", "Overlay.Draw", "Hotkeys.Poll", "Wheel.PollKey", "Intimate.Draw", "windowSystem.Draw"];
+        ["drawWatch.Drawn", "Theme.Tick", "ImGui.GetIO", "Overlay.Draw", "Hotkeys.Poll", "Wheel.PollKey", "Intimate.Draw", "windowSystem.Draw", "dialogSystem.Draw"];
 
     /// <summary> What the game's frame update has to step, whatever shows. </summary>
     private static readonly string[] UpdateMust =
     [
-        "Tracker.OnFrameworkUpdate", "Companions.Tick", "Orbiters.Tick", "Sounds.Tick", "drawWatch.Tick", "Acts.TickHidden", "Hotkeys.Tick", "Intimate.Tick", "Deformer.Maintain", "Deformer.KissFaces",
-        "Tools.Tick", "animations.Tick", "Toys.Tick", "Pairing.Tick", "Prompts.Tick", "serverBar.Tick", "Configuration.SaveWhenDue",
+        "Tracker.OnFrameworkUpdate", "Companions.Tick", "Orbiters.Tick", "Sounds.Tick", "Hearing.Tick", "drawWatch.Tick", "Acts.TickHidden", "Hotkeys.Tick", "Intimate.Tick", "Deformer.Maintain", "Deformer.KissFaces",
+        "Tools.Tick", "animations.Tick", "Toys.Tick", "Pairing.Tick", "Prompts.Tick", "serverBar.Tick", "Configuration.SaveWhenDue", "Dialogs.Tick",
     ];
 
     /// <summary> The files that may read the draw pass's own clock: what they time is only seen, or pressed while it is seen (the button of What's new that is held, clothes the mouse pulls at). </summary>
     private static readonly string[] DrawClockMay =
-        ["Plugin.cs", "Windows/ActInput.cs", "Windows/ActInput.Tug.cs", "Windows/ChangelogWindow.cs", "Windows/IntimateWindow.cs", "Windows/IntimateWindow.Moments.cs", "Windows/LineUpNudges.cs", "Windows/MainWindow.Animations.cs", "Windows/MainWindow.Overview.cs", "Windows/PairPicture.cs", "Windows/Toasts.cs", "Windows/Ui.cs"];
+        ["Plugin.cs", "Windows/ActInput.cs", "Windows/ActInput.Tug.cs", "Windows/ChangelogWindow.cs", "Windows/IntimateWindow.cs", "Windows/IntimateWindow.Moments.cs", "Windows/LineUpNudges.cs", "Windows/MainWindow.Animations.cs", "Windows/MainWindow.Overview.cs", "Windows/PairPicture.cs", "Windows/Toasts.cs", "Windows/Ui.cs", "Windows/MainWindow.Dialogs.cs"];
 
     public static void Run(T t)
     {
@@ -120,10 +120,12 @@ internal static class WiringTests
         var deformer = Read("Deform/Deformer.cs");
         var sounds = Body(deformer, "private void StepSounds(");
         t.Check("wiring: sounds are asked for where the bodies are stepped, not where windows draw",
-            sounds.Contains("Sounds?.Play(", StringComparison.Ordinal) && !Read("Windows/IntimateWindow.cs").Contains("Sounds?.Play(", StringComparison.Ordinal));
+            new[] { "sounds?.Play(kind", "sounds?.Play(Sound.SoundKind.Cum", "Sounds?.PlayLayer(", "StepMoans(moans" }.All(ask => sounds.Contains(ask, StringComparison.Ordinal))
+            && Body(deformer, "private int Moan(").Contains("Sounds?.Moan(", StringComparison.Ordinal)
+            && !Regex.IsMatch(Read("Windows/IntimateWindow.cs"), @"[Ss]ounds\?\.(Play|PlayLayer|Moan)\("));
         t.Check("wiring: the stroke one hears is the one the body is told of: the sounds ask the engine which, and give the director what it says",
             Regex.IsMatch(sounds, @"var said = LinkEngine\.StrokeHeard\(link, ref soundSocket\);\s*var socket = said\.Socket;")
-            && Regex.IsMatch(sounds, @"var hard = director\.Step\(said\.Inside, mouth, said\.Depth, said\.Share, count > 0, dt, layersNow, said\.Told\);")
+            && Regex.IsMatch(sounds, @"var hard = director\.Step\(said\.Inside, mouth, said\.Depth, said\.Share, count > 0, dt, layersNow, said\.Told, said\.Near\);")
             && Regex.IsMatch(sounds, @"director\.Rest\(dt\);[^}]*soundSocket = null;") && !sounds.Contains("link.Socket", StringComparison.Ordinal));
 
         // Cum steps once a frame where the bodies are final: in the deformer's render pass, after the whole skins are chosen, before the stand-ins draw.

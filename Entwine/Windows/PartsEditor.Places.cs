@@ -99,8 +99,6 @@ internal sealed partial class PartsEditor
             ImGui.EndPopup();
         }
 
-        Ui.Wrapped(NeverLine, Theme.Faint);
-        DrawTouchedNow(member);
 
         bool Closed(string id, string label, string tip)
         {
@@ -112,8 +110,6 @@ internal sealed partial class PartsEditor
             return opens;
         }
     }
-
-    internal const string NeverLine = "How close each person may come is picked on the Pairs page.";
 
     /// <summary> The chip for hands only, among the places. </summary>
     internal const string TheirFeet = "feet of others";
@@ -136,7 +132,7 @@ internal sealed partial class PartsEditor
         Config.Save();
     }
 
-    /// <summary> A companion's steps, what the picked one means, its exceptions, and who is touching where right now. </summary>
+    /// <summary> A companion's steps, what the picked one means, and its exceptions. </summary>
     private void DrawCloseness(CharacterSetup setup, SceneMember? member, HashSet<string>? has, bool adult, string name)
     {
         var step = ClosenessRules.Of(setup, adult);
@@ -158,7 +154,6 @@ internal sealed partial class PartsEditor
         });
         Ui.Wrapped(ClosenessSeen);
         DrawExceptions(setup, has, adult, step);
-        DrawTouchedNow(member);
     }
 
     /// <summary> The steps side by side in one low row, each with its icon and its name; where it allows touching is said under the row and on the tile's tip. Returns the one picked now. </summary>

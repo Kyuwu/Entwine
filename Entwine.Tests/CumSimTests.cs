@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Entwine.Cum;
 using Entwine.Deform;
+using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
@@ -26,6 +27,7 @@ internal static class CumSimTests
         SlotsOwned(t);
         NoAllocations(t);
         FillAndDrips(t);
+        Bead(t);
         PullOutSnaps(t);
         Eyes(t);
         TakenOut(t);
@@ -656,6 +658,152 @@ internal static class CumSimTests
 
         t.Check($"cum sim: a push out asked for as someone joins ahead of her in the scene still comes out of her ({(pushedLate ? "pushed" : "refused")}, {fromHer} stream points by her opening)",
             pushedLate && fromHer > 0);
+    }
+
+    /// <summary> An opening that is full by the count keeps one bead in it while nothing is in and no plug shuts it. </summary>
+    private static void Bead(T t)
+    {
+        using var scene = Make();
+        var (sim, her) = (scene.Sim, scene.Her);
+        Vector3 Middle() => her.ToWorld(her.Opening);
+        var way = Vector3.Normalize(her.DirectionToWorld(her.OpeningOut));
+        (int Count, Vector3 At, Vector3 Normal, float Radius, float High, bool Shown) Beads()
+        {
+            scene.Look();
+            var (count, at, normal, radius, high, shown) = (0, Vector3.Zero, Vector3.Zero, 0f, 0f, true);
+            for (var k = 0; k < scene.Count; k++)
+            {
+                if (!scene.Views[k].Bead)
+                    continue;
+
+                (count, at, normal, radius, high) = (count + 1, scene.Views[k].At, scene.Views[k].Normal, scene.Views[k].Radius, scene.Views[k].High);
+                shown &= scene.Views[k] is { Kind: CumKind.Splat, Stage: CumPieceStage.Skin, Body: Her, Shown: true };
+            }
+
+            return (count, at, normal, radius, high, shown);
+        }
+
+        // How far it is from the line through the opening's middle, and how far its top stands over the edge (under it: below zero).
+        float Beside(Vector3 at) => ((at - Middle()) - way * Vector3.Dot(at - Middle(), way)).Length();
+        float Over(Vector3 at, float high) => Vector3.Dot(at - Middle(), way) + high;
+
+        void Full(int frames, float loads, float half = 0.008f)
+        {
+            for (var f = 0; f < frames; f++)
+            {
+                sim.Brim(Her, 0, loads, Him, half);
+                scene.Step();
+            }
+        }
+
+        scene.Step(30);
+        t.Check("cum bead: an opening that holds nothing shows none", Beads().Count == 0 && sim.Live == 0);
+
+        Full(120, 2f);
+        var first = Beads();
+        Full(60 * 30, 2f);
+        var later = Beads();
+        t.Check($"cum bead: full with 2 loads and nothing in, an opening 16 mm across shows one fill ({first.Count}) as wide as it is ({Mm(2f * first.Radius)} mm), "
+                + $"in its middle ({Mm(Beside(first.At))} mm beside it), facing out, {Mm(first.High)} mm high with its top {Mm(Over(first.At, first.High))} mm over the opening's middle; "
+                + $"half a minute on it is the same one, where it was ({later.Count}, {Mm(Vector3.Distance(later.At, first.At))} mm off, {sim.Counts.Beads} laid, {sim.Live} pieces in all)",
+            first is { Count: 1, Shown: true } && MathF.Abs(first.Radius - 0.008f) < 0.0005f && Beside(first.At) < 0.0005f && Vector3.Dot(first.Normal, way) > 0.999f
+            && first.High is > 0.004f and <= CumSim.BeadTopMost + CumSim.BeadSunkMost && Over(first.At, first.High) is > 0.002f and <= CumSim.BeadTopMost
+            && later is { Count: 1, Shown: true } && Vector3.Distance(later.At, first.At) < 0.0005f && sim.Counts.Beads == 1 && sim.Live == 1);
+
+        // The opening wider and narrower: the fill goes with it, within its bounds.
+        Full(120, 2f, 0.013f);
+        var wider = Beads();
+        Full(120, 2f, 0.05f);
+        var widest = Beads();
+        Full(120, 2f, 0.001f);
+        var narrow = Beads();
+        t.Check($"cum bead: it is as wide as the opening is open: {Mm(2f * wider.Radius)} mm in one 26 mm across, at the most {Mm(2f * widest.Radius)} mm, in one nearly shut {Mm(2f * narrow.Radius)} mm; its top never more than {Mm(CumSim.BeadTopMost)} mm over the opening's middle ({Mm(Over(widest.At, widest.High))})",
+            wider.Count == 1 && MathF.Abs(wider.Radius - 0.013f) < 0.0008f && MathF.Abs(widest.Radius - CumSim.BeadMost) < 0.0008f && MathF.Abs(narrow.Radius - CumSim.BeadLeast) < 0.0005f
+            && Over(widest.At, widest.High) <= CumSim.BeadTopMost + 1e-5f && Over(narrow.At, narrow.High) > 0.0015f && sim.Counts.Beads == 1);
+
+        Full(120, 2f);
+        var back = Beads();
+        Full(60 * 4, 0.3f);
+        var less = Beads();
+        t.Check($"cum bead: with less in it, it stands lower in the opening: its top {Mm(Over(less.At, less.High))} mm over the opening's middle at 0.3 loads, {Mm(Over(back.At, back.High))} mm at 2",
+            less.Count == 1 && less.High < back.High && Over(less.At, less.High) is > 0.0015f && Over(less.At, less.High) < Over(back.At, back.High) - 0.0008f && Beside(less.At) < 0.0005f);
+
+        // The opening moves (the body's skin with a pose): it is in the middle again at once.
+        var rest = her.Opening;
+        her.Opening = rest + new Vector3(0.004f, -0.003f, 0.002f);
+        Full(2, 2f);
+        var moved = Beads();
+        var movedBeside = Beside(moved.At);
+        her.Opening = rest;
+        Full(60, 2f);
+        t.Check($"cum bead: it goes with the opening as that moves 5 mm ({Mm(movedBeside)} mm beside its new middle two frames on, {moved.Count} of it, {Mm(Beside(Beads().At))} mm once it is back)",
+            moved is { Count: 1, Shown: true } && movedBeside < 0.0005f && sim.Counts.Beads == 1 && Beside(Beads().At) < 0.0005f);
+
+        // Something goes in, and out again.
+        her.Depth = 0.05f;
+        Full(30, 2f);
+        var entered = Beads().Count;
+        Full(60 * 3, 2f);
+        her.Depth = 0f;
+        Full(12, 2f);
+        var soon = Beads().Count;
+        Full(120, 2f);
+        var again = Beads();
+        t.Check($"cum bead: it is gone as something goes in ({entered} half a second on), not back the moment that is out ({soon}), and back soon after ({again.Count}, {sim.Counts.Beads} laid)",
+            entered == 0 && soon == 0 && again is { Count: 1, Shown: true } && sim.Counts.Beads == 2);
+
+        // No longer full: a plug shuts it, or it ran out. It shrinks where it is, also as the body moves meanwhile.
+        var (leastLeft, mostBeside) = (1, 0f);
+        for (var f = 0; f < (int)((CumSim.ShrinkFor + CumSim.BeadGoes) * 60f) - 6; f++)
+        {
+            her.Opening = rest + new Vector3(0.004f, -0.003f, 0.002f) * MathF.Sin(f * 0.05f);
+            scene.Step();
+            var going = Beads();
+            (leastLeft, mostBeside) = (Math.Min(leastLeft, going.Count), MathF.Max(mostBeside, Beside(going.At)));
+        }
+
+        her.Opening = rest;
+        scene.Step(36);
+        t.Check($"cum bead: once it is no longer full it shrinks in the middle of the opening ({leastLeft} of it, at the most {Mm(mostBeside)} mm beside), and then nothing is left ({Beads().Count} shown, {sim.Live} pieces)",
+            leastLeft == 1 && mostBeside < 0.0005f && Beads().Count == 0 && sim.Live == 0);
+
+        // Filled by a climax seen here, then counted full: it is there with the drips, and stays after they end.
+        her.Depth = 0.05f;
+        scene.Him.Tip = Middle();
+        for (var k = 0; k < Deform.Climax.Pulses; k++)
+        {
+            sim.Fill(Her, 0, Deform.Climax.PulseStrengths[k], Him);
+            Full(36, 1f);
+        }
+
+        her.Depth = 0f;
+        scene.Him.Tip = Middle() + way * 0.4f;
+        Full(60 * 20, 1f);
+        var dripping = (Beads().Count, sim.Counts.Drips);
+        Full(60 * 120, 1f);
+        t.Check($"cum bead: after a climax seen here it shows while it drips ({dripping.Count} fill, {dripping.Drips} drips in 20 s), and still two minutes on, when the drips are over ({Beads().Count})",
+            dripping is { Count: 1, Drips: >= 1 } && Beads().Count == 1);
+
+        // What he left may not be inside any more: its fill goes at once too, and is not left on the skin.
+        var beforeRule = Beads().Count;
+        sim.KeepTo(Her, Him, PairCum.Body);
+        var afterRule = Beads().Count;
+        Full(120, 1f);
+        var beforeOff = Beads().Count;
+        her.HasOpening = false;
+        scene.Step(2);
+        t.Check($"cum bead: it goes at once with what may not be inside ({beforeRule}, then {afterRule}), and with an opening that is switched off ({beforeOff}, then {Beads().Count})",
+            beforeRule == 1 && afterRule == 0 && beforeOff == 1 && Beads().Count == 0);
+
+        // Many full openings near: two places are left for a climax to fill.
+        using var crowd = Make();
+        for (var k = 0; k < CumSim.MostHoles; k++)
+            crowd.Sim.Brim(0x5000ul + (ulong)k, k % 2, 2f, 0);
+        crowd.Her.Depth = 0.05f;
+        crowd.Sim.Fill(Her, 0, 1f, Him);
+        crowd.Sim.Fill(Her, 1, 1f, Him);
+        t.Check($"cum bead: with many full openings near, a climax still fills ({crowd.Sim.FillOf(Her, 0) * 100f:F0} % and {crowd.Sim.FillOf(Her, 1) * 100f:F0} %)",
+            crowd.Sim.FillOf(Her, 0) > 0f && crowd.Sim.FillOf(Her, 1) > 0f);
     }
 
     private static void PullOutSnaps(T t)

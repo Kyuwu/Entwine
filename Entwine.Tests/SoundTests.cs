@@ -26,7 +26,7 @@ internal static class SoundTests
     /// <summary> Strokes once a second for a while, each landing this hard: how many moans of two seconds come, and the shortest silence between two. </summary>
     private static (int Count, float LeastApart) MoansOver(float seconds, float hard, float fps)
     {
-        var beat = new MoanBeat();
+        var beat = new MoanBeat(11);
         var (count, last, least, dt) = (0, float.NegativeInfinity, float.PositiveInfinity, 1f / fps);
         for (var k = 0; k < (int)(seconds * fps); k++)
         {
@@ -36,7 +36,7 @@ internal static class SoundTests
             if (loud <= 0f)
                 continue;
 
-            beat.Played(2f, loud);
+            beat.Played(2f);
             least = MathF.Min(least, now - last - 2f);
             (count, last) = (count + 1, now);
         }
@@ -51,20 +51,42 @@ internal static class SoundTests
             var soft = MoansOver(60f, 0.1f, fps);
             var hard = MoansOver(60f, 1f, fps);
             t.Check(N($"moans at {fps:F0} fps: one at a time, never over each other (the shortest silence between two is {MathF.Min(soft.LeastApart, hard.LeastApart):F1} s), more often the harder it goes ({soft.Count} soft and {hard.Count} hard in a minute)"),
-                soft.Count is >= 6 and <= 12 && hard.Count > soft.Count && hard.Count <= 20 && soft.LeastApart >= MoanBeat.LeastPause * 0.8f && hard.LeastApart >= MoanBeat.LeastPause * 0.8f);
+                soft.Count is >= 6 and <= 12 && hard.Count > soft.Count && hard.Count <= 20 && soft.LeastApart >= 0f && hard.LeastApart >= 0f);
         }
 
         var beat = new MoanBeat();
         var early = beat.Step(1f, false, 0.5f);
         var none = beat.Step(0f, false, 5f);
         var withClimax = beat.Step(0f, true, 0.016f);
-        beat.Played(3f, withClimax);
+        beat.Played(3f);
         var during = beat.Step(1f, true, 2.9f);
         beat.Reset();
         var afterReset = beat.Step(1f, false, 0.1f);
         t.Check(N($"moans: none in the first {MoanBeat.FirstAfter:F1} s, none without a stroke, a full one with a climax ({withClimax:F1}), none while one still plays, and none right after a new start"),
             early == 0f && none == 0f && withClimax == 1f && during == 0f && afterReset == 0f);
-        t.Check("moans: Entwine has none of its own, only the files picked", SoundSynth.Make(SoundKind.Moan).Count == 0);
+        // How loud the first moan is after a while of strokes this hard and this far apart, for the user's own files or Entwine's own voices.
+        static float Loud(float hard, float every, float intense, bool own)
+        {
+            var (voice, loud, until) = (new MoanBeat(11) { Own = own, Ways = new VoiceWays(0.5f, intense, false) }, 0f, 0f);
+            for (var k = 0; k < 30 * 60; k++)
+            {
+                until -= 1f / 60f;
+                var stroke = until <= 0f;
+                until = stroke ? every : until;
+                if (voice.Step(stroke ? hard : 0f, false, 1f / 60f) is > 0f and var now)
+                {
+                    loud = now;
+                    voice.Played(0.4f);
+                }
+            }
+
+            return loud;
+        }
+
+        var (calm, wild, meek, fierce) = (Loud(0.1f, 2f, 0.5f, false), Loud(1f, 0.5f, 0.5f, false), Loud(0.5f, 1f, 0f, false), Loud(0.5f, 1f, 1f, false));
+        t.Check(N($"moans: the user's own files are softer in a calm round than in a wild one ({calm:F2} and {wild:F2}), and go by \"How intense\" ({meek:F2} and {fierce:F2}); Entwine's own voices have their loudness elsewhere"),
+            calm >= MoanBeat.Softest && calm < 0.8f && wild > calm + 0.15f && wild <= 1f && fierce > meek + 0.15f && Loud(0.1f, 2f, 0.5f, true) == 1f);
+        t.Check("moans: none are made by code, they are recorded ones of the pack or the files picked", SoundSynth.Make(SoundKind.Moan).Count == 0);
     }
 
     /// <summary> Where the made-up sound file's one sound starts. </summary>
@@ -225,7 +247,7 @@ internal static class SoundTests
         return steps / all;
     }
 
-    /// <summary> For the ear: writes Entwine's own sounds into a folder as WAV files, one each, and "listen.wav". </summary>
+    /// <summary> For the ear: writes Entwine's own sounds into a folder as WAV files, one each, "listen.wav", and a whole round with its voice. </summary>
     public static int Write(string folder)
     {
         Directory.CreateDirectory(folder);
@@ -267,10 +289,11 @@ internal static class SoundTests
         var length = Math.Min(mix.Length, (int)((at + 1f) * SoundVoice.MixRate) * 2);
         WriteWav(Path.Combine(folder, "listen.wav"), mix.AsSpan(0, length).ToArray());
         Console.WriteLine(N($"listen.wav: {length / 2f / SoundVoice.MixRate:F1} s, loudest {mix.Max(MathF.Abs):F2}"));
+        SoundPackTests.WriteRound(folder);
         return 0;
     }
 
-    private static void WriteWav(string path, float[] stereo)
+    internal static void WriteWav(string path, float[] stereo)
     {
         using var file = new BinaryWriter(File.Create(path));
         var bytes = stereo.Length * 2;

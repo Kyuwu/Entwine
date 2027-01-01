@@ -760,9 +760,3011 @@
      "by": "SquishSuccubus"
     }
    ]
+  },
+  {
+   "id": "voice.bright.soft",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.bright.soft.01.ogg",
+     "seconds": 0.66,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.02.ogg",
+     "seconds": 0.63,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.03.ogg",
+     "seconds": 0.68,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.04.ogg",
+     "seconds": 0.65,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.05.ogg",
+     "seconds": 0.65,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.06.ogg",
+     "seconds": 0.69,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.07.ogg",
+     "seconds": 0.53,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.08.ogg",
+     "seconds": 0.78,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.09.ogg",
+     "seconds": 0.645,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.10.ogg",
+     "seconds": 0.83,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.11.ogg",
+     "seconds": 0.46,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.12.ogg",
+     "seconds": 0.585,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.13.ogg",
+     "seconds": 0.27,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.14.ogg",
+     "seconds": 0.495,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.15.ogg",
+     "seconds": 0.66,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.16.ogg",
+     "seconds": 0.6,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.17.ogg",
+     "seconds": 1.65,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.soft.18.ogg",
+     "seconds": 0.694,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.bright.full",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.bright.full.01.ogg",
+     "seconds": 0.52,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.02.ogg",
+     "seconds": 0.3,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.03.ogg",
+     "seconds": 0.5,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.04.ogg",
+     "seconds": 0.47,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.05.ogg",
+     "seconds": 0.5,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.06.ogg",
+     "seconds": 0.71,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.07.ogg",
+     "seconds": 0.29,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.08.ogg",
+     "seconds": 0.505,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.09.ogg",
+     "seconds": 0.535,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.10.ogg",
+     "seconds": 0.445,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.11.ogg",
+     "seconds": 0.445,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.12.ogg",
+     "seconds": 0.325,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.13.ogg",
+     "seconds": 0.365,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.14.ogg",
+     "seconds": 0.39,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.15.ogg",
+     "seconds": 0.385,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.16.ogg",
+     "seconds": 0.485,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.17.ogg",
+     "seconds": 0.265,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.18.ogg",
+     "seconds": 0.495,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.19.ogg",
+     "seconds": 0.44,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.20.ogg",
+     "seconds": 0.67,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.21.ogg",
+     "seconds": 0.475,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.22.ogg",
+     "seconds": 0.39,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.full.23.ogg",
+     "seconds": 0.395,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.bright.high",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.bright.high.01.ogg",
+     "seconds": 0.685,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.02.ogg",
+     "seconds": 0.71,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.03.ogg",
+     "seconds": 0.68,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.04.ogg",
+     "seconds": 0.5,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.05.ogg",
+     "seconds": 0.61,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.06.ogg",
+     "seconds": 0.525,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.07.ogg",
+     "seconds": 0.49,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.08.ogg",
+     "seconds": 0.55,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.09.ogg",
+     "seconds": 0.555,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.10.ogg",
+     "seconds": 0.54,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.11.ogg",
+     "seconds": 0.515,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.12.ogg",
+     "seconds": 0.515,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.13.ogg",
+     "seconds": 0.5,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.14.ogg",
+     "seconds": 0.52,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.15.ogg",
+     "seconds": 0.515,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.16.ogg",
+     "seconds": 0.51,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.17.ogg",
+     "seconds": 0.475,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.18.ogg",
+     "seconds": 0.49,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.19.ogg",
+     "seconds": 0.49,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.20.ogg",
+     "seconds": 0.49,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.21.ogg",
+     "seconds": 0.695,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.22.ogg",
+     "seconds": 0.585,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.23.ogg",
+     "seconds": 0.48,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.high.24.ogg",
+     "seconds": 0.69,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.bright.peak",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.bright.peak.01.ogg",
+     "seconds": 0.66,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.peak.02.ogg",
+     "seconds": 0.96,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.peak.03.ogg",
+     "seconds": 0.375,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.peak.04.ogg",
+     "seconds": 0.47,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.peak.05.ogg",
+     "seconds": 0.875,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.peak.06.ogg",
+     "seconds": 0.95,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.peak.07.ogg",
+     "seconds": 0.7,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.peak.08.ogg",
+     "seconds": 0.44,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.bright.mouth",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.bright.mouth.01.ogg",
+     "seconds": 0.62,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.mouth.02.ogg",
+     "seconds": 0.34,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.mouth.03.ogg",
+     "seconds": 0.275,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.mouth.04.ogg",
+     "seconds": 0.645,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.mouth.05.ogg",
+     "seconds": 0.62,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.mouth.06.ogg",
+     "seconds": 0.62,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.mouth.07.ogg",
+     "seconds": 0.37,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.mouth.08.ogg",
+     "seconds": 0.515,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.mouth.09.ogg",
+     "seconds": 0.81,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.mouth.10.ogg",
+     "seconds": 0.56,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.mouth.11.ogg",
+     "seconds": 0.515,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.mouth.12.ogg",
+     "seconds": 0.465,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.bright.after",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.bright.after.01.ogg",
+     "seconds": 0.97,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.after.02.ogg",
+     "seconds": 0.53,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.after.03.ogg",
+     "seconds": 0.65,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.after.04.ogg",
+     "seconds": 0.58,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.after.05.ogg",
+     "seconds": 0.72,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.after.06.ogg",
+     "seconds": 0.54,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.after.07.ogg",
+     "seconds": 0.8,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bright.after.08.ogg",
+     "seconds": 1.26,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.bold.soft",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.bold.soft.01.ogg",
+     "seconds": 0.64,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.02.ogg",
+     "seconds": 0.68,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.03.ogg",
+     "seconds": 0.63,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.04.ogg",
+     "seconds": 0.59,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.05.ogg",
+     "seconds": 0.64,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.06.ogg",
+     "seconds": 0.66,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.07.ogg",
+     "seconds": 0.69,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.08.ogg",
+     "seconds": 0.62,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.09.ogg",
+     "seconds": 0.61,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.10.ogg",
+     "seconds": 0.745,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.11.ogg",
+     "seconds": 0.29,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.12.ogg",
+     "seconds": 0.51,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.13.ogg",
+     "seconds": 0.51,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.14.ogg",
+     "seconds": 0.515,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.15.ogg",
+     "seconds": 0.705,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.16.ogg",
+     "seconds": 0.52,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.17.ogg",
+     "seconds": 0.51,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.soft.18.ogg",
+     "seconds": 0.305,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.bold.full",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.bold.full.01.ogg",
+     "seconds": 0.63,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.02.ogg",
+     "seconds": 0.59,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.03.ogg",
+     "seconds": 0.7,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.04.ogg",
+     "seconds": 0.78,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.05.ogg",
+     "seconds": 1.09,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.06.ogg",
+     "seconds": 0.76,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.07.ogg",
+     "seconds": 0.7,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.08.ogg",
+     "seconds": 0.68,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.09.ogg",
+     "seconds": 0.74,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.10.ogg",
+     "seconds": 0.72,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.11.ogg",
+     "seconds": 0.82,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.12.ogg",
+     "seconds": 0.83,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.13.ogg",
+     "seconds": 0.64,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.14.ogg",
+     "seconds": 1.21,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.15.ogg",
+     "seconds": 0.43,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.16.ogg",
+     "seconds": 0.81,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.17.ogg",
+     "seconds": 1.01,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.18.ogg",
+     "seconds": 0.75,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.19.ogg",
+     "seconds": 0.53,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.20.ogg",
+     "seconds": 0.54,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.21.ogg",
+     "seconds": 0.47,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.22.ogg",
+     "seconds": 0.49,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.23.ogg",
+     "seconds": 0.5,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.full.24.ogg",
+     "seconds": 0.265,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.bold.high",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.bold.high.01.ogg",
+     "seconds": 0.6,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.02.ogg",
+     "seconds": 0.65,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.03.ogg",
+     "seconds": 0.59,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.04.ogg",
+     "seconds": 0.47,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.05.ogg",
+     "seconds": 0.45,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.06.ogg",
+     "seconds": 0.415,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.07.ogg",
+     "seconds": 0.41,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.08.ogg",
+     "seconds": 0.28,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.09.ogg",
+     "seconds": 0.43,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.10.ogg",
+     "seconds": 0.41,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.11.ogg",
+     "seconds": 0.555,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.12.ogg",
+     "seconds": 0.42,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.13.ogg",
+     "seconds": 0.385,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.14.ogg",
+     "seconds": 0.42,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.15.ogg",
+     "seconds": 0.41,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.16.ogg",
+     "seconds": 0.4,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.17.ogg",
+     "seconds": 0.425,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.18.ogg",
+     "seconds": 0.43,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.19.ogg",
+     "seconds": 0.465,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.20.ogg",
+     "seconds": 0.41,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.21.ogg",
+     "seconds": 0.385,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.22.ogg",
+     "seconds": 0.38,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.23.ogg",
+     "seconds": 0.365,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.high.24.ogg",
+     "seconds": 0.553,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.bold.peak",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.bold.peak.01.ogg",
+     "seconds": 0.32,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.peak.02.ogg",
+     "seconds": 0.475,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.peak.03.ogg",
+     "seconds": 0.46,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.peak.04.ogg",
+     "seconds": 0.485,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.peak.05.ogg",
+     "seconds": 0.505,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.peak.06.ogg",
+     "seconds": 0.425,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.peak.07.ogg",
+     "seconds": 0.46,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.peak.08.ogg",
+     "seconds": 0.88,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.bold.mouth",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.bold.mouth.01.ogg",
+     "seconds": 0.685,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.mouth.02.ogg",
+     "seconds": 0.915,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.mouth.03.ogg",
+     "seconds": 0.97,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.mouth.04.ogg",
+     "seconds": 0.58,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.mouth.05.ogg",
+     "seconds": 1.49,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.mouth.06.ogg",
+     "seconds": 0.92,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.mouth.07.ogg",
+     "seconds": 1.27,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.mouth.08.ogg",
+     "seconds": 0.97,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.mouth.09.ogg",
+     "seconds": 1.33,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.mouth.10.ogg",
+     "seconds": 0.89,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.bold.after",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.bold.after.01.ogg",
+     "seconds": 0.805,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.after.02.ogg",
+     "seconds": 0.97,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.after.03.ogg",
+     "seconds": 0.73,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.after.04.ogg",
+     "seconds": 1.04,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.after.05.ogg",
+     "seconds": 0.77,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.after.06.ogg",
+     "seconds": 1.02,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.after.07.ogg",
+     "seconds": 0.73,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.bold.after.08.ogg",
+     "seconds": 0.92,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.husky.soft",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.husky.soft.01.ogg",
+     "seconds": 0.81,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.02.ogg",
+     "seconds": 0.77,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.03.ogg",
+     "seconds": 0.9,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.04.ogg",
+     "seconds": 0.64,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.05.ogg",
+     "seconds": 0.46,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.06.ogg",
+     "seconds": 0.465,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.07.ogg",
+     "seconds": 0.675,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.08.ogg",
+     "seconds": 0.91,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.09.ogg",
+     "seconds": 0.67,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.10.ogg",
+     "seconds": 0.68,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.11.ogg",
+     "seconds": 0.68,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.12.ogg",
+     "seconds": 0.71,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.13.ogg",
+     "seconds": 0.62,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.14.ogg",
+     "seconds": 0.71,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.15.ogg",
+     "seconds": 0.525,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.16.ogg",
+     "seconds": 0.885,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.17.ogg",
+     "seconds": 0.77,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.soft.18.ogg",
+     "seconds": 0.64,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.husky.full",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.husky.full.01.ogg",
+     "seconds": 0.51,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.02.ogg",
+     "seconds": 0.63,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.03.ogg",
+     "seconds": 0.51,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.04.ogg",
+     "seconds": 0.4,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.05.ogg",
+     "seconds": 0.49,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.06.ogg",
+     "seconds": 0.42,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.07.ogg",
+     "seconds": 0.455,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.08.ogg",
+     "seconds": 0.555,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.09.ogg",
+     "seconds": 0.93,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.10.ogg",
+     "seconds": 0.51,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.11.ogg",
+     "seconds": 0.48,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.12.ogg",
+     "seconds": 0.9,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.13.ogg",
+     "seconds": 0.92,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.14.ogg",
+     "seconds": 0.46,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.15.ogg",
+     "seconds": 0.38,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.16.ogg",
+     "seconds": 0.49,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.17.ogg",
+     "seconds": 0.47,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.18.ogg",
+     "seconds": 0.59,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.19.ogg",
+     "seconds": 0.55,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.20.ogg",
+     "seconds": 0.39,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.21.ogg",
+     "seconds": 0.47,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.22.ogg",
+     "seconds": 0.61,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.23.ogg",
+     "seconds": 0.51,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.full.24.ogg",
+     "seconds": 0.5,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.husky.high",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.husky.high.01.ogg",
+     "seconds": 0.485,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.02.ogg",
+     "seconds": 0.44,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.03.ogg",
+     "seconds": 0.54,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.04.ogg",
+     "seconds": 0.5,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.05.ogg",
+     "seconds": 0.41,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.06.ogg",
+     "seconds": 0.52,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.07.ogg",
+     "seconds": 0.67,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.08.ogg",
+     "seconds": 0.5,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.09.ogg",
+     "seconds": 0.32,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.10.ogg",
+     "seconds": 0.57,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.11.ogg",
+     "seconds": 0.46,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.12.ogg",
+     "seconds": 0.61,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.13.ogg",
+     "seconds": 0.51,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.14.ogg",
+     "seconds": 0.54,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.15.ogg",
+     "seconds": 0.37,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.16.ogg",
+     "seconds": 0.58,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.17.ogg",
+     "seconds": 0.45,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.18.ogg",
+     "seconds": 0.39,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.19.ogg",
+     "seconds": 0.47,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.high.20.ogg",
+     "seconds": 0.51,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.husky.peak",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.husky.peak.01.ogg",
+     "seconds": 0.92,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.peak.02.ogg",
+     "seconds": 0.47,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.peak.03.ogg",
+     "seconds": 0.47,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.peak.04.ogg",
+     "seconds": 0.49,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.peak.05.ogg",
+     "seconds": 0.32,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.peak.06.ogg",
+     "seconds": 0.44,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.peak.07.ogg",
+     "seconds": 0.43,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.peak.08.ogg",
+     "seconds": 0.485,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.husky.mouth",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.husky.mouth.01.ogg",
+     "seconds": 0.705,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.mouth.02.ogg",
+     "seconds": 0.605,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.mouth.03.ogg",
+     "seconds": 0.71,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.mouth.04.ogg",
+     "seconds": 0.57,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.mouth.05.ogg",
+     "seconds": 0.7,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.mouth.06.ogg",
+     "seconds": 0.59,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.mouth.07.ogg",
+     "seconds": 0.68,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.mouth.08.ogg",
+     "seconds": 0.64,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.mouth.09.ogg",
+     "seconds": 1.13,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.mouth.10.ogg",
+     "seconds": 0.63,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.mouth.11.ogg",
+     "seconds": 0.63,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.mouth.12.ogg",
+     "seconds": 0.655,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.husky.after",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.husky.after.01.ogg",
+     "seconds": 0.48,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.after.02.ogg",
+     "seconds": 0.335,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.after.03.ogg",
+     "seconds": 1.045,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.after.04.ogg",
+     "seconds": 0.95,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.after.05.ogg",
+     "seconds": 0.92,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.after.06.ogg",
+     "seconds": 1.04,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.after.07.ogg",
+     "seconds": 1.11,
+     "by": "LecheryAmoreVA"
+    },
+    {
+     "file": "voice.husky.after.08.ogg",
+     "seconds": 1.14,
+     "by": "LecheryAmoreVA"
+    }
+   ]
+  },
+  {
+   "id": "voice.rough.soft",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.rough.soft.01.ogg",
+     "seconds": 0.57,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.02.ogg",
+     "seconds": 0.85,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.03.ogg",
+     "seconds": 1.54,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.04.ogg",
+     "seconds": 1.46,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.05.ogg",
+     "seconds": 1.57,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.06.ogg",
+     "seconds": 1.58,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.07.ogg",
+     "seconds": 0.76,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.08.ogg",
+     "seconds": 0.61,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.09.ogg",
+     "seconds": 0.6,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.10.ogg",
+     "seconds": 0.77,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.11.ogg",
+     "seconds": 0.72,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.12.ogg",
+     "seconds": 0.84,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.13.ogg",
+     "seconds": 1.4,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.14.ogg",
+     "seconds": 0.895,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.15.ogg",
+     "seconds": 0.765,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.16.ogg",
+     "seconds": 1.57,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.17.ogg",
+     "seconds": 1.5,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.soft.18.ogg",
+     "seconds": 0.37,
+     "by": "Audio Elk"
+    }
+   ]
+  },
+  {
+   "id": "voice.rough.full",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.rough.full.01.ogg",
+     "seconds": 0.8,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.02.ogg",
+     "seconds": 0.71,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.03.ogg",
+     "seconds": 0.83,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.04.ogg",
+     "seconds": 0.91,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.05.ogg",
+     "seconds": 0.88,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.06.ogg",
+     "seconds": 0.86,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.07.ogg",
+     "seconds": 0.82,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.08.ogg",
+     "seconds": 0.93,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.09.ogg",
+     "seconds": 0.94,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.10.ogg",
+     "seconds": 0.91,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.11.ogg",
+     "seconds": 0.9,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.12.ogg",
+     "seconds": 0.78,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.13.ogg",
+     "seconds": 0.92,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.14.ogg",
+     "seconds": 0.9,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.15.ogg",
+     "seconds": 0.87,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.16.ogg",
+     "seconds": 0.92,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.17.ogg",
+     "seconds": 0.96,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.18.ogg",
+     "seconds": 0.89,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.19.ogg",
+     "seconds": 1.02,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.20.ogg",
+     "seconds": 0.85,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.21.ogg",
+     "seconds": 0.98,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.22.ogg",
+     "seconds": 1.06,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.23.ogg",
+     "seconds": 0.89,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.full.24.ogg",
+     "seconds": 0.95,
+     "by": "Audio Elk"
+    }
+   ]
+  },
+  {
+   "id": "voice.rough.high",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.rough.high.01.ogg",
+     "seconds": 0.87,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.02.ogg",
+     "seconds": 0.76,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.03.ogg",
+     "seconds": 0.79,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.04.ogg",
+     "seconds": 0.99,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.05.ogg",
+     "seconds": 0.78,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.06.ogg",
+     "seconds": 0.84,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.07.ogg",
+     "seconds": 0.83,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.08.ogg",
+     "seconds": 0.82,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.09.ogg",
+     "seconds": 0.77,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.10.ogg",
+     "seconds": 0.91,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.11.ogg",
+     "seconds": 0.79,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.12.ogg",
+     "seconds": 0.87,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.13.ogg",
+     "seconds": 0.85,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.14.ogg",
+     "seconds": 0.8,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.15.ogg",
+     "seconds": 0.8,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.16.ogg",
+     "seconds": 0.89,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.17.ogg",
+     "seconds": 0.83,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.18.ogg",
+     "seconds": 0.8,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.19.ogg",
+     "seconds": 0.83,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.20.ogg",
+     "seconds": 0.83,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.21.ogg",
+     "seconds": 0.85,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.22.ogg",
+     "seconds": 0.91,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.23.ogg",
+     "seconds": 0.91,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.high.24.ogg",
+     "seconds": 0.92,
+     "by": "Audio Elk"
+    }
+   ]
+  },
+  {
+   "id": "voice.rough.peak",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.rough.peak.01.ogg",
+     "seconds": 1.56,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.peak.02.ogg",
+     "seconds": 1.5,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.peak.03.ogg",
+     "seconds": 1.16,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.peak.04.ogg",
+     "seconds": 1.41,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.peak.05.ogg",
+     "seconds": 0.81,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.peak.06.ogg",
+     "seconds": 0.62,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.peak.07.ogg",
+     "seconds": 0.66,
+     "by": "Audio Elk"
+    }
+   ]
+  },
+  {
+   "id": "voice.rough.mouth",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.rough.mouth.01.ogg",
+     "seconds": 0.79,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.mouth.02.ogg",
+     "seconds": 0.89,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.mouth.03.ogg",
+     "seconds": 0.83,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.mouth.04.ogg",
+     "seconds": 0.78,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.mouth.05.ogg",
+     "seconds": 0.78,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.mouth.06.ogg",
+     "seconds": 0.97,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.mouth.07.ogg",
+     "seconds": 0.97,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.mouth.08.ogg",
+     "seconds": 0.8,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.mouth.09.ogg",
+     "seconds": 0.88,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.mouth.10.ogg",
+     "seconds": 0.79,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.mouth.11.ogg",
+     "seconds": 0.79,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.mouth.12.ogg",
+     "seconds": 0.83,
+     "by": "Audio Elk"
+    }
+   ]
+  },
+  {
+   "id": "voice.rough.after",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.rough.after.01.ogg",
+     "seconds": 0.86,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.after.02.ogg",
+     "seconds": 1.18,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.after.03.ogg",
+     "seconds": 0.435,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.after.04.ogg",
+     "seconds": 0.715,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.after.05.ogg",
+     "seconds": 1.06,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.after.06.ogg",
+     "seconds": 1.12,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.rough.after.07.ogg",
+     "seconds": 1.31,
+     "by": "Audio Elk"
+    }
+   ]
+  },
+  {
+   "id": "voice.gentle.soft",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.gentle.soft.01.ogg",
+     "seconds": 0.66,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.02.ogg",
+     "seconds": 0.6,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.03.ogg",
+     "seconds": 0.56,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.04.ogg",
+     "seconds": 0.58,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.05.ogg",
+     "seconds": 0.84,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.06.ogg",
+     "seconds": 0.65,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.07.ogg",
+     "seconds": 0.78,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.08.ogg",
+     "seconds": 0.77,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.09.ogg",
+     "seconds": 0.6,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.10.ogg",
+     "seconds": 0.975,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.11.ogg",
+     "seconds": 0.8,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.12.ogg",
+     "seconds": 0.5,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.13.ogg",
+     "seconds": 0.65,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.14.ogg",
+     "seconds": 0.84,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.15.ogg",
+     "seconds": 0.96,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.16.ogg",
+     "seconds": 0.61,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.17.ogg",
+     "seconds": 1.26,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.soft.18.ogg",
+     "seconds": 1.42,
+     "by": "Audio Elk"
+    }
+   ]
+  },
+  {
+   "id": "voice.gentle.full",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.gentle.full.01.ogg",
+     "seconds": 0.98,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.02.ogg",
+     "seconds": 0.47,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.03.ogg",
+     "seconds": 0.56,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.04.ogg",
+     "seconds": 0.77,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.05.ogg",
+     "seconds": 0.59,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.06.ogg",
+     "seconds": 0.91,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.07.ogg",
+     "seconds": 0.55,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.08.ogg",
+     "seconds": 0.61,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.09.ogg",
+     "seconds": 0.8,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.10.ogg",
+     "seconds": 0.78,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.11.ogg",
+     "seconds": 0.77,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.12.ogg",
+     "seconds": 0.55,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.13.ogg",
+     "seconds": 0.79,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.14.ogg",
+     "seconds": 0.69,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.15.ogg",
+     "seconds": 0.69,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.16.ogg",
+     "seconds": 0.65,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.17.ogg",
+     "seconds": 0.6,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.18.ogg",
+     "seconds": 0.71,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.19.ogg",
+     "seconds": 0.63,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.20.ogg",
+     "seconds": 0.74,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.21.ogg",
+     "seconds": 0.67,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.22.ogg",
+     "seconds": 0.67,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.23.ogg",
+     "seconds": 0.68,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.full.24.ogg",
+     "seconds": 0.63,
+     "by": "Audio Elk"
+    }
+   ]
+  },
+  {
+   "id": "voice.gentle.high",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.gentle.high.01.ogg",
+     "seconds": 1.02,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.02.ogg",
+     "seconds": 0.91,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.03.ogg",
+     "seconds": 0.94,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.04.ogg",
+     "seconds": 1.05,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.05.ogg",
+     "seconds": 0.93,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.06.ogg",
+     "seconds": 0.89,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.07.ogg",
+     "seconds": 0.88,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.08.ogg",
+     "seconds": 0.88,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.09.ogg",
+     "seconds": 0.97,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.10.ogg",
+     "seconds": 0.98,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.11.ogg",
+     "seconds": 1.11,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.12.ogg",
+     "seconds": 0.85,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.13.ogg",
+     "seconds": 0.93,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.14.ogg",
+     "seconds": 0.85,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.15.ogg",
+     "seconds": 0.92,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.16.ogg",
+     "seconds": 1.08,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.17.ogg",
+     "seconds": 0.89,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.18.ogg",
+     "seconds": 0.9,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.19.ogg",
+     "seconds": 1.01,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.20.ogg",
+     "seconds": 1.01,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.21.ogg",
+     "seconds": 1.13,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.22.ogg",
+     "seconds": 0.98,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.23.ogg",
+     "seconds": 0.86,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.high.24.ogg",
+     "seconds": 0.97,
+     "by": "Audio Elk"
+    }
+   ]
+  },
+  {
+   "id": "voice.gentle.peak",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.gentle.peak.01.ogg",
+     "seconds": 0.55,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.peak.02.ogg",
+     "seconds": 0.77,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.peak.03.ogg",
+     "seconds": 1.8,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.peak.04.ogg",
+     "seconds": 1.24,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.peak.05.ogg",
+     "seconds": 1.28,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.peak.06.ogg",
+     "seconds": 0.57,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.peak.07.ogg",
+     "seconds": 0.95,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.peak.08.ogg",
+     "seconds": 0.765,
+     "by": "Audio Elk"
+    }
+   ]
+  },
+  {
+   "id": "voice.gentle.mouth",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.gentle.mouth.01.ogg",
+     "seconds": 0.34,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.mouth.02.ogg",
+     "seconds": 0.71,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.mouth.03.ogg",
+     "seconds": 0.52,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.mouth.04.ogg",
+     "seconds": 0.54,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.mouth.05.ogg",
+     "seconds": 0.63,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.mouth.06.ogg",
+     "seconds": 0.61,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.mouth.07.ogg",
+     "seconds": 0.77,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.mouth.08.ogg",
+     "seconds": 0.77,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.mouth.09.ogg",
+     "seconds": 0.89,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.mouth.10.ogg",
+     "seconds": 0.9,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.mouth.11.ogg",
+     "seconds": 0.86,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.mouth.12.ogg",
+     "seconds": 0.615,
+     "by": "Audio Elk"
+    }
+   ]
+  },
+  {
+   "id": "voice.gentle.after",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.gentle.after.01.ogg",
+     "seconds": 1.01,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.after.02.ogg",
+     "seconds": 0.74,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.after.03.ogg",
+     "seconds": 1.02,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.after.04.ogg",
+     "seconds": 1.12,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.after.05.ogg",
+     "seconds": 1.13,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.after.06.ogg",
+     "seconds": 1.16,
+     "by": "Audio Elk"
+    },
+    {
+     "file": "voice.gentle.after.07.ogg",
+     "seconds": 1.2,
+     "by": "Audio Elk"
+    }
+   ]
+  },
+  {
+   "id": "voice.warm.soft",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.warm.soft.01.ogg",
+     "seconds": 0.55,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.02.ogg",
+     "seconds": 0.505,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.03.ogg",
+     "seconds": 1.07,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.04.ogg",
+     "seconds": 1.07,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.05.ogg",
+     "seconds": 1.0,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.06.ogg",
+     "seconds": 0.47,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.07.ogg",
+     "seconds": 0.99,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.08.ogg",
+     "seconds": 0.8,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.09.ogg",
+     "seconds": 0.64,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.10.ogg",
+     "seconds": 0.575,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.11.ogg",
+     "seconds": 0.41,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.12.ogg",
+     "seconds": 0.485,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.13.ogg",
+     "seconds": 0.395,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.14.ogg",
+     "seconds": 0.78,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.15.ogg",
+     "seconds": 1.13,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.16.ogg",
+     "seconds": 0.31,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.17.ogg",
+     "seconds": 0.38,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.soft.18.ogg",
+     "seconds": 0.46,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    }
+   ]
+  },
+  {
+   "id": "voice.warm.full",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.warm.full.01.ogg",
+     "seconds": 0.575,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.02.ogg",
+     "seconds": 0.485,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.03.ogg",
+     "seconds": 0.59,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.04.ogg",
+     "seconds": 0.5,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.05.ogg",
+     "seconds": 0.7,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.06.ogg",
+     "seconds": 0.64,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.07.ogg",
+     "seconds": 0.64,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.08.ogg",
+     "seconds": 1.02,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.09.ogg",
+     "seconds": 0.65,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.10.ogg",
+     "seconds": 0.5,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.11.ogg",
+     "seconds": 0.43,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.12.ogg",
+     "seconds": 0.73,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.13.ogg",
+     "seconds": 0.34,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.14.ogg",
+     "seconds": 0.77,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.15.ogg",
+     "seconds": 0.43,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.16.ogg",
+     "seconds": 0.54,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.17.ogg",
+     "seconds": 0.65,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.18.ogg",
+     "seconds": 0.64,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.19.ogg",
+     "seconds": 0.69,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.20.ogg",
+     "seconds": 0.58,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.21.ogg",
+     "seconds": 0.57,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.22.ogg",
+     "seconds": 0.31,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.23.ogg",
+     "seconds": 0.9,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.full.24.ogg",
+     "seconds": 0.53,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    }
+   ]
+  },
+  {
+   "id": "voice.warm.high",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.warm.high.01.ogg",
+     "seconds": 0.4,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.02.ogg",
+     "seconds": 0.265,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.03.ogg",
+     "seconds": 0.305,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.04.ogg",
+     "seconds": 0.26,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.05.ogg",
+     "seconds": 0.32,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.06.ogg",
+     "seconds": 0.51,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.07.ogg",
+     "seconds": 0.64,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.08.ogg",
+     "seconds": 0.41,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.09.ogg",
+     "seconds": 0.3,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.10.ogg",
+     "seconds": 0.3,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.11.ogg",
+     "seconds": 0.27,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.12.ogg",
+     "seconds": 0.3,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.13.ogg",
+     "seconds": 0.365,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.14.ogg",
+     "seconds": 0.56,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.15.ogg",
+     "seconds": 1.03,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.16.ogg",
+     "seconds": 0.36,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.17.ogg",
+     "seconds": 0.39,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.18.ogg",
+     "seconds": 0.335,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.19.ogg",
+     "seconds": 0.325,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.20.ogg",
+     "seconds": 0.39,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.21.ogg",
+     "seconds": 0.46,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.22.ogg",
+     "seconds": 0.6,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.23.ogg",
+     "seconds": 0.32,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.high.24.ogg",
+     "seconds": 0.3,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    }
+   ]
+  },
+  {
+   "id": "voice.warm.peak",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.warm.peak.01.ogg",
+     "seconds": 0.41,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.peak.02.ogg",
+     "seconds": 0.485,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.peak.03.ogg",
+     "seconds": 0.46,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.peak.04.ogg",
+     "seconds": 0.455,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.peak.05.ogg",
+     "seconds": 0.53,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.peak.06.ogg",
+     "seconds": 0.465,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.peak.07.ogg",
+     "seconds": 0.33,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.peak.08.ogg",
+     "seconds": 0.43,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    }
+   ]
+  },
+  {
+   "id": "voice.warm.mouth",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.warm.mouth.01.ogg",
+     "seconds": 1.35,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.mouth.02.ogg",
+     "seconds": 0.8,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.mouth.03.ogg",
+     "seconds": 1.0,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.mouth.04.ogg",
+     "seconds": 0.65,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.mouth.05.ogg",
+     "seconds": 0.8,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.mouth.06.ogg",
+     "seconds": 0.75,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.mouth.07.ogg",
+     "seconds": 0.545,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.mouth.08.ogg",
+     "seconds": 0.445,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.mouth.09.ogg",
+     "seconds": 1.12,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.mouth.10.ogg",
+     "seconds": 0.64,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.mouth.11.ogg",
+     "seconds": 0.46,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.mouth.12.ogg",
+     "seconds": 0.49,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    }
+   ]
+  },
+  {
+   "id": "voice.warm.after",
+   "group": "Moan",
+   "clips": [
+    {
+     "file": "voice.warm.after.01.ogg",
+     "seconds": 0.51,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.after.02.ogg",
+     "seconds": 0.62,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.after.03.ogg",
+     "seconds": 0.71,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.after.04.ogg",
+     "seconds": 0.68,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.after.05.ogg",
+     "seconds": 1.23,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.after.06.ogg",
+     "seconds": 1.03,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.after.07.ogg",
+     "seconds": 0.54,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    },
+    {
+     "file": "voice.warm.after.08.ogg",
+     "seconds": 1.07,
+     "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09"
+    }
+   ]
   }
  ],
  "credits": [
+  {
+   "name": "Audio Elk",
+   "link": "https://audioelk.itch.io",
+   "terms": "CC BY-SA 4.0: free with credit, changes named (cut and evened out), these files and what is made of them under the same licence.",
+   "groups": [
+    "Moan"
+   ]
+  },
+  {
+   "name": "LecheryAmoreVA",
+   "link": "https://x.com/LecheryAmoreVA",
+   "terms": "Free to use and change, also commercially, with credit to LecheryAmoreVA.",
+   "groups": [
+    "Moan"
+   ]
+  },
   {
    "name": "sengjinn",
    "link": "",
@@ -790,6 +3792,14 @@
    "groups": [
     "Climax",
     "Thrust"
+   ]
+  },
+  {
+   "name": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09",
+   "link": "https://www.dlsite.com/maniax/work/=/product_id/RJ166822.html",
+   "terms": "Bought. Free for any use, also in games, free works and works for adults; the collection itself may not be passed on or sold. Only files without words.",
+   "groups": [
+    "Moan"
    ]
   }
  ]

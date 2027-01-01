@@ -27,6 +27,10 @@ internal sealed record AnimAsk(AnimPicture Picture, AnimPerson Who, int Mine, bo
 /// <summary> Two others who play one together, as the user sees it. </summary>
 internal readonly record struct AnimCouple(string One, string Other, string Title);
 
+/// <summary> One that goes on besides the one that is shown: who has the first place in it, empty for the user, and who is with them, empty for nobody. "Gives": the first one has the giver's part.
+/// "Waits": it did not begin yet, as one of them is still to come or to say yes. </summary>
+internal readonly record struct AnimBeside(string One, string Other, string Title, bool Gives, bool Waits = false);
+
 /// <summary> Why one ended, for the user. The log has words of its own (<see cref="AnimEnds"/>). </summary>
 internal static class AnimWhy
 {
@@ -51,7 +55,7 @@ internal static class AnimWhy
         "the one cannot be drawn so far from where they are" => "too far apart",
         "an error" => "an error, see the log",
         AnimEnds.TheyMoved => $"{first} moved",
-        "the other one was sent away" => $"{first} was sent home",
+        "the other one was sent away" => ActorRules.IsBrios(first) ? $"{first} is gone" : $"{first} was sent home",
         "the other one is not drawn" => $"{first} is gone",
         _ when why.StartsWith("you began an emote", System.StringComparison.Ordinal) => "you began an emote",
         _ when why.StartsWith("you are ", System.StringComparison.Ordinal) => why,

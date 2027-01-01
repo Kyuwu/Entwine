@@ -155,6 +155,16 @@ internal sealed class OrbiterGroup : IDisposable
         return which;
     }
 
+    /// <summary> Sends all of them away. </summary>
+    public void Dismiss()
+    {
+        foreach (var one in all)
+        {
+            if (one.View().Out)
+                one.Dismiss();
+        }
+    }
+
     /// <summary> This one goes for good: it is sent away, and nothing of what was set for it stays. </summary>
     public void Remove(int which)
     {

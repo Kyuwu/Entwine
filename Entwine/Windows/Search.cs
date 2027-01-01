@@ -192,7 +192,7 @@ internal static partial class Search
     /// <summary> A part of the page that scrolls by itself is done: marked as a whole when what is looked for is in it, but not there now. </summary>
     internal static void PaneDone(string pane, Vector2 min, Vector2 max)
     {
-        if (wantCard != pane || !Here || rowFrame == ImGui.GetFrameCount())
+        if (Ui.Unseen || wantCard != pane || !Here || rowFrame == ImGui.GetFrameCount())
             return;
 
         var list = ImGui.GetWindowDrawList();
@@ -214,7 +214,16 @@ internal static partial class Search
     /// <summary> Words people say for a setting that are not in its name or in what it does. </summary>
     internal static readonly Dictionary<(string Place, string Label), string> Said = new()
     {
+        [("Animations", "Keep playing")] = "walking walk move goes on",
+        [("Animations", "Real steps")] = "carry walking legs glide",
+        [("Animations", "Sounds")] = "animation music mute steps",
+        [("Animations", "Effects")] = "animation lights smoke vfx props",
+        [("Animations", "Real bodies")] = "pictures previews bones skeleton",
+        [("Animations", "Shot drifts")] = "camera slowly video",
+        [("Animations", "Hide windows")] = "ui hud interface hotbars camera screenshot",
+        [("Animations", "Keep chat")] = "chatbox log camera ui",
         [("Body", "Bulge")] = "too big small belly throat",
+        [("Body", "Stays while full")] = "belly round filled loads inflation after open gape bead drop creampie",
         [("Body", "Opens up")] = "gape stretch tight loose",
         [("Body", "How wide")] = "gape stretch tight loose too",
         [("Body", "Butt")] = "ass bounce physics more less jiggle",
@@ -234,6 +243,7 @@ internal static partial class Search
         [("Body", "At the climax")] = "face orgasm no",
         [("Body", "Back up")] = "copy paste code share export",
         [("Body", "It goes into others")] = "strap-on strapon tail toy dildo mod",
+        [("Intimate", "Vagina")] = "pussy squirt",
         [("Touch", "Keep mouse on")] = "pet click without key alt",
         [("Touch", "Holds stay")] = "keep hand place pin",
         [("Touch", "Hugs")] = "hug cuddle arms embrace",
@@ -254,11 +264,21 @@ internal static partial class Search
         [("Intimate", "Slides")] = "no noise quiet loud wet",
         [("Intimate", "Mouth sounds")] = "no noise quiet loud",
         [("Intimate", "Climax sounds")] = "no noise quiet loud",
-        [("Intimate", "Moans")] = "own files my voice noise",
+        [("Intimate", "Moans")] = "own files my voice noise moaning",
+        [("Intimate", "Voice")] = "moans girl woman man male female sound type pick high deep own pack import add folder profile",
+        [("Intimate", "Voice of")] = "moans companion whose",
+        [("Intimate", "How much")] = "moans more less often profile",
+        [("Intimate", "How intense")] = "moans louder softer wilder quieter profile",
+        [("Intimate", "Goes by")] = "moans mood vibe speed pace profile",
+        [("Intimate", "Silent")] = "no moans mute voice",
+        [("Intimate", "Hear it")] = "test try listen play preview",
         [("Intimate", "Volume")] = "quiet loud louder",
         [("Intimate", "The menu")] = "new menu old full compact strip",
         [("Intimate", "Full")] = "old menu back",
         [("Intimate", "Compact")] = "old menu small slim strip",
+        [("Dialogs", "Look")] = "speech bubble talk box style shout npc cutscene",
+        [("Dialogs", "How long")] = "time duration speed",
+        [("Dialogs", "Size on screen")] = "scale bigger smaller",
         [("Pairs", "Pairing on or off")] = "turn switch start stop",
         [("Pairs", "Your pairs")] = "remove unpair delete bin list friends",
         [("Pairs", "How you pair")] = "more ways stage with whom",

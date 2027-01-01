@@ -32,10 +32,13 @@ internal sealed partial class MainWindow
     /// <summary> The wall gets another width, so every tile another place: the one that was clicked is brought back into view. </summary>
     private string animPicksKeep = string.Empty;
 
+    /// <summary> It was opened from the card: then it stands beside the folders as well. </summary>
+    private bool animPicksCard;
+
     private void ShowPicks(AnimTile? tile)
     {
         animPicksKeep = tile?.Id ?? animPicks;
-        (animPicks, animPicksNot) = (tile?.Id ?? string.Empty, (string.Empty, 0.0));
+        (animPicks, animPicksNot, animPicksCard) = (tile?.Id ?? string.Empty, (string.Empty, 0.0), false);
     }
 
     /// <summary> How much of the wall's width goes to the panel; 0 while it is closed. </summary>
@@ -53,7 +56,11 @@ internal sealed partial class MainWindow
             TogglePicks(tile);
     }
 
-    private void TogglePicks(AnimTile tile) => ShowPicks(tile.Id == animPicks ? null : tile);
+    private void TogglePicks(AnimTile tile)
+    {
+        ShowPicks(tile.Id == animPicks ? null : tile);
+        Turned();
+    }
 
     /// <summary> What is picked, for the tooltip of a tile: "Lights > Disco". Empty for one with nothing to pick. </summary>
     private static string PickedWords(TileChoice? choice)
@@ -77,8 +84,12 @@ internal sealed partial class MainWindow
         if (ImGui.BeginChild("picks", size, false, ImGuiWindowFlags.AlwaysUseWindowPadding))
         {
             var list = ImGui.GetWindowDrawList();
-            if (PicksHead(list, tile, scale))
+            if (PicksHead(list, tile, scale) && !SecondClick)
+            {
                 ShowPicks(null);
+                Turned();
+            }
+
             PicksFigure(now, list, tile, place, scale);
 
             var choice = now.Stage.Choices(tile);
@@ -137,6 +148,9 @@ internal sealed partial class MainWindow
         // A figure of its own: the one on the tile is drawn at another size in the same frame.
         if (now.Stage.Preview(tile) is { Count: > 0 } clips)
             picksFigure.Take(clips, tile);
+        if (DrawThemselves(list, plugin.Portraits, picksFigure.Themselves, Themselves(plugin.Portraits, now.Stage, picksFigure.PictureOf(tile), now.Alone ? string.Empty : now.With.Name), min, room, true, animClock + place * 0.37f,
+                Lights(now.Stage.Gives(tile), now.Stage.Mine(tile), now.Alone, 1f, 1f), scale))
+            return;
         if (picksFigure.View is { } view)
         {
             var other = now.Alone ? Vector4.Lerp(Theme.Card, Theme.Muted, 0.28f) : now.Theirs(tile);
@@ -165,7 +179,7 @@ internal sealed partial class MainWindow
         {
             var at = ImGui.GetCursorScreenPos();
             ImGui.PushID(option.At);
-            if (ImGui.InvisibleButton("option", size) && (setting.Many || !option.On))
+            if (ImGui.InvisibleButton("option", size) && (setting.Many || !option.On) && !SecondClick)
                 animPicksNot = (now.Stage.Pick(tile, setting, option), ImGui.GetTime() + 8.0);
             var hovered = ImGui.IsItemHovered();
             ImGui.PopID();

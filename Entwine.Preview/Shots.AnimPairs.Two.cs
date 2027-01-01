@@ -82,6 +82,13 @@ internal static partial class Shots
         }
     }
 
+    /// <summary> Everybody who shows such things cleans up: until then a belly that was filled stays a little round, and is not as the game has it. </summary>
+    private static void CleanUp(Evening e)
+    {
+        foreach (var one in e.Computers.Where(static one => one.Game.Config.AdultContent))
+            one.With(() => one.Game.Command("clean all"));
+    }
+
     /// <summary> He gives, and she has a penis too and is on Both: at the climax he fills her and she shoots and squirts, on all three screens; with her penis off she only squirts. </summary>
     private static IEnumerable<Wait> BothShoot(Evening e, bool off)
     {
@@ -130,6 +137,7 @@ internal static partial class Shots
         foreach (var one in new[] { a, m })
             one.With(() => one.Game.Command("intimate off"));
         a.Stop();
+        CleanUp(e);
         yield return new Wait(() => j.Home && a.Home && m.Home && j.Game.Deformer.RoundsWatched == 0, 12.0);
         e.Check("and over, all three screens are as the game has them", e.Came);
     }
@@ -274,6 +282,7 @@ internal static partial class Shots
         yield return new Wait(() => j.Game.Deformer.RoundsWatched == 0, 6.0);
         e.Check($"the round over, nothing of it stays on the third's screen ({j.Game.Deformer.RoundsWatched} rounds, {j.Of(a).Member.Runtime.Climax.Shows})", e.Came && !j.Of(a).Member.Runtime.Climax.Shows && !j.Of(m).Member.Runtime.Climax.Shows);
         a.Stop();
+        CleanUp(e);
         yield return new Wait(() => j.Home && a.Home && m.Home, 12.0);
         e.Check("over, all three are as the game has them", e.Came);
     }
@@ -316,6 +325,7 @@ internal static partial class Shots
         };
         a.Seen = () => outHere |= ReferenceEquals(a.Own.Member.Runtime.KeepOut, a.Of(m).Member.Runtime);
         var (gushes, cumSounds) = (j.Game.Deformer.WatchedPulses, j.Game.Plugin.Cum.PulseSounds);
+        var moaned = j.Game.Deformer.WatchedMoans;
         a.With(() => a.Game.Plugin.Intimate.View.Climax?.Invoke());
         static int Count(Computer on, string what) => on.Log.Count(line => line.Contains(what, StringComparison.Ordinal));
         yield return new Wait(() => Count(j, "cum: shot ") >= Entwine.Deform.Climax.Pulses || Count(j, "filled to") > 0, 25.0);
@@ -326,9 +336,11 @@ internal static partial class Shots
             Count(a, "cum: shot ") > 0 && Count(j, "cum: shot ") == Count(a, "cum: shot ") && Count(m, "cum: shot ") == Count(a, "cum: shot ") && Count(a, "filled to") + Count(m, "filled to") + Count(j, "filled to") == 0);
         e.Check($"and the third, who has intimate mode off, hears each pulse of it once, from the round of the one who gives ({j.Game.Deformer.WatchedPulses - gushes} gushes for {Entwine.Deform.Climax.Pulses} pulses, {j.Game.Plugin.Cum.PulseSounds - cumSounds} more from the cum)",
             j.Game.Deformer.WatchedPulses - gushes == Entwine.Deform.Climax.Pulses && j.Game.Plugin.Cum.PulseSounds == cumSounds);
+        e.Check($"and hears the two moan through it, though that switch is off ({j.Game.Deformer.WatchedMoans - moaned} moans)", j.Game.Deformer.WatchedMoans - moaned >= 3);
         foreach (var one in new[] { a, m })
             one.With(() => one.Game.Command("intimate off"));
         a.Stop();
+        CleanUp(e);
         yield return new Wait(() => j.Home && a.Home && m.Home && j.Game.Deformer.RoundsWatched == 0, 12.0);
         e.Check("over, all three are as the game has them, and nobody is kept out of anybody", e.Came && j.Of(a).Member.Runtime.KeepOut == null);
     }

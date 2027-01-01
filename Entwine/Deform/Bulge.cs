@@ -49,6 +49,52 @@ internal sealed partial class LinkEngine
     /// <summary> A spine bone standing in for the belly bulges by this share. </summary>
     private const float FallbackShare = 0.5f;
 
+    /// <summary> How long the part of a bulge that stays for what is held takes to come, and to go, in seconds. </summary>
+    private const float StaysIn = 0.4f, StaysOut = 0.8f;
+
+    /// <summary> How big the bulge is that stays for this many loads held, in full bulges: the setup's share of its bulge, about three quarters of that at one load and all of it from two. </summary>
+    public static float StaysFor(SocketSetup setup, float loads)
+        => setup.Bulge && loads > 0f && float.IsFinite(loads)
+            ? Math.Clamp(setup.BulgeStays, 0f, 1f) * Math.Clamp(setup.BulgeSize, 0f, CharacterSetup.MaxBulgeSize) * MathF.Tanh(loads) : 0f;
+
+    /// <summary> Says what a body holds, for what stays of it. It has one belly: vagina and anus count together, on the opening a plug bulges now,
+    /// else its first, so two bulges never add up. Each opening stays a little open for its own, but for one a plug shuts. </summary>
+    public static void SayHolds(Member member, float vagina, float anus, bool vaginaShut = false, bool anusShut = false)
+    {
+        SocketState? belly = null;
+        foreach (var socket in member.Sockets)
+        {
+            socket.Enter.Holds = 0f;
+            socket.Enter.Filled = socket.Setup.Template switch
+            {
+                PartTemplates.Vagina when !vaginaShut => MathF.Max(vagina, 0f),
+                PartTemplates.Anus when !anusShut => MathF.Max(anus, 0f),
+                _ => 0f,
+            };
+            var holds = socket.Setup is { Enabled: true, Bulge: true, Template: PartTemplates.Vagina or PartTemplates.Anus } && !socket.NotOnBody;
+            if (holds && (belly == null || (socket.Enter.BulgeSet && !belly.Enter.BulgeSet)))
+                belly = socket;
+        }
+
+        if (belly == null)
+            return;
+
+        var e = belly.Enter;
+        e.Holds = MathF.Max(vagina, 0f) + MathF.Max(anus, 0f);
+
+        // What stayed by another opening of the body goes along, so nothing jumps as a plug changes places.
+        foreach (var socket in member.Sockets)
+        {
+            var other = socket.Enter;
+            if (socket == belly || other.Stays <= 0f)
+                continue;
+
+            if (other.Stays > e.Stays)
+                (e.Stays, e.StaysVelocity) = (other.Stays, other.StaysVelocity);
+            (other.Stays, other.StaysVelocity) = (0f, 0f);
+        }
+    }
+
     /// <summary> A socket in the head bulges the throat; any other the belly. </summary>
     private static bool InThroat(SocketState socket)
         => socket.Setup.Template == PartTemplates.Mouth || (socket.Setup.Template.Length == 0 && socket.Found && socket.Bone.Partial > 0);
@@ -60,6 +106,10 @@ internal sealed partial class LinkEngine
         var inside = ready && socket.Setup.Bulge && e.Plug != null && !e.Light && e.Depth > 0f;
         var want = inside ? Math.Clamp(e.GirthOwn > 0f ? e.GirthOwn : e.Girth, 0.25f, 3f) * BulgeForPump(e) * Math.Clamp(socket.Setup.BulgeSize, 0f, CharacterSetup.MaxBulgeSize) * e.Strength * DeformMath.SmoothStep(BulgeFrom, BulgeFull, e.Depth) : 0f;
         e.Bulge = DeformMath.Ease(e.Bulge, want, ref e.BulgeVelocity, dt, want > e.Bulge ? 0.2f : 0.5f);
+
+        // What it still holds keeps a share of the bulge on the belly, with nothing in as well. Not while a body that takes no part is near.
+        var stays = ready && socket.Owner.KeptOut == KeptOut.No && !InThroat(socket) ? StaysFor(socket.Setup, e.Holds) : 0f;
+        e.Stays = DeformMath.Ease(e.Stays, stays, ref e.StaysVelocity, dt, stays > e.Stays ? StaysIn : StaysOut);
 
         if (inside)
         {
@@ -84,8 +134,9 @@ internal sealed partial class LinkEngine
     private void WriteBulge(SocketState socket)
     {
         var e = socket.Enter;
-        var level = e.Bulge * socket.Weight;
-        if (level <= 1e-4f || !e.BulgeSet || !socket.Found || !socket.Owner.Ready || socket.Owner.NoAdult || socket.Owner.Editor is not { } editor)
+        var level = e.BulgeSet && e.Bulge * socket.Weight > 1e-4f ? e.Bulge * socket.Weight : 0f;
+        var stays = e.Stays * socket.Weight > 1e-4f ? e.Stays * socket.Weight : 0f;
+        if ((level <= 0f && stays <= 0f) || !socket.Found || !socket.Owner.Ready || socket.Owner.NoAdult || socket.Owner.Editor is not { } editor)
             return;
 
         var throat = InThroat(socket);
@@ -105,6 +156,11 @@ internal sealed partial class LinkEngine
         var skinMost = own ? MathF.Min(BellySkin * level, BellySkinMost) : 0f;
         var swell = throat ? ThroatSwell : BellySwell;
         var reach = (throat ? ThroatReach : BellyReach) / 0.83f;
+
+        // What stays lies on the middle of the belly, as a tip resting there would. A throat holds nothing.
+        stays = throat ? 0f : stays;
+        var staysSkin = own ? MathF.Min(BellySkin * stays, BellySkinMost) : 0f;
+        var middle = stays > 0f ? BellyMiddle(editor, bones) : default;
         var written = string.Empty;
         var shown = 0f;
         var carried = 1f;
@@ -119,14 +175,17 @@ internal sealed partial class LinkEngine
             var from = now.Pos;
             if (throat && BodyFrame.At(editor, "j_kao", out var headAt))
                 from = Vector3.Lerp(now.Pos, headAt, ThroatAlong);
-            var offset = e.BulgeAt - from;
-            var near = (offset - frame.Front * Vector3.Dot(offset, frame.Front)) / reach;
-            var reachShare = MathF.Exp(-near.LengthSquared());
+            var offset = level > 0f ? e.BulgeAt - from : Vector3.Zero;
+            var reachShare = level > 0f ? NearBulge(offset, frame, reach) : 0f;
             if (throat)
                 reachShare = MathF.Max(reachShare, NearThroat(e, from, frame, reach));
-            var amount = level * share * reachShare;
+            var tip = level * share * reachShare;
             if (throat)
-                amount = ThroatAmount(amount);
+                tip = ThroatAmount(tip);
+
+            // The bigger of the two counts, not both: a plug in a full belly bulges it no further than in an empty one.
+            var restShare = stays > 0f ? NearBulge(middle - from, frame, reach) : 0f;
+            var amount = MathF.Max(tip, stays * share * restShare);
             if (amount <= 1e-4f)
                 continue;
 
@@ -135,14 +194,14 @@ internal sealed partial class LinkEngine
             if (own)
             {
                 var carry = CarryOf(socket.Owner, name, BellyCarry, BellyCarryLeast);
-                var skin = skinMost * reachShare;
-                move = (frame.Front * skin + frame.Up * along * amount) / carry;
+                var skin = MathF.Max(skinMost * reachShare, staysSkin * restShare);
+                move = (frame.Front * skin + frame.Up * along * tip) / carry;
                 if (skin > shown)
                     (shown, carried, boneMost, measured) = (skin, carry, skin / carry, socket.Owner.Surface?.TryCarry(name, out _) == true);
             }
             else
             {
-                move = (frame.Front * (throat ? ThroatPush : FallbackPush) + frame.Up * along) * amount;
+                move = frame.Front * (throat ? ThroatPush : FallbackPush) * amount + frame.Up * along * tip;
                 if (move.Length() > shown)
                     (shown, carried, boneMost) = (move.Length(), 1f, move.Length());
             }
@@ -161,7 +220,7 @@ internal sealed partial class LinkEngine
             Note?.Invoke($"{socket.Owner.Label} \"{socket.Setup.Name}\": the {(throat ? "throat" : "belly")} bulges ({written})");
         }
 
-        if (written.Length > 0 && SayAmount(ref e.SaidBulge, ref e.SaidBulgeAt, ref e.SaidBulgeBefore, ref e.BulgeLow, ref e.BulgeHigh, shown * 100f, e.BulgeVelocity, "cm", out var swing))
+        if (written.Length > 0 && SayAmount(ref e.SaidBulge, ref e.SaidBulgeAt, ref e.SaidBulgeBefore, ref e.BulgeLow, ref e.BulgeHigh, shown * 100f, level > 0f ? e.BulgeVelocity : e.StaysVelocity, "cm", out var swing))
         {
             var what = throat ? "throat" : "belly";
             Note?.Invoke(swing != null
@@ -193,6 +252,27 @@ internal sealed partial class LinkEngine
         }
 
         return float.IsFinite(most) ? most : 0f;
+    }
+
+    /// <summary> How much a bone bulges for a bulge this far from it, 0 to 1: by how far up, down or to the side it is, not by how deep. </summary>
+    private static float NearBulge(Vector3 offset, in BodyFrame frame, float reach)
+    {
+        var near = (offset - frame.Front * Vector3.Dot(offset, frame.Front)) / reach;
+        return MathF.Exp(-near.LengthSquared());
+    }
+
+    /// <summary> The middle of the belly: between the bones of it that this body has. </summary>
+    private static Vector3 BellyMiddle(PoseEditor editor, string[] bones)
+    {
+        var (sum, count) = (Vector3.Zero, 0);
+        foreach (var name in bones)
+        {
+            var bone = editor.Find(name);
+            if (bone.Valid && editor.TryGet(bone, out var now))
+                (sum, count) = (sum + now.Pos, count + 1);
+        }
+
+        return count > 0 ? sum / count : Vector3.Zero;
     }
 
     private static bool AnyFound(PoseEditor editor, string[] bones)

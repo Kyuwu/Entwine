@@ -136,7 +136,7 @@ internal sealed partial class SettingsWindow
 
         // As wide as looks well, but between the legs of the two: a little closer round its words where it has to be.
         var wide = MathF.Round(MathF.Min(least + 26f * S, MathF.Max(room, least - 8f * S)));
-        CardPicture(scene, link?.Identity ?? string.Empty, link == null ? string.Empty : FirstOf(pairsSays, link.Name), high);
+        CardPicture(scene, link?.Identity ?? string.Empty, link == null ? string.Empty : FirstOf(pairsSays, link.Name), high, who: link?.Name ?? string.Empty);
         if (link == null || !seen.Paused)
             return;
 

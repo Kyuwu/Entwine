@@ -103,12 +103,12 @@ internal sealed partial class PartsEditor
     }
 
     /// <summary> One slider for something that can be off or more or less: 0 is off. "usual" is how it comes, for a right click. </summary>
-    private float? LevelRow(string id, string label, string help, bool on, float level, float most, float usual = 1f)
+    private float? LevelRow(string id, string label, string help, bool on, float level, float most, float usual = 1f, string? usualShown = null)
     {
         ImGui.PushID(id);
         var percent = on ? level * 100f : 0f;
         float? changed = null;
-        if (Ui.SliderRow(label, help, ref percent, 0f, most * 100f, percent < 0.5f ? "Off" : "%.0f %%", usual * 100f, out var done, usual > 0f ? "100 %" : "Off"))
+        if (Ui.SliderRow(label, help, ref percent, 0f, most * 100f, percent < 0.5f ? "Off" : "%.0f %%", usual * 100f, out var done, usualShown ?? (usual > 0f ? "100 %" : "Off")))
             changed = percent < 0.5f ? 0f : Math.Clamp(percent / 100f, 0f, most);
         if (done)
             Config.Save();

@@ -20,8 +20,8 @@ parts need the IVCS skeleton. Intimate mode has its own switch on the **Intimate
 ## What it sends
 
 Nothing, until you turn on pairing. Then it leaves locked boxes for your pairs in a small mailbox online: your
-setup, the companions you have out, what your hands do, on others and on yourself, and in intimate mode the pace and
-the climax timing, for that partner only. Sync and Adjust go to the one you use them with. So does an animation you play
+setup (18+ also the voice you picked, never a recording), the companions you have out, what your hands do, on others and on yourself, and in intimate mode the pace and
+the climax timing, for that partner and for the pairs near you who have adult content on. Sync and Adjust go to the one you use them with. So does an animation you play
 together: its title, how the two of you move, and which faces, sounds and effects belong to it, but never the mod or a
 file of it. A solo or a dance goes to the pairs near you in the same way, without its title. What you play
 with a pair also goes to the pairs near you, title and all, but it takes a piece from each of you to open: only who is paired
@@ -64,8 +64,9 @@ Entwine is made by Choco, who mainly worked on Lightless Sync.
 To the people behind Customize+, Ktisis, Brio and FFXIVClientStructs, whose open work showed where a skeleton can
 be read and changed safely. The settings layout borrows from Lightless Sync.
 
-The sounds are by SquishSuccubus, That1LewdDude and sengjinn, used on the terms they shared them under. They are in
-`Entwine/SoundPack` with a list that says who made each one; the plugin thanks them under What's new, Contributors.
+The voices are by LecheryAmoreVA, きみりんこ。素材（CV口谷亜夜） and Audio Elk (CC BY-SA 4.0, cut and evened out), the other sounds by SquishSuccubus,
+That1LewdDude and sengjinn, most of them from the OpenNSFW SFX Pack, all used on the terms they shared them under. They
+are in `Entwine/SoundPack` with a list that says who made each one; the plugin thanks them under What's new, Contributors.
 
 ## License
 

@@ -65,11 +65,14 @@ internal sealed partial class AnimLayer
     /// <summary> How fast it has to go while it is played with a pair, for both screens to be at the same place in it; null for as this screen alone has it. </summary>
     public float? Shared { get; set; }
 
-    /// <summary> The one of the two who is only drawn where the other stands, while it is played with a pair. </summary>
+    /// <summary> The one of the two who is only drawn where the other stands: with a pair, an actor, or two companions. </summary>
     public AnimGuest Guest { get; } = new();
 
     /// <summary> How the two are made that a pair would like to play an animation on, whatever plays or is chosen meanwhile. </summary>
     public AnimSight Pair { get; } = new();
+
+    /// <summary> And for the pictures. </summary>
+    public AnimSight Seats { get; } = new() { Builds = true };
 
     /// <summary> The other one of the two it plays on, by name; empty while it plays on nobody or on the user alone, and in a dance, where whoever dances along stands on a spot of their own. </summary>
     public string With => Together && play.Playing && play.People == 2 && next == null ? names[1] : string.Empty;
@@ -81,6 +84,7 @@ internal sealed partial class AnimLayer
 
     /// <summary> How hard a stroke of the two landed in the last step, 0 for none: for the voice of a round of theirs (Deformer.RoundSounds). </summary>
     public float StrokesHard;
+    public bool StrokesLand;
 
     /// <summary> The two it plays on right now, as they are on this screen; null for either while it does not. </summary>
     public (Member? One, Member? Other) Two => play.Playing && play.People == 2 && next == null ? (Playing(names[0]), Playing(names[1])) : default;
@@ -90,6 +94,9 @@ internal sealed partial class AnimLayer
 
     /// <summary> How fast it goes while no pace is set: as the user set the speed of their own animations. </summary>
     public float Rest { get; set; } = 1f;
+
+    /// <summary> How fast time goes for those it plays on, where that is not the user: 0 in a still group pose. </summary>
+    public float World { get; set; } = 1f;
 
     /// <summary> One of the bodies it plays on has other bones or another size than it was made to measure for, and has had them for a moment. </summary>
     public bool Another => another > AnotherFor;
@@ -492,7 +499,7 @@ internal sealed partial class AnimLayer
     }
 
     /// <summary> Once a frame, right after the editors began: moves the clock on and lays everybody as the animation has them now.
-    /// "time" is how fast the game goes, 0 in a still group pose. "other": this one is a pair's, so bodies that are taken already are left alone. </summary>
+    /// "time" is how fast the game goes, 0 in a still group pose. "other": this one is somebody else's, so bodies that are taken already are left alone. </summary>
     public void Frame(IReadOnlyList<Member> members, float dt, float time = 1f, bool other = false)
     {
         step = 0.0;
@@ -502,6 +509,7 @@ internal sealed partial class AnimLayer
         for (var i = 0; !other && i < members.Count; i++)
         {
             members[i].Animated = members[i].Laid = members[i].Everyday = members[i].Waits = members[i].Still = members[i].Spent = false;
+            members[i].FaceMoves = members[i].FaceMoved = false;
             members[i].Strides = 0f;
             members[i].NotDrawn();
             members[i].SpentTime = 1f;
@@ -514,6 +522,8 @@ internal sealed partial class AnimLayer
             sight.Look(members);
         if (Pair.Asks)
             Pair.Look(members);
+        if (Seats.Asks)
+            Seats.Look(members);
         if (next != null && !play.Shows)
             Begin(next, nextNames, nextFits, spots: nextSpots);
         if (!play.Shows)
@@ -560,6 +570,7 @@ internal sealed partial class AnimLayer
             strides.Floor = Floor(member, i);
             var laid = play.Lay(i, editor, play.People == 2 ? Apart.ShownOf(user: i == 0) : default, steps: strides);
             play.Tell(i, member, laid, still.Holds && Coming is { Coming: false, On: false }, still.Holds || thrust.Clears > 0f);
+            play.Face(i, editor, member);
             member.Strides = play.WalksOn(i);
             if (!member.Animated)
                 continue;

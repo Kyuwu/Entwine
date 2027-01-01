@@ -5,8 +5,8 @@ using Dalamud.Interface;
 
 namespace Entwine.Windows;
 
-/// <summary> What the tooltip at the mouse says on Touch, Body, Intimate and Companions: what the row under it does, anywhere on that row, or why it does nothing now.
-/// The other pages have a small question mark behind what they explain. </summary>
+/// <summary> What the tooltip at the mouse says on Touch, Body, Intimate, Companions, Dialogs and the options of Animations: what the row under it does, anywhere on that row, or why it does nothing
+/// now. The other pages have a small question mark behind what they explain. </summary>
 internal static class HelpLine
 {
     /// <summary> How long the mouse rests on something before the first tooltip, in seconds, and how soon after one the next comes at once. </summary>

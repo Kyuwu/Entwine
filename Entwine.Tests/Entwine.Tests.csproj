@@ -25,6 +25,9 @@
     <Compile Include="..\Entwine\Deform\HandShape.cs" Link="Plugin\HandShape.cs" />
     <Compile Include="..\Entwine\Deform\Setups.cs" Link="Plugin\Setups.cs" />
     <Compile Include="..\Entwine\Clothes\ClothesSetup.cs" Link="Plugin\ClothesSetup.cs" />
+    <Compile Include="..\Entwine\Dialogs\Dialogue.cs" Link="Plugin\Dialogue.cs" />
+    <Compile Include="..\Entwine\Dialogs\DialogPlayer.cs" Link="Plugin\DialogPlayer.cs" />
+    <Compile Include="..\Entwine\Dialogs\DialogScript.cs" Link="Plugin\DialogScript.cs" />
     <Compile Include="..\Entwine\Deform\Templates.cs" Link="Plugin\Templates.cs" />
     <Compile Include="..\Entwine\Deform\PlayRole.cs" Link="Plugin\PlayRole.cs" />
     <Compile Include="..\Entwine\Deform\Together.cs" Link="Plugin\Together.cs" />
@@ -36,10 +39,12 @@
     <Compile Include="..\Entwine\Deform\PlugFree.cs" Link="Plugin\PlugFree.cs" />
     <Compile Include="..\Entwine\Deform\PlugOutside.cs" Link="Plugin\PlugOutside.cs" />
     <Compile Include="..\Entwine\Deform\PlugRests.cs" Link="Plugin\PlugRests.cs" />
+    <Compile Include="..\Entwine\Deform\PlugSwap.cs" Link="Plugin\PlugSwap.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Acts.cs" Link="Plugin\LinkEngine.Acts.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Gaze.cs" Link="Plugin\LinkEngine.Gaze.cs" />
     <Compile Include="..\Entwine\Deform\Gaze.cs" Link="Plugin\Gaze.cs" />
     <Compile Include="..\Entwine\Deform\ShotLook.cs" Link="Plugin\ShotLook.cs" />
+    <Compile Include="..\Entwine\Deform\ShotWindows.cs" Link="Plugin\ShotWindows.cs" />
     <Compile Include="..\Entwine\Deform\ViewDrag.cs" Link="Plugin\ViewDrag.cs" />
     <Compile Include="..\Entwine\Deform\HeldCamera.cs" Link="Plugin\HeldCamera.cs" />
     <Compile Include="..\Entwine\Deform\Acts.cs" Link="Plugin\Acts.cs" />
@@ -65,12 +70,19 @@
     <Compile Include="..\Entwine\Sound\SoundVoice.cs" Link="Plugin\SoundVoice.cs" />
     <Compile Include="..\Entwine\Sound\StrokeBeat.cs" Link="Plugin\StrokeBeat.cs" />
     <Compile Include="..\Entwine\Sound\SlideBeat.cs" Link="Plugin\SlideBeat.cs" />
+    <Compile Include="..\Entwine\Sound\Chances.cs" Link="Plugin\Chances.cs" />
     <Compile Include="..\Entwine\Sound\SoundDeck.cs" Link="Plugin\SoundDeck.cs" />
     <Compile Include="..\Entwine\Sound\SoundPack.cs" Link="Plugin\SoundPack.cs" />
     <Compile Include="..\Entwine\Sound\SoundRecipes.cs" Link="Plugin\SoundRecipes.cs" />
     <Compile Include="..\Entwine\Sound\SoundDirector.cs" Link="Plugin\SoundDirector.cs" />
     <Compile Include="..\Entwine\Sound\SoundPlace.cs" Link="Plugin\SoundPlace.cs" />
     <Compile Include="..\Entwine\Sound\MoanBeat.cs" Link="Plugin\MoanBeat.cs" />
+    <Compile Include="..\Entwine\Sound\SoundQueue.cs" Link="Plugin\SoundQueue.cs" />
+    <Compile Include="..\Entwine\Sound\SoundLanes.cs" Link="Plugin\SoundLanes.cs" />
+    <Compile Include="..\Entwine\Sound\MoanPick.cs" Link="Plugin\MoanPick.cs" />
+    <Compile Include="..\Entwine\Sound\Voices.cs" Link="Plugin\Voices.cs" />
+    <Compile Include="..\Entwine\Sound\VoicePack.cs" Link="Plugin\VoicePack.cs" />
+    <Compile Include="..\Entwine\Sound\VoiceShelf.cs" Link="Plugin\VoiceShelf.cs" />
     <Compile Include="..\Entwine\Sound\RoundVoice.cs" Link="Plugin\RoundVoice.cs" />
     <Compile Include="..\Entwine\DrawWatch.cs" Link="Plugin\DrawWatch.cs" />
     <Compile Include="..\Entwine\Sound\SoundFiles.cs" Link="Plugin\SoundFiles.cs" />
@@ -241,6 +253,7 @@
     <Compile Include="..\Entwine\Deform\LinkEngine.Friend.cs" Link="Plugin\LinkEngine.Friend.cs" />
     <Compile Include="..\Entwine\Companions\OwnModels.cs" Link="Plugin\OwnModels.cs" />
     <!-- The animations in the user's mods, read without the game. -->
+    <Compile Include="..\Entwine\Portraits\*.cs" Exclude="..\Entwine\Portraits\BodyLooks.cs;..\Entwine\Portraits\BodyPictures.cs;..\Entwine\Portraits\BodyPainter.cs;..\Entwine\Portraits\IBodyPictures.cs" Link="Plugin\%(Filename)%(Extension)" />
     <Compile Include="..\Entwine\Anims\*.cs" Exclude="..\Entwine\Anims\AnimService*.cs;..\Entwine\Anims\PenumbraPicks.cs" Link="Plugin\%(Filename)%(Extension)" />
     <Compile Include="..\Entwine\Companions\WithYou.cs" Link="Plugin\WithYou.cs" />
   </ItemGroup>

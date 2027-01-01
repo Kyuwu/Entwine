@@ -45,6 +45,25 @@ internal sealed partial class CumSim
     /// and how thin a mouth's strings are against others. </summary>
     public const float LipSplat = 0.001f, FineString = 0.5f;
 
+    /// <summary> What shows in a vagina or anus that is full with nothing in: a rounded fill as wide as it is open, at least and at most so wide (m, its radius).
+    /// It comes so long after something left, and goes so long after the opening is empty or as something goes in, in seconds. </summary>
+    public const float BeadLeast = 0.004f, BeadMost = 0.018f, BeadAfter = 0.6f, BeadGoes = 1f, BeadIn = 0.25f;
+
+    /// <summary> Its underside lies so far under the opening's middle, against its radius and at the most (m): down in the hole, its rim hidden by the walls.
+    /// Its top stands over that middle by this (m) and so much of its radius, with little in it and full, and at the most (m). </summary>
+    public const float BeadSunk = 0.6f, BeadSunkMost = 0.006f, BeadLift = 0.0015f, BeadLow = 0.1f, BeadHigh = 0.35f, BeadTopMost = 0.0045f;
+
+    /// <summary> How full an opening is for what shows in it, 0 to 1: nearly all of it from three loads. </summary>
+    public static float BeadFull(float loads) => loads > 0f && float.IsFinite(loads) ? MathF.Tanh(0.5f * loads) : 0f;
+
+    /// <summary> What shows in a full opening whose edge is so far from its middle: its radius, and how far its top stands over
+    /// and its underside lies under the opening's middle, in metres. </summary>
+    public static (float Wide, float Top, float Sunk) BeadShape(float half, float loads)
+    {
+        var wide = Math.Clamp(float.IsFinite(half) ? half : 0f, BeadLeast, BeadMost);
+        return (wide, MathF.Min(BeadLift + wide * (BeadLow + (BeadHigh - BeadLow) * BeadFull(loads)), BeadTopMost), MathF.Min(wide * BeadSunk, BeadSunkMost));
+    }
+
     /// <summary> Half a mouth's width on a face of usual size (m): the lips' sizes are by it. </summary>
     public const float UsualMouthHalf = 0.025f;
 
@@ -121,6 +140,12 @@ internal sealed partial class CumSim
 
         /// <summary> The pull-out, gush and drips, from the last pulse's seed; the leaks while it is held in, on their own (they come by the clock). </summary>
         public CumRandom Random, Leaks;
+
+        /// <summary> The loads it holds by the count with nothing keeping them in, and how open it is (<see cref="Brim"/>), said anew each frame.
+        /// Its fill as a splat's number + 1 and when that landed, 0 for none; and when one may be laid again. </summary>
+        public float Brims, BrimHalf;
+        public int Bead;
+        public double BeadLanded, NextBead;
     }
 
     private readonly Hole[] holes = new Hole[MostHoles];
@@ -154,6 +179,93 @@ internal sealed partial class CumSim
         hole.NextLeak = Now + hole.Leaks.Range(2f, 4f);
         if (Note != null)
             Note($"cum: {Name(receiver)}'s {OpeningName(socket)} filled to {hole.Fill * 100f:F0}%");
+    }
+
+    /// <summary> Said each frame while a vagina (0) or anus (1) holds so many loads with no plug keeping them in: it shows in the opening.
+    /// "Half": how far its edge is from its middle now (m). "Giver": whose it is, for its colour where this screen saw nothing go in. </summary>
+    public void Brim(ulong body, int socket, float loads, ulong giver, float half = 0f)
+    {
+        if (socket is < 0 or >= Mouth || !(loads > 0f) || !float.IsFinite(loads))
+            return;
+
+        var h = HoleOf(body, socket, false);
+        if (h < 0)
+        {
+            // Two are left free for a climax to fill: a bead never takes the last ones.
+            var free = 0;
+            for (var k = 0; k < holes.Length; k++)
+                free += holes[k].On ? 0 : 1;
+            h = free > 2 ? HoleOf(body, socket, true) : -1;
+            if (h < 0)
+                return;
+
+            // Nothing was seen to go in here: it looks as its giver's does, and lies there as the body's own.
+            ref var made = ref holes[h];
+            made.Slot = (byte)LookFor(giver != 0 ? giver : body, out made.Look, out made.Stays);
+            (made.Giver, made.Seen) = (giver, Now);
+        }
+
+        (holes[h].Brims, holes[h].BrimHalf) = (loads, float.IsFinite(half) ? MathF.Max(half, 0f) : 0f);
+    }
+
+    /// <summary> The opening's bead as its splat's number, while that still lies there; below 0 for none. </summary>
+    private int BeadOf(in Hole hole)
+    {
+        var k = hole.Bead - 1;
+        return k >= 0 && blobs[k].Stage == BlobStage.Skin && blobs[k].Bead && blobs[k].Landed == hole.BeadLanded ? k : -1;
+    }
+
+    /// <summary> Its bead is gone within so long: something goes in, or there is no opening to show it in. </summary>
+    private void LoseBead(ref Hole hole, float within)
+    {
+        if (BeadOf(hole) is >= 0 and var k)
+            blobs[k].Ends = Math.Min(blobs[k].Ends, Now + within);
+        hole.Bead = 0;
+    }
+
+    /// <summary> What shows in an opening that is full by the count, with nothing in: a rounded fill in its middle, as wide as it is open.
+    /// The fuller, the higher it stands. Once nothing fills it any more it shrinks away there in a few seconds. </summary>
+    private void KeepBead(ref Hole hole, int b, in CumOpening opening, float loads, float dt)
+    {
+        var k = BeadOf(hole);
+        if (k < 0)
+            hole.Bead = 0;
+        if (!(loads > 0f) && k < 0)
+            return;
+
+        if (loads > 0f)
+        {
+            var (wide, top, sunk) = BeadShape(hole.BrimHalf, loads);
+            if (k < 0)
+            {
+                if (Now < hole.NextBead)
+                    return;
+
+                // Kept as a splat of the skin beside the opening, so it goes with its body; it is drawn in the opening's middle (below).
+                hole.NextBead = Now + 1.0;
+                k = SplatAt(b, hole.Body, HoleSlot(ref hole), hole.Stays, opening.At, opening.Out, wide / 2.25f, of: hole.Of);
+                if (k < 0)
+                    return;
+
+                (blobs[k].Bead, blobs[k].RunUntil, blobs[k].Stretch, blobs[k].Wide, blobs[k].High) = (true, 0, 1f, wide, top + sunk);
+                (hole.Bead, hole.BeadLanded) = (k + 1, blobs[k].Landed);
+                Counts.Beads++;
+                if (Note != null)
+                    Note($"cum: {Name(hole.Body)}'s {OpeningName(hole.Socket)} shows what fills it ({loads:F1} loads): {wide * 2000f:F0} mm across in the middle of the opening "
+                         + $"({hole.BrimHalf * 2000f:F0} mm across now), its top {top * 1000f:F1} mm over it");
+            }
+
+            var ease = 1f - MathF.Exp(-dt / 0.3f);
+            blobs[k].Wide += (wide - blobs[k].Wide) * ease;
+            blobs[k].High += (top + sunk - blobs[k].High) * ease;
+            blobs[k].Ends = Now + ShrinkFor + BeadGoes;
+        }
+
+        // In the middle of the opening until it is gone, its underside under the skin there: the fuller, the higher it stands between the edges.
+        ref var bead = ref blobs[k];
+        var lay = bead.Lay - opening.Out * Vector3.Dot(bead.Lay, opening.Out);
+        bead.At = opening.At - opening.Out * MathF.Min(bead.Wide * BeadSunk, BeadSunkMost);
+        (bead.Normal, bead.Lay) = (opening.Out, Whole(lay, Across(opening.Out)));
     }
 
     public static string OpeningName(int socket) => socket == 0 ? "vagina" : socket == 1 ? "anus" : socket == Mouth ? "mouth" : $"opening {socket}";
@@ -365,6 +477,8 @@ internal sealed partial class CumSim
             EndRope(hole.Pull);
         if (hole.Drip >= 0)
             EndRope(hole.Drip);
+        if (BeadOf(hole) is >= 0 and var k)
+            EndBlob(k);
         hole = default;
         hole.Pull = hole.Drip = -1;
     }
@@ -380,13 +494,16 @@ internal sealed partial class CumSim
             var b = BodyIndex(hole.Body);
             if (b < 0 || !world.OpeningOf(b, hole.Socket, out var opening))
             {
-                // Its body gone a long while: forgotten.
+                // No opening to show its fill in. Its body gone a long while: forgotten.
+                LoseBead(ref hole, 0f);
                 if (Now - hole.Seen > NotSeenFor)
                     EndHole(h);
                 continue;
             }
 
             hole.Seen = Now;
+            var brims = hole.Brims;
+            hole.Brims = 0f;
 
             // None of it on this face, as one who gave may not be there: what fills the mouth stays in it until it is swallowed or spat.
             var mouth = hole.Socket == Mouth;
@@ -396,6 +513,8 @@ internal sealed partial class CumSim
                 // Back in before the rope snapped: it was a stroke.
                 if (hole.Pull >= 0)
                     EndRope(hole.Pull);
+                LoseBead(ref hole, BeadIn);
+                hole.NextBead = Now + BeadAfter;
                 if (!hole.In && mouth)
                     hole.NextDrip = 0;
                 hole.In = true;
@@ -514,8 +633,10 @@ internal sealed partial class CumSim
                     hole.Fill = MathF.Max(0f, hole.Fill - DripTakes);
             }
 
-            // A mouth is done once it is empty (swallowed or spat); an opening also once it has dripped long enough.
-            var busy = hole.Pull >= 0 || hole.Drip >= 0 || hole.PushLeft > 0;
+            KeepBead(ref hole, b, opening, brims, dt);
+
+            // A mouth is done once it is empty (swallowed or spat); an opening also once it has dripped long enough. One full by the count, or whose fill still shows, is kept.
+            var busy = hole.Pull >= 0 || hole.Drip >= 0 || hole.PushLeft > 0 || brims > 0f || hole.Bead > 0;
             if (!busy && (hole.Fill <= 0f || (!mouth && Now >= hole.DripsUntil)))
                 EndHole(h);
         }

@@ -64,7 +64,7 @@ internal sealed partial class SettingsWindow
         ImGui.EndDisabled();
 
         ImGui.SameLine(0f, 10f * scale);
-        Ui.Icon(MainWindow.IconOf(item), lit ? Theme.Pink : Theme.Faint, framed: false);
+        Ui.Icon(MainWindow.IconOf(item), lit ? Theme.Pink : Theme.Faint);
         ImGui.SameLine(0f, 8f * scale);
         ImGui.AlignTextToFramePadding();
         var label = MainMenu.Label(item);

@@ -99,8 +99,8 @@ internal static class SoundPack
         return memory.ToArray();
     }
 
-    /// <summary> Every category with its sounds ready for the mixer, at the given rate; a sound that cannot be read is left out and said. </summary>
-    public static Dictionary<string, float[][]> Load(Assembly from, int rate, List<string> said)
+    /// <summary> Every category with its sounds ready for the mixer, one channel at the given rate, or only those that are wanted; a sound that cannot be read is left out and said. </summary>
+    public static Dictionary<string, float[][]> Load(Assembly from, int rate, List<string> said, Func<string, bool>? wanted = null)
     {
         var pools = new Dictionary<string, float[][]>(StringComparer.Ordinal);
         var list = ReadList(from);
@@ -112,6 +112,9 @@ internal static class SoundPack
 
         foreach (var pool in list.Pools)
         {
+            if (wanted?.Invoke(pool.Id) == false)
+                continue;
+
             var clips = new List<float[]>(pool.Clips.Count);
             foreach (var clip in pool.Clips)
             {
@@ -119,9 +122,11 @@ internal static class SoundPack
                 {
                     var bytes = Bytes(from, clip.File);
                     var read = bytes == null ? null : ScdReader.OggVorbis(bytes, SoundFiles.MostSeconds);
-                    var stereo = read == null ? [] : ScdReader.ToStereo(read, rate);
-                    if (stereo.Length > 0)
-                        clips.Add(stereo);
+                    var ready = read == null ? [] : read.Channels == 1 && read.Rate == rate ? read.Samples : OneChannel(ScdReader.ToStereo(read, rate));
+                    if (pool.Id == SoundRecipes.Enter)
+                        ready = FromItsStart(ready, rate);
+                    if (ready.Length > 0)
+                        clips.Add(ready);
                     else
                         said.Add($"{clip.File} could not be read");
                 }
@@ -136,5 +141,34 @@ internal static class SoundPack
         }
 
         return pools;
+    }
+
+    /// <summary> Without the quiet a recording begins with: going in is heard as it goes in, not half a stroke later. </summary>
+    private static float[] FromItsStart(float[] samples, int rate)
+    {
+        var step = Math.Max(rate / 100, 1);
+        var levels = new float[samples.Length / step];
+        for (var i = 0; i < levels.Length; i++)
+        {
+            for (var k = i * step; k < (i + 1) * step; k++)
+                levels[i] = MathF.Max(levels[i], MathF.Abs(samples[k]));
+        }
+
+        var most = 0f;
+        foreach (var level in levels)
+            most = MathF.Max(most, level);
+        var first = Math.Max(Array.FindIndex(levels, level => level >= 0.25f * most) - 1, 0) * step;
+        var made = samples[first..];
+        for (var i = 0; i < Math.Min(step / 2, made.Length); i++)
+            made[i] *= i / (step / 2f);
+        return made;
+    }
+
+    private static float[] OneChannel(float[] stereo)
+    {
+        var one = new float[stereo.Length / 2];
+        for (var i = 0; i < one.Length; i++)
+            one[i] = 0.5f * (stereo[i * 2] + stereo[i * 2 + 1]);
+        return one;
     }
 }

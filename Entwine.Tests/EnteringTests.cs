@@ -22,6 +22,8 @@ internal static partial class EnteringTests
         OpenOffFollowsDepth(t);
         JawOpens(t);
         BulgeFollowsTip(t);
+        BulgeStaysWhileFull(t);
+        FullIsOneBellyAndOpen(t);
         ThroatBulges(t);
         OneImpactPerMeeting(t);
         ImpactsByHowSoft(t);
@@ -824,21 +826,28 @@ internal static partial class EnteringTests
         mine.Sockets![0].AutoOpen = false;
         mine.Sockets[0].Bulge = false;
         mine.Sockets[1].BulgeSize = 1.7f;
+        mine.Sockets[1].BulgeStays = 0.2f;
         mine.Sockets[2].Impacts = false;
         var ok = ShareCode.TryDecode(ShareCode.EncodeForPairs(mine), out var sent, out _);
         t.Check("settings: a pair gets them all", ok && !sent.Reacts && MathF.Abs(sent.ReactStrength - 0.4f) < 1e-6f && !sent.Sockets![0].AutoOpen && !sent.Sockets[0].Bulge
-                                                   && MathF.Abs(sent.Sockets[1].BulgeSize - 1.7f) < 1e-6f && !sent.Sockets[2].Impacts && sent.Sockets[1].AutoOpen && sent.Sockets[1].Impacts);
+                                                   && MathF.Abs(sent.Sockets[1].BulgeSize - 1.7f) < 1e-6f && MathF.Abs(sent.Sockets[1].BulgeStays - 0.2f) < 1e-6f && !sent.Sockets[2].Impacts && sent.Sockets[1].AutoOpen && sent.Sockets[1].Impacts);
         ok = ShareCode.TryDecode(ShareCode.EncodeForPairs(mine, adult: false), out var everyday, out _);
         t.Check("settings: with adult content off no socket goes out at all", ok && everyday.Sockets!.Count == 0);
 
-        var old = Strip(ShareCode.EncodeForPairs(CharacterSetup.CreateDefault("Old")), "Reacts", "ReactStrength", "AutoOpen", "Bulge", "BulgeSize", "Impacts");
+        // None of them as usual before they are taken out: the usual ones can only be back if they were really gone.
+        var later = CharacterSetup.CreateDefault("Old");
+        (later.Reacts, later.ReactStrength) = (false, 0.4f);
+        foreach (var socket in later.Sockets!)
+            (socket.AutoOpen, socket.Bulge, socket.BulgeSize, socket.BulgeStays, socket.Impacts) = (false, false, 1.7f, 0.2f, false);
+        var old = Strip(ShareCode.EncodeForPairs(later), "Reacts", "ReactStrength", "AutoOpen", "Bulge", "BulgeSize", "BulgeStays", "Impacts");
         ok = ShareCode.TryDecode(old, out var before, out _);
-        t.Check("settings: a setup from before them has everything on", ok && !old.Contains("Bulge") && before.Reacts && before.ReactStrength == 1f
-                                                                         && before.Sockets!.Count == 2 && before.Sockets.All(s => s.AutoOpen && s.Bulge && s.BulgeSize == 1f && s.Impacts));
+        t.Check("settings: a setup from before them has everything on", ok && before.Reacts && before.ReactStrength == 1f && before.Sockets!.Count == 2
+            && before.Sockets.All(s => s.AutoOpen && s.Bulge && s.BulgeSize == 1f && s.BulgeStays == CharacterSetup.UsualBulgeStays && s.Impacts));
 
-        var odd = new CharacterSetup { ReactStrength = float.NaN, Sockets = [new SocketSetup { Bone = "iv_omanko", BulgeSize = 9f }, new SocketSetup { Bone = "iv_koumon", BulgeSize = -1f }] };
+        var odd = new CharacterSetup { ReactStrength = float.NaN, Sockets = [new SocketSetup { Bone = "iv_omanko", BulgeSize = 9f, BulgeStays = 9f }, new SocketSetup { Bone = "iv_koumon", BulgeSize = -1f, BulgeStays = float.NaN }] };
         odd.Sanitize();
-        t.Check("settings: values that make no sense are put right", odd.ReactStrength == 1f && odd.Sockets![0].BulgeSize == CharacterSetup.MaxBulgeSize && odd.Sockets[1].BulgeSize == 0f);
+        t.Check("settings: values that make no sense are put right", odd.ReactStrength == 1f && odd.Sockets![0].BulgeSize == CharacterSetup.MaxBulgeSize && odd.Sockets[1].BulgeSize == 0f
+            && odd.Sockets[0].BulgeStays == 1f && odd.Sockets[1].BulgeStays == CharacterSetup.UsualBulgeStays);
 
         using var plugBody = PlugBody(Vector3.Zero, 0f);
         using var body = Body(At(0.03f), 180f);

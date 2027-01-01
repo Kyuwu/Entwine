@@ -109,7 +109,11 @@ internal sealed partial class SettingsWindow : Window
         Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
     }
 
-    public override void PreDraw() => Theme.Push();
+    public override void PreDraw()
+    {
+        RespectCloseHotkey = tabs?.EscapeMayShut() ?? true;
+        Theme.Push();
+    }
 
     public override void PostDraw()
     {
@@ -530,7 +534,7 @@ internal sealed partial class SettingsWindow : Window
         {
             foreach (var member in deformer.Scene)
             {
-                if (member.Name == local || member.FromCompanion || member.Source != SetupSource.Debug)
+                if (member.Name == local || member.MadeHere || member.Source != SetupSource.Debug)
                     continue;
 
                 any = true;
@@ -916,6 +920,7 @@ internal sealed partial class SettingsWindow : Window
             Command("/entwine speed 70", "your looping animations at that speed, kept and seen by pairs; speed off ends it");
 
             Command("/entwine shot", "a good shot of the animation you're in, or the usual camera again");
+            Command("/entwine say", "plays a dialogue of yours by its name; without a name it ends it");
 
             Ui.RowLine();
             Ui.Section("Companions");
@@ -926,7 +931,7 @@ internal sealed partial class SettingsWindow : Window
             Ui.RowLine();
             Ui.Section("With someone");
             Command("/entwine sync", "puts their animation in step with yours");
-            Command("/entwine adjust", "moves and turns one of you from where you are, or lets go");
+            Command("/entwine adjust", "moves and turns them, you or both from where you are, or lets go");
             Command("/entwine adjust reset", "back to where you both really are");
             Command("/entwine lineup", "puts one of you exactly on the other's spot, or lets go");
             ImGui.SetCursorPosX(CommandColumn * S);

@@ -1,6 +1,113 @@
 {
   "versions": [
     {
+      "number": "1.12.0.0",
+      "date": "January 1st 2027",
+      "tagline": "Everybody gets a voice",
+      "safeTagline": "Real faces, real bodies",
+      "sections": [
+        {
+          "title": "The Animations tab",
+          "picture": "1.12-animations",
+          "items": [
+            "The Animations tab has a new look. A card on top shows who plays and what, with everything for it in one place: swap, song and lights, Adjust, the good shot and Stop.",
+            "You and the other one are picked apart, each with their own face.",
+            "Play again is here too, as on Overview. You walked off? One click and it goes on.",
+            "In a folder one bar narrows down what you see, and the search is beside the folder's name.",
+            "The good shot hides the game's windows too: hotbars, map, party list and whatever you had open. The chat stays. Hide windows and Keep chat, behind the cog, change that.",
+            "The options are a page with tiles now, behind the cog.",
+            "Fixed: dances with lip sync move their lips now, and a face that comes with a mod shows. On your own screen for now: pairs do not see it yet."
+          ]
+        },
+        {
+          "title": "Real bodies in the pictures",
+          "items": [
+            "The moving pictures show you and the others as you really look: body, clothes, hair and colours. On Animations, Overview and Pairs.",
+            "Small round faces show who is who: you, your companions and your pairs.",
+            "Stockings, lace and other thin things show too, and you see the skin through them.",
+            "A companion at home is shown in the look they had last. Whoever Entwine has not seen yet is a figure of bones.",
+            "Liked the bones better? Switch off Real bodies, behind the cog of Animations. Pairs has a switch of its own, behind its cog.",
+            "Your own PC makes these pictures. Nothing of them is sent."
+          ]
+        },
+        {
+          "title": "Companions together",
+          "picture": "1.12-together",
+          "items": [
+            "New: put a companion in your own place, and two of your companions play an animation together. What you play goes on beside it.",
+            "Two small faces on the card show what they do, and a click takes you there. Stop my companions, in the list of names, ends it all.",
+            "In group pose the actors you made with Brio are in both lists too. They play with you, with a companion, or with each other, and go back to their own place after.",
+            "Only you see this for now. To your pairs they just stand there."
+          ]
+        },
+        {
+          "title": "Your own dialogues",
+          "picture": "1.12-dialogs",
+          "items": [
+            "New: talk boxes as the game has them, with your own words. In Settings, Dialogs, you set who speaks, what they say, one of nine looks, and how long each box stays.",
+            "Play one with its button, a key, or /entwine say and its name. A click goes on, a drag moves the box, a right click ends it.",
+            "It also shows with the game's interface hidden, for your pictures and videos. Only you see it.",
+            "A mod of yours changes the game's boxes? Pick whether yours look like the game's or like the mod's."
+          ]
+        },
+        {
+          "title": "Voices",
+          "adult": true,
+          "picture": "1.12-voices",
+          "items": [
+            "New: voices for the moans. Six, by real voice actors, four women and two men. You, your companions and your pairs each have one.",
+            "Each thrust has its moan, right as it lands: soft while it is slow, wilder as it gets fast. Now and then there are two, where there is time for both, and at a very quick pace one for every second thrust.",
+            "Something in the mouth? Then they are muffled, tightest as it is deepest.",
+            "How much leaves some out or adds more second ones, How intense sets how wild it gets. Goes by Vibe lets them keep one mood instead, whatever the pace.",
+            "New makes a profile of your own out of any voice, with its own name and sliders. Make as many as you like, one for every mood.",
+            "You have a voice pack? Bring it along with the folder button beside New. Entwine cuts and sorts the moans by itself, and pairs hear it if they have the same pack.",
+            "Moans are off from the start. Switch them on under Loudness, on Intimate, Sounds."
+          ]
+        },
+        {
+          "title": "Sounds",
+          "adult": true,
+          "items": [
+            "Sounds are three small pages now: Voice, Loudness and How it sounds.",
+            "New: Hear it. Ten seconds of a round with what you have set, from slow to fast.",
+            "Sounds follow the pace: soft and wet while it is slow, short and hard when it is quick. They come with the thrust now and not a moment after it.",
+            "No slap where the skins do not meet, no sound of going in with every stroke, and far fewer sounds on top of each other.",
+            "Sounds that crackled on some PCs should not do so any more."
+          ]
+        },
+        {
+          "title": "A full belly",
+          "adult": true,
+          "items": [
+            "New: while you hold cum inside, part of the belly bulge stays, also once they are out. It goes down as the cum runs out, and Push out takes it within seconds.",
+            "The opening shows it too: it stays a little open and you see the cum standing in it, until it is empty or a plug shuts it.",
+            "How much of the bulge stays is Stays while full, on Body, Openings. It comes at 50 %, and 0 switches all of this off.",
+            "Your pairs see it on you, and you on them.",
+            "Penis and Vagina on the Cum page each have a switch now, Comes out. Turn one off and nothing comes out of it, at a climax or with Cum.",
+            "Fixed: on some bodies cum came out a little behind the vagina. It now shows in the hole itself and drips from there."
+          ]
+        },
+        {
+          "title": "Over to the other",
+          "adult": true,
+          "items": [
+            "Picked the other opening in the menu? It no longer flaps out and in again. It waits until a stroke is at its furthest out and glides over there, and the new one is a bit tight at first and gives way as it goes deeper."
+          ]
+        },
+        {
+          "title": "Smaller things",
+          "items": [
+            "All pages were gone over, so the same thing looks and works the same everywhere. Accept stands before Decline, and names stand left with their slider at the right.",
+            "The words in the bars on Pairs are easy to read again.",
+            "Fewer lines of text push down what is below them as they come and go, on Touch and on the page of a companion.",
+            "Options on Companions has Back to usual too.",
+            "Switch Entwine off and your companions and floating friends leave too, and you no longer see those of your pairs. Summon yours again once it is back on.",
+            "The guide was brought up to date."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.11.0.0",
       "date": "December 31st 2026",
       "tagline": "Your people, your rules",
@@ -226,7 +333,7 @@
           "title": "Fixes",
           "items": [
             "Overview no longer says that your hugs are off when only From behind or Side by side is on.",
-          "Some mods have a version of an animation for each body. A few of them played one that was made for other bodies than yours. Now each of you gets your own.",
+            "Some mods have a version of an animation for each body. A few of them played one that was made for other bodies than yours. Now each of you gets your own.",
             "A companion with Looks at me on now looks at you during an animation with you as well, when you are in front of its face. Until now it stared into the distance.",
             "In an animation your eyes now find whom you target, as long as they are in front of your face and not right up against it. The head turns a little toward them from where the animation has it, and the eyes do the rest.",
             "Until now the head could be pushed far out of its pose while the eyes looked past them. In group pose nobody is targeted for it, so there the head is the animation's again."
@@ -287,7 +394,6 @@
         },
         {
           "title": "Pairing",
-          "picture": "1.9.2-everyone",
           "items": [
             "Pairing is one bar now, on the Pairs page of the settings: Off, By hand, Auto-ask or Everyone. Each stage does what the one before does, and more.",
             "New: Everyone. It pairs you with everyone near you who picked it too, without a question, for as long as you are near each other. Off from the start, and it asks you once before it goes on.",
@@ -407,7 +513,6 @@
         },
         {
           "title": "Animations",
-          "picture": "1.9-animations",
           "items": [
             "New: an Animations tab. It finds the animations for two in your Penumbra mods and shows each as a small moving preview.",
             "Click one and it plays on you and a companion, right where you stand or sit. The mod does not have to be on, and there is nothing to set up.",
@@ -434,7 +539,6 @@
         },
         {
           "title": "Animations with a pair",
-          "picture": "1.9-together",
           "items": [
             "New: play one together. Pick a pair at the top of the Animations tab and click a preview. They get a question, and once they accept it plays on both your screens at the same moment, where you stand.",
             "They need this version, but not the mod: Entwine sends how the two of you move, locked, and the animation's name.",
@@ -455,8 +559,7 @@
             "On its page you also set its size, how far out and how high it goes, and how fast.",
             "Or make it one of your own: pick Your own... under Model and choose an .obj file on your computer, in metres, standing on its base. It then stays in the list by its name. It is read from where it lies and never sent.",
             "Only you see it, also in your hand. It is never sent to your pairs. It needs Penumbra."
-          ],
-          "picture": "1.9-friend"
+          ]
         },
         {
           "title": "A smaller intimate menu",
@@ -486,8 +589,7 @@
             "Pulled out, aim it as a person's pull-out: straight ahead, or at your face, chest, belly or back. It flies there in time for the climax and its shots land there.",
             "And that it has balls: they hang under its shaft and swing with every thrust.",
             "Only you see it. Your pairs see nothing of it, and not a climax it brings on either."
-          ],
-          "picture": "1.9-friend-menu"
+          ]
         },
         {
           "title": "Adjust, also in animations",
@@ -499,7 +601,6 @@
         {
           "title": "Size",
           "adult": true,
-          "picture": "1.9-size",
           "items": [
             "New: Keep penis size, on Body under My parts, on from the start. Some animations shrink or stretch it; now everyone keeps their own. Off, it is as the animation has it.",
             "What goes in goes by the body's real skin now: it gets thinner, and goes in less deep, where there is no room for it."
@@ -666,7 +767,6 @@
         {
           "title": "Outside and Finish",
           "adult": true,
-          "picture": "1.8-finish",
           "items": [
             "New: Outside, on the menu's Into row, is for when nothing should go in. The penis or toy lies on the other's skin and slides along it with each stroke. It sounds as a soft slide, never a plap, and both of you feel it.",
             "The Into row shows for a body with only a vagina or only an anus too now, so Outside can be picked there.",
@@ -692,7 +792,6 @@
         {
           "title": "Hands",
           "adult": true,
-          "picture": "1.8-teasing",
           "items": [
             "New: two fingers in the mouth. Hold your hand on someone's lips and two fingers go in, and the lips close round them. Held lower, on the chin, they rest on the lower lip. Both of you need adult content on, and the mouth has to take things in.",
             "Fingering locks in. A hold that begins low between the legs begins with two fingers in and keeps them in; drawn up past the clitoris they come out and rub. They stroke by themselves and go with the hips.",

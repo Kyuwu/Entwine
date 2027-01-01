@@ -126,9 +126,9 @@ internal static partial class Shots
         Check($"\"{PartsEditor.MarksRowLabel}\" is on the Touch tab, under More, and no more in General",
             seen["main window, Touch"].Any(row => row.Label == PartsEditor.MarksRowLabel) && !seen.Any(pair => pair.Key.StartsWith("settings", StringComparison.Ordinal) && pair.Value.Any(row => row.Label == PartsEditor.MarksRowLabel)));
 
-        Check("petting and holding has no second switch in the settings, only its key on the Keys page (Pet and hold without holding a key)",
-            seen.All(pair => !pair.Value.Any(row => row.Label.StartsWith("Pet and hold", StringComparison.Ordinal) && !(pair.Key == "settings, Keys" && actions.Contains(row.Label))))
-            && keys.Count(row => row.Label == "Pet and hold without holding a key (on/off)" && row.Choices == null) == 1);
+        Check("petting and holding has no second switch in the settings, only its key on the Keys page (Keep mouse on)",
+            seen.All(pair => !pair.Value.Any(row => row.Label.StartsWith("Pet and hold", StringComparison.Ordinal)))
+            && keys.Count(row => row.Label == "Keep mouse on" && row.Choices == null) == 1);
 
         Check("the General page does not repeat Entwine's own switch", !seen["settings, General"].Any(row => row.Label == "Entwine is on"));
 

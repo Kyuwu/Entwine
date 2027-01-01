@@ -299,6 +299,33 @@ internal static class AnimsTogetherTests
         t.Check(FormattableString.Invariant($"drawn there: turned round on the way nobody snaps ({most * 1000f:F0} mm in a frame)"), most < 0.25f && Vector3.Distance(last, spot) < 1e-3f);
         drawn.Drop();
         t.Check("drawn there: let go of at once they are where the game has them", Frame() == home);
+
+        // Too far off to be drawn there: they are at home already, and stay there when it ends.
+        using var distant = FakeCharacter.WithSockets(new Vector3(10f, 1f, 3f), 200f);
+        var three = Of(distant, 2);
+        var theirs = distant.WorldNow("n_root");
+        unsafe float Off()
+        {
+            distant.ResetPose();
+            host.ResetPose();
+            one.Editor!.Begin(host.Skel);
+            three.Editor!.Begin(distant.Skel);
+            drawn.Place(one, three, true, dt);
+            drawn.Bake();
+            three.Editor.End();
+            one.Editor.End();
+            return Vector3.Distance(distant.WorldNow("n_root"), theirs);
+        }
+
+        drawn.Begin("0", "2", onFeet: true);
+        for (var k = 0; k < 150; k++)
+            Off();
+        var tooFar = drawn.TooFar;
+        drawn.Stop();
+        var leap = 0f;
+        for (var k = 0; k < 30; k++)
+            leap = MathF.Max(leap, Off());
+        t.Check(FormattableString.Invariant($"drawn there: too far off it ends without a leap ({leap * 1000f:F0} mm)"), tooFar && leap == 0f && !drawn.Shows);
     }
 
     /// <summary> A screen that is half a second behind the other one gets there without anybody seeing it. </summary>

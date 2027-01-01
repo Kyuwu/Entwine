@@ -189,7 +189,8 @@ internal sealed partial class AnimLibrary
             var bytes = new ClipReader().Load(place).Span;
             var pap = PapFile.Read(bytes);
             var at = Array.FindIndex(pap.Entries, e => e.Face == 0);
-            known = at < 0 ? ClipAsks.Nothing : new ClipAsks([.. ClipSounds.Read(bytes, pap.Timelines, at).Where(s => !s.Foot).Select(s => s.Path).Distinct()], [.. ClipEffects.Read(bytes, pap.Timelines, at).Select(e => e.Path).Distinct()]);
+            known = at < 0 ? ClipAsks.Nothing : new ClipAsks([.. ClipSounds.Read(bytes, pap.Timelines, at).Where(s => !s.Foot).Select(s => s.Path).Distinct()], [.. ClipEffects.Read(bytes, pap.Timelines, at).Select(e => e.Path).Distinct()])
+                { Library = ClipFaces.Ask(bytes, pap.Timelines, at)?.Library ?? string.Empty };
         }
         catch (InvalidDataException)
         {

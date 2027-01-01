@@ -465,7 +465,7 @@ internal sealed partial class PartsEditor
                         continue;
 
                     // The bulge is one setting for every opening, those from mods too; the rest is for the ready-made ones.
-                    if (!socket.Bulge || Differs(socket.BulgeSize, 1f))
+                    if (!socket.Bulge || Differs(socket.BulgeSize, 1f) || Differs(socket.BulgeStays, CharacterSetup.UsualBulgeStays))
                         return true;
                     if (PartTemplates.Find(socket.Template) is not { Kind: PartKind.Socket })
                         continue;
@@ -626,7 +626,7 @@ internal sealed partial class PartsEditor
                 {
                     if (socket == null)
                         continue;
-                    Put((socket.Bulge, socket.BulgeSize), (true, 1f), v => (socket.Bulge, socket.BulgeSize) = v);
+                    Put((socket.Bulge, socket.BulgeSize, socket.BulgeStays), (true, 1f, CharacterSetup.UsualBulgeStays), v => (socket.Bulge, socket.BulgeSize, socket.BulgeStays) = v);
                     if (PartTemplates.Find(socket.Template) is not { Kind: PartKind.Socket })
                         continue;
                     var fresh = AsItComes(socket);
@@ -956,11 +956,23 @@ internal sealed partial class PartsEditor
         if (LevelRow("bulge", "Bulge", "Belly, or throat, bulges where the tip is. 0 is off.", bulges, sockets[0].BulgeSize, CharacterSetup.MaxBulgeSize) is { } g)
             sockets.ForEach(s => (s.Bulge, s.BulgeSize) = (g > 0f, g > 0f ? g : s.BulgeSize));
 
+        // What stays of it is of the belly alone: a mouth swallows, and holds nothing.
+        if (sockets.Find(s => s.Template is PartTemplates.Vagina or PartTemplates.Anus) is { } holds)
+        {
+            HelpLine.Because(Config.CumEnabled ? string.Empty : "Switch on \"Cum\" first, on Intimate. Click to go there.",
+                Config.CumEnabled ? null : () => GoTo?.Invoke("Cum", Topic.Cum, MainItem.Intimate));
+            Ui.NotUsual = Differs(holds.BulgeStays, CharacterSetup.UsualBulgeStays);
+            if (LevelRow("stays", StaysRow, "While cum is held inside, so much of the bulge stays on the belly, and the opening stays a little open with the cum showing in it. 0 is off.",
+                    holds.BulgeStays > 0f, holds.BulgeStays, 1f, CharacterSetup.UsualBulgeStays, "50 %") is { } k)
+                sockets.ForEach(s => s.BulgeStays = k);
+            HelpLine.Works();
+        }
+
         RoleEnds(left);
         TopicPages.End();
     }
 
-    internal const string WideRow = "How wide";
+    internal const string WideRow = "How wide", StaysRow = "Stays while full";
 
     private void DrawReactionsPage(in Drawn it)
     {

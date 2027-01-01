@@ -15,7 +15,7 @@ internal static class PairPicks
         ClothesHelp = "Whether a pair may pull your clothes off, once Clothes is on, on Body. Click a name.", RestHelp = "Counts for new pairs, and for everybody without choices of their own.";
 
     public static readonly string[] CloseLabels = ["Hands off", "As friends", "Nothing 18+", "Everything"], CloseLabelsEveryday = ["Hands off", "As friends", "Everything"],
-        PlaysLabels = ["Never", "Ask me", "Everyday yes", "Always yes"], PlaysLabelsEveryday = ["Never", "Ask me"], CumLabels = ["Nowhere", "On my body", "Inside too", "Anywhere"], ClothesLabels = ["Never", "Ask me", "Always"];
+        PlaysLabels = ["Never", "Ask me", "Everyday", "Always"], PlaysLabelsEveryday = ["Never", "Ask me"], CumLabels = ["Nowhere", "On my body", "Inside too", "Anywhere"], ClothesLabels = ["Never", "Ask me", "Always"];
 
     public static readonly FontAwesomeIcon[] CloseIcons = [FontAwesomeIcon.Ban, FontAwesomeIcon.HandsHelping, FontAwesomeIcon.HandPaper, FontAwesomeIcon.Heart],
         CloseIconsEveryday = [FontAwesomeIcon.Ban, FontAwesomeIcon.HandsHelping, FontAwesomeIcon.Heart], PlaysIcons = [FontAwesomeIcon.Ban, FontAwesomeIcon.Question, FontAwesomeIcon.Check, FontAwesomeIcon.Bolt],

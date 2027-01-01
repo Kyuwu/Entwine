@@ -160,7 +160,7 @@ internal sealed unsafe class SkinReader
 
             var path = SurfaceWork.FilePath(((ResourceHandle*)model->ModelResourceHandle)->FileName.AsSpan());
             if (path.Length > 0)
-                job.Models.Add(new SurfaceJob.ModelSeen(path, string.Empty, model->EnabledAttributeIndexMask));
+                job.Models.Add(new SurfaceJob.ModelSeen(path, string.Empty, model->EnabledAttributeIndexMask) { Slot = slot });
         }
 
         foreach (var setup in member.PlacesToRead())

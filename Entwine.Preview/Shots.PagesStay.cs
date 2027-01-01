@@ -128,7 +128,9 @@ internal static partial class Shots
             if (topic == Topic.Home)
                 continue;
             ShowTopic(main, tab, topic);
-            Page($"main window, {topic}", main, mainSize, "main", mainMouse);
+
+            // Beside the list of voices, which scrolls by itself.
+            Page($"main window, {topic}", main, mainSize, "main", topic == Topic.Sounds ? new Vector2(38f, 330f) : mainMouse);
         }
 
         foreach (var tab in new[] { MainWindow.Tab.Touch, MainWindow.Tab.Body })

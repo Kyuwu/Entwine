@@ -325,6 +325,19 @@ internal sealed partial class LinkEngine
         return Math.Clamp(most, 0f, 1f);
     }
 
+    /// <summary> How much of a body's mouth is taken by what is in it, by the face for that or by how far it opens. </summary>
+    internal static float MouthFilled(Member member)
+    {
+        var most = MouthShown(member);
+        foreach (var socket in member.Sockets)
+        {
+            if (socket.Setup.Template == PartTemplates.Mouth)
+                most = MathF.Max(most, DeformMath.SmoothStep(0f, 0.2f, socket.Enter.Open * socket.Enter.DriveMix * socket.Weight));
+        }
+
+        return Math.Clamp(most, 0f, 1f);
+    }
+
     /// <summary> A bone a face's mouth is made of: the jaw, a lip or the tongue. </summary>
     internal static bool IsMouthBone(string bone)
         => bone == "j_f_ago" || bone.Contains("lip", StringComparison.Ordinal) || bone.Contains("bero", StringComparison.Ordinal);

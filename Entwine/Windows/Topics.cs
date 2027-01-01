@@ -5,7 +5,7 @@ using Dalamud.Interface;
 
 namespace Entwine.Windows;
 
-/// <summary> What one page of Touch, Body, Intimate or Companions is about; Home is the first page, with the tiles or the list that open the others. </summary>
+/// <summary> What one page of a tab is about; Home is the first page, with the tiles, the list or the animations that open the others. </summary>
 internal enum Topic
 {
     Home,
@@ -29,9 +29,11 @@ internal enum Topic
     TouchRest,
     TouchClicks,
     TouchPlaces,
+    Dialogue,
+    AnimOptions,
 }
 
-/// <summary> The pages behind the tiles of Touch, Body or Intimate, or the list of Companions: which one is open, its top with the way back, and Back to usual with its Undo. </summary>
+/// <summary> The pages behind the first one of a tab: which one is open, its top with the way back, and Back to usual with its Undo. </summary>
 internal sealed class TopicPages
 {
     /// <summary> Every page: the card it is, by which the search opens it, its icon, its name and what it is about. One for each <see cref="Topic"/>, in its order. </summary>
@@ -44,24 +46,29 @@ internal sealed class TopicPages
         ("reactions", FontAwesomeIcon.Running, "Reactions, speed", "How much your body answers, trembles and bends, and how fast your emotes play."),
         ("jiggle", FontAwesomeIcon.WaveSquare, "Jiggle", "What jiggles, how much, and how soft you are. Your pairs see it too."),
         ("face", FontAwesomeIcon.Smile, "Face", "Your face when nothing goes on, while it goes on, and at the climax. Your pairs see it too."),
-        ("clothes", FontAwesomeIcon.Tshirt, "Clothes", "A hand that takes hold of them and pulls takes them off. Pairs ask you first, and your pairs see it."),
+        ("clothes", FontAwesomeIcon.Tshirt, "Clothes", $"{PartsEditor.HowToPull} Pairs ask you first, and your pairs see it."),
         ("intimate-cum", FontAwesomeIcon.Tint, "Cum", IntimatePanel.CumHelp),
-        ("intimate-sounds", FontAwesomeIcon.VolumeUp, "Sounds", "Strokes, the mouth and the climax: on or off, how loud, your own files. Only you hear them."),
+        ("intimate-sounds", FontAwesomeIcon.VolumeUp, "Sounds", "Voices for you and your companions, how loud each sound is, and your own files. Pairs only get how you sound."),
         ("pace", FontAwesomeIcon.Heartbeat, "Pace and climax", "How long it takes to the climax, whether it comes by itself, and how much you show."),
         ("intimate-menu", FontAwesomeIcon.WindowMaximize, "The menu", "Which of the three small menus you get during a round."),
         ("companion", FontAwesomeIcon.Walking, "Companion", "One of your companions: its look, what it does with you, its emotes and its body."),
         ("orbiter", FontAwesomeIcon.Meteor, "Floating friend", "One of your floating friends: its look and how it floats."),
-        ("companion-options", FontAwesomeIcon.SlidersH, "Options", "What goes for every companion, yours and your pairs'."),
+        ("companion-options", FontAwesomeIcon.Cog, "Options", "What goes for every companion, yours and your pairs'."),
         ("touch-hold", FontAwesomeIcon.HandsHelping, "Hold hands", "Hands that come close take hold, and let go when they drift apart."),
         ("touch-hugs", FontAwesomeIcon.UserFriends, "Hugs", "Close to somebody you hug: face to face, from behind or side by side. Both need it on."),
         ("touch-kiss", FontAwesomeIcon.KissWinkHeart, "Kiss", "Stand closer than for a hug, face to face, to kiss. Both need this on."),
         ("touch-rest", FontAwesomeIcon.HandHolding, "Rest a hand", "A free hand rests on a place the other allows, when you stand close."),
         ("touch-clicks", FontAwesomeIcon.HandSparkles, "Click and feel", "What a quick click does, how a stroke feels, and the marks you see."),
         ("touch-body", FontAwesomeIcon.UserShield, "Nobody may touch my", "No other hand rests on these, pets or holds them, whoever it is. How close each person may come is picked on Pairs."),
+        ("dialogue", FontAwesomeIcon.CommentDots, "Dialogue", "One of your dialogues: who speaks, what they say, how it looks and how long each box stays."),
+        ("anim-options", FontAwesomeIcon.Cog, "Options", "What goes for every animation: walking, sounds, effects, the pictures and the good shot."),
     ];
 
     /// <summary> What the button at the top of a page that takes back what was changed on it says, and after it was pressed. </summary>
     internal const string UsualLabel = "Back to usual", UndoLabel = "Undo";
+
+    /// <summary> For the checks: where that button was drawn last. </summary>
+    internal static Vector2 UsualAt { get; private set; }
 
     private const long UndoFor = 10_000;
 
@@ -208,13 +215,14 @@ internal sealed class TopicPages
     /// <summary> Whether this page is to be drawn: the one that shows, and for the checks and the search's list every one, under each other. </summary>
     public bool Shows(Topic topic) => topic == shown || Ui.AllMoreOpen;
 
-    /// <summary> A page begins, as a card: the way back, its name, Back to usual while something on it was changed (then Undo for a few seconds) and its own switch when it has one.
-    /// Always end it with <see cref="End"/>; false when it is out of view and draws nothing. </summary>
-    public bool Begin(Topic topic, string? name, string? tip, bool changed, Func<Action>? usual, ref bool on, bool hasSwitch, out bool flipped, float rows = 4f, bool back = true)
+    /// <summary> A page begins, as a card: the way back, its name, Back to usual while something on it was changed (then Undo for a few seconds) and its own switch when it has one. Always end it
+    /// with <see cref="End"/>; false when it is out of view and draws nothing. "part": which of its parts shows, from 1. "tool" draws a button of its own, this wide, before the switch. </summary>
+    public bool Begin(Topic topic, string? name, string? tip, bool changed, Func<Action>? usual, ref bool on, bool hasSwitch, out bool flipped, float rows = 4f, bool back = true,
+        int part = 0, float toolWidth = 0f, Action? tool = null, string? usualTip = null)
     {
         flipped = false;
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, rows * S));
-        if (!Ui.BeginCard(Card(topic), null, Card(topic)))
+        if (!Ui.BeginCard(Card(topic), null, Card(topic), part))
             return false;
 
         var (title, help) = (name ?? Name(topic), tip ?? Tip(topic));
@@ -231,12 +239,19 @@ internal sealed class TopicPages
         Ui.CardTitle(Icon(topic), title, help);
 
         var end = right - (hasSwitch ? Ui.SwitchSize.X + 8f * S : 0f);
+        if (tool != null)
+        {
+            ImGui.SameLine(end -= toolWidth);
+            tool();
+            end -= 6f * S;
+        }
+
         var undoes = undo != null && Environment.TickCount64 < undoUntil;
         if (undoes || changed && usual != null)
         {
             var label = undoes ? UndoLabel : UsualLabel;
             ImGui.SameLine(end - Ui.ButtonWidth(label, FontAwesomeIcon.Undo));
-            if (Ui.Button($"{label}###usual", FontAwesomeIcon.Undo, tooltip: undoes ? "Puts back what you had." : "Everything on this page back to how it comes. You can undo it."))
+            if (Ui.Button($"{label}###usual", FontAwesomeIcon.Undo, tooltip: undoes ? "Puts back what you had." : usualTip ?? "Everything on this page back to how it comes. You can undo it."))
             {
                 if (undoes)
                 {
@@ -248,6 +263,8 @@ internal sealed class TopicPages
                     (undo, undoUntil) = (usual!(), Environment.TickCount64 + UndoFor);
                 }
             }
+
+            UsualAt = ImGui.GetItemRectMax() - new Vector2(40f * S, ImGui.GetFrameHeight() * 0.5f);
         }
 
         if (hasSwitch)

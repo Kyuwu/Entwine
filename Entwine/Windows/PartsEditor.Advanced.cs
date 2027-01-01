@@ -175,7 +175,7 @@ internal sealed partial class PartsEditor
             "How close a socket must be before the plug reacts, in chain lengths from its base.");
         Slider("Widest angle", plug.MaxAngle, 10f, 150f, "%.0f deg", Fresh(plug).MaxAngle, v => plug.MaxAngle = v,
             "How far to the side of where the chain points a socket may be.");
-        Slider("Trails behind", plug.Softness, 0f, 1f, "%.2f", Fresh(plug).Softness, v => plug.Softness = v,
+        Slider("Trails behind", plug.Softness * 100f, 0f, 100f, "%.0f %%", Fresh(plug).Softness * 100f, v => plug.Softness = v / 100f,
             "0 follows exactly. Higher trails behind, which reads as weight.");
         Slider("Bend per joint", plug.MaxBend, 5f, 180f, "%.0f deg", Fresh(plug).MaxBend, v => plug.MaxBend = v,
             "The most each joint may bend. Lower keeps the chain from folding sharply.");
@@ -292,7 +292,7 @@ internal sealed partial class PartsEditor
 
         Slider("Takes hold within", hand.GrabDistance, 0.02f, 0.6f, "%.2f m", Fresh(hand).GrabDistance, v => hand.GrabDistance = v,
             "How close two hands must come to take hold.");
-        Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", Fresh(hand).FingerCurl, v => hand.FingerCurl = v,
+        Slider("Fingers close", hand.FingerCurl * 100f, 0f, 100f, "%.0f %%", Fresh(hand).FingerCurl * 100f, v => hand.FingerCurl = v / 100f,
             "How far the fingers close. 0 leaves them as animated.");
         var facePalms = hand.FacePalms;
         if (Ui.LabeledSwitch("Turn the palm toward the other hand", ref facePalms,

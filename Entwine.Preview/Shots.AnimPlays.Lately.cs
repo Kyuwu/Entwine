@@ -148,7 +148,7 @@ internal static partial class Shots
         scene.Hand.Frames(3);
         AnimCheck($"two clicks play one out of a folder, and it is the last played then ({scene.Playing}; {scene.Hand.Seen.Pictures.FirstOrDefault(p => p.Folder == "Last played")})",
             plays && scene.Playing == name && name.EndsWith("Cuddle", StringComparison.Ordinal) && scene.Service.Lately is [{ } last] && last.Name == name && scene.Hand.Seen.Pictures.Count == 4 && scene.Hand.Seen.Pictures.First(p => p.Folder == "Last played").Name == name);
-        scene.Hand.Click(scene.Hand.Seen.End);
+        scene.Hand.ClickEnd();
         scene.Run(1f);
 
         // Between two zones nobody is there, and nothing is shown; the folder is open again afterwards.

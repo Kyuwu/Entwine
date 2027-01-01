@@ -32,17 +32,21 @@ internal sealed partial class AnimService
     /// <summary> The bodies its parts are for, 0 for one that is not known. </summary>
     private (int, int) RacesOf(AnimTile tile) => tile.Solo ? (me.Race, 0) : Mine(tile) == 0 ? (me.Race, other.Race) : (other.Race, me.Race);
 
-    public TileChoice? Choices(AnimTile tile)
+    public TileChoice? Choices(AnimTile tile) => Choices(tile, RacesOf(tile));
+
+    private TileChoice? Choices(AnimTile tile, (int, int) races)
     {
         if (library is not { } from)
             return null;
         LearnPicks(from, tile);
-        return from.Choices(tile, RacesOf(tile));
+        return from.Choices(tile, races);
     }
 
-    public string Pick(AnimTile tile, AnimSetting setting, AnimOption option)
+    public string Pick(AnimTile tile, AnimSetting setting, AnimOption option) => Pick(tile, setting, option, RacesOf(tile));
+
+    private string Pick(AnimTile tile, AnimSetting setting, AnimOption option, (int, int) races)
     {
-        if (library is not { } from || from.Choices(tile, RacesOf(tile)) is not { } choice)
+        if (library is not { } from || from.Choices(tile, races) is not { } choice)
             return string.Empty;
 
         // The other switches go back as they are, so they have to be known.
@@ -56,14 +60,20 @@ internal sealed partial class AnimService
         return why;
     }
 
+    /// <summary> What is picked in its mod now, where that is something else than it was and is known for the same bodies; null for nothing new. </summary>
+    private TileChoice? PickedAnew(AnimLibrary from, AnimTile tile, TileChoice was)
+    {
+        LearnPicks(from, tile);
+        return !from.Holds(was) && from.Choices(tile, was.Races) is { } choice && from.Holds(choice) && choice.Races == was.Races ? choice : null;
+    }
+
     /// <summary> Every frame while one plays: something else was picked for it, here or in Penumbra, so it is opened anew. Not before it is known that it makes a difference. </summary>
     private void FollowPicks(Round now)
     {
         if (now is not { Plays: true, Work: null, Bodies: not null, Choice: { } was } || before != null || library is not { } from)
             return;
 
-        LearnPicks(from, now.Tile);
-        if (from.Holds(was) || from.Choices(now.Tile, was.Races) is not { } choice || !from.Holds(choice) || choice.Races != was.Races)
+        if (PickedAnew(from, now.Tile, was) is not { } choice)
             return;
 
         now.Choice = choice;

@@ -138,7 +138,7 @@ internal static partial class Shots
             scene.Run(0.5f);
             AnimCheck("there are no parts to swap in it", scene.Service.Mine(scene.Service.Now!) == 0 && scene.Game.Config.AnimParts == null && scene.Playing == AloneShuffle);
             scene.Hand.Frames(2);
-            scene.Hand.Click(scene.Hand.Seen.End);
+            scene.Hand.ClickEnd();
             scene.Run(3f);
             AnimCheck(FormattableString.Invariant($"Stop: the user is as the game has them again, and nobody snapped ({most * 1000f:F0} mm in a frame at the most)"), scene.Untouched && !scene.Layer.Shows && scene.Service is { State: AnimState.Nothing, Words: "" } && most < 0.13f);
         }

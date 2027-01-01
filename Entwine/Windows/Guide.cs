@@ -95,7 +95,7 @@ internal static class GuideMarks
 }
 
 /// <summary> The guide: four steps to hold hands with a friend, then optional steps on touch, companions and Body.
-/// With adult content on, three more steps follow. </summary>
+/// With adult content on, four more steps follow. </summary>
 internal sealed class GuideWindow : Window
 {
     /// <summary> One thing a step checks: what it says once done, what it says until then. </summary>
@@ -192,6 +192,12 @@ internal sealed class GuideWindow : Window
                 service.OpenMenu();
         }
 
+        void ShowVoices()
+        {
+            showMain(MainWindow.Tab.Intimate);
+            TopicPages.Point(IntimatePanel.WhoRow, Topic.Sounds, MainItem.Intimate);
+        }
+
         steps =
         [
             new(Chapter.Core, FontAwesomeIcon.Heart, "Welcome to Entwine",
@@ -229,8 +235,8 @@ internal sealed class GuideWindow : Window
                 "Walk away, turn round or leave the zone and it lets go."),
 
             new(Chapter.More, FontAwesomeIcon.Crosshairs, "Sync and Adjust",
-                () => "While one of you plays a looping emote, their card on Overview has Sync and Adjust. Sync starts your emotes together. Adjust moves and turns one of you from where you are; its Line up puts one exactly on the other. "
-                      + "You pick who moves: them, you or both. In an animation from the Animations tab it moves one of you a bit, and how you two are to each other is kept for the next time.",
+                () => "While one of you plays a looping emote, their card on Overview has Sync and Adjust. Sync starts your emotes together. Adjust moves and turns them, you or both from where you are; its Line up puts one exactly on the other. "
+                      + "In an animation from the Animations tab, how you two are to each other is kept for the next time.",
                 ["overview-emotes"], () => showMain(MainWindow.Tab.Overview), null,
                 "Your pair sees the same, and your other pairs near can see where Adjust has you."),
 
@@ -241,16 +247,17 @@ internal sealed class GuideWindow : Window
                 "On Anyone near, see what you show as public. Keep away sends somebody off, and Ask to pair makes them a pair that stays."),
 
             new(Chapter.More, FontAwesomeIcon.Walking, "Companions",
-                () => "On Companions, press New for a character of your own. It follows you, holds your hand and sits where you sit. Click it in the list for its page. The figure with a pen beside it, here and on Overview, sets its body and touch.",
+                () => "On Companions, press New, then Companion, for a character of your own. It follows you, and holds your hand when you stand close. Click it in the list for its page: Does what I do, under Emotes, lets it sit and dance along. "
+                      + "The figure with a pen beside it, here and on Overview, sets its body and touch.",
                 ["companions-new", "companions-edit"], ShowCompanions, CompanionChecks,
                 "Your pairs see your companions. They work in GPose too."),
 
             new(Chapter.More, FontAwesomeIcon.Film, "Animations",
-                () => "The Animations tab has the animations for two from your Penumbra mods, in folders, each as a small moving preview. Click one: it plays on you and a companion, where you stand or sit. "
-                      + "With a pair picked it asks them first, and then plays on both your screens; whoever is paired with both of you sees it too. The two arrows on it swap you round, the heart keeps it under Loved. "
-                      + "Those in Dances and Solo are for you alone, and your pairs near you see them; in a dance your companion dances along where it stands.",
+                () => "The Animations tab has the animations for two from your Penumbra mods, in folders once there are many. Click an animation: it plays on you and a companion, where you stand or sit. "
+                      + "Pick a pair instead and it asks them first, then plays on both your screens. The two arrows swap your parts. The heart on an animation keeps it under Loved. Dances and Solo are for you alone; your pairs near you see them. "
+                      + "Put a companion in your own place, and two of them play together.",
                 ["animations-with"], () => showMain(MainWindow.Tab.Animations), AnimationChecks,
-                "Walk away or press Stop and it is over. The camera beside Stop shows you both from a good side. The button beside the search has its sounds and effects, both off at first, and whether it goes on while you walk."),
+                "Walk away or press Stop and it is over; Play again brings it back. The camera beside Stop shows you both from a good side. The cog has the options."),
 
             new(Chapter.More, FontAwesomeIcon.Meteor, "A floating friend",
                 () => "Summon, under Floating friends on Companions, brings a little heart that floats round you. Click it for its page: Where sends it to a hand that is free. New adds more, three at the most. "
@@ -280,6 +287,12 @@ internal sealed class GuideWindow : Window
                       + "Stay keeps you in place, so a key does not walk you out of it; it is on from the start, and keeping at it sets you free. The cross ends the round; it asks once first.",
                 ["intimate-mode", "menu-climax", "menu-into", "menu-stay", "menu-end"], ShowMenu, MenuChecks,
                 "Your pair shares the pace and the climax, and your other pairs near see and hear it too, with adult content on. Also when you are on your own. Want to see cum? Switch it on, on the Intimate tab. It needs Penumbra."),
+
+            new(Chapter.Adult, FontAwesomeIcon.MicrophoneAlt, "Voices",
+                () => "Everybody can have a voice of their own. On Intimate, Sounds, pick who it is for and a voice, and hear one with the arrow beside it. How much and How intense set how much they say and how wild it gets. "
+                      + "On Each thrust a moan comes with every stroke, on Vibe it keeps one mood. New makes one of your own out of it, with its own name and sliders.",
+                ["sounds-voice"], ShowVoices, () => One(new("Moans are on", "Moans are off", Config.MoanSounds.Source != SoundSource.Off)),
+                "Moans are off from the start: switch them on under Loudness. Pairs who have moans on hear your voice as you set it."),
         ];
 
         firstMore = Array.FindIndex(steps, s => s.Part == Chapter.More);

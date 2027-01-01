@@ -10,10 +10,12 @@ namespace Entwine.Windows;
 /// <summary> Behind the cog of the Pairs page, in the card: how far pairing goes, who may ask, and the ways to what everyone else may do, who is kept away and what others can see. </summary>
 internal sealed partial class SettingsWindow
 {
-    private static readonly string[] StageLabels = ["By asking", "Synced people too", "Anyone near too"], StageLabelsShort = ["Asking", "Synced", "Anyone"];
+    private static readonly string[] StageLabels = ["By asking", "Synced people too", "Anyone near too"], StageLabelsShort = ["By asking", "Synced too", "Anyone near"];
     private static readonly FontAwesomeIcon[] StageIcons = [FontAwesomeIcon.UserPlus, FontAwesomeIcon.Sync, FontAwesomeIcon.Globe];
     private readonly string[] stageHints = [StageLine(PairStage.ByHand), StageLine(PairStage.AutoAsk), StageLine(PairStage.Everyone)];
 
+    internal const string RealPairsLabel = "Real bodies in the picture";
+    private const string RealPairsHelp = "You and whoever the card is about stand there as you look, or as they were last seen. Only on your screen. Off: figures of bones.";
     private const string MayAskLabel = "Others may ask me", MayAskHelp = "Players near you can ask to pair with you. For that, Entwine looks up the players near you on its server, without names.",
         FindLabel = "Others can find me", FindHelp = "Others near you with this on see you in their list, and you them. Anyone who knows your name could look up, from anywhere, that you use Entwine and roughly when you're online.",
         RestDoor = "What everyone else may do", KeptTitle = "Kept away", SeeTitle = "What others can see", OldServer = "This server can't do Anyone near yet.", NoSyncPlugin = "No sync plugin found. This needs Lightless, Snowcloak or PlayerSync.",
@@ -34,16 +36,15 @@ internal sealed partial class SettingsWindow
     private void DrawHow(PairService pairing)
     {
         Gap(8f);
-        CardTitle(HowTitle);
-        Search.Named(HowTitle, "Only by asking, synced people too, or anyone near.", title: true);
+        DrawBackTitle(HowTitle, "Only by asking, synced people too, or anyone near.", PairsView.Somebody);
         Gap(6f);
 
         var stage = Config.Stage;
         var wide = ImGui.GetContentRegionAvail().X;
         var bar = ImGui.GetCursorScreenPos();
 
-        // Where the names would be too small to read well, shorter ones: the line under the bar says the rest.
-        var steps = Ui.StageWords(StageLabels, wide) < 0.75f ? StageLabelsShort : StageLabels;
+        // Where the names have no room around them, shorter ones: the line under the bar says the rest.
+        var steps = Array.Exists(StageLabels, label => ImGui.CalcTextSize(label).X + 24f * S > wide / StageLabels.Length) ? StageLabelsShort : StageLabels;
         var pressed = Ui.StageBar("pair-stage", (int)stage - 1, steps, StageIcons, StageHints(), pairing.EveryoneFits == false && stage != PairStage.Everyone ? 2 : -1, OldServer,
             asks: everyoneAsks ? 2 : -1, words: Ui.StageWords(steps, wide), offFirst: false, found: StageLabels);
         GuideMarks.Rect("pairs-switch", bar, ImGui.GetItemRectMax());
@@ -114,6 +115,13 @@ internal sealed partial class SettingsWindow
             OpenView(PairsView.Kept);
         if (Door(SeeTitle, string.Empty, Theme.Faint))
             OpenView(PairsView.See);
+        DrawLine(4f, 4f);
+        var real = Config.RealBodiesPairs;
+        if (HowSwitch(RealPairsLabel, RealPairsHelp, ref real, string.Empty))
+        {
+            Config.RealBodiesPairs = real;
+            Config.Save();
+        }
     }
 
     /// <summary> What each step means, under the mouse. While there are synced pairs that go on now, the lowest one says that they wait then. </summary>

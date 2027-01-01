@@ -659,6 +659,16 @@ internal static class FriendChecks
         var home = g.Until(() => !g.Game.Deformer.FriendIn(me, out _, out _, out _), 6f);
         g.Run(3f);
         Check("three: the round over, all are out and round the user", home && Enumerable.Range(0, 3).All(i => g.Group[i].RoundAt != null));
+
+        // Switched off with the main switch they go, and do not come back by themselves.
+        int Out() => Enumerable.Range(0, 3).Count(i => g.Group[i].View().Out);
+        var before = Out();
+        g.Game.Plugin.SetEnabled(false, announce: false);
+        g.Run(4f);
+        var (off, shown) = (Out(), Enumerable.Range(0, 3).Count(i => g.Group[i].RoundAt != null));
+        g.Game.Plugin.SetEnabled(true, announce: false);
+        g.Run(1f);
+        Check($"three: Entwine switched off, they are sent away ({before} out, then {off}, {shown} still round the user), and switched on again they stay away ({Out()})", before == 3 && off == 0 && shown == 0 && Out() == 0);
     }
 
     /// <summary> Two in the user's hands, one to each; the third stays round them. </summary>

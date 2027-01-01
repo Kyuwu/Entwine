@@ -370,7 +370,7 @@ internal static partial class Shots
         scene.On.Hand.Frames(2);
         most = scene.Snaps(() =>
         {
-            scene.On.Hand.Click(scene.On.Hand.Seen.End);
+            scene.On.Hand.ClickEnd();
             scene.Run(3f);
         });
         AnimCheck(FormattableString.Invariant($"Stop: she is told, both are as the game has them again, and nobody snaps ({most * 1000f:F0} mm in a frame)"), pairs.Did[^1] == "stop" && scene.Service is { State: AnimState.Nothing, Words: "" } && scene.Home && most < 0.25f);
@@ -467,7 +467,7 @@ internal static partial class Shots
         {
             scene.Ask(AnimHug);
             scene.On.Hand.Frames(2);
-            scene.On.Hand.Click(scene.On.Hand.Seen.End);
+            scene.On.Hand.ClickEnd();
             AnimCheck("Cancel takes the question back", scene.Pairs.Did[^1] == "take back" && scene.Service is { State: AnimState.Nothing, Now: null, Words: "" });
             scene.Ask(AnimHug);
             scene.On.Game.Conditions.Add(ConditionFlag.InCombat);
@@ -652,7 +652,7 @@ internal static partial class Shots
         // Swapped here: both screens are told, and this one keeps it for the animation.
         var clock = scene.Layer.Clock;
         scene.On.Hand.Frames(40);
-        scene.On.Hand.Click(scene.On.Hand.Swap(AnimHug));
+        scene.On.Hand.Click(scene.On.Hand.Seen.Swap);
         var said = pairs.Did.Count(d => d == "swap");
         scene.On.Until(() => scene.On.OffSpot(scene.Aria).Z > 0.1f, 400);
         scene.Run(1f);
@@ -802,7 +802,7 @@ internal static partial class Shots
             a = scene.Off(scene.Aria, scene.MiraAt, scene.MiraYaw);
             AnimCheck(FormattableString.Invariant($"the next one may be the user's click, and is played where she stands too (hips {a.X:F3} m to the side)"), next && MathF.Abs(MathF.Abs(a.X) - 0.16f) < 0.03f && scene.Layer.Guest.Name == "Aria Vale");
             scene.On.Hand.Frames(2);
-            scene.On.Hand.Click(scene.On.Hand.Seen.End);
+            scene.On.Hand.ClickEnd();
             scene.Run(3f);
             AnimCheck($"Stop here: she is told, both go back, and she stays who it is played with (\"{scene.Service.With.Name}\")", pairs.Did[^1] == "stop" && scene.Home && scene.Service.With.Pair == MiraIs);
         }

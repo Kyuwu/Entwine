@@ -550,16 +550,18 @@ internal sealed class GameCumWorld : ICumWorld
             if (socket == CumSim.Mouth)
                 return MouthOf(body, depth, by, out opening);
 
+            // Cum shows and leaves where the opening leads on inside, which need not be the spot plugs aim for.
             var outward = s.HasIntoBody && s.WorldIntoBody.LengthSquared() > 1e-6f ? -Vector3.Normalize(s.WorldIntoBody) : -Vector3.UnitY;
-            var low = s.WorldPos + Down(outward) * 0.008f;
+            var at = s.CanalWorld;
+            var low = at + Down(outward) * Math.Clamp(LinkEngine.OpenHalfOf(s), 0.004f, 0.008f);
             for (var k = 0; k < s.RimCount && k < s.RimWorld.Length; k++)
             {
                 if (float.IsFinite(s.RimWorld[k].Y) && (k == 0 || s.RimWorld[k].Y < low.Y))
                     low = s.RimWorld[k];
             }
 
-            opening = new CumOpening(s.WorldPos, outward, low, depth, low, by);
-            return float.IsFinite(s.WorldPos.X + s.WorldPos.Y + s.WorldPos.Z);
+            opening = new CumOpening(at, outward, low, depth, low, by);
+            return float.IsFinite(at.X + at.Y + at.Z);
         }
 
         return false;

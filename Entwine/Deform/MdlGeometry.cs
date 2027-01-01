@@ -36,6 +36,11 @@ internal sealed class MdlGeometry
 
         /// <summary> The mesh's switchable parts. </summary>
         public Part[] Parts = [];
+
+        /// <summary> Only read for drawing it: which way each vertex faces, where it is on the textures, and which of the model's materials it is made of. </summary>
+        public Vector3[] Normals = [];
+        public Vector2[] Uvs = [];
+        public int Material;
     }
 
     public uint Version;
@@ -55,8 +60,8 @@ internal sealed class MdlGeometry
         }
     }
 
-    /// <summary> Reads a model file. </summary>
-    public static MdlGeometry? Parse(byte[]? data, out string why)
+    /// <summary> Reads a model file; with "looks" also what it takes to draw it. </summary>
+    public static MdlGeometry? Parse(byte[]? data, out string why, bool looks = false)
     {
         if (data == null || data.Length < 68)
         {
@@ -66,7 +71,7 @@ internal sealed class MdlGeometry
 
         try
         {
-            return Read(data, out why);
+            return Read(data, out why, looks);
         }
         catch (Exception e) when (e is ArgumentOutOfRangeException or IndexOutOfRangeException or ArgumentException or OverflowException)
         {
@@ -75,7 +80,7 @@ internal sealed class MdlGeometry
         }
     }
 
-    private const byte UsagePosition = 0, UsageBlendWeights = 1, UsageBlendIndices = 2;
+    private const byte UsagePosition = 0, UsageBlendWeights = 1, UsageBlendIndices = 2, UsageNormal = 3, UsageUv = 4;
 
     private readonly record struct Element(byte Stream, byte Offset, byte Type, byte Usage, byte UsageIndex);
 
@@ -123,7 +128,7 @@ internal sealed class MdlGeometry
 
     private struct RawMesh
     {
-        public int VertexCount, IndexCount, SubMeshIndex, SubMeshCount, BoneTableIndex, StartIndex;
+        public int Material, VertexCount, IndexCount, SubMeshIndex, SubMeshCount, BoneTableIndex, StartIndex;
         public uint Offset0, Offset1, Offset2;
         public byte Stride0, Stride1, Stride2;
 
@@ -131,7 +136,7 @@ internal sealed class MdlGeometry
         public readonly byte Stride(int stream) => stream == 0 ? Stride0 : stream == 1 ? Stride1 : Stride2;
     }
 
-    private static MdlGeometry? Read(byte[] d, out string why)
+    private static MdlGeometry? Read(byte[] d, out string why, bool looks)
     {
         why = string.Empty;
         var r = new Reader(d);
@@ -225,7 +230,7 @@ internal sealed class MdlGeometry
             mesh.VertexCount = r.U16();
             r.U16();
             mesh.IndexCount = checked((int)r.U32());
-            r.U16(); // material
+            mesh.Material = r.U16();
             mesh.SubMeshIndex = r.U16();
             mesh.SubMeshCount = r.U16();
             mesh.BoneTableIndex = r.U16();
@@ -436,7 +441,32 @@ internal sealed class MdlGeometry
                 parts[k] = new Part((int)start, (int)partCount[si], partMask[si]);
             }
 
-            meshes[li] = new Mesh { Positions = positions, Influences = influences, BoneOf = boneOf, Weights = weights, Indices = indices, Parts = parts };
+            meshes[li] = new Mesh { Positions = positions, Influences = influences, BoneOf = boneOf, Weights = weights, Indices = indices, Parts = parts, Material = me.Material };
+            if (!looks)
+                continue;
+
+            var (normals, uvs) = (new Vector3[count], new Vector2[count]);
+            if (Find(UsageNormal) is { } normal)
+            {
+                var stream = Stream(normal, ElementSize(normal.Type));
+                for (var v = 0; v < count; v++)
+                {
+                    Decode(stream[(v * me.Stride(normal.Stream) + normal.Offset)..], normal.Type, scratch);
+                    normals[v] = new Vector3(scratch[0], scratch[1], scratch[2]);
+                }
+            }
+
+            if (Find(UsageUv) is { } uv)
+            {
+                var stream = Stream(uv, ElementSize(uv.Type));
+                for (var v = 0; v < count; v++)
+                {
+                    Decode(stream[(v * me.Stride(uv.Stream) + uv.Offset)..], uv.Type, scratch);
+                    uvs[v] = new Vector2(scratch[0], scratch[1]);
+                }
+            }
+
+            (meshes[li].Normals, meshes[li].Uvs) = (normals, uvs);
         }
 
         return new MdlGeometry { Version = version, Bones = bones, Attributes = attributes, Meshes = meshes };

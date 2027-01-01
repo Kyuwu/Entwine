@@ -29,7 +29,7 @@ internal sealed class ShotControl(Plugin plugin)
     /// <summary> Whoever draws it (Interop.ShotCamera, put here by the plugin); null where there is no game. </summary>
     public IShotView? Camera { get; set; }
 
-    /// <summary> Whoever hides the names and the target circle while it is on; null where there is no game. </summary>
+    /// <summary> Whoever hides the names, the target circle and the game's windows while it is on; null where there is no game. </summary>
     public IShotClear? Clear { get; set; }
 
     public bool On => Camera is { On: true };
@@ -80,7 +80,7 @@ internal sealed class ShotControl(Plugin plugin)
         }
 
         Camera.Set(on);
-        Clear?.Keep(On);
+        Clears();
         until.Begin();
         cutsceneSince = 0;
         if (on && !On)
@@ -90,6 +90,9 @@ internal sealed class ShotControl(Plugin plugin)
         FileLog.Write($"shot from outside: {(on ? "on" : "off")} ({by})");
         return string.Empty;
     }
+
+    /// <summary> What is not in the picture while it is on. In group pose the game has put its windows away itself, and those of group pose are needed. </summary>
+    private void Clears() => Clear?.Keep(On, On && plugin.Configuration.ShotHidesWindows && !Plugin.ClientState.IsGPosing, plugin.Configuration.ShotKeepsChat);
 
     /// <summary> The keys are the shot's while it is on, and the user's again after. </summary>
     private void Steers()
@@ -117,7 +120,7 @@ internal sealed class ShotControl(Plugin plugin)
     public void Tick()
     {
         // Each frame, however it went on or off, and also where the game puts them back meanwhile.
-        Clear?.Keep(On);
+        Clears();
         Steers();
         var (round, animation, coming) = Sees();
         Plays = animation;

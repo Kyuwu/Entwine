@@ -98,10 +98,6 @@ internal sealed partial class MainWindow
         var next = PageParts("friend-parts", part, FriendPages, FriendIcons, FriendPageTips);
         if (next != part)
             friendPage = next;
-        if (view.Out && config.Goes == OrbiterPlace.Hand && !Config.Works)
-            Ui.Wrapped(Config.Enabled ? Config.OffWords : "Switch Entwine on, and it comes to your hand.", Theme.Muted);
-        if (view.Note.Length > 0)
-            Ui.Wrapped(view.Note, Theme.Warn);
 
         if (Part(FriendPages, 0, part))
         {
@@ -155,6 +151,11 @@ internal sealed partial class MainWindow
             Saved(done);
         }
 
+        // Under the rows, so they stay where they are as it comes and goes.
+        if (view.Out && config.Goes == OrbiterPlace.Hand && !Config.Works)
+            Ui.Wrapped(Config.Enabled ? Config.OffWords : "Switch Entwine on, and it comes to your hand.", Theme.Muted);
+        if (view.Note.Length > 0)
+            Ui.Wrapped(view.Note, Theme.Warn);
         TopicPages.End();
         ImGui.PopID();
         orbiterFiles?.Draw();

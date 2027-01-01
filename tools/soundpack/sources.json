@@ -11,6 +11,18 @@
   "sengjinn": {
    "link": "",
    "terms": "CC0."
+  },
+  "LecheryAmoreVA": {
+   "link": "https://x.com/LecheryAmoreVA",
+   "terms": "Free to use and change, also commercially, with credit to LecheryAmoreVA."
+  },
+  "Audio Elk": {
+   "link": "https://audioelk.itch.io",
+   "terms": "CC BY-SA 4.0: free with credit, changes named (cut and evened out), these files and what is made of them under the same licence."
+  },
+  "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09": {
+   "link": "https://www.dlsite.com/maniax/work/=/product_id/RJ166822.html",
+   "terms": "Bought. Free for any use, also in games, free works and works for adults; the collection itself may not be passed on or sold. Only files without words."
   }
  },
  "pools": [
@@ -459,6 +471,75 @@
      "path": "Slaps & Impacts/Spanks & Slaps/Spanks (SquishSuccubus)"
     }
    ]
+  }
+ ],
+ "voices": [
+  {
+   "id": "bright",
+   "by": "LecheryAmoreVA",
+   "path": "LecheryAmoreVA/files/FREE VOICE PACK (A _ B)/SUBMISSIVE",
+   "soft": "Quiet Moans A.wav",
+   "full": "Tongue Out Moans A.wav",
+   "high": "Loud Moans A.wav",
+   "peak": "Orgasmic Moans A.wav",
+   "mouth": "Closed Mouth Moans A.wav",
+   "after": "Post Sex Moans A.wav"
+  },
+  {
+   "id": "bold",
+   "by": "LecheryAmoreVA",
+   "path": "LecheryAmoreVA/files/FREE VOICE PACK (A _ B)/DOMINANT",
+   "soft": "Quiet Moans B.wav",
+   "full": "Tongue Out Moans B.wav",
+   "high": "Loud Moans B.wav",
+   "peak": "Orgasmic Moans B.wav",
+   "mouth": "Closed Mouth Moans B.wav",
+   "after": "Sensual Breathing B.wav"
+  },
+  {
+   "id": "husky",
+   "by": "LecheryAmoreVA",
+   "path": "LecheryAmoreVA/files/FREE VOICE PACK (C)",
+   "soft": "Soft Moans.wav",
+   "full": "Fast Hard Moans 1.wav",
+   "high": "Fast Hard Moans 2.wav",
+   "peak": "Orgasmic Moans.wav",
+   "mouth": "Fingers In Mouth Moans.wav",
+   "after": "Sensual Breathing.wav"
+  },
+  {
+   "id": "warm",
+   "dull": true,
+   "by": "\u304d\u307f\u308a\u3093\u3053\u3002\u7d20\u6750\uff08CV\u53e3\u8c37\u4e9c\u591c\uff09",
+   "path": "Kimirinko/files/RJ166822",
+   "soft": "**/\u4eba\u59bb/*\u4eba\u59bb6\uff09*.wav",
+   "full": "**/\u4eba\u59bb/*\u4eba\u59bb3\uff09*.wav",
+   "high": "**/\u4eba\u59bb/*\u4eba\u59bb9\uff09*.wav",
+   "peak": "**/\u4eba\u59bb/*\u4eba\u59bb8\uff09*.wav",
+   "mouth": "**/\u4eba\u59bb/*\u4eba\u59bb44\uff09*.wav",
+   "after": "**/\u4eba\u59bb/*\u4eba\u59bb45\uff09*.wav"
+  },
+  {
+   "id": "rough",
+   "by": "Audio Elk",
+   "path": "Audio Elk/files",
+   "soft": "**/VOX_Climax_Top_Moaning_Unedited_01.wav",
+   "full": "**/VOX_Moaning_Top_Unedited_01.wav",
+   "high": "**/VOX_Grunting_Top_Gutteral_Unedited_01.wav",
+   "peak": "**/VOX_Climax_Top_Moaning_Unedited_01.wav",
+   "mouth": "**/VOX_Moaning_Top_Unedited_01.wav",
+   "after": "**/VOX_Top_Sighs_Breaths_Pants_Grunts_Gasps_01.wav"
+  },
+  {
+   "id": "gentle",
+   "by": "Audio Elk",
+   "path": "Audio Elk/files",
+   "soft": "**/VOX_NSFW_Feminine_Bottom_Moaning_Pants_Moans_Grunts_04.wav",
+   "full": "**/VOX_Bottom_Moans_Gasps_Pants_01.wav",
+   "high": "**/VOX_Grunting_Subby_Bottom_Unedited_01.wav",
+   "peak": "**/VOX_Climax_Bottom_Moaning_Unedited_01.wav",
+   "mouth": "**/VOX_Subby_Bottom_Moaning - 4.wav",
+   "after": "**/VOX_Bottom_Moaning_Gasps.wav"
   }
  ]
 }

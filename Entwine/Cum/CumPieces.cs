@@ -53,6 +53,11 @@ internal sealed partial class CumSim
         /// <summary> Drool stopped where the skin turns to face down (under the jaw): a drip may hang from it. </summary>
         public bool Hangs;
 
+        /// <summary> What shows in a full opening (see CumHoles): its opening keeps and places it, and it never makes way for a newer piece.
+        /// "High": how high it stands once it has spread, in metres. </summary>
+        public bool Bead;
+        public float High;
+
         /// <summary> The strand it lays, as its rope's number + 1 and when that rope began; 0 for none. </summary>
         public short Strand;
         public double StrandBorn;
@@ -158,7 +163,7 @@ internal sealed partial class CumSim
                 continue;
 
             var landed = blob.Stage is BlobStage.Skin or BlobStage.Floor;
-            if ((kind == CumKind.Splat) != landed)
+            if ((kind == CumKind.Splat) != landed || blob.Bead)
                 continue;
 
             // Drops in the air have no landing yet: the one let out first goes.
@@ -679,8 +684,9 @@ internal sealed partial class CumSim
 
         // Lying in the skin or on the floor, its underside on it; sinking a millimetre as it shrinks away.
         var wide = blob.Radius / CumModelWriter.SplatRadius;
+        var high = blob.Bead ? blob.High * (blob.Wide > 1e-6f ? MathF.Min(blob.Radius / blob.Wide, 1f) : 1f) / CumModelWriter.SplatThickness : MathF.Min(wide * (blob.Thin ? 0.35f : 0.8f), 0.9f);
         piece.At = blob.At - blob.Normal * (0.001f * (1f - shrink));
         piece.Turn = Lying(blob.Normal, blob.Lay);
-        piece.Size = new Vector3(wide, MathF.Min(wide * (blob.Thin ? 0.35f : 0.8f), 0.9f), wide * blob.Stretch) * shrink;
+        piece.Size = new Vector3(wide, high, wide * blob.Stretch) * shrink;
     }
 }

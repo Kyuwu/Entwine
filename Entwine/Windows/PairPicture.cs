@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using Dalamud.Bindings.ImGui;
 using Entwine.Anims;
 using Entwine.Pairing;
+using Entwine.Portraits;
 
 namespace Entwine.Windows;
 
@@ -53,7 +54,10 @@ internal readonly record struct PairScene(PairClose Close, bool Asks, bool AsksG
     public string Says => Paused || Off ? string.Empty : Stand == PairStand.Asks ? "Pair?" : Asks ? "May I?" : AsksGrown ? "18+?" : string.Empty;
 }
 
-/// <summary> The user and a pair as two figures of bones: the further apart the less is allowed, a hand held out while they ask, and hand in hand once animations just start.
+/// <summary> Who the two on the picture are, for showing them as they look: their names and bodies. The other one has none while nobody knows how they look. </summary>
+internal readonly record struct PairSitters(IBodyPictures Pictures, string Me, AnimBody Mine, string Them, AnimBody? Theirs);
+
+/// <summary> The user and a pair as two figures of bones, or as themselves: the further apart the less is allowed, a hand held out while they ask, and hand in hand once animations just start.
 /// The poses are worked out here, and go smoothly from one to the next. </summary>
 internal sealed class PairPicture
 {
@@ -72,9 +76,18 @@ internal sealed class PairPicture
     private const float LowFar = 236f;
 
     private readonly FigureShape shape = new();
+    private readonly BodyFigure themselves = new();
+    private PairSitting? sitting;
+
+    /// <summary> Who painted them: they let go of the picture also once real bodies are switched off. </summary>
+    private IBodyPictures? painter;
+    private Vector2 painted;
     private Pose now;
     private string who = string.Empty, says = string.Empty;
-    private int frame = -10;
+    private int frame = -10, posed = -10;
+
+    /// <summary> Two who only breathe are put there anew in every so many frames. </summary>
+    private const int Breathes = 3;
 
     /// <summary> For the offline checks: how the two stood when they were drawn last, and where the picture was. </summary>
     internal static Pose Seen { get; private set; }
@@ -142,9 +155,9 @@ internal sealed class PairPicture
     }
 
     /// <summary> Draws it at a place this large. "key" is whom it is of: somebody else stands there at once, with nobody gliding over. "top": it is the top of a card, round at its upper corners only.
-    /// "low": so much of its height is for words under the two, before scaling; then no names stand there. </summary>
+    /// "low": so much of its height is for words under the two, before scaling; then no names stand there. "real": who they are, to be shown as themselves; null for figures of bones. </summary>
     [SkipLocalsInit]
-    public void Draw(ImDrawListPtr list, Vector2 min, Vector2 size, in PairScene scene, string key, string name, bool top = false, float low = 0f)
+    public void Draw(ImDrawListPtr list, Vector2 min, Vector2 size, in PairScene scene, string key, string name, bool top = false, float low = 0f, PairSitters? real = null)
     {
         var scale = Theme.Scale;
         var counted = ImGui.GetFrameCount();
@@ -192,8 +205,20 @@ internal sealed class PairPicture
         ReadOnlySpan<Vector4> colours = [Vector4.Lerp(Theme.Pink, behind, 0.3f * MathF.Max(now.Grey, now.Dim * 1.6f)), Vector4.Lerp(theirs, behind, 0.8f * now.Pale)];
         ReadOnlySpan<float> lights = [0.30f * (1f - 0.3f * now.Grey), (scene.Lit ? 0.62f : 0.30f) * (1f - now.Pale)];
         ReadOnlySpan<Vector4> floors = [colours[0], scene.Lit ? Theme.Pink : colours[1]];
-        Figures.Make(shape, joints, colours, lights, camera, floors);
-        shape.Draw(list, min, size);
+        var turned = (now.Mine, -now.Turn);
+        var held = (MathF.Max(now.Holds, now.Reaches), MathF.Max(now.Holds, now.Offers));
+        var bodies = new BodyLight(Theme.Pink, floors[1], default, Vector4.Lerp(left, right, 0.5f), 0, 1f, 1f - 0.8f * now.Pale, 1f - 0.3f * MathF.Max(now.Grey, now.Dim * 1.6f));
+        var still = MathF.Abs(next.Gap - now.Gap) + MathF.Abs(next.Turn - now.Turn) + MathF.Abs(next.Holds - now.Holds) + MathF.Abs(next.Offers - now.Offers) + MathF.Abs(next.Reaches - now.Reaches) < 0.01f;
+        if (DrawThemselves(list, min, size, real, joints, turned, held, time, camera, bodies, still && !themselves.Comes && counted - posed is >= 0 and < Breathes) is { } crown)
+        {
+            head = crown;
+        }
+        else
+        {
+            Figures.Make(shape, joints, colours, lights, camera, floors);
+            shape.Draw(list, min, size);
+        }
+
         if (low > 0f)
             return;
 
@@ -214,6 +239,37 @@ internal sealed class PairPicture
 
         if (now.Bubble > 0.02f)
             Bubble(list, min + head + new Vector2(17f, -3f) * scale, scale);
+    }
+
+    /// <summary> Shows the two as themselves, and says where the top of the other one's head is; null while they cannot be: then it is for the bones. </summary>
+    private Vector2? DrawThemselves(ImDrawListPtr list, Vector2 min, Vector2 size, PairSitters? real, ReadOnlySpan<Vector3> joints, (float, float) turned, (float, float) held, double time, in FigureCamera camera,
+        in BodyLight light, bool stays)
+    {
+        var before = sitting;
+        if (real is not { } two || (sitting = PairSitting.Of(sitting, two.Me, two.Mine, two.Them, two.Theirs)) == null)
+        {
+            if (themselves.Painted)
+                painter?.Drop(themselves);
+            sitting = null;
+            return null;
+        }
+
+        // The same place as for the bones, a little further off where somebody is tall.
+        var room = new Vector2(MathF.Floor(size.X), MathF.Floor(size.Y));
+        stays &= ReferenceEquals(before, sitting) && room == painted && themselves.Painted;
+        if (!stays)
+            sitting.Stand(joints, turned, held, time);
+        var (back, right, up) = PairView.Eye(0f, camera.High);
+        var metre = camera.Metre * sitting.Smaller;
+        var eye = new BodyCamera(camera.Middle, back, right, up, PairView.Far, camera.At + new Vector2(0f, camera.Middle.Y * (camera.Metre - metre)), metre * PairView.Far);
+        if (!stays && !two.Pictures.Paint(themselves, sitting, eye, room, light) || two.Pictures.Shown(themselves) is not (not 0 and var shown))
+            return null;
+
+        if (!stays)
+            (posed, painted, painter) = (ImGui.GetFrameCount(), room, two.Pictures);
+        list.AddImage(new ImTextureID(shown), min, min + room, Vector2.Zero, Vector2.One, Theme.U32(Vector4.One));
+        var way = sitting.Crown - (eye.LooksAt + back * eye.Far);
+        return eye.Middle + new Vector2(Vector3.Dot(way, right), -Vector3.Dot(way, up)) * (eye.Focal / -Vector3.Dot(way, back));
     }
 
     /// <summary> What they ask, beside their head: a light pill with a corner that points at them. </summary>

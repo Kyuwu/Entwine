@@ -140,7 +140,7 @@ internal sealed class LineUpNudges
             var room = row.Size.X - 28f * S;
             var name = who switch { LineUpWho.Me => "Me", LineUpWho.Both => "Both", _ => Ui.Fit(line.Partner.Length > 0 ? ToolsView.FirstName(line.Partner) : "Them", room) };
             ImGui.PushID(200 + i);
-            var clicked = Ui.Choice(row, i, WhoIcons[i], name, (int)line.Who, who switch { LineUpWho.Me => Theme.Pink, LineUpWho.Both => Theme.Blend(0.5f), _ => Theme.Blue }, may, SmallSign);
+            var clicked = Ui.Choice(row, i, WhoIcons[i], name, (int)line.Who, Theme.Blend(0.5f), may, SmallSign);
             ImGui.PopID();
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 Ui.Tooltip(!line.May ? line.ButtonTip() : line.MoverTip(who));

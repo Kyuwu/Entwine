@@ -11,11 +11,18 @@ internal static partial class EnteringTests
 {
     private const byte RimShare = 80;
 
-    /// <summary> A slit of eight steps of 4 mm, front to back, round <paramref name="middle"/>; with a hole of its own bone's skin that far along it, if any. </summary>
-    private static MdlGeometry SlitModel(Vector3 middle, float hole = float.NaN)
+    /// <summary> A slit of eight steps of 4 mm, front to back, round <paramref name="middle"/>; with a hole of its own bone's skin that far along it, if any,
+    /// and that skin leading on inside (7 to 9 mm in) at <paramref name="canal"/> along it, if any. </summary>
+    private static MdlGeometry SlitModel(Vector3 middle, float hole = float.NaN, float canal = float.NaN)
     {
         var at = new List<Vector3>();
         var carried = new List<(ushort Bone, byte Weight)[]>();
+        for (var k = 0; float.IsFinite(canal) && k < 4; k++)
+        {
+            at.Add(middle + new Vector3(k % 2 == 0 ? 0.001f : -0.001f, 0.007f + 0.001f * (k / 2) * 2f, canal + 0.001f * (k / 2 == 0 ? -1f : 1f)));
+            carried.Add([(3, 128), (0, 127)]);
+        }
+
         for (var k = 0; float.IsFinite(hole) && k < 8; k++)
         {
             at.Add(middle + new Vector3(0.003f * MathF.Cos(k * MathF.PI / 4f), 0f, hole + 0.003f * MathF.Sin(k * MathF.PI / 4f)));
@@ -54,12 +61,12 @@ internal static partial class EnteringTests
         return new MdlGeometry { Version = MdlGeometry.Version6, Bones = ["j_kosi", "iv_inshin_l", "iv_inshin_r", "iv_omanko"], Meshes = [mesh] };
     }
 
-    private static BodySurface? MeasureSlit(BindPose bind, Vector3 middle, List<string> said, float hole = float.NaN)
+    private static BodySurface? MeasureSlit(BindPose bind, Vector3 middle, List<string> said, float hole = float.NaN, float canal = float.NaN)
     {
         var job = new SurfaceJob { Kind = 201, Bind = bind };
         job.Models.Add(new SurfaceJob.ModelSeen("c0201e0000_dwn.mdl", string.Empty, uint.MaxValue));
         job.Openings.Add(PartTemplates.Vagina);
-        var model = SlitModel(middle, hole);
+        var model = SlitModel(middle, hole, canal);
         return SurfaceWork.Run(job, _ => (model, string.Empty), null, said);
     }
 
@@ -293,8 +300,23 @@ internal static partial class EnteringTests
         var kept = Vector3.Distance(socket.WorldPos, body.World(between));
         t.Check($"aim: skin of the hole's bone far past the lips does not take the aim off them ({kept * 1000f:F1} mm from their middle)", kept <= 0.0141f);
 
+        // Where the hole's own skin leads on inside: cum shows and leaves there, plugs aim as before.
+        float Leads(float hole, float canal)
+        {
+            b.Surface = MeasureSlit(own, between, new List<string>(), hole, canal);
+            world.Run(2);
+            return Vector3.Distance(socket.CanalWorld, body.World(between + new Vector3(0f, 0f, float.IsFinite(canal) ? Math.Clamp(canal, MathF.Min(hole, 0f), MathF.Max(hole, 0f)) : hole)));
+        }
+
+        var inside = Leads(back.Z, -0.004f);
+        var aimKept = Vector3.Distance(socket.WorldPos, body.World(between + back));
+        var (past, before, unseen) = (Leads(back.Z, -0.013f), Leads(back.Z, 0.006f), Leads(back.Z, float.NaN));
+        t.Check($"aim: where the hole's skin leads on inside nearer the middle of the lips, cum shows there ({inside * 1000f:F2} mm from it) and plugs aim as before ({aimKept * 1000f:F2} mm from the hole); "
+                + $"it is never past the hole ({past * 1000f:F2} mm from the hole) nor before the middle ({before * 1000f:F2} mm from it), and not seen it is the hole ({unseen * 1000f:F2})",
+            inside < 6e-4f && aimKept < 5e-4f && past < 6e-4f && before < 6e-4f && unseen < 5e-4f);
+
         b.Surface = null;
         world.Run(2);
-        t.Check("aim: a body whose skin was not measured keeps the bone", Vector3.Distance(socket.WorldPos, socket.BoneWorld) < 1e-5f);
+        t.Check("aim: a body whose skin was not measured keeps the bone", Vector3.Distance(socket.WorldPos, socket.BoneWorld) < 1e-5f && socket.CanalWorld == socket.WorldPos);
     }
 }

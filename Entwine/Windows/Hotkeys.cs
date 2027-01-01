@@ -36,6 +36,9 @@ internal sealed class Hotkeys
     /// <summary> A part of the user's own character switched on or off: this, then the ready-made part's id. </summary>
     public const string PartPrefix = "part:";
 
+    /// <summary> What the id of a dialogue's key begins with; the rest is <see cref="Dialogs.Dialogue.Id"/>. </summary>
+    public const string DialogPrefix = "dialog:";
+
     /// <summary> What the user does picked by a key: this, then touch, give, receive or both, as /entwine role takes them. </summary>
     public const string RolePrefix = "role:";
 
@@ -64,18 +67,18 @@ internal sealed class Hotkeys
         new(Toggle, GroupEntwine, "Entwine on or off", "Switches Entwine on or off, as the switch in its window."),
         new(Window, GroupEntwine, "Main window", "Opens or closes Entwine's window."),
         new(Hide, GroupEntwine, "Hide everything", "Hides all of Entwine on screen, for pictures and videos. Bodies still move."),
-        new(Touch, GroupEntwine, "Pet and hold without holding a key (on/off)", "Press once: clicks on others pet and hold, no key needed. Press again to give the mouse back."),
+        new(Touch, GroupEntwine, "Keep mouse on", "Clicks on others pet and hold, with no key held. Press again to give the mouse back."),
         new(Feet, GroupEntwine, "Hands, feet or Auto", "Switches what a click pets and holds with: your hands, your feet, or whatever reaches."),
         new(Slap, GroupEntwine, "Pet or slap", "Switches what a click does: by place, always a pet, or always a slap."),
         new(Wheel, GroupCompanions, "Emote wheel", "Opens the companion wheel at the mouse. Let go over a slice to pick it."),
         new(Shot, GroupAnims, ShotControl.Name, "A good shot of the animation you're in, and the usual camera again."),
         new(Sync, GroupPartner, "Sync", "Puts their animation in step with yours: the one you're with, or the nearest within 3 m."),
-        new(Adjust, GroupPartner, "Adjust", "Moves and turns one of you from where you both are, or lets go. Also while an animation plays."),
+        new(Adjust, GroupPartner, "Adjust", "Moves and turns them, you or both from where you are, or lets go. Also while an animation plays."),
         new(LineUp, GroupPartner, "Line up", "Puts one of you exactly on the other's spot, or lets go."),
         new(Menu, GroupIntimate, "Intimate menu", "Starts intimate mode on your own; while it goes on, shows or hides its menu."),
-        new(Climax, GroupIntimate, "Climax (with the lead-up)", "As the button, with the build-up from the Intimate tab. Again while building up: at once."),
+        new(Climax, GroupIntimate, "Climax (with the lead-up)", "As the button, with the lead-up from Pace and climax. Again during it: at once."),
         new(Faster, GroupIntimate, "Faster", "One pace faster."),
-        new(Slower, GroupIntimate, "Slower", "One pace slower; during a build-up it holds back."),
+        new(Slower, GroupIntimate, "Slower", "One pace slower; during the lead-up it holds back."),
         new(Again, GroupIntimate, "Go again", "Starts again slowly after resting."),
         new(Leave, GroupIntimate, "End the round", "Ends the round, its animation and the shot, as the cross on the menu and /entwine intimate off."),
         new(CumNow, GroupIntimate, "Cum now (just me)", "You cum now, with or without intimate mode. Needs cum on in the Intimate tab."),
@@ -434,6 +437,8 @@ internal sealed class Hotkeys
             default:
                 if (id.StartsWith(PartPrefix, StringComparison.Ordinal))
                     plugin.FlipPart(id[PartPrefix.Length..], inChat: false);
+                else if (id.StartsWith(DialogPrefix, StringComparison.Ordinal))
+                    plugin.Dialogs.FlipById(id[DialogPrefix.Length..]);
                 else if (id.StartsWith(RolePrefix, StringComparison.Ordinal) && config.AdultContent)
                     plugin.SetRole(id[RolePrefix.Length..], inChat: false);
                 break;

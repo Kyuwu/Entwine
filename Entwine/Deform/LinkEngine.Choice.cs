@@ -49,6 +49,16 @@ internal sealed partial class Member
     /// <summary> Whose body it is drawn with, by the game's number for it (801 for c0801); 0 while that is not known. </summary>
     public int Race;
 
+    /// <summary> Which body and which folder of faces the skeleton of its face is of (801 and 2 for c0801f0002); 0 while that is not known. </summary>
+    public (int Model, int Folder) FaceRig;
+
+    /// <summary> An animation moves its face bone by bone (<see cref="Anims.FacePose"/>), or its lips alone; and right now that is a whole face, so none of the game's is played. </summary>
+    public bool FaceMoves, FaceMoved;
+
+    /// <summary> Meanwhile it has a face of its own on, from its player or a posing tool: that one wins. </summary>
+    public volatile bool OwnFace;
+    public int OwnFaceFor;
+
     /// <summary> An animation of the Animations tab is laid on it this frame (see Anims.AnimLayer): to everything here the game animates it so, as with a looping emote. </summary>
     public bool Animated;
 

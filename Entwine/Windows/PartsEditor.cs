@@ -59,6 +59,21 @@ internal sealed partial class PartsEditor
         ImGui.PopID();
     }
 
+    /// <summary> Somebody has a voice to pick: adult content is on, and their body takes part in it or is not here to tell. </summary>
+    internal bool HasVoice(string name) => IntimateShown(plugin.Deformer.Find(name));
+
+    /// <summary> Whether a body is a woman's, for the voice that fits it; null while it is not known, as for a companion that is at home. </summary>
+    internal bool? IsWoman(string? name, bool mine)
+    {
+        // While Entwine waits, as in a duty, the character is in no scene, but it still has its own body.
+        var race = name != null && plugin.Deformer.Find(name) is { Runtime.Race: > 0 } here ? here.Runtime.Race : mine ? plugin.Deformer.OwnRace() : 0;
+        return race == 0 ? null : Anims.Bodies.IsFemale(race);
+    }
+
+    /// <summary> The voice the user's character has: null where it is silent. </summary>
+    internal Sound.VoiceKind? OwnVoice(string? name)
+        => Sound.Voices.Of(name != null ? Config.SavedSetup(name)?.Voice : null, IsWoman(name, mine: true) ?? true, name ?? string.Empty);
+
     /// <summary> The user's own body, read while it is not in the scene, takes no part in anything for adults (see <see cref="Look"/>). </summary>
     private bool lookedSmall;
 
@@ -278,8 +293,12 @@ internal sealed partial class PartsEditor
         if (own)
         {
             var name = part switch { PlugSetup p => p.Name, SocketSetup s => s.Name, HandSetup h => h.Name, _ => string.Empty };
-            ImGui.SetNextItemWidth(200f * S);
-            if (ImGui.InputText("Name", ref name, NameLength))
+            Ui.BeginRow("Name", string.Empty, Ui.RowControl);
+            ImGui.SetNextItemWidth(Ui.RowControl);
+            var typed = ImGui.InputText("##name", ref name, NameLength);
+            var named = ImGui.IsItemDeactivatedAfterEdit();
+            Ui.EndRow();
+            if (typed)
             {
                 switch (part)
                 {
@@ -289,7 +308,7 @@ internal sealed partial class PartsEditor
                 }
             }
 
-            if (ImGui.IsItemDeactivatedAfterEdit())
+            if (named)
                 Config.Save();
         }
 
@@ -298,7 +317,7 @@ internal sealed partial class PartsEditor
             case PlugSetup plug:
                 Slider("Reacts from", plug.Reach, 0.5f, 4f, "%.1f x its length", Fresh(plug).Reach, v => plug.Reach = v,
                     "How close the other body must be before it bends toward it.");
-                Slider("Trails behind", plug.Softness, 0f, 1f, "%.2f", Fresh(plug).Softness, v => plug.Softness = v,
+                Slider("Trails behind", plug.Softness * 100f, 0f, 100f, "%.0f %%", Fresh(plug).Softness * 100f, v => plug.Softness = v / 100f,
                     "0 follows exactly. Higher trails behind, which reads as weight.");
                 PickButton(member, bodyHere, () => PickPlug(setup, member!, plug));
                 break;
@@ -306,19 +325,8 @@ internal sealed partial class PartsEditor
             case SocketSetup socket:
                 if (PartTemplates.Find(socket.Template) is not { Opens: false })
                 {
-                    var opening = PartTemplates.GetOpening(socket) * 100f;
-                    ImGui.SetNextItemWidth(200f * S);
-                    if (ImGui.SliderFloat("Widens", ref opening, 0f, 100f, "%.0f %% wider"))
-                        PartTemplates.SetOpening(socket, opening / 100f);
-                    if (ImGui.IsItemDeactivatedAfterEdit())
-                        Config.Save();
-                    if (Ui.RightClickResets(ref opening, PartTemplates.GetOpening(Fresh(socket)) * 100f, "%.0f %% wider"))
-                    {
-                        PartTemplates.SetOpening(socket, opening / 100f);
-                        Config.Save();
-                    }
-
-                    Ui.Help("How much wider it gets with something fully in.");
+                    Slider("Widens", PartTemplates.GetOpening(socket) * 100f, 0f, 100f, "%.0f %% wider", PartTemplates.GetOpening(Fresh(socket)) * 100f, v => PartTemplates.SetOpening(socket, v / 100f),
+                        "How much wider it gets with something fully in.");
                 }
 
                 if (socket.Kind == SocketKind.Hole)
@@ -333,7 +341,7 @@ internal sealed partial class PartsEditor
                 break;
 
             case HandSetup hand:
-                Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", Fresh(hand).FingerCurl, v => hand.FingerCurl = v,
+                Slider("Fingers close", hand.FingerCurl * 100f, 0f, 100f, "%.0f %%", Fresh(hand).FingerCurl * 100f, v => hand.FingerCurl = v / 100f,
                     "How far the fingers close. 0 leaves them as animated.");
 
                 DrawSpotSliders(hand, hand.Offset, v => hand.Offset = v, member, bodyHere,
@@ -370,12 +378,21 @@ internal sealed partial class PartsEditor
 
     private void Slider(string label, float value, float min, float max, string format, float reset, Action<float> set, string? help = null)
     {
-        if (Ui.Slider(label, value, min, max, format, reset, set, help))
+        var now = value;
+        Ui.NotUsual = MathF.Abs(value - reset) > 0.004f * (max - min);
+        if (Ui.SliderRow(label, help ?? string.Empty, ref now, min, max, format, reset, out var done))
+            set(now);
+        if (done)
             Config.Save();
     }
 
-    /// <summary> Puts a setup back to what the character starts with (see <see cref="Configuration.FreshSetup"/>), keeping its name. </summary>
-    internal static void ResetToDefaults(Configuration config, CharacterSetup setup) => CopyInto(config.FreshSetup(setup.Name), setup);
+    /// <summary> Puts a setup back to what the character starts with (see <see cref="Configuration.FreshSetup"/>), keeping its name, and its voice: that is one of the sounds. </summary>
+    internal static void ResetToDefaults(Configuration config, CharacterSetup setup)
+    {
+        var voice = Sound.VoiceProfiles.Picked(config, setup).Id;
+        CopyInto(config.FreshSetup(setup.Name), setup);
+        Sound.VoiceProfiles.Pick(config, setup, voice);
+    }
 
     /// <summary> A part as it comes, ready-made or by hand: what a right click on one of its sliders goes back to. </summary>
     private static PlugSetup Fresh(PlugSetup plug) => PartTemplates.Find(plug.Template) != null ? PartTemplates.NewPlug(plug.Template) : new();
@@ -424,21 +441,11 @@ internal sealed partial class PartsEditor
         ImGui.BeginDisabled(!meetKnown);
         for (var axis = 0; axis < 3; axis++)
         {
-            ImGui.PushID(axis);
-            ImGui.SetNextItemWidth(200f * S);
             var cm = values[axis];
-            var changed = ImGui.SliderFloat("##cm", ref cm, -limit, limit, "%.1f cm");
-            if (ImGui.IsItemDeactivatedAfterEdit())
+            Ui.NotUsual = MathF.Abs(cm) > 0.04f;
+            var changed = Ui.SliderRow(MeetAxes[axis], string.Empty, ref cm, -limit, limit, "%.1f cm", 0f, out var done);
+            if (done)
                 Config.Save();
-            if (Ui.RightClickResets(ref cm, 0f, "%.1f cm"))
-            {
-                changed = true;
-                Config.Save();
-            }
-
-            ImGui.SameLine(0f, 8f * S);
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted(MeetAxes[axis]);
             if (changed && float.IsFinite(cm))
             {
                 values[axis] = Math.Clamp(cm, -limit, limit);
@@ -447,8 +454,6 @@ internal sealed partial class PartsEditor
                 var most = CharacterSetup.SpotLimit;
                 set(new Vector3(Math.Clamp(own.X, -most, most), Math.Clamp(own.Y, -most, most), Math.Clamp(own.Z, -most, most)));
             }
-
-            ImGui.PopID();
         }
 
         ImGui.EndDisabled();

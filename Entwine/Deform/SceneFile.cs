@@ -289,7 +289,7 @@ internal sealed class SceneRecorder
 
             var sockets = new JsonArray();
             foreach (var socket in member.Sockets)
-                sockets.Add(new JsonObject { ["name"] = socket.Setup.Name, ["template"] = socket.Setup.Template, ["weight"] = socket.Weight, ["depth"] = socket.Enter.Depth, ["mouth"] = socket.Enter.Mouth, ["bulge"] = socket.Enter.Bulge });
+                sockets.Add(new JsonObject { ["name"] = socket.Setup.Name, ["template"] = socket.Setup.Template, ["weight"] = socket.Weight, ["depth"] = socket.Enter.Depth, ["mouth"] = socket.Enter.Mouth, ["bulge"] = socket.Enter.Bulge, ["holds"] = socket.Enter.Holds, ["stays"] = socket.Enter.Stays, ["filled"] = socket.Enter.Filled });
 
             members.Add(new JsonObject
             {

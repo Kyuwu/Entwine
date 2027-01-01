@@ -32,7 +32,10 @@ internal sealed class AnimFace
     public int Count => worn.Count;
 
     /// <summary> Somebody plays an animation that asks for a face now. </summary>
-    public static bool Asks(Member who) => who.Animated && who.FaceCue.Length > 0;
+    public static bool Asks(Member who) => who.Animated && who.FaceCue.Length > 0 && !who.FaceMoved;
+
+    /// <summary> For how many frames another face has to be on before it counts as somebody's own: one that was just taken off may still be there. </summary>
+    private const int OwnFrames = 6;
 
     /// <summary> Names mods use for faces the game has under another name. </summary>
     private static readonly Dictionary<string, string> Like = new(StringComparer.Ordinal)
@@ -78,8 +81,19 @@ internal sealed class AnimFace
             var row = fresh && Rows is { } rows && Plain != 0 && Asks(who) && !own ? RowOf(rows, who.FaceCue) : (ushort)0;
             if (row == 0 && fresh && Rows is { Count: > 0 } && Asks(who) && !own && told.Count < 40 && told.Add(who.FaceCue))
                 Note?.Invoke($"{who.Label}: an animation asks for a face the game does not have (\"{who.FaceCue}\")");
-            Step(game, who, row, game.Where(who, inGPose), now);
+            var at = game.Where(who, inGPose);
+            SeeOwn(game, who, at);
+            Step(game, who, row, at, now);
         }
+    }
+
+    /// <summary> Whether somebody whose face the animation moves has one of their own on. </summary>
+    private void SeeOwn(IFaceGame game, Member who, FaceAt at)
+    {
+        var own = who.FaceMoves && Plain != 0 && at.Place != 0 && game.TryRead(at.Place, out var face, out _) && face != 0 && face != Plain && !who.EyesShutByFace
+                  && (!worn.TryGetValue(who, out var r) || face != r.Row && face != r.Wanted);
+        who.OwnFaceFor = own ? Math.Min(who.OwnFaceFor + 1, OwnFrames) : 0;
+        who.OwnFace = who.OwnFaceFor >= OwnFrames;
     }
 
     /// <summary> Every face it played goes back to the plain one; in the game's update only. </summary>
@@ -151,7 +165,7 @@ internal sealed class AnimFace
     {
         for (var i = 0; i < scene.Count; i++)
         {
-            if (Asks(scene[i]))
+            if (Asks(scene[i]) || scene[i].FaceMoves || scene[i].OwnFaceFor > 0)
                 return true;
         }
 

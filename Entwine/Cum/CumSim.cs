@@ -15,7 +15,7 @@ internal struct CumEyeEvent
 /// <summary> What happened so far, for the log, Diagnostics and the checks. </summary>
 internal struct CumCounts
 {
-    public int Shots, Ropes, Drops, Splats, FloorSplats, Pools, Merged, Leaks, Gushes, Drips, Dripped, Snaps, Broke, PushOuts, Moved, Lost, Evicted, Cleaned;
+    public int Shots, Ropes, Drops, Splats, FloorSplats, Pools, Merged, Leaks, Gushes, Drips, Dripped, Snaps, Broke, PushOuts, Moved, Lost, Evicted, Cleaned, Beads;
 
     /// <summary> Pulses squirted, and drips from what they left wet. </summary>
     public int Squirts, Dribbles;
@@ -49,11 +49,14 @@ internal struct CumPieceView
     public Vector3 At, Normal;
     public float Radius, Spacing;
 
+    /// <summary> For what shows in a full opening: how high it stands, in metres. </summary>
+    public float High;
+
     /// <summary> The rope and its point; for a drop or splat, -1 and its own number. </summary>
     public int Rope, Point;
 
-    /// <summary> A shot's rope (tied at its spacing); a pool on the floor; drawn this frame; a strand of drool. </summary>
-    public bool Shot, Pool, Shown, Drool;
+    /// <summary> A shot's rope (tied at its spacing); a pool on the floor; drawn this frame; a strand of drool; the bead in a full opening. </summary>
+    public bool Shot, Pool, Shown, Drool, Bead;
 }
 
 /// <summary> A small seeded random sequence (xorshift), the same on every computer for the same seed. </summary>
@@ -1095,7 +1098,7 @@ internal sealed partial class CumSim
                     Kind = landed ? CumKind.Splat : CumKind.Drop, Look = blob.Look, Stand = blob.Stand, Bone = CumSlots.BoneOf(landed ? CumKind.Splat : CumKind.Drop, blob.Index),
                     Stage = blob.Stage switch { BlobStage.Waiting => CumPieceStage.Waiting, BlobStage.Flying => CumPieceStage.Flying, BlobStage.Skin => CumPieceStage.Skin, _ => CumPieceStage.Floor },
                     Body = blob.Stage == BlobStage.Skin ? blob.Anchor.Body : 0, At = blob.At, Normal = blob.Normal, Radius = blob.Radius, Rope = -1, Point = k,
-                    Stand1 = -1, Bone1 = -1, Pool = blob.Pool, Shown = blob.Placed && !blob.Far,
+                    Stand1 = -1, Bone1 = -1, Pool = blob.Pool, Shown = blob.Placed && !blob.Far, Bead = blob.Bead, High = blob.Bead ? blob.High : 0f,
                 };
             }
 
