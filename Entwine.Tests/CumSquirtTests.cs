@@ -244,6 +244,10 @@ internal static class CumSquirtTests
         var wild = new CumShare { From = 7, Squirt = new SquirtShare { Colour = "blue", Amount = float.NaN, Far = 9f, SeeThrough = -1f, Stays = 99 } };
         wild.Sanitize();
         t.Check("squirt: a pair's values out of range are brought back in", wild is { From: 1, Squirt: { Colour: "#ebf2fa", Amount: 0.6f, Far: 1f, SeeThrough: 0f, Stays: CumShare.StaysMost } });
-        t.Check("squirt: a setup from before squirt says nothing of it", new CumShare() is { From: 0, Squirt: null });
+        t.Check("squirt: a setup from before squirt says nothing of it", new CumShare() is { From: 0, Squirt: null, NoShots: false });
+
+        var ok = ShareCode.TryDecode(ShareCode.EncodeForPairs(new CharacterSetup(), cum: new CumShare { NoShots = true }), out var off, out _);
+        t.Check("comes out: a penis that is off stays in the setup made for pairs, and comes through the code", ok && off.Cum is { NoShots: true, Squirt: null });
+        t.Check("comes out: a setup with it on is as small as before", !System.Text.Json.JsonSerializer.Serialize(new CumShare()).Contains("NoShots", StringComparison.Ordinal));
     }
 }

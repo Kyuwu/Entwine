@@ -78,7 +78,7 @@ internal static partial class EnteringTests
                 var (vagina, anus) = (b.Sockets[0], b.Sockets[1]);
                 (a.Pick, a.PickIn) = (SocketPick.Anus, b);
                 world.Run((int)((0.05f + moment / 2 * 0.1f) * fps), dt);
-                var changing = plug.Changing;
+                var changing = plug.Changing || plug.SwapTo != null || plug.SwapFrom != null;
 
                 body.Place(BehindAt(0.54f), 0f, 1f);
                 for (var k = 0; k < (int)(3f * fps) && plug.Target != null; k++)
@@ -163,6 +163,7 @@ internal static partial class EnteringTests
         var lastOff = PlugBones.Max(n => SceneKit.Off(plugBody, n).Length());
         var frames = 0;
         var tookFor = float.NaN;
+        var least = plug.Weight;
         while (frames < (int)(4f * fps))
         {
             world.Frame(dt);
@@ -176,20 +177,24 @@ internal static partial class EnteringTests
             }
 
             lastOff = PlugBones.Max(n => SceneKit.Off(plugBody, n).Length());
+            if (float.IsNaN(tookFor))
+                least = MathF.Min(least, plug.Weight);
 
             (lastTarget, lastWeight) = (plug.Target, plug.Weight);
-            if (float.IsNaN(tookFor) && ReferenceEquals(plug.Target, anus) && plug.Weight > 0.98f && !plug.Changing)
+            if (float.IsNaN(tookFor) && ReferenceEquals(plug.Target, anus) && plug.Weight > 0.98f && !plug.Changing && plug.SwapFrom == null)
                 tookFor = frames * dt;
         }
 
-        t.Check($"pick at {fps:F0} fps: the anus picked, the plug goes over to it in {tookFor:F2} s, out of the vagina first: it changes socket once, with {(handOvers.Count > 0 ? handOvers[0].WeightBefore * 100f : -1f):F2} % of its strength left in the vagina",
-            ReferenceEquals(plug.Target, anus) && plug.Weight > 0.98f && handOvers.Count == 1 && handOvers[0].WeightBefore <= 0.0021f && tookFor is > 1.0f and < 2f);
-        t.Check($"pick at {fps:F0} fps: the vagina's opening closes as usual and the anus's opens ({vagina.Enter.Open:F2} and {anus.Enter.Open:F2} after; the anus {openAtTake:F2} open as the plug took it)",
+        // Where nothing strokes it waits a moment and glides over in the vagina and anus at once; it never lets go of either on the way.
+        t.Check($"pick at {fps:F0} fps: the anus picked, the plug glides over to it and is all there in {tookFor:F2} s: it changes socket once, with {(handOvers.Count > 0 ? handOvers[0].WeightBefore * 100f : -1f):F2} % of its strength as it does",
+            ReferenceEquals(plug.Target, anus) && plug.Weight > 0.98f && handOvers.Count == 1 && handOvers[0].WeightBefore > 0.98f
+            && tookFor > LinkEngine.SwapStill + LinkEngine.SwapQuickest && tookFor < LinkEngine.SwapStill + LinkEngine.SwapLongest + 0.1f);
+        t.Check($"pick at {fps:F0} fps: the vagina's opening closes as usual and the anus's opens ({vagina.Enter.Open:F2} and {anus.Enter.Open:F2} after; the anus {openAtTake:F2} open as the plug began to glide there)",
             vagina.Enter.Open < 0.06f && anus.Enter.Open > 0.6f && openAtTake < 0.05f);
         t.Check($"pick at {fps:F0} fps: smoothly, no jump: a bone of the plug goes at most {steps.Most / dt:F2} m/s ({steps.Most * 1000f:F1} mm a frame), and its pace changes by at most {steps.MostKick / (dt * dt):F1} m/s each second ({steps.MostKick * 1000f:F2} mm a frame, {steps.KickWhere})",
             steps.Most / dt < 0.45f && steps.MostKick / (dt * dt) < 6f);
-        t.Check($"pick at {fps:F0} fps: the two never mix: the last frame before it takes the anus it is where the animation has it, to within {fromAnimation * 1000f:F2} mm",
-            fromAnimation < 0.0005f);
+        t.Check($"pick at {fps:F0} fps: it never flaps back to how the animation has it on the way: its strength stays at {least * 100f:F1} % or more (the frame before it went over it was {fromAnimation * 1000f:F1} mm from there, as it is in the vagina)",
+            least > 0.98f && fromAnimation > 0.01f);
 
         GlideBehind(world, body, 0.04f, 0.40f, 0.6f, fps);
         world.Run((int)(1.5f * fps), dt);
@@ -447,9 +452,11 @@ internal static partial class EnteringTests
             taken >= 20 && over == taken && stuck == 0 && moved == 0);
     }
 
-    /// <summary> Halfway over to the anus, Brio's body jumps 10 cm up, out of reach of the anus, for 2 s, and comes back. </summary>
+    /// <summary> Gliding over to the anus, Brio's body goes up for 2 s and comes back: the plug goes on with the glide, or turns back where the anus holds it much worse. </summary>
     private static void PickGoesAway(T t)
     {
+        // As far as the anus still has it in reach: further up both openings go out of reach together, and the plug comes out as from any socket that does.
+        const float Rise = 0.06f;
         foreach (var fps in new[] { 30f, 144f })
         {
             var dt = 1f / fps;
@@ -462,7 +469,7 @@ internal static partial class EnteringTests
             var steps = new Steps(plugBody, PlugBones.Skip(1).Select(n => (n, 0)).ToArray());
             var changes = new List<string>();
             var last = plug.Target;
-            var (time, along) = (0f, 0f);
+            var (time, along, least) = (0f, 0f, plug.Weight);
             void Step(float raise)
             {
                 body.Place(BehindAt(0.04f) + new Vector3(0f, raise, 0f), 0f, 1f);
@@ -470,6 +477,7 @@ internal static partial class EnteringTests
                 time += dt;
                 steps.Sample();
                 along = MathF.Max(along, b.Along.Length());
+                least = MathF.Min(least, plug.Weight);
                 if (ReferenceEquals(plug.Target, last))
                     return;
 
@@ -479,25 +487,29 @@ internal static partial class EnteringTests
 
             for (var k = 0; k < (int)(0.4f * fps); k++)
                 Step(0f);
-            var weight = plug.Weight;
+            var (gliding, share) = (ReferenceEquals(plug.SwapFrom, vagina), plug.SwapShare);
             for (var k = 1; k <= (int)(0.5f * fps); k++)
-                Step(0.10f * DeformMath.SmoothStep(0f, 1f, k / (0.5f * fps)));
+                Step(Rise * DeformMath.SmoothStep(0f, 1f, k / (0.5f * fps)));
             for (var k = 0; k < (int)(2f * fps); k++)
-                Step(0.10f);
+                Step(Rise);
             var away = (In: plug.Target, plug.Weight, Menu: LinkEngine.SocketsFor(a, b));
             var awayChanges = changes.Count;
             for (var k = 1; k <= (int)(0.5f * fps); k++)
-                Step(0.10f * (1f - DeformMath.SmoothStep(0f, 1f, k / (0.5f * fps))));
+                Step(Rise * (1f - DeformMath.SmoothStep(0f, 1f, k / (0.5f * fps))));
             for (var k = 0; k < (int)(3f * fps); k++)
                 Step(0f);
 
-            // Coming back down onto the plug is a stroke as any other: the body takes it as a hit and its hips go along with it, {along} mm at the most, and the plug goes with
-            // the socket it is in. So its pace changes a little more than the going over alone has it (7.1 m/s each second at 144 fps with the hips held still).
-            t.Check($"pick at {fps:F0} fps: the body jumps out of reach of the anus halfway over ({weight:F2} left in the vagina): the anus is not taken while it is away ({awayChanges} changes), "
-                    + $"the plug is back in the vagina ({away.Weight:F2}) and the menu says the anus is out of reach; once back it goes over ({string.Join(", ", changes)}); "
+            // Coming back down onto the plug is a stroke as any other, and the hips go along with it: its pace changes a little more than by the glide alone.
+            // While the body is away the plug is in whichever of the two holds it better: the vagina, with the glide turned back, or still the anus.
+            var turned = changes.Count == 3 && changes[0].EndsWith("Anus", StringComparison.Ordinal) && changes[1].EndsWith("Vagina", StringComparison.Ordinal) && changes[2].EndsWith("Anus", StringComparison.Ordinal);
+            var stayed = changes.Count == 1 && changes[0].EndsWith("Anus", StringComparison.Ordinal);
+            var awayRight = ReferenceEquals(away.In, vagina) ? turned && awayChanges == 2 && away.Menu is { AnusInReach: false, In: SocketPick.Vagina }
+                : stayed && ReferenceEquals(away.In, anus) && away.Menu.In == SocketPick.Anus;
+            t.Check($"pick at {fps:F0} fps: the body goes up {Rise * 100f:F0} cm while the plug glides to the anus ({share * 100f:F0} % of the way): meanwhile it is in the {away.In?.Setup.Name ?? "nothing"} ({away.Weight:F2}, {awayChanges} changes by then), "
+                    + $"whichever holds it; once back it is in the anus ({string.Join(", ", changes)}), its strength never under {least * 100f:F0} %; "
                     + $"its pace changes by at most {steps.MostKick / (dt * dt):F1} m/s each second ({steps.KickWhere}), the hips of the body it is in going {along * 1000f:F1} mm along as it comes back",
-                weight < 0.5f && awayChanges == 0 && ReferenceEquals(away.In, vagina) && away.Weight > 0.9f && away.Menu is { AnusInReach: false, In: SocketPick.Vagina }
-                && changes.Count == 1 && ReferenceEquals(plug.Target, anus) && plug.Weight > 0.98f && steps.MostKick / (dt * dt) < 9f && along > 0.002f && along < LinkEngine.AlongMost + 1e-4f);
+                gliding && awayRight && away.Weight > 0.9f && ReferenceEquals(plug.Target, anus) && plug.Weight > 0.98f && least > 0.75f && steps.MostKick / (dt * dt) < 9f
+                && along > 0.002f && along < LinkEngine.AlongMost + 1e-4f);
         }
     }
 
@@ -536,7 +548,7 @@ internal static partial class EnteringTests
             Thrust();
             if (!ReferenceEquals(plug.Target, last))
                 (changes, last) = (changes + 1, plug.Target);
-            changing = plug.Changing ? changing + dt : 0f;
+            changing = plug.Changing || plug.SwapTo != null || plug.SwapFrom != null ? changing + dt : 0f;
             longest = MathF.Max(longest, changing);
         }
 
@@ -545,6 +557,12 @@ internal static partial class EnteringTests
 
     public static void ProbePick()
     {
+        if (Environment.GetEnvironmentVariable("ENTWINE_SWAP_AWAY") is { Length: > 0 } away && away.Split(',') is [var f, var r, var s])
+        {
+            ProbeSwapAway(float.Parse(f, System.Globalization.CultureInfo.InvariantCulture), float.Parse(r, System.Globalization.CultureInfo.InvariantCulture), float.Parse(s, System.Globalization.CultureInfo.InvariantCulture));
+            return;
+        }
+
         foreach (var fps in new[] { 30f, 144f })
         {
             var (world, a, b, plugBody, body) = BentScene(fps);
@@ -565,6 +583,8 @@ internal static partial class EnteringTests
                 (last, lastStep) = (off, step);
             }
 
+            foreach (var note in world.Notes.Where(n => n.Contains("glides", StringComparison.Ordinal) || n.Contains("out and in", StringComparison.Ordinal) || n.Contains("breaks", StringComparison.Ordinal)))
+                Console.WriteLine($"   note: {note}");
             Console.WriteLine($"{fps} fps, the largest kicks:");
             foreach (var row in rows.OrderByDescending(r => r.Kick).Take(6))
                 Console.WriteLine(row.Row);

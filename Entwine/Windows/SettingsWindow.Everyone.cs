@@ -112,7 +112,7 @@ internal sealed partial class SettingsWindow
     private void DrawMet(PairService pairing, PairsName row, bool narrow)
     {
         var light = row.Kind == NameKind.Met;
-        CardPicture(row.Here ? PairScene.Of(PairStand.Met, lit: row.Grown) : PairScene.Of(PairStand.Apart), row.Identity, FirstOf(pairsSays, row.Name), OtherHigh(narrow));
+        CardPicture(row.Here ? PairScene.Of(PairStand.Met, lit: row.Grown) : PairScene.Of(PairStand.Apart), row.Identity, FirstOf(pairsSays, row.Name), OtherHigh(narrow), who: row.Name);
         CardTitle(row.Name, row.World, grown: row.Grown && row.Here);
         var silent = light && row.Here && pairing.IsSilent(row.Identity);
         CardWords(!row.Here ? "Not near you any more." : silent ? "They share nothing with you now. You can ask them to pair."

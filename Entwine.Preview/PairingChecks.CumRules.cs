@@ -26,9 +26,23 @@ internal static partial class PairingChecks
         PairSync.AwaySettleFor = TimeSpan.FromMilliseconds(40);
         try
         {
-            CumByName();
-            CumRulesScenario(output, fonts);
-            CumRulesPast();
+            // Parts that know nothing of each other, to run side by side: ENTWINE_ONLY says which, and any other word is all of it.
+            var only = Environment.GetEnvironmentVariable("ENTWINE_ONLY") ?? string.Empty;
+            var all = only is not ("rules" or "past" or "comes-both" or "comes-nopenis" or "comes-novagina");
+            if (all || only == "rules")
+            {
+                CumByName();
+                CumRulesScenario(output, fonts);
+            }
+
+            if (all || only == "past")
+                CumRulesPast();
+            if (all || only == "comes-both")
+                CumComesOut(true, true);
+            if (all || only == "comes-nopenis")
+                CumComesOut(false, true);
+            if (all || only == "comes-novagina")
+                CumComesOut(true, false);
         }
         finally
         {

@@ -59,7 +59,7 @@ internal sealed partial class EnterState
     public float SkinsApart, NearLately, ApartLately = float.MaxValue;
 
     /// <summary> How hard a stroke landed in this step, 0 to 1 as its beat has it; 0 for none. The sound takes its plap from here too, so what is heard is what lands. </summary>
-    public float Hit;
+    public float Hit, HitNear;
 
     /// <summary> How much the last hits still kick the hips on, and how much of that the hips follow by now, so it comes and goes softly.
     /// 1 is the most, for a hard hit whose skins come all the way together. </summary>
@@ -78,7 +78,11 @@ internal sealed partial class Member
 
 /// <summary> What the sounds hear of the strokes in one step: the socket the stroke is heard in, whether the plug is in there for the sounds, how deep and by what share of
 /// itself, and how hard a stroke landed on the body in the step before this, 0 for none; null where nothing tells the strokes and the sound tells them from the depth. </summary>
-internal readonly record struct StrokeSaid(SocketState? Socket, bool Inside, float Depth, float Share, float? Told);
+internal readonly record struct StrokeSaid(SocketState? Socket, bool Inside, float Depth, float Share, float? Told)
+{
+    /// <summary> How near the two skins came as it landed, 0 to 1. </summary>
+    public float Near { get; init; } = 1f;
+}
 
 internal sealed partial class LinkEngine
 {
@@ -195,10 +199,10 @@ internal sealed partial class LinkEngine
         var left = inside ? null : wasIn;
         wasIn = inside ? socket : null;
         if (inside)
-            return socket!.Enter is { PoseSeen: true } seen ? new StrokeSaid(socket, true, seen.PoseDepth, link.Share, seen.Hit) : new StrokeSaid(socket, true, link.Depth, link.Share, null);
+            return socket!.Enter is { PoseSeen: true } seen ? new StrokeSaid(socket, true, seen.PoseDepth, link.Share, seen.Hit) { Near = seen.HitNear } : new StrokeSaid(socket, true, link.Depth, link.Share, null);
 
         if (left is { Enter: { PoseSeen: true, Hit: > 0f } landed })
-            return new StrokeSaid(left, true, landed.PoseDepth, landed.Share, landed.Hit);
+            return new StrokeSaid(left, true, landed.PoseDepth, landed.Share, landed.Hit) { Near = landed.HitNear };
 
         return new StrokeSaid(socket, false, link.Depth, link.Share, null);
     }
@@ -464,7 +468,7 @@ internal sealed partial class LinkEngine
     {
         var e = socket.Enter;
         var body = socket.Owner;
-        e.Hit = strength;
+        (e.Hit, e.HitNear) = (strength, near);
         var amount = strength * (mouth ? near : ThrustLeast + (1f - ThrustLeast) * near);
         if (!socket.Setup.Impacts || !body.Setup.Jiggles || !(amount > 0.01f))
             return;

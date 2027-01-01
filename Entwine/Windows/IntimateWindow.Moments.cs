@@ -778,7 +778,7 @@ internal sealed partial class IntimateWindow
             // Pulled out beside the mouth it is outside, as beside any other, where the row has that.
             var mine = socket >= 0 && view.SocketIn == socket || picks && place == MouthPlace && view.InMouth && !(view.SocketIn == 2 && keptNames[2].Length > 0);
             var coming = socket >= 0 && !mine && !view.InMouth && view.SocketPicked == socket;
-            var who = mine || taken || coming ? picks && !ownKept ? "You" : FirstName(view.Partner) : friend ? "Friend" : string.Empty;
+            var who = mine || taken || coming ? picks && !ownKept ? "You" : ToolsView.FirstName(view.Partner) : friend ? "Friend" : string.Empty;
             // Resting after a climax it can come out, and from there go back in, unless it was pulled out for the climax. All else waits for Again.
             var opens = going || view.Stage == IntimateStage.After && (place == OutsidePlace || view.SocketPicked == 2 && !view.PullOut);
             var mayPick = opens && view.ShowSockets && socket >= 0 && !mine && view.MayPickSocket && view.SocketReach[socket];
@@ -887,7 +887,7 @@ internal sealed partial class IntimateWindow
         // Empty, and there are two who could go.
         list.AddText(new Vector2(left, first), Theme.U32(Theme.Muted), PlaceNames[place]);
         var second = first + line + 2f * S;
-        var wide = Link("place-them", new Vector2(left, second), Ui.Fit(FirstName(view.Partner), room * 0.5f), true, "Goes over to here.", out HereAt);
+        var wide = Link("place-them", new Vector2(left, second), Ui.Fit(ToolsView.FirstName(view.Partner), room * 0.5f), true, "Goes over to here.", out HereAt);
         if (linkPressed && socket >= 0)
         {
             view.PickSocket?.Invoke(socket);

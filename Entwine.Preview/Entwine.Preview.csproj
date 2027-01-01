@@ -63,6 +63,7 @@
     <Reference Include="Microsoft.Extensions.ObjectPool"><HintPath>$(DalamudLibPath)Microsoft.Extensions.ObjectPool.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Newtonsoft.Json"><HintPath>$(DalamudLibPath)Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Serilog"><HintPath>$(DalamudLibPath)Serilog.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="TerraFX.Interop.Windows"><HintPath>$(DalamudLibPath)TerraFX.Interop.Windows.dll</HintPath><Private>false</Private></Reference>
     <!-- The one piece that has to sit next to the program: ImGui itself, which is not .NET code. -->
     <None Include="$(DalamudLibPath)cimgui.dll" Link="cimgui.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

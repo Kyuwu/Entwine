@@ -62,7 +62,7 @@ internal sealed partial class PartsEditor
     internal static string MouseLineSeen { get; private set; } = string.Empty;
 
     /// <summary> What the hands are doing right now, in one line that is always there, so nothing below it moves. While they are free it says how to touch somebody ("how"). </summary>
-    private void DrawNow(CharacterSetup setup, SceneMember? member, Member? hugPartner, bool mine, bool live, string name, string? how)
+    private void DrawNow(CharacterSetup setup, SceneMember? member, Member? hugPartner, bool mine, bool live, string name, string? how, bool off = false)
     {
         nowParts.Clear();
         foreach (var (hand, what) in nowAct)
@@ -89,6 +89,14 @@ internal sealed partial class PartsEditor
         {
             if (live && Pinned(hand) && WaitingWhy(member, hand).Full is { Length: > 0 } why)
                 nowParts.Add($"{hand.Name} waits: {why}");
+        }
+
+        if (off)
+        {
+            ImGui.TextColored(Theme.Warn, Ui.Fit(how ?? string.Empty, ImGui.GetContentRegionAvail().X));
+            if (ImGui.IsItemHovered())
+                Ui.Tooltip("The switch above switches them on again.");
+            return;
         }
 
         var whole = nowParts.Count > 0 ? string.Join(", ", nowParts) : how != null ? how : mine ? HandsFree : touchWords.Get(1, name, string.Empty, static (a, _) => $"{a}'s hands are free.");

@@ -434,17 +434,19 @@ internal static partial class Shots
             var stop = scene.Hand.Seen.End;
             scene.Hand.Click(scene.Hand.Seen.Search);
             scene.Hand.Frames(3);
+            Dalamud.Bindings.ImGui.ImGui.GetIO().AddInputCharacter('h');
+            scene.Hand.Frames(3);
             var searching = scene.Hand.Seen.End;
             scene.Hand.Click(scene.Hand.Seen.Close);
-            AnimCheck($"Stop stays where it is when the search opens ({stop} and {searching})", stop != default && Vector2.Distance(stop, searching) < 0.5f);
+            AnimCheck($"Stop stays where it is while something is typed ({stop} and {searching})", stop != default && Vector2.Distance(stop, searching) < 0.5f);
         }
 
         using (var scene = new AnimScene(root))
         {
-            // The sign that swaps the two comes up under the mouse: the second half of a double click is none on it.
+            // The second half of a double click is no click on what comes up under the mouse.
             var tile = scene.Service.Tiles.First(t => t.Name == AnimHug);
             var before = scene.Service.Mine(tile);
-            scene.Hand.Click(scene.Hand.Swap(AnimHug), 2);
+            scene.Hand.Click(scene.Hand.Sign(AnimHug), 2);
             scene.Until(() => scene.Layer.Plays);
             AnimCheck("a double click in a tile's corner only plays it", scene.Playing == AnimHug && scene.Service.Mine(tile) == before && scene.Game.Config.AnimParts == null);
 
@@ -469,7 +471,7 @@ internal static partial class Shots
             var alone = scene.Service.People.SequenceEqual([AnimPerson.Nobody]);
             scene.Hand.Click(scene.Hand.Seen.Who);
             scene.Hand.Frames(2);
-            scene.Hand.Click(scene.Hand.Seen.Who + new Vector2(0f, 17f + 9f + 27f * 1.5f + 2f));
+            scene.Hand.Click(Hand.RowUnder(scene.Hand.Seen.Who, 1));
             var shown = (MainWindow.Tab)typeof(MainWindow).GetField("tab", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(scene.Main)!;
             AnimCheck($"no companion yet: the menu has a line that makes one and leads to it ({string.Join(", ", scene.Game.Config.Companions.Select(c => c.Name))}, {shown})", alone && scene.Game.Config.Companions.Count == 1 && shown == MainWindow.Tab.Companions);
         }

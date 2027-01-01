@@ -227,7 +227,7 @@ internal sealed partial class MainWindow
         if (now.Picture is { } picture && clipped)
         {
             var room = new Vector2(MathF.Min(wide * 0.62f, 300f * scale), high - 8f * scale);
-            there = nowPicture.Draw(list, plugin.Animations!, picture, now.Mine, now.Gives, min + new Vector2(wide * 0.53f - room.X * 0.5f, 5f * scale), room,
+            there = nowPicture.Draw(list, plugin.Portraits, plugin.Animations!, now.Name, picture, now.Mine, now.Gives, min + new Vector2(wide * 0.53f - room.X * 0.5f, 5f * scale), room,
                 now.Is switch { NowIs.Plays => 1f, NowIs.Waits => 0.75f, _ => 0.3f }, now.Is == NowIs.Waits ? 0.3f : 1f, now.Is is NowIs.Plays or NowIs.Waits, animClock, scale);
         }
 
@@ -518,8 +518,14 @@ internal sealed partial class MainWindow
     /// <summary> To the Animations tab, with this one picked; nobody given leaves who is picked. </summary>
     private void GoToAnimations(string name)
     {
-        if (plugin.Animations is { } stage && stage.PersonOf(name) is { } person && (stage.With.Name != person.Name || stage.With.Pair != person.Pair))
-            stage.Pick(person);
+        if (plugin.Animations is { } stage)
+        {
+            // It is about the user, also when a companion still has their place there.
+            stage.PickLead(AnimPerson.Nobody);
+            if (stage.PersonOf(name) is { } person && (stage.With.Name != person.Name || stage.With.Pair != person.Pair))
+                stage.Pick(person);
+        }
+
         GoTo(Tab.Animations);
     }
 
@@ -660,12 +666,19 @@ internal sealed partial class MainWindow
         private AnimFigure figure = new();
         private (float Lit, float There, bool Gives, int Mine, Vector4 Blue) looks;
 
+        /// <summary> The bones were made for how it looks now; not while the people are shown as themselves. </summary>
+        private bool bones;
+
         /// <param name="lit"> How bright the two are, and <paramref name="there"/> the other one, who has not come yet. </param>
         /// <returns> False while there is nothing to draw yet. </returns>
-        public bool Draw(ImDrawListPtr list, IAnimStage stage, AnimPicture picture, int mine, bool gives, Vector2 min, Vector2 room, float lit, float there, bool moves, float clock, float scale)
+        public bool Draw(ImDrawListPtr list, Portraits.IBodyPictures? pictures, IAnimStage stage, string who, AnimPicture picture, int mine, bool gives, Vector2 min, Vector2 room, float lit, float there, bool moves, float clock, float scale)
         {
             if (!ReferenceEquals(of, picture.Key))
-                (of, figure) = (picture.Key, new AnimFigure());
+            {
+                pictures?.Drop(figure.Themselves);
+                (of, figure, bones) = (picture.Key, new AnimFigure(), false);
+            }
+
             if (stage.Preview(picture) is { Count: > 0 } clips)
                 figure.Take(clips, picture.OwnSpots, picture.Place);
             if (figure.View is not { } view)
@@ -676,13 +689,25 @@ internal sealed partial class MainWindow
                 return true;
 
             var now = (lit, there, gives, mine, Theme.Blue);
-            if (moves || figure.Made < 0 || figure.There < 1f || figure.Room != room || looks != now)
+            var due = moves || figure.Made < 0 || figure.There < 1f || figure.Room != room || looks != now;
+            if (due)
             {
                 figure.There = figure.Made < 0 ? 0.25f : MathF.Min(1f, figure.There + ImGui.GetIO().DeltaTime / FigureFade);
                 (figure.Made, figure.Room, looks) = (ImGui.GetFrameCount(), room, now);
+            }
+
+            if (DrawThemselves(list, pictures, figure.Themselves, Themselves(pictures, stage, picture, who), min, room, due || figure.Themselves.Comes, moves ? clock : 0f, Lights(gives, mine, false, lit, there), scale))
+            {
+                bones = false;
+                return true;
+            }
+
+            if (due || !bones)
+            {
                 var bright = lit * figure.There;
                 Figures.Make(figure.Shape, view, moves ? clock : 0f, room, scale, new FigureLook(Vector4.Lerp(Theme.Card, Ui.RoleColour(gives ? 1 : 2), bright),
                     Vector4.Lerp(Theme.Card, Ui.RoleColour(gives ? 2 : 1), bright * there), Vector4.Lerp(Theme.Card, Vector4.Lerp(Theme.Muted, Theme.Blue, 0.2f), 0.38f * bright), mine));
+                bones = true;
             }
 
             figure.Shape.Draw(list, min, room);

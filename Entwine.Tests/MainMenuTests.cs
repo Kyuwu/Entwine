@@ -33,7 +33,7 @@ internal static class MainMenuTests
         var before = new List<string> { "Scene", "Companions", "Mine", "Touch", "Intimate", "Pairs", "Toys", "Keys", "Tools", "General" };
         var kept = MainMenu.Order(before);
         t.Check($"main menu: an order saved before keeps its order under the new names ({string.Join(", ", kept)})",
-            kept.SequenceEqual([MainItem.Overview, MainItem.Companions, MainItem.Body, MainItem.Touch, MainItem.Intimate, MainItem.Animations, MainItem.Pairs, MainItem.Toys, MainItem.Keys, MainItem.Tools, MainItem.General]));
+            kept.SequenceEqual([MainItem.Overview, MainItem.Companions, MainItem.Dialogs, MainItem.Body, MainItem.Touch, MainItem.Intimate, MainItem.Animations, MainItem.Pairs, MainItem.Toys, MainItem.Keys, MainItem.Tools, MainItem.General]));
         var oldOff = new Dictionary<string, bool> { ["Scene"] = false, ["Mine"] = true, ["Pairs"] = true };
         t.Check("main menu: tabs switched on or off before, under their old names, stay so",
             !MainMenu.IsOn(oldOff, MainItem.Overview) && MainMenu.IsOn(oldOff, MainItem.Body) && MainMenu.IsOn(oldOff, MainItem.Pairs)
@@ -49,7 +49,7 @@ internal static class MainMenuTests
         // Animations came later: behind Intimate wherever that is, and from then on where the user puts it.
         var last = new List<string> { "Intimate", "General", "Overview", "Companions", "Touch", "Body", "Pairs", "Toys", "Keys", "Tools" };
         t.Check($"main menu: a tab that came later goes behind its neighbour in a saved order, and nothing else moves ({string.Join(", ", MainMenu.Order(last))})",
-            MainMenu.Order(last)[1] == MainItem.Animations && MainMenu.Order(last).Where(item => item != MainItem.Animations).Select(item => item.ToString()).SequenceEqual(last));
+            MainMenu.Order(last)[1] == MainItem.Animations && MainMenu.Order(last)[5] == MainItem.Dialogs && MainMenu.Order(last).Where(item => item is not (MainItem.Animations or MainItem.Dialogs)).Select(item => item.ToString()).SequenceEqual(last));
         var put = MainMenu.Moved(MainMenu.Moved(last, MainItem.Animations, 1), MainItem.Animations, 1);
         t.Check("main menu: moved by the user it stays where they put it", MainMenu.Order(put).IndexOf(MainItem.Animations) == 3 && put[3] == "Animations");
         t.Check("main menu: Animations needs no adult content, and every tab has its place in the settings' list",

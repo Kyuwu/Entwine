@@ -86,11 +86,11 @@ internal interface IShotView
     bool Inside => false;
 }
 
-/// <summary> Whoever takes the names and the target circle out of a good shot (Interop.ShotClear). </summary>
+/// <summary> Whoever takes the names, the target circle and the game's windows out of a good shot (Interop.ShotClear). </summary>
 internal interface IShotClear
 {
-    /// <summary> Once a frame: none of them now, or as the user has them. </summary>
-    void Keep(bool clear);
+    /// <summary> Once a frame: none of them now, or as the user has them. "windows": the game's windows go too, and "chat": but the chat stays. </summary>
+    void Keep(bool clear, bool windows = false, bool chat = true);
 }
 
 /// <summary> Whoever keeps the user's own character from walking off by a key (Interop.MoveLock). </summary>

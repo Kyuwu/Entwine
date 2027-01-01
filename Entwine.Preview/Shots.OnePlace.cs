@@ -41,12 +41,12 @@ internal static partial class Shots
         static string Said(string[] names) => string.Join(", ", names);
 
         var usual = List();
-        check($"nothing chosen: the settings list their own four pages and About ({Said(usual)})", usual.SequenceEqual(["General", "Keys", "Toys", "Help and fixes", "About"]));
+        check($"nothing chosen: the settings list their own pages, Dialogs and About ({Said(usual)})", usual.SequenceEqual(["General", "Keys", "Dialogs", "Toys", "Help and fixes", "About"]));
 
         Switch(MainItem.Touch, false);
         var (without, row) = (List(), Tabs());
         check($"Touch switched off as a tab: it leaves the row ({Said(row)}) and is a page of the settings, after their own and before About ({Said(without)})",
-            !row.Contains("Touch") && without.SequenceEqual(["General", "Keys", "Toys", "Help and fixes", "Touch", "About"]));
+            !row.Contains("Touch") && without.SequenceEqual(["General", "Keys", "Dialogs", "Toys", "Help and fixes", "Touch", "About"]));
 
         settings.ShowTab(MainItem.Touch);
         Ui.TopicTilesSeen = [];
@@ -73,8 +73,12 @@ internal static partial class Shots
         check($"General made a tab while it is the page open: it stays until another page is picked ({Said(own)})", own.Contains("General"));
         settings.Show();
         var first = List();
-        check($"the settings opened with nothing asked for: on the first page listed, not on one that is a tab now ({pageOf.GetValue(settings)}; {Said(first)})",
-            (SettingsWindow.Page)pageOf.GetValue(settings)! == SettingsWindow.Page.Toys && !first.Contains("General") && first[0] == "Toys");
+        check($"the settings opened with nothing asked for: on the first page listed, not on one that is a tab now ({tabOpenOf.GetValue(settings)}; {Said(first)})",
+            (MainItem?)tabOpenOf.GetValue(settings) == MainItem.Dialogs && !first.Contains("General") && first[0] == "Dialogs");
+        Switch(MainItem.Dialogs, true);
+        settings.Show();
+        first = List();
+        check($"...with that one a tab too, on the next ({pageOf.GetValue(settings)}; {Said(first)})", (SettingsWindow.Page)pageOf.GetValue(settings)! == SettingsWindow.Page.Toys && first[0] == "Toys");
 
         game.Config.MainShown = MainMenu.All.ToDictionary(entry => entry.Item.ToString(), _ => true);
         settings.Show();
@@ -86,7 +90,7 @@ internal static partial class Shots
         settings.Show(SettingsWindow.Page.General);
         var most = List();
         check($"only Overview left as a tab: the other five are pages of the settings, in their usual order ({Said(most)})",
-            most.SequenceEqual(["General", "Pairs", "Keys", "Toys", "Help and fixes", "Touch", "Body", "Intimate", "Animations", "Companions", "About"]));
+            most.SequenceEqual(["General", "Pairs", "Keys", "Dialogs", "Toys", "Help and fixes", "Touch", "Body", "Intimate", "Animations", "Companions", "About"]));
         Shoot("settings-tabs-as-pages", settings, new Vector2(800, 580));
         Shoot("settings-tabs-as-pages-low", settings, new Vector2(800, 420));
 

@@ -3,7 +3,26 @@ using System;
 namespace Entwine.Sound;
 
 /// <summary> One sound of a mix: which category it is drawn from, how loud, how bright (strength) and how fast it plays. </summary>
-internal readonly record struct SoundLayer(string Pool, float Gain, float Strength, float Rate);
+internal readonly record struct SoundLayer(string Pool, float Gain, float Strength, float Rate)
+{
+    /// <summary> Going in, or coming out all the way: nothing of the strokes cuts it short. </summary>
+    public bool Apart { get; init; }
+
+    /// <summary> Where in the recording it begins, in seconds. </summary>
+    public float From { get; init; }
+
+    /// <summary> A moan right after another: the performance goes on from that one. </summary>
+    public bool GoesOn { get; init; }
+
+    /// <summary> How long there is to the next thrust, in seconds: a moan is to be over by then, or where a voice has none that short, by the one after it. 0 where nothing waits for it. </summary>
+    public float Room { get; init; }
+
+    /// <summary> A second moan to one thrust: only where there are enough short ones to choose from. </summary>
+    public bool Extra { get; init; }
+
+    /// <summary> Said with a full mouth. </summary>
+    public bool Muffled { get; init; }
+}
 
 /// <summary> Which of the user's switches and volumes a category goes by. </summary>
 internal enum SoundGroup
@@ -13,6 +32,7 @@ internal enum SoundGroup
     Mouth,
     Gag,
     Climax,
+    Voice,
 }
 
 /// <summary> Which sounds make up a moment: a hit is a body sound with weight under it when hard, a slide goes with each way of a stroke, a mouth has its own, and so has each pulse of a climax by where it lands. </summary>
@@ -24,7 +44,7 @@ internal static class SoundRecipes
     public const string MouthIn = "mouth.in", MouthOut = "mouth.out", MouthSwallow = "mouth.swallow";
     public const string CumInside = "cum.inside", CumFirst = "cum.first", CumLow = "cum.low", CumOutside = "cum.outside", CumThroat = "cum.throat", CumDrip = "cum.drip";
 
-    /// <summary> Every category a recipe can name. </summary>
+    /// <summary> Every category a recipe can name; those of the voices are <see cref="Voices.Pools"/>. </summary>
     public static readonly string[] All =
     [
         Soft, Wet, Hard, Dry, Sticky, Low, Slap, SlideSlow, SlideFast, Enter,
@@ -38,7 +58,21 @@ internal static class SoundRecipes
             : pool == Slap || pool.StartsWith("thrust", StringComparison.Ordinal) ? SoundGroup.Thrust
             : pool.StartsWith("mouth", StringComparison.Ordinal) ? SoundGroup.Mouth
             : pool.StartsWith("cum", StringComparison.Ordinal) ? SoundGroup.Climax
+            : pool.StartsWith(Voices.Prefix, StringComparison.Ordinal) ? SoundGroup.Voice
             : SoundGroup.Slide;
+
+    /// <summary> Which sounds of a round a category makes room for, and which for it. </summary>
+    public static SoundLane LaneOf(in SoundLayer layer) => layer.Apart ? SoundLane.Entry : LaneOf(layer.Pool);
+
+    private static SoundLane LaneOf(string pool)
+        => pool == Low ? SoundLane.Weight
+            : pool is SlideSlow or SlideFast or Enter ? SoundLane.Slide
+            : pool == MouthDeep ? SoundLane.Throat
+            : pool is MouthSoft or MouthWet or MouthHard or MouthIn or MouthOut || pool.StartsWith("thrust", StringComparison.Ordinal) ? SoundLane.Hit
+            : pool == CumLow ? SoundLane.PulseWeight
+            : pool is CumFirst or CumInside or CumOutside or CumThroat or MouthSwallow ? SoundLane.Pulse
+            : pool == MouthGag || pool.StartsWith(Voices.Prefix, StringComparison.Ordinal) ? SoundLane.Voice
+            : SoundLane.None;
 
     /// <summary> From how deep in a mouth, as a share of the plug, the wet layer from inside joins; and from how deep a gag may come. </summary>
     public const float DeepFrom = 0.62f, GagFrom = 0.85f;
@@ -58,7 +92,7 @@ internal static class SoundRecipes
     }
 
     /// <summary> Going into a mouth, and the pop when it leaves one. </summary>
-    public static SoundLayer MouthEntry(bool goingIn) => new(goingIn ? MouthIn : MouthOut, goingIn ? 0.6f : 0.5f, 0.85f, 1f);
+    public static SoundLayer MouthEntry(bool goingIn) => new(goingIn ? MouthIn : MouthOut, goingIn ? 0.6f : 0.5f, 0.85f, 1f) { Apart = true };
 
     /// <summary> Where a pulse of a climax lands. </summary>
     public const int Inside = 0, InMouth = 1, Outside = 2;
@@ -103,6 +137,28 @@ internal static class SoundRecipes
     /// <summary> Drips, when it comes out after a climax inside. </summary>
     public static SoundLayer Drip() => new(CumDrip, 0.6f, 0.85f, 1f);
 
+    /// <summary> Up to how worked up a voice is calm, and from where it is wild. </summary>
+    public const float CalmBelow = 0.36f, WildFrom = 0.68f;
+
+    /// <summary> How far one run of moans is from the next in pitch, to either side, as a share: so the same piece of a performance is never quite the same, and always the same person. </summary>
+    public const float RunSpread = 0.025f;
+
+    /// <summary> The moan that is due now, as its voice says it. "full": of somebody with something in their mouth. </summary>
+    public static SoundLayer Moan(VoiceKind voice, MoanBeat beat, bool full)
+        => Moan(voice, beat.Heat, beat.Tone, full, beat.Coming, beat.Over, closed: beat.Tone < 0.5f && beat.Room is 0f or > 0.6f) with { GoesOn = beat.GoesOn, Room = beat.Room, Extra = beat.Extra };
+
+    /// <summary> One moan of a voice: how worked up it is, how this run is said (both 0 to 1), whether the mouth is full, and whether it is the climax or after it. </summary>
+    public static SoundLayer Moan(VoiceKind voice, float heat, float tone, bool full = false, bool coming = false, bool over = false, bool closed = true)
+    {
+        heat = Math.Clamp(heat, 0f, 1f);
+        var stage = full && closed ? VoiceStage.Mouth : coming ? VoiceStage.Peak : over ? VoiceStage.After : heat < CalmBelow ? VoiceStage.Soft : heat < WildFrom ? VoiceStage.Full : VoiceStage.High;
+        var rate = 1f + RunSpread * (2f * Math.Clamp(tone, 0f, 1f) - 1f);
+        return new SoundLayer(Voices.Pool(voice, stage), (0.32f + 0.5f * heat) * (full ? MouthLoud : 1f), 1f, full ? 0.98f * rate : rate) { Muffled = full };
+    }
+
+    /// <summary> How loud a voice is with a full mouth beside one without. </summary>
+    private const float MouthLoud = 0.8f;
+
     /// <summary> Up to where a scene counts as dry, and from where as soaked. </summary>
     public const float DryBelow = 0.30f, SoakedFrom = 0.72f;
 
@@ -133,7 +189,7 @@ internal static class SoundRecipes
         var felt = Math.Clamp(wet + (Math.Clamp(chance, 0f, 1f) - 0.5f) * 0.16f, 0f, 1f);
         var pool = felt < DryBelow ? Dry
             : hard < SoftBelow ? Soft
-            : felt >= SoakedFrom ? Sticky
+            : felt >= SoakedFrom && (hard < HardFrom || chance <= 0.5f) ? Sticky
             : hard >= HardFrom ? Hard
             : Wet;
 
@@ -174,6 +230,6 @@ internal static class SoundRecipes
     /// <summary> Going in for the first time, and coming out all the way: that is a quick wet slide, like a stroke's on the way out but a little quicker. </summary>
     public static SoundLayer Entry(bool goingIn, float wet)
         => goingIn
-            ? new SoundLayer(Enter, 0.55f + 0.25f * Math.Clamp(wet, 0f, 1f), 0.8f, 1f)
-            : new SoundLayer(SlideFast, 0.40f + 0.25f * Math.Clamp(wet, 0f, 1f), 0.85f, LeaveRate);
+            ? new SoundLayer(Enter, 0.55f + 0.25f * Math.Clamp(wet, 0f, 1f), 0.8f, 1f) { Apart = true }
+            : new SoundLayer(SlideFast, 0.40f + 0.25f * Math.Clamp(wet, 0f, 1f), 0.85f, LeaveRate) { Apart = true };
 }

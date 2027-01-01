@@ -229,6 +229,7 @@ internal static partial class Shots
             [MainItem.Touch] = Dalamud.Interface.FontAwesomeIcon.HandHoldingHeart,
             [MainItem.Intimate] = Dalamud.Interface.FontAwesomeIcon.Fire,
             [MainItem.Animations] = Dalamud.Interface.FontAwesomeIcon.Film,
+            [MainItem.Dialogs] = Dalamud.Interface.FontAwesomeIcon.CommentDots,
             [MainItem.Pairs] = Dalamud.Interface.FontAwesomeIcon.Handshake,
             [MainItem.Toys] = Dalamud.Interface.FontAwesomeIcon.Bolt,
             [MainItem.Keys] = Dalamud.Interface.FontAwesomeIcon.Keyboard,

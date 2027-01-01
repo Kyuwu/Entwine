@@ -10,7 +10,18 @@ namespace Entwine.Anims;
 
 /// <summary> Somebody an animation is opened for: their bones, how large they are drawn, and whether they take part.
 /// If one body takes no part in animations, there is none for anybody. </summary>
-internal readonly record struct AnimBody(ClipBody Bones, float Size, bool TakesPart);
+internal readonly record struct AnimBody(ClipBody Bones, float Size, bool TakesPart)
+{
+    /// <summary> How it is made besides its bones, for a picture of it; null where nobody asked. </summary>
+    public Portraits.BodyBuild? Build { get; init; }
+
+    /// <summary> The face it is drawn with; null for one that does not move, or is not known. </summary>
+    public FaceBody? Face { get; init; }
+
+    /// <summary> The same bones and as large: nothing that was made for the other one has to be made anew. </summary>
+    public bool Like(in AnimBody other)
+        => Bones != null && other.Bones != null && Bones.Print == other.Bones.Print && Bones.Model == other.Bones.Model && MathF.Abs(Size - other.Size) < 0.005f;
+}
 
 /// <summary> Opens an animation for the bodies that are to play it: finds everybody's file, reads the movement out of it and makes it to measure. Everything slow is here, so this is for a
 /// worker; what comes of it is given to <see cref="AnimPlay"/> as it is. </summary>
@@ -74,6 +85,8 @@ internal static class AnimCast
             if (BoneMotion.Make(clip, tracks, made, adult: tile.Adult, longest: BoneMotion.LongestHere) is not { } motion)
                 return false;
 
+            motion.Face(library.FacesOf(path, clip.Asks, bodies[by[p]].Face, choice, out var face), face);
+
             // Read aside: the animation does not wait for them.
             foreach (var cue in motion.Sounds)
                 cue.Sound = cue.Foot ? null : library.SoundOf(path, cue.Path, choice);
@@ -86,17 +99,55 @@ internal static class AnimCast
         // A way in that cannot be read, or shows more than the animation it leads to, is left out: then it begins with the movement itself.
         string Lead(int p)
         {
-            if (library.StartOf(make, p, races[p]) is { } path && ReadLead(path, tile.Adult, bodyOf, cue => library.SoundOf(path, cue, choice), (cues, clip, tracks, made) => library.EffectsOf(path, tile.Adult, cues, clip, tracks, made, choice), sounds: cues => library.SoundsOf(path, cues, choice)) is { } lead)
+            if (library.StartOf(make, p, races[p]) is { } path && ReadLead(path, tile.Adult, bodyOf, cue => library.SoundOf(path, cue, choice), (cues, clip, tracks, made) => library.EffectsOf(path, tile.Adult, cues, clip, tracks, made, choice), sounds: cues => library.SoundsOf(path, cues, choice),
+                    faces: (motion, asks) => motion.Face(library.FacesOf(path, asks, bodies[by[p]].Face, choice, out var face), face)) is { } lead)
                 roles[p] = roles[p] with { Lead = lead };
             return string.Empty;
         }
+    }
+
+    /// <summary> What was read for a picture: the piece of each part's movement that is shown, and the body it was made on. Good for any bodies these files are for. </summary>
+    public sealed record Pieces(string Of, BoneMotion[] Motions, ClipBody[] Made, float? Opposite)
+    {
+        /// <summary> Made to measure for these bodies, in the order of the parts; null when one has no part in this. </summary>
+        public IReadOnlyList<FittedMotion>? For(IReadOnlyList<AnimBody> bodies, int still, bool everyday)
+        {
+            var roles = new AnimRole[Motions.Length];
+            for (var p = 0; p < roles.Length; p++)
+                roles[p] = new AnimRole(Motions[p], Made[p], bodies[p].Bones, bodies[p].Size, everyday);
+            return FittedMotion.For(roles, Opposite, still);
+        }
+    }
+
+    /// <summary> Reads the movements for a picture, in the order of the parts, without sounds and effects; null, with why, as for <see cref="Open"/>.
+    /// "choice": what is picked in the mod, null while that is not known. "known": what was read for it before, given back when it is still that. </summary>
+    public static Pieces? Show(AnimLibrary library, AnimTile tile, int[] races, TileChoice? choice, Func<int, ClipBody?> bodyOf, Pieces? known, out string why)
+    {
+        var (people, files) = (tile.People, library.FilesFor(tile, races, choice).Files);
+        var of = string.Join('|', files);
+        why = string.Empty;
+        if (known?.Of == of)
+            return known;
+
+        var (motions, bodies, seen, whys) = (new BoneMotion[people], new ClipBody[people], new PreviewClip?[people], new string[people]);
+        Parallel.For(0, people, p => whys[p] = files[p] is not { } path ? $"there is no file for c{races[p]:D4}" : Load(library, tile, path, bodyOf, (clip, tracks, made) =>
+        {
+            var piece = new Portraits.PreviewTracks(clip, tracks);
+            if (BoneMotion.Show(piece.Of(clip), piece, made, tile.Adult) is not { } motion)
+                return false;
+            (motions[p], bodies[p], seen[p]) = (motion, made, tile.OwnSpots ? PreviewClip.Make(clip, tracks, made) : null);
+            return true;
+        }));
+        why = Array.Find(whys, said => said.Length > 0) ?? string.Empty;
+        return why.Length > 0 ? null : new Pieces(of, motions, bodies, seen is [{ } one, { } two] ? new PairView([one, two], true).Opposite : null);
     }
 
     /// <summary> Longer than this no way in is waited for, in seconds. </summary>
     private const float LongestLead = 30f;
 
     private static (BoneMotion Motion, ClipBody MadeOn)? ReadLead(string path, bool adult, Func<int, ClipBody?> bodyOf, Func<string, System.Threading.Tasks.Task<Sound.ModSound?>> soundOf,
-        Func<IReadOnlyList<EffectCue>, Clip, IClipTracks, ClipBody, IReadOnlyList<EffectCue>> effects, float longest = LongestLead, float? near = null, Func<IReadOnlyList<SoundCue>, IReadOnlyList<SoundCue>>? sounds = null)
+        Func<IReadOnlyList<EffectCue>, Clip, IClipTracks, ClipBody, IReadOnlyList<EffectCue>> effects, float longest = LongestLead, float? near = null, Func<IReadOnlyList<SoundCue>, IReadOnlyList<SoundCue>>? sounds = null,
+        Action<BoneMotion, FaceAsk?>? faces = null)
     {
         try
         {
@@ -113,12 +164,14 @@ internal static class AnimCast
             if (!adult && ClipFacts.IsLewd(clip, tracks, made))
                 return null;
 
-            clip.Faces = ClipFaces.Read(bytes.Span, file.Pap.Timelines, at);
+            clip.Faces = ClipFaces.Read(bytes.Span, file.Pap.Timelines, at, clip.Duration);
+            clip.Asks = ClipFaces.Ask(bytes.Span, file.Pap.Timelines, at, clip.Duration);
             clip.Sounds = ClipSounds.Read(bytes.Span, file.Pap.Timelines, at);
             clip.Sounds = sounds?.Invoke(clip.Sounds) ?? clip.Sounds;
             clip.Effects = effects(ClipEffects.Read(bytes.Span, file.Pap.Timelines, at), clip, tracks, made);
             if ((near is { } step ? BoneMotion.Make(clip, tracks, made, step, adult, hanging: false) : BoneMotion.Make(clip, tracks, made, adult: adult)) is not { } motion)
                 return null;
+            faces?.Invoke(motion, clip.Asks);
             foreach (var cue in motion.Sounds)
                 cue.Sound = cue.Foot ? null : soundOf(cue.Path);
             return (motion, made);
@@ -148,7 +201,8 @@ internal static class AnimCast
                 return $"{name} is for a body that is not known";
 
             var clip = file.Of(file.Pap.Entries[at]);
-            clip.Faces = ClipFaces.Read(bytes.Span, file.Pap.Timelines, at);
+            clip.Faces = ClipFaces.Read(bytes.Span, file.Pap.Timelines, at, clip.Duration);
+            clip.Asks = ClipFaces.Ask(bytes.Span, file.Pap.Timelines, at, clip.Duration);
             clip.Sounds = ClipSounds.Read(bytes.Span, file.Pap.Timelines, at);
             clip.Effects = ClipEffects.Read(bytes.Span, file.Pap.Timelines, at);
             var tracks = ClipTracks.Open(clip, made);

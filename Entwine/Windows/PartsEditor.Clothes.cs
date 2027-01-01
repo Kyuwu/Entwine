@@ -13,7 +13,7 @@ internal sealed partial class PartsEditor
     internal const string TopRow = "Top", TopAgainRow = "Top, second pull", BottomRow = "Bottom", BottomAgainRow = "Bottom, second pull", DressRow = "Back on by itself", PullRow = "Who may pull",
         StaysOn = "Stays on", NoSecond = "No second pull", GetDressed = "Get dressed";
 
-    internal const string HowToPull = "By hand: hold and pull quickly, a top up, a bottom down.";
+    internal const string HowToPull = "A hand that holds them and pulls quickly takes them off: a top up, a bottom down.";
     private const string ClothesOff = "Clothes is off: switch it on above.";
     private const int ItemsShown = 60;
 
@@ -81,7 +81,7 @@ internal sealed partial class PartsEditor
         ImGui.Dummy(new Vector2(0f, 2f * S));
         Ui.RowLine();
         DrawClothesButtons(service, name, clothes, why);
-        ImGui.TextColored(Theme.Faint, clothesSaid.Length > 0 ? clothesSaid : why.Length > 0 ? string.Empty : HowToPull);
+        ImGui.TextColored(Theme.Faint, clothesSaid);
         TopicPages.End();
     }
 

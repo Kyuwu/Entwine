@@ -14,25 +14,25 @@ internal static partial class Shots
     private static readonly Vector2 AnimNarrow = new(430, 620);
     private static readonly string[] Ten = ["Loved", "Last played", "Cuddles", "Standing", "Carrying", "Sitting", "One lying down", "Both lying down", "Chair or bench", "In bed"];
 
-    /// <summary> The shot's button on the line of what plays, off and on: nothing lies on anything else, whatever stands there, and nothing moves when it is switched. </summary>
-    private static void ShotFits(Hand line, PretendStage stage, Vector2 size, Action<string, bool> check)
+    /// <summary> The card's lower line with the shot off and on: no sign lies on another, whatever goes on, and nothing moves when it is switched. </summary>
+    private static void ShotFits(Hand card, PretendStage stage, Vector2 size, Action<string, bool> check)
     {
         if (stage.State != AnimState.Playing)
         {
-            check($"at {size.X} no shot of nothing", line.Seen.Shot == default);
+            check($"at {size.X} no shot of nothing", card.Seen.Shot == default);
             return;
         }
 
         // An icon button is 27 wide: so far apart their middles are at the least.
         const float apart = 26.5f;
-        var (shot, end, tools, swap) = (line.Seen.Shot, line.Seen.End, line.Seen.Tools, line.Seen.Swap);
-        check($"at {size.X} the shot is between the tools and what is beside it ({line.Seen.BackEnd.X:F0}, {tools.X:F0}, {shot.X:F0}, {swap.X:F0}, {end.X:F0})", shot != default && tools.X - apart * 0.5f > line.Seen.BackEnd.X && shot.X - tools.X >= apart && (swap == default || swap.X - shot.X >= apart) && end.X - shot.X >= apart && line.Seen.Search.X - end.X >= apart);
-        line.Click(shot);
-        line.Frames(2);
-        check($"at {size.X} switched on nothing moves", line.Seen.Shot == shot && line.Seen.End == end && line.Seen.Tools == tools && line.Seen.Swap == swap);
-        line.Click(line.Seen.Shot);
-        line.Frames(2);
-        check($"at {size.X} and off again", line.Seen.Shot == shot);
+        var (shot, end, cog, swap) = (card.Seen.Shot, card.Seen.End, card.Seen.Tools, card.Seen.Swap);
+        check($"at {size.X} the shot stands beside Stop, and the cog above them ({shot.X:F0}, {end.X:F0}; {cog.X:F0})", shot != default && end.X - shot.X >= apart && MathF.Abs(end.Y - shot.Y) < 0.5f && cog.Y < end.Y - apart && cog.X <= 20 + size.X - 12f);
+        card.Click(shot);
+        card.Frames(2);
+        check($"at {size.X} switched on nothing moves", card.Seen.Shot == shot && card.Seen.End == end && card.Seen.Tools == cog && card.Seen.Swap == swap);
+        card.Click(card.Seen.Shot);
+        card.Frames(2);
+        check($"at {size.X} and off again", card.Seen.Shot == shot);
     }
 
     private static Vector2 TileIn(MainWindow.AnimsSeen seen, string name) => seen.Tiles.Where(t => t.Name == name).Select(t => (t.Min + t.Max) * 0.5f).First();
@@ -43,6 +43,9 @@ internal static partial class Shots
     {
         var hand = new Hand(window, size);
         hand.Frames(3);
+
+        // Down to it, where the window is too low for all of them.
+        hand.To(what);
         hand.Click(what(hand.Seen));
         hand.Rest(new Vector2(-1000f));
         Settle(window, size);
@@ -174,7 +177,7 @@ internal static partial class Shots
         Settle(narrow, AnimNarrow);
         var small = new Hand(narrow, AnimNarrow);
         small.Frames(4);
-        Check($"and at 430 by 620 (down to {small.Seen.Tiles.Max(t => t.Max.Y):F0})", small.Seen.Tiles.Count == 10 && small.Seen.Tiles.All(t => t.Max.Y <= 20 + 620));
+        Check($"and at 430 by 620 six of them, the rest under those ({small.Seen.Tiles.Count(t => t.Max.Y <= 20 + 620)})", small.Seen.Tiles.Count == 10 && small.Seen.Tiles.Count(t => t.Max.Y <= 20 + 620) >= 6);
 
         // Two clicks to a loved one.
         hand = new Hand(main, AnimSize);
@@ -215,9 +218,10 @@ internal static partial class Shots
             Settle(tab, size);
             var line = new Hand(tab, size);
             line.Frames(4);
+            line.To(seen => TileIn(seen, "Both lying down"));
             line.Click(line.On("Both lying down"));
             line.Frames(2);
-            var (back, places) = (line.Seen.Back, new List<Vector2>());
+            var (back, places, fixedAt) = (line.Seen.Back, new List<Vector2>(), new List<(Vector2, Vector2, Vector2, Vector2)>());
             foreach (var person in still.People)
             {
                 still.Pick(person);
@@ -228,19 +232,21 @@ internal static partial class Shots
                 places.Add(line.Seen.Back);
                 ShotFits(line, still, size, Check);
                 places.Add(line.Seen.Back);
-                Check($"at {size.X} the way back ends before {still.State} ({line.Seen.BackEnd.X:F0} of {line.Seen.End.X:F0})", line.Seen.BackEnd.X < line.Seen.End.X - 20f && line.Seen.BackStart.X > line.Seen.WhoEnd.X + 3f);
+                Check($"at {size.X} the way back stands under the card and ends before the search, {still.State} ({line.Seen.BackEnd.X:F0}, {line.Seen.Search.X:F0})", line.Seen.BackEnd.X < line.Seen.Search.X - 20f && line.Seen.BackStart.Y > line.Seen.WhoEnd.Y + 30f);
+                fixedAt.Add((line.Seen.Lead, line.Seen.Who, line.Seen.Tools, line.Seen.MainAt));
             }
 
             Check($"at {size.X} the way back never moves ({string.Join(", ", places)})", places.All(p => p == back));
 
-            // While one plays that a pair chose the arrows are beside Stop, and that has its place.
-            var stop = line.Seen.End;
+            Check($"at {size.X} nothing on the card moves, whoever is picked and whatever goes on ({string.Join("; ", fixedAt.Distinct())})", fixedAt.Distinct().Count() == 1);
+
+            // One that a pair chose has no tile here: the card names it, and has its arrows and its Stop where they always are.
+            var stop = line.Seen.MainAt;
+            still.Pick(still.People[1]);
             still.PlaysTheirs("Bench Hug");
             line.Frames(2);
-            Check($"at {size.X} there is room for the arrows beside Stop as well ({line.Seen.BackEnd.X:F0}, {line.Seen.Swap.X:F0}, {line.Seen.End.X:F0} of {stop.X:F0})", line.Seen.Swap != default && line.Seen.BackEnd.X <= line.Seen.Swap.X - 12f && line.Seen.Swap.X < line.Seen.End.X - 20f
-                && line.Seen.BackStart.X > line.Seen.WhoEnd.X + 3f && MathF.Abs(line.Seen.End.X - stop.X) < 0.5f);
+            Check($"at {size.X} one that a pair chose can be swapped and stopped (\"{line.Seen.Title}\", \"{line.Seen.Said}\")", line.Seen.Swap != default && line.Seen.End == stop && line.Seen.Main == "Stop" && line.Seen.Picks == default);
             ShotFits(line, still, size, Check);
-            Check($"at {size.X} the arrows and Stop are where they were with the shot on", MathF.Abs(line.Seen.End.X - stop.X) < 0.5f);
             Shoot($"animtab-theirs-{size.X}", Settle(tab, size), size);
             line.Click(line.Seen.BackEnd - new Vector2(8f, 10f));
             line.Frames(2);
@@ -265,7 +271,7 @@ internal static partial class Shots
         hand.Click(hand.On(one));
         hand.Frames(2);
         Check("playing one changes neither the folder nor the choice", Shown().Order().SequenceEqual(before) && Ways().Length > 0);
-        hand.Click(hand.Seen.End);
+        hand.ClickEnd();
         hand.Frames(2);
         Check("nor does stopping", stage.State == AnimState.Nothing && Shown().Order().SequenceEqual(before));
         stage.Pick(PretendStage.Mira);
@@ -448,6 +454,7 @@ internal static partial class Shots
                 var stage = many.Stage();
                 var hand = Opened(stage, size);
                 stage.Asked.Clear();
+                hand.To(seen => TileIn(seen, folder));
                 hand.Click(hand.On(folder), 2);
                 if (stage.Asked.Count > 0 || hand.Seen.Back == default)
                     asked.Add($"{folder}: {string.Join(", ", stage.Asked)}");
@@ -476,22 +483,22 @@ internal static partial class Shots
         var first = main.Seen.Tiles[0];
         main.Click(first.Min + new Vector2(100f, 2f), 2);
         main.Frames(2);
-        check($"nor do two on its upper edge narrow it ({first.Name}, {main.Seen.Tiles.Count} shown)", main.Seen.Narrows.Count > 0 && main.Seen.Narrows.Any(n => Vector2.Distance(n.Middle, first.Min + new Vector2(100f, 2f)) < 40f)
-            && main.Seen.Tiles.Any(t => (slips.Tiles.First(o => o.Name == t.Name).Kind.Ways & (AnimWays.Facing | AnimWays.Behind)) == 0));
+        var only = typeof(MainWindow).GetField("animOnly", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(main.Window);
+        check($"nor do two on its upper edge narrow it ({first.Name}, {only})", main.Seen.Narrows.Count > 0 && main.Seen.Narrows.All(n => MathF.Abs(n.Middle.Y - first.Min.Y) < 24f) && only is AnimWays.None);
 
-        // With a name that reaches under the arrow once the folders are back.
+        // Where the arrow was the search is once the folders are back.
         slips = many.Stage();
-        slips.People = [new AnimPerson("Mirabelle Ashgrove", AnimJoins.AtOnce), AnimPerson.Nobody];
-        slips.Pick(slips.People[0]);
         main = Opened(slips, AnimSize);
-        var end = main.Seen.WhoEnd.X;
         main.Click(main.On("Standing"));
         main.Frames(2);
         var arrow = main.Seen.BackStart + new Vector2(9f, 14f);
         main.Click(arrow, 2);
         main.Frames(3);
+        ImGui.GetIO().AddInputCharacter('w');
+        main.Frames(3);
+        var (back, folders) = (main.Seen.Back == default, main.Seen.Tiles.Count);
         main.Click(main.On("Sitting"));
-        check($"two clicks on the arrow lead back once, and do not ask who to play with ({arrow.X:F0} of {end:F0})", arrow.X < end - 4f && main.Seen.Back != default && main.Seen.Tiles.Any(t => t.Name == "Back to back"));
+        check($"two clicks on the arrow lead back once, and do not go into the search ({folders})", back && folders == 10 && main.Seen.Back != default && main.Seen.Tiles.Any(t => t.Name == "Back to back"));
     }
 
     /// <summary> What a search leaves behind in the folder it was opened in. </summary>
@@ -524,8 +531,6 @@ internal static partial class Shots
             hand.Wheel(new Vector2(235, 450), -20f);
             check($"a heart given out of a search is in Loved once that is {(close ? "closed" : "empty")} ({string.Join(", ", Shown())})", Shown().Contains(name));
             hand.Wheel(new Vector2(235, 450), 20f);
-            if (!close)
-                hand.Click(hand.Seen.Close);
             hand.Frames(4);
         }
 
@@ -592,7 +597,7 @@ internal static partial class Shots
             var whole = hand.Seen.WhoEnd.X;
             hand.Click(hand.On("Chair or bench"));
             hand.Frames(3);
-            check($"at {width} \"{name}\" is as whole in a folder as on the folders ({hand.Seen.WhoEnd.X:F0} of {whole:F0})", hand.Seen.WhoEnd.X == whole && hand.Seen.BackStart.X > whole + 3f);
+            check($"at {width} \"{name}\" is as whole in a folder as on the folders ({hand.Seen.WhoEnd.X:F0} of {whole:F0})", hand.Seen.WhoEnd.X == whole);
         }
 
         // Low, so that the bar takes some of the width, and with as many as it takes for three figures.

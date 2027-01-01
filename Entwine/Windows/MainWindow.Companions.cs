@@ -112,13 +112,16 @@ internal sealed partial class MainWindow
     /// <summary> What goes for every companion, the user's own and their pairs'. </summary>
     private void DrawCompanionOptions(CompanionService service, bool back)
     {
-        if (!who.Begin(Topic.CompanionOptions, null, null, false, null, back: back))
+        var usual = Configuration.Defaults;
+        var changes = Config.CompanionPaths != usual.CompanionPaths || Config.CompanionsTargetable != usual.CompanionsTargetable || Config.PairsCompanionsMost != usual.PairsCompanionsMost;
+        if (!who.Begin(Topic.CompanionOptions, null, null, changes, () => CompanionOptionsToUsual(service), back: back))
         {
             TopicPages.End();
             return;
         }
 
         var paths = Config.CompanionPaths;
+        Ui.NotUsual = paths != usual.CompanionPaths;
         if (Ui.SwitchRow("Walk round walls", "With the MappingTheRealm plugin they take the stairs too. Without it they come straight.", ref paths))
         {
             Config.CompanionPaths = paths;
@@ -126,10 +129,8 @@ internal sealed partial class MainWindow
             FileLog.Write(paths ? "companions: paths round walls on" : "companions: paths round walls off: companions come straight");
         }
 
-        if (paths && !service.PathsPresent)
-            Ui.Wrapped("MappingTheRealm is not installed.", Theme.Muted);
-
         var targetable = Config.CompanionsTargetable;
+        Ui.NotUsual = targetable != usual.CompanionsTargetable;
         if (Ui.SwitchRow("Can be targeted", "Click one to target it, as you would a player. Not in fights or duties. Only you know: nothing of it is sent.", ref targetable))
         {
             Config.CompanionsTargetable = targetable;
@@ -138,6 +139,7 @@ internal sealed partial class MainWindow
         }
 
         var most = Math.Clamp(Config.PairsCompanionsMost, 1, AtOnce.Length) - 1;
+        Ui.NotUsual = Config.PairsCompanionsMost != usual.PairsCompanionsMost;
         if (Ui.ChoiceRow("My pairs' companions", "How many of your pairs' companions show at once. The game has few slots for them.", ref most, AtOnce))
         {
             Config.PairsCompanionsMost = most + 1;
@@ -145,7 +147,26 @@ internal sealed partial class MainWindow
             service.AskReplan();
         }
 
+        // Under the rows, so nothing moves as it comes and goes.
+        if (Config.CompanionPaths && !service.PathsPresent)
+            Ui.Wrapped("MappingTheRealm is not installed.", Theme.Muted);
         TopicPages.End();
+    }
+
+    /// <summary> The options of all companions as they come. What it gives back puts them as they were. </summary>
+    private Action CompanionOptionsToUsual(CompanionService service)
+    {
+        var was = (Config.CompanionPaths, Config.CompanionsTargetable, Config.PairsCompanionsMost);
+        var usual = Configuration.Defaults;
+        void Set((bool Paths, bool Targetable, int Most) to)
+        {
+            (Config.CompanionPaths, Config.CompanionsTargetable, Config.PairsCompanionsMost) = to;
+            Config.Save();
+            service.AskReplan();
+        }
+
+        Set((usual.CompanionPaths, usual.CompanionsTargetable, usual.PairsCompanionsMost));
+        return () => Set(was);
     }
 
     private const string CompanionsHelp = "Characters of your own, summoned beside you. You and your pairs see them. Up to four at once.";
@@ -202,7 +223,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary> One pair's companion: whether it shows, its name, whose it is, what it does, and Hide or Show. It has no page. </summary>
-    private static void DrawPairCompanionRow(CompanionService service, PairCompanionView view)
+    private void DrawPairCompanionRow(CompanionService service, PairCompanionView view)
     {
         var row = view.Row;
         var owner = row.OwnerName.Split(' ')[0];
@@ -254,7 +275,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary> A part of a page takes the place of another only once it was laid out unseen: which shows, which is next and for how many frames that was laid out. </summary>
-    private struct PartShown
+    internal struct PartShown
     {
         public int Now, Next, Frames, Known;
 
@@ -308,7 +329,6 @@ internal sealed partial class MainWindow
         var picked = PageParts("companion-parts", part, CompanionPages, CompanionIcons, CompanionPageTips);
         if (picked != part)
             companionPage = picked;
-        CompanionProblem(service, companion, view);
         if (Part(CompanionPages, 0, part))
             CompanionLookPart(service, companion, looks, active);
         if (Part(CompanionPages, 1, part))
@@ -325,12 +345,14 @@ internal sealed partial class MainWindow
             Ui.EndRow();
         }
 
+        // Under the rows, so they stay where they are as it comes and goes.
+        CompanionProblem(service, companion, view);
         TopicPages.End();
         ImGui.PopID();
     }
 
     /// <summary> The parts of a page, as a bar with an icon for each. Says which shows. </summary>
-    private static int PageParts(string id, int open, string[] names, FontAwesomeIcon[] icons, string[] tips)
+    internal static int PageParts(string id, int open, string[] names, FontAwesomeIcon[] icons, string[] tips)
     {
         ImGui.Dummy(new Vector2(0f, 2f * Theme.Scale));
         open = Ui.Segmented(id, open, names, icons, tips);
@@ -381,7 +403,7 @@ internal sealed partial class MainWindow
         var half = (ImGui.GetContentRegionAvail().X - 6f * scale) * 0.5f;
         HelpLine.Because(WhyNotOut(view));
         if (Ui.Button(staying && view.Out ? "Come to me###staycome" : "Stay here###staycome", width: half,
-                tooltip: !staying ? "It stays where it is until you call it."
+                tooltip: !staying ? "It stays where it is until you press Come to me."
                     : (view.Seated ? "It gets up and walks to you." : "It walks to you.") + (companion.Follows ? " Then it follows you again." : string.Empty)))
             service.AskStayOrCome(companion);
         ImGui.SameLine(0f, 6f * scale);
@@ -544,7 +566,7 @@ internal sealed partial class MainWindow
         var emotes = service.Emotes;
         var has = emotes.TryGet(companion.Emote, out var chosen);
         var frame = ImGui.GetFrameHeight();
-        Ui.BeginRow("Emote or pose", "Plays at once when picked. A pose lasts until you stop it or call it.", Ui.RowControl);
+        Ui.BeginRow("Emote or pose", "Plays at once when picked. A pose lasts until you stop it or press Come to me.", Ui.RowControl);
         ImGui.SetNextItemWidth(Ui.RowControl - frame * 2f - 6f * scale);
         if (ImGui.BeginCombo("##emote", has ? chosen.Name : "Pick one", ImGuiComboFlags.HeightLarge))
         {

@@ -180,6 +180,27 @@ internal static partial class Shots
             }
         }
 
+        // The options of Animations, behind the cog on its card, in both sizes. Without any animations, as those move by themselves.
+        foreach (var high in new[] { usual, size })
+        {
+            size = high;
+            var film = CompanionGame(("Lina Faye", Following));
+            film.Animations = new PretendStage([]);
+            var anims = new MainWindow(film.Plugin);
+            anims.Show(MainWindow.Tab.Animations);
+            MainWindow.AnimSeen = new MainWindow.AnimsSeen();
+            walk.Frames(anims, size, 8);
+            var cog = MainWindow.AnimSeen.Tools;
+            MainWindow.AnimSeen = null;
+            Click(anims, $"Animations, its options, {size.Y} high", cog);
+            Click(anims, $"Animations, back from them, {size.Y} high", walk.At + new Vector2(34f, 283f));
+            Click(anims, $"Animations, its options again, {size.Y} high", cog);
+
+            // Not as the second click of a double one.
+            walk.Frames(anims, size, 30);
+            Click(anims, $"Animations, shut by the cog, {size.Y} high", cog);
+        }
+
         size = usual;
         walk.Done();
         Console.WriteLine($"nothing jumps: {passed} passed, {failed} failed");

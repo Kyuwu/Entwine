@@ -10,6 +10,9 @@ internal sealed class AnimSight
     private string[] asked = [];
     private AnimBody?[] seen = [];
 
+    /// <summary> For pictures: how each body is made besides its bones is looked at as well. </summary>
+    public bool Builds { get; init; }
+
     /// <summary> It is still asked how some bodies are made. </summary>
     public bool Asks => asked.Length > 0;
 
@@ -35,7 +38,11 @@ internal sealed class AnimSight
         for (var i = 0; i < asked.Length; i++)
         {
             if (seen[i] == null && AnimLayer.Find(members, asked[i]) is { Editor: { Ready: true } editor } member && AnimPose.BonesOf(editor, member.Race) is { } bones)
-                seen[i] = new AnimBody(bones, editor.RootScale.Y, AnimLayer.TakesPart(member));
+                seen[i] = new AnimBody(bones, editor.RootScale.Y, AnimLayer.TakesPart(member)) 
+                {
+                    Build = Builds ? AnimPose.BuildOf(editor, bones) : null,
+                    Face = !Builds && member.FaceRig is { Folder: > 0 } rig && AnimPose.FaceOf(editor) is { } face ? new FaceBody(face.Bones, rig.Model, rig.Folder) : null,
+                };
         }
     }
 }

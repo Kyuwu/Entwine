@@ -8,14 +8,14 @@ internal sealed class SoundDeck
     private readonly int[] cards;
     private int next;
     private int last = -1;
-    private uint random;
+    private Chances random;
 
     public SoundDeck(int count, uint seed)
     {
         cards = new int[Math.Max(0, count)];
         for (var i = 0; i < cards.Length; i++)
             cards[i] = i;
-        random = seed == 0 ? 0x9E3779B9u : seed;
+        random = new Chances(seed);
         next = cards.Length;
     }
 
@@ -52,11 +52,5 @@ internal sealed class SoundDeck
         }
     }
 
-    private uint Next()
-    {
-        random ^= random << 13;
-        random ^= random >> 17;
-        random ^= random << 5;
-        return random;
-    }
+    private uint Next() => random.Next();
 }

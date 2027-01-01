@@ -234,6 +234,9 @@ public class SocketSetup
     /// <summary> How big that bulge is: 1 is usual, 0 none. </summary>
     public float BulgeSize { get; set; } = 1f;
 
+    /// <summary> How much of a bulge stays on the belly while this vagina or anus is full of loads: 0 none, 1 all of it. At 0 the opening shows nothing of it either. </summary>
+    public float BulgeStays { get; set; } = CharacterSetup.UsualBulgeStays;
+
     /// <summary> Every stroke of a plug that is in makes the soft parts of the body jiggle where the stroke turns: as hard as the stroke is, and the more the nearer the two skins come. </summary>
     public bool Impacts { get; set; } = true;
 }
@@ -339,8 +342,12 @@ public class CumShare
     /// <summary> What they come from with both on their body: 0 the penis, 1 the pussy. Plugins from before squirt send neither this nor <see cref="Squirt"/>. </summary>
     public int From { get; set; }
 
-    /// <summary> Their squirt; null from a plugin that has none. </summary>
+    /// <summary> Their squirt; null from a plugin that has none, and while they switched theirs off. </summary>
     public SquirtShare? Squirt { get; set; }
+
+    /// <summary> Nothing comes out of their penis: they switched it off. Left out while it does, and plugins from before 1.12 do not know it. </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NoShots { get; set; }
 
     /// <summary> The places in Cum.CumLook.StaysFor. </summary>
     public const int StaysMost = 5;
@@ -465,6 +472,21 @@ public class CharacterSetup
 
     /// <summary> How much of that face shows: 1 is usual. </summary>
     public float ExpressionStrength { get; set; } = 1f;
+
+    /// <summary> The voice this character moans with (Sound.Voices): empty for one that is always its own. Goes to pairs only with adult content on. </summary>
+    public string Voice { get; set; } = string.Empty;
+
+    /// <summary> How often this character moans and how loud and wild, both 0 to 1, and whether that keeps one mood whatever the pace: out of its profile (Sound.VoiceProfile).
+    /// Goes to pairs with the voice. </summary>
+    public float VoiceMuch { get; set; } = 0.5f;
+    public float VoiceIntense { get; set; } = 0.5f;
+    public bool VoiceByVibe { get; set; }
+
+    /// <summary> Which profile was picked for it: for this computer's own list only. </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string VoiceProfile { get; set; } = string.Empty;
+
+    internal Sound.VoiceWays VoiceWays => new(Sound.VoiceWays.Sane(VoiceMuch), Sound.VoiceWays.Sane(VoiceIntense), VoiceByVibe);
 
     /// <summary> A face this character keeps on whatever happens (see <see cref="Expressions"/>): none to begin with. </summary>
     public string HeldFace { get; set; } = string.Empty;
@@ -594,6 +616,8 @@ public class CharacterSetup
         Expression = Expressions.Known(Expression) ? Expression : string.Empty;
         ExpressionStrength = Range(ExpressionStrength, 0f, MaxFaceStrength, 1f);
         HeldFace = Expressions.Known(HeldFace) ? HeldFace : string.Empty;
+        Voice = Sound.Voices.Known(Voice) ? Voice : string.Empty;
+        (VoiceMuch, VoiceIntense, VoiceProfile) = (Range(VoiceMuch, 0f, 1f, 0.5f), Range(VoiceIntense, 0f, 1f, 0.5f), Clean(VoiceProfile, 16));
         HeldFaceStrength = Range(HeldFaceStrength, 0f, MaxFaceStrength, 1f);
         AnimSpeed = Range(AnimSpeed, MinAnimSpeed, MaxAnimSpeed, 1f);
         ExcitedStrength = Range(ExcitedStrength, 0f, MaxExcitedStrength, 1f);
@@ -651,6 +675,7 @@ public class CharacterSetup
             socket.FullDepth = Range(socket.FullDepth, 0.1f, 1f, 1f);
             socket.Offset = Spot(socket.Offset);
             socket.BulgeSize = Range(socket.BulgeSize, 0f, MaxBulgeSize, 1f);
+            socket.BulgeStays = Range(socket.BulgeStays, 0f, 1f, UsualBulgeStays);
             socket.FitWidth = Range(socket.FitWidth, MinFitWidth, MaxFitWidth, 1f);
             if (!Enum.IsDefined(socket.WayIn))
                 socket.WayIn = WayIn.Auto;
@@ -698,6 +723,9 @@ public class CharacterSetup
 
     /// <summary> The most a body's own reactions and a socket's bulge may be turned up to. </summary>
     public const float MaxReactStrength = 2f, MaxBulgeSize = 2f, MaxExcitedStrength = 2f;
+
+    /// <summary> How much of a bulge stays while loads are held inside, as it comes. </summary>
+    public const float UsualBulgeStays = 0.5f;
 
     /// <summary> How wide an opening that fits what is in it may be set against it, at the least and the most. </summary>
     public const float MinFitWidth = 0.5f, MaxFitWidth = 1.5f;

@@ -491,7 +491,9 @@ internal sealed unsafe partial class CompanionService
             mirrorVersion = version;
             mirrorPlanAt = tick + 1000;
             mirrorReplan = false;
-            Plan(pairing?.Owners ?? []);
+
+            // With Entwine switched off nobody's companions stand here.
+            Plan(plugin.Configuration.Enabled ? pairing?.Owners ?? [] : []);
         }
 
         if (mirrorWishes.Count == 0 && PairCompanionsOut == 0)
@@ -610,6 +612,9 @@ internal sealed unsafe partial class CompanionService
             if (row.Key == key)
                 return row.Status == MirrorStatus.Hidden ? "you hid it" : row.Status == MirrorStatus.NotShown ? $"not shown: {row.Why}" : "its name here changed";
         }
+
+        if (!plugin.Configuration.Enabled)
+            return "Entwine is switched off";
 
         var ownerName = plugin.Pairing?.NameOf(owner) ?? owner;
         return plugin.Pairing?.InSightNow(owner) == true ? $"{ownerName} dismissed it" : $"{ownerName} is out of sight";

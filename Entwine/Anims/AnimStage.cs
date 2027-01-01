@@ -6,7 +6,7 @@ namespace Entwine.Anims;
 /// <summary> How somebody comes to play along. </summary>
 internal enum AnimJoins : byte
 {
-    /// <summary> Is there and starts at once: a companion that is out. </summary>
+    /// <summary> Is there and starts at once: a companion that is out, or an actor of a posing tool. </summary>
     AtOnce,
 
     /// <summary> Has to be summoned first: a companion that is not out. </summary>
@@ -19,12 +19,13 @@ internal enum AnimJoins : byte
     Alone,
 }
 
-/// <summary> Somebody an animation may be played with. Name is empty for nobody. <paramref name="Pair"/> says which pair of the user's it is, as two can have one name; empty for everybody else. </summary>
-internal readonly record struct AnimPerson(string Name, AnimJoins Joins, string Pair = "")
+/// <summary> Somebody an animation may be played with. Name is empty for nobody. <paramref name="Pair"/> says which pair of the user's it is, as two can have one name; empty for everybody else.
+/// <paramref name="Actor"/>: one of a posing tool's (<see cref="IAnimActors"/>). </summary>
+internal readonly record struct AnimPerson(string Name, AnimJoins Joins, string Pair = "", bool Actor = false)
 {
     public static readonly AnimPerson Nobody = new(string.Empty, AnimJoins.Alone);
 
-    public string First => Name.Split(' ')[0];
+    public string First => ActorRules.First(Name);
 }
 
 /// <summary> What goes on in the tab. </summary>
@@ -72,11 +73,41 @@ internal interface IAnimStage
     AnimPerson With { get; }
     void Pick(AnimPerson person);
 
+    // ---- a companion in the user's place ----
+
+    /// <summary> Who can have the user's place in the tab: the user first (<see cref="AnimPerson.Nobody"/>), then their companions. And who has it. </summary>
+    IReadOnlyList<AnimPerson> Leads => JustUser;
+    AnimPerson Lead => AnimPerson.Nobody;
+    static readonly AnimPerson[] JustUser = [AnimPerson.Nobody];
+
+    void PickLead(AnimPerson person)
+    {
+    }
+
+    /// <summary> What the tab shows: this one, or with a companion in the user's place what that one plays. The user's own goes on beside it. </summary>
+    IAnimStage Tab => this;
+
+    /// <summary> What goes on besides what is shown here: of the user's companions, and of the user while a companion has their place. Good until it is asked for again. </summary>
+    IReadOnlyList<AnimBeside> Besides => [];
+
+    /// <summary> What keeps this companion busy, in a few words for the list of people; empty for nothing. </summary>
+    string Busy(AnimPerson person) => string.Empty;
+
+    /// <summary> How many animations the companions play without the user right now; and ends all of them. </summary>
+    int Running => 0;
+    void StopRunning()
+    {
+    }
+
     /// <summary> Why nothing can be played with this one right now, in a few words for a tooltip; empty when it can. Asked for a pair, who may be too far away or have an Entwine that cannot do it yet. </summary>
     string WhyNotWith(AnimPerson person);
 
     /// <summary> While <see cref="Now"/> is on its way to a pair: how much of it is sent, 0 to 1, or less than 0 while it is made ready. Null when there is nothing to wait for that would take longer than a moment. </summary>
     float? Load => null;
+
+    /// <summary> What plays on while a pair is asked for <see cref="Now"/>, or a companion for it is on its way; null for nothing. <see cref="Stop"/> only takes that one back
+    /// then, and <see cref="StopAll"/> ends both. </summary>
+    AnimPicture? Still => null;
 
     /// <summary> What is chosen or plays, and how far it is. For a moment also one that came to nothing, with <see cref="AnimState.Nothing"/>: <see cref="Words"/> then say why. Null while one plays
     /// that a pair chose: there is no tile for it here. </summary>
@@ -113,6 +144,13 @@ internal interface IAnimStage
 
     /// <summary> The line under "Entwine is on" for <see cref="Now"/>: what plays and with whom, what is waited for, or why it came to nothing. Empty without one. </summary>
     string Words { get; }
+
+    /// <summary> The people of a picture as themselves: the user, and whoever has this name. Null while that is made, and where they cannot be: then there are the figures of <see
+    /// cref="Preview(AnimPicture)"/>. Asked every frame for what is on the screen. </summary>
+    Portraits.BodyScene? Themselves(AnimPicture picture, string who) => null;
+
+    /// <summary> How somebody's body is who is near, or is one of the user's own, for a picture of them; null while that is not known. Asked every frame for whom is on the screen. </summary>
+    AnimBody? BodyFor(string name) => null;
 
     // ---- for the Overview tab ----
 

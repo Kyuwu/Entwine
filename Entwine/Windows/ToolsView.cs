@@ -93,10 +93,6 @@ internal sealed class ToolsView
         };
     }
 
-    /// <summary> The first word of a name: "Mira" of "Mira Sol". </summary>
-    public static string FirstName(string name)
-    {
-        var cut = name.IndexOf(' ', StringComparison.Ordinal);
-        return cut > 0 ? name[..cut] : name;
-    }
+    /// <summary> How a name is said for short: "Mira" of "Mira Sol", and the whole of one of Brio's actors (<see cref="Anims.ActorRules"/>). </summary>
+    public static string FirstName(string name) => Anims.ActorRules.First(name);
 }

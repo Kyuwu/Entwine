@@ -142,6 +142,12 @@ internal static partial class Shots
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") is { } pulls && pulls.StartsWith("pulls", StringComparison.Ordinal))
             return PairingChecks.RunPulls(fonts, int.TryParse(pulls.AsSpan(5).TrimEnd("skrlf"), out var scene) ? scene : 0, pulls[^1]) > 0 ? 1 : 0;
 
+        // The Sounds page: its three parts, the voice profiles and Hear it.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "sounds")
+            return SoundsPageShots() > 0 ? 1 : 0;
+
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "dialogs")
+            return DialogShots() > 0 ? 1 : 0;
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "clothes")
             return ClothesShots() > 0 ? 1 : 0;
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "still")
@@ -284,7 +290,7 @@ internal static partial class Shots
         var barsFailed = TitleBarsAndToasts();
         Companions();
         Entering();
-        var lookFailed = Intimate() + IntimateScene() + MouthFaceRows() + BodyShots() + TopicShots() + WhoShots() + StillShots() + ClothesShots() + PlacesChecks();
+        var lookFailed = Intimate() + IntimateScene() + MouthFaceRows() + BodyShots() + TopicShots() + SoundsPageShots() + WhoShots() + StillShots() + ClothesShots() + DialogShots() + PlacesChecks();
         var toolsFailed = PairingChecks.RunPairsGet(ShootPairsGet, two: false) + Tools() + IntimateCompact() + IntimateMoments() + SoloMenu() + Together() + MainMenuShots() + OverviewShots() + HeldInside() + PagesStay() + PairPage() + PairsPage() + SearchChecks(outputFolder);
         var unread = WhatsNew();
 
@@ -652,7 +658,7 @@ internal static partial class Shots
         var settingsLeft = (settings as Window, new Vector2(20, 20), (Vector2?)new Vector2(800, 640));
         var gate = guide.GateStep;
         var all = guide.StepCount;
-        var menuStep = all - 1;
+        var menuStep = Enumerable.Range(0, all).First(i => guide.StepTitle(i) == "The intimate menu");
         var syncStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "Sync and Adjust", -1);
         var animStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "Animations", -1);
         var farStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "How you pair", -1);
@@ -726,7 +732,7 @@ internal static partial class Shots
 
         string[] core = ["Welcome to Entwine", "Switch it on", "Pair with a friend", "Hold hands and hug"];
         string[] more = ["Pet and hold", "A hold that stays", "Hands and feet on things", "Sync and Adjust", "How you pair", "Companions", "Animations", "A floating friend", "Make it yours"];
-        string[] adult = ["Adult content", "What do you do?", "The intimate menu"];
+        string[] adult = ["Adult content", "What do you do?", "The intimate menu", "Voices"];
         string Titles(int from, int to) => string.Join(", ", Enumerable.Range(from, Math.Max(0, to - from)).Select(i => guide.StepTitle(i)));
         Check($"the path everyone takes is four steps: welcome, switch on, pair from Overview, hold hands and hug ({Titles(0, guide.CoreEnd + 1)})",
             guide.CoreEnd == core.Length - 1 && Enumerable.Range(0, core.Length).All(i => guide.StepTitle(i) == core[i]));

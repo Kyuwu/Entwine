@@ -71,6 +71,14 @@ internal sealed partial class SettingsWindow
 
             foreach (var template in Hotkeys.Parts(Config.AdultContent))
                 KeyRow(Hotkeys.PartPrefix + template.Id, Hotkeys.PartLabel(template), PartHelp(template));
+
+            if (Config.Dialogues is { Count: > 0 } dialogues)
+            {
+                Ui.RowLine();
+                Ui.Section("Dialogs");
+                foreach (var one in dialogues)
+                    KeyRow(Hotkeys.DialogPrefix + one.Id, one.Title, "Plays this dialogue, or ends it.");
+            }
         }
 
         Ui.EndCard();

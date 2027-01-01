@@ -10,7 +10,9 @@ internal sealed partial class PlugState
 {
     public readonly Member Owner;
     public PlugSetup Setup;
-    public readonly PlugSolver Solver = new();
+
+    /// <summary> Its solve in the socket it is in (see <see cref="SwapSolver"/> for the one it glides out of). </summary>
+    public PlugSolver Solver => solvers[solverIn];
 
     /// <summary> Whether the log was last told this plug's body shows no erect penis (LinkEngine.Undrawn). </summary>
     public bool UndrawnSaid;
@@ -214,6 +216,13 @@ internal sealed partial class SocketState
 
     /// <summary> For the log: which measure of the body the edge was last told for. </summary>
     public RimSkin? RimSaid;
+
+    /// <summary> How far the edge of the opening is from its middle in this pose, before anything opens it, in the world (m): by its skin, or as a usual one. </summary>
+    public float EdgeHalfWorld;
+
+    /// <summary> Where the opening leads on inside, at the level of its edge, in the world: cum shows and leaves there. WorldPos where its skin does not tell. </summary>
+    public Vector3 CanalWorld => WorldPos + CanalOff;
+    public Vector3 CanalOff;
 
     public float Weight, WeightVelocity;
 
@@ -1896,15 +1905,19 @@ internal sealed partial class LinkEngine
         socket.WorldRot = Quaternion.Normalize(editor.RootRotation * socket.Rest.Rot);
 
         var aim = rest.Pos;
+        var half = FitRestHalf;
+        var leads = Vector3.Zero;
         if (socket.Enter.MouthAim != Vector3.Zero)
             aim += socket.Enter.MouthAim;
-        else if (OpeningOnSkin(socket, editor, out var opening))
-            aim = opening;
+        else if (OpeningOnSkin(socket, editor, out var opening, out var apart, out var canal))
+            (aim, half, leads) = (opening, apart > 0f ? 0.5f * apart : half, canal - opening);
+        socket.EdgeHalfWorld = half * editor.WorldPerModel;
 
         var offset = socket.Setup.Offset;
         if (offset != Vector3.Zero)
             aim += Vector3.Transform(offset, rest.Rot);
         socket.WorldPos = editor.ToWorld(aim);
+        socket.CanalOff = leads == Vector3.Zero ? Vector3.Zero : editor.ToWorld(aim + leads) - socket.WorldPos;
 
         var parent = editor.ParentOf(bone);
         if (parent.Valid && editor.TryGet(parent, out var parentBone))
@@ -1927,9 +1940,9 @@ internal sealed partial class LinkEngine
 
     /// <summary> Where a ready-made opening is on the skin now, in the body's own space: between its two edges.
     /// Its bone lies deeper inside, so aiming at the bone would miss the opening. </summary>
-    private static bool OpeningOnSkin(SocketState socket, PoseEditor editor, out Vector3 opening)
+    private static bool OpeningOnSkin(SocketState socket, PoseEditor editor, out Vector3 opening, out float apart, out Vector3 canal)
     {
-        opening = default;
+        (opening, apart, canal) = (default, 0f, default);
         if (socket.Owner.Surface is not { RimCount: > 0 } surface || !surface.TryRim(socket.Setup.Template, out var rim) || rim.Bones.Length is 0 or > 24 || rim.Count is 0 or > RimSkin.Most)
             return false;
 
@@ -1943,11 +1956,13 @@ internal sealed partial class LinkEngine
 
         Span<Vector3> placed = stackalloc Vector3[rim.Count];
         rim.Place(bones, placed);
-        if (!(SurfaceMeasure.SidesApart(rim, placed, out var between) >= 0f))
+        apart = SurfaceMeasure.SidesApart(rim, placed, out var between);
+        if (!(apart >= 0f))
             return false;
 
         opening = rim.HoleAt(placed, between);
-        if (!float.IsFinite(opening.X + opening.Y + opening.Z))
+        canal = rim.CanalAt(placed, between);
+        if (!float.IsFinite(opening.X + opening.Y + opening.Z) || !float.IsFinite(canal.X + canal.Y + canal.Z))
             return false;
 
         return Vector3.Distance(opening, socket.Rest.Pos) <= OpeningFromBoneMost;
@@ -2143,6 +2158,12 @@ internal sealed partial class LinkEngine
         {
             foreach (var plug in member.Plugs)
             {
+                // A glide out of a socket whose body left ends here, and nothing waits for one that is gone.
+                if (plug.SwapFrom is { } leaving && (!Contains(members, leaving.Owner) || !leaving.Owner.Sockets.Contains(leaving)))
+                    EndGlide(plug);
+                if (plug.SwapTo is { } waits && (!Contains(members, waits.Owner) || !waits.Owner.Sockets.Contains(waits)))
+                    (plug.SwapTo, plug.SwapWaited) = (null, 0f);
+
                 var target = plug.Target;
                 if (target == null)
                     continue;
@@ -2154,6 +2175,7 @@ internal sealed partial class LinkEngine
                     plug.SpringValid = false;
                     plug.Unseen = false;
                     plug.UnseenFor = 0f;
+                    ForgetSwap(plug);
                 }
             }
 
@@ -2233,6 +2255,8 @@ internal sealed partial class LinkEngine
         target.NarrowSoon = InThroat(socket);
         if (socket.Enter.MouthSqueeze < 1f && socket.Enter.MouthAlong >= 0f && ReferenceEquals(socket.Enter.Plug, plug))
             (target.Squeeze, target.SqueezeAt) = (socket.Enter.MouthSqueeze, socket.Enter.MouthAlong / MathF.Max(editor.WorldPerModel, 1e-4f));
+        else if (TightAt(plug, socket) is > 0f and var edge && Tightness(plug, socket) is > 0f and var tight)
+            (target.Squeeze, target.SqueezeAt) = (1f - BreakSqueeze * tight, edge);
 
         var way = socket.Setup.WayIn;
 
@@ -2490,6 +2514,9 @@ internal sealed partial class LinkEngine
             plug.Candidate = null;
         }
 
+        // Over to a picked socket near the one it is in: at the far end of a stroke, by a glide.
+        best = Swap(plug, best, dt);
+
         var waiting = false;
         if (best == null && plug.Target != null && currentClose)
         {
@@ -2520,9 +2547,14 @@ internal sealed partial class LinkEngine
         var solved = false;
         if (active != null && plug.Found && owner.Ready && active.Found && active.Owner.Ready)
         {
+            settings.SkinRadius = SkinRadius(plug);
+            if (plug.SwapFrom != null && plug.SwapShare >= 1f)
+                EndGlide(plug);
+            else if (plug.SwapFrom != null)
+                SolveLeaving(plug, rest, settings, dt);
+
             var exact = owner.Editor!.ToModel(active.WorldPos);
             var aim = SoftenedAim(plug, exact, dt);
-            settings.SkinRadius = SkinRadius(plug);
             solved = SolveInside(plug, active, rest, TargetFor(plug, active, aim, inside: true), settings, dt);
         }
 
@@ -2538,8 +2570,9 @@ internal sealed partial class LinkEngine
             plug.Weight = plug.WeightVelocity = 0f;
         plug.Solved = solved;
 
-        if (!solved)
+        if (active == null || !solved)
         {
+            EndGlide(plug);
             plug.DepthFraction = plug.Depth = 0f;
             plug.ThinNoted = 1f;
             plug.InsideMemory = MathF.Max(0f, plug.InsideMemory - dt / 0.6f);
@@ -2548,18 +2581,20 @@ internal sealed partial class LinkEngine
             return;
         }
 
-        var full = MathF.Max(active!.Setup.FullDepth, 0.05f) * solver.Length;
-        var depthFraction = full > 1e-6f ? Math.Clamp(solver.Depth / full, 0f, 1f) : 0f;
+        var depthFraction = ShareOfFull(active, solver);
 
         plug.InsideMemory = solver.Depth > 0f ? 1f : MathF.Max(0f, plug.InsideMemory - dt / 0.6f);
+        plug.ToFull = depthFraction;
 
         if (plug.Weight > 0f || plug.FreeShown || plug.OutWeight > 0f)
             WriteChain(plug, plug.Weight);
         NoteThin(plug, active);
 
-        var amount = active.Setup.Kind == SocketKind.Ring
+        // While it glides each of the two has as much of it as the glide shows there.
+        var shown = Glided(plug);
+        var amount = (active.Setup.Kind == SocketKind.Ring
             ? DeformMath.SmoothStep(0f, 0.08f * solver.Length, solver.Depth) * plug.Weight
-            : depthFraction * plug.Weight;
+            : depthFraction * plug.Weight) * shown;
         if (amount > active.Amount)
         {
             active.Amount = amount;
@@ -2567,7 +2602,18 @@ internal sealed partial class LinkEngine
             active.Occupant = plug;
         }
 
+        if (plug.SwapFrom is { } leaving && plug.FromFull * plug.Weight * (1f - shown) > leaving.Amount)
+            (leaving.Amount, leaving.Girth, leaving.Occupant) = (plug.FromFull * plug.Weight * (1f - shown), plug.SwapSolver.Girth, plug);
+
         Status(plug, active, depthFraction);
+
+        var deep = solver.Depth * owner.Editor!.WorldPerModel;
+        Loosen(plug, dt);
+        if (plug.BreakIn != null)
+            BreakingIn(plug, active, deep, dt);
+        FollowStroke(plug, active, deep, dt);
+        if (plug.SwapFrom != null)
+            plug.SwapShare = MathF.Min(1f, plug.SwapShare + (float.IsFinite(dt) ? MathF.Max(dt, 0f) : 0f) / MathF.Max(plug.SwapFor, 1e-3f));
     }
 
     /// <summary> Says in the log that a plug is made thinner inside a body too narrow for it, again each time it gets a tenth thinner. </summary>
@@ -2595,13 +2641,35 @@ internal sealed partial class LinkEngine
         plug.Stretch = solver.Stretch;
         plug.BendLimited = solver.BendLimited;
         (plug.Room, plug.Short, plug.Thin) = (solver.Room * metres, solver.Short, solver.Thin);
+
+        // Gliding over, what it tells goes from the socket it leaves to the one it goes into as the glide shows, so nothing of it jumps.
+        var shown = Glided(plug);
+        var from = shown < 1f ? plug.SwapFrom : null;
+        var left = plug.SwapSolver;
+        if (from != null)
+            (plug.Depth, plug.DepthFraction) = (plug.FromDepth + (plug.Depth - plug.FromDepth) * shown, plug.FromFull + (depthFraction - plug.FromFull) * shown);
         for (var k = 0; k < PlugSolver.PathPoints; k++)
-            plug.PathWorld[k] = editor.ToWorld(solver.Path[k]);
+            plug.PathWorld[k] = editor.ToWorld(from != null ? Vector3.Lerp(left.Path[k], solver.Path[k], shown) : solver.Path[k]);
         var hold = HoldInTube(plug, plug.Weight);
+        var holdLeft = from != null ? HoldInTube(plug, plug.Weight, left) : 0f;
         for (var i = 0; i <= plug.Count; i++)
-            plug.ChainWorld[i] = editor.ToWorld(solver.Held(i, Blended(plug, i, plug.Weight), hold));
+        {
+            var at = solver.Held(i, Blended(plug, i, plug.Weight), hold);
+            if (from != null)
+                at = Vector3.Lerp(left.Held(i, Blended(plug, i, plug.Weight, left), holdLeft), at, shown);
+            plug.ChainWorld[i] = editor.ToWorld(at);
+        }
+
+        var inward = active.HasIntoBody ? active.WorldIntoBody : Vector3.Normalize(active.WorldPos - editor.ToWorld(plug.Rest[0].Pos));
         plug.SocketWorld = active.WorldPos;
-        plug.InwardWorld = active.HasIntoBody ? active.WorldIntoBody : Vector3.Normalize(active.WorldPos - editor.ToWorld(plug.Rest[0].Pos));
+        plug.InwardWorld = inward;
+        if (from == null)
+            return;
+
+        var was = from.HasIntoBody ? from.WorldIntoBody : Vector3.Normalize(from.WorldPos - editor.ToWorld(plug.Rest[0].Pos));
+        var between = Vector3.Lerp(was, inward, shown);
+        plug.SocketWorld = Vector3.Lerp(from.WorldPos, active.WorldPos, shown);
+        plug.InwardWorld = between.LengthSquared() > 1e-8f ? Vector3.Normalize(between) : inward;
     }
 
     /// <summary> One step of waiting for sockets that came into reach (see <see cref="PlugState.Waits"/>). </summary>
@@ -2661,12 +2729,14 @@ internal sealed partial class LinkEngine
     /// <summary> Takes a socket, or none, from nothing: at no strength yet, not in yet. </summary>
     private static void Take(PlugState plug, SocketState? socket)
     {
-        if (plug.Target != null && !ReferenceEquals(plug.Target, socket) && !(socket == null && plug.Changing))
+        // Let go of on its way over to another, picked one, it is not taken again at once.
+        if (plug.Target != null && !ReferenceEquals(plug.Target, socket) && !(socket == null && (plug.Changing || PickedElsewhere(plug, plug.Target))))
             (plug.LastTarget, plug.SinceLetGo) = (plug.Target, 0f);
 
         if (socket == null)
             ForgetReach(plug);
 
+        ForgetSwap(plug);
         plug.Target = socket;
         (plug.RoomIn, plug.RoomSkin) = (null, 0f);
         plug.SpringValid = false;
@@ -2695,6 +2765,10 @@ internal sealed partial class LinkEngine
             plug.UnseenFor = 0f;
             return false;
         }
+
+        // Drawn anew halfway over, it is in the one it glided into, and waits for nothing.
+        EndGlide(plug);
+        (plug.SwapTo, plug.SwapWaited) = (null, 0f);
 
         var who = ownAway ? owner.Label : target!.Owner.Label;
         plug.UnseenFor += dt;
@@ -2740,8 +2814,7 @@ internal sealed partial class LinkEngine
         if (plug.Weight > 0f)
             WriteChain(plug, plug.Weight);
 
-        var full = MathF.Max(target.Setup.FullDepth, 0.05f) * plug.Solver.Length;
-        Status(plug, target, full > 1e-6f ? Math.Clamp(plug.Solver.Depth / full, 0f, 1f) : 0f);
+        Status(plug, target, ShareOfFull(target, plug.Solver));
         return true;
     }
 
@@ -2754,57 +2827,57 @@ internal sealed partial class LinkEngine
 
     /// <summary> Where the plug aims. </summary>
     private static Vector3 SoftenedAim(PlugState plug, Vector3 exact, float dt)
+        => Sprung(plug, exact, dt, ref plug.SpringPos, ref plug.SpringVel, ref plug.SpringValid, plug.Solver.Length, plug.DepthFraction);
+
+    /// <summary> Where a plug aims with its softness, by a spring of its own: that of the socket it is in, or of the one it glides out of. </summary>
+    private static Vector3 Sprung(PlugState plug, Vector3 exact, float dt, ref Vector3 pos, ref Vector3 velocity, ref bool valid, float length, float full)
     {
         var softness = Math.Clamp(plug.Setup.Softness, 0f, 1f);
-        var length = MathF.Max(plug.Solver.Length, 1e-3f);
+        length = MathF.Max(length, 1e-3f);
 
-        if (softness <= 0.001f || !plug.SpringValid || Vector3.Distance(plug.SpringPos, exact) > 2f * length)
+        if (softness <= 0.001f || !valid || Vector3.Distance(pos, exact) > 2f * length)
         {
-            plug.SpringPos = exact;
-            plug.SpringVel = Vector3.Zero;
-            plug.SpringValid = true;
+            pos = exact;
+            velocity = Vector3.Zero;
+            valid = true;
             return exact;
         }
 
         var frequency = 60f + (12f - 60f) * softness;
         var damping = 1f + (0.55f - 1f) * softness;
-        DeformMath.Spring(ref plug.SpringPos, ref plug.SpringVel, exact, frequency, damping, dt);
-        if (!float.IsFinite(plug.SpringPos.X + plug.SpringPos.Y + plug.SpringPos.Z))
+        DeformMath.Spring(ref pos, ref velocity, exact, frequency, damping, dt);
+        if (!float.IsFinite(pos.X + pos.Y + pos.Z))
         {
-            plug.SpringPos = exact;
-            plug.SpringVel = Vector3.Zero;
+            pos = exact;
+            velocity = Vector3.Zero;
         }
 
-        var free = 1f - DeformMath.SmoothStep(0f, 0.15f, plug.DepthFraction);
-        return Vector3.Lerp(exact, plug.SpringPos, free);
+        var free = 1f - DeformMath.SmoothStep(0f, 0.15f, full);
+        return Vector3.Lerp(exact, pos, free);
     }
 
-    /// <summary> Bends the chain: from where it is when nothing holds it (the animation, or the free chain where that shows) toward where its socket has it, by <paramref name="weight"/>. </summary>
+    /// <summary> Bends the chain: from where it is when nothing holds it (the animation, or the free chain where that shows) toward where its socket has it, by <paramref name="weight"/>.
+    /// Gliding over to another socket, it goes from how it is in the one it leaves to how it is in that one, as the glide shows. </summary>
     private static void WriteChain(PlugState plug, float weight)
     {
         var editor = plug.Owner.Editor!;
-        var free = plug.FreeShown;
         var solver = plug.Solver;
+        var shown = Glided(plug);
+        var left = shown < 1f ? plug.SwapSolver : null;
         var hold = weight > 0f ? HoldInTube(plug, weight) : 0f;
-        var thinned = weight > 0f && solver.Thin < 1f;
+        var holdLeft = weight > 0f && left != null ? HoldInTube(plug, weight, left) : 0f;
+        var thinned = weight > 0f && (solver.Thin < 1f || left is { Thin: < 1f });
         plug.ThinnedNow = thinned;
         for (var i = 0; i < plug.Count; i++)
         {
             var animated = plug.Rest[i];
-            var after = weight <= 0f ? (free ? plug.Free[i] : animated) : Xform.Blend(free ? plug.Free[i] : animated, plug.Solver.Bones[i], weight);
+            var after = InSocket(plug, solver, i, weight, hold);
+            if (left != null)
+                after = Xform.Blend(InSocket(plug, left, i, weight, holdLeft), after, shown);
             if (thinned)
-                plug.Thinned[i] = 1f + (solver.Thinned[i] - 1f) * MathF.Min(weight, 1f);
-
-            if (hold > 0f)
             {
-                var from = Blended(plug, i, weight);
-                var on = Blended(plug, i + 1, weight);
-                var here = solver.Held(i, from, hold);
-                var was = on - from;
-                var now = solver.Held(i + 1, on, hold) - here;
-                if (was.LengthSquared() > 1e-12f && now.LengthSquared() > 1e-12f)
-                    after.Rot = Quaternion.Normalize(DeformMath.FromTo(Vector3.Normalize(was), Vector3.Normalize(now)) * after.Rot);
-                after.Pos = here;
+                var thin = left != null ? left.Thinned[i] + (solver.Thinned[i] - left.Thinned[i]) * shown : solver.Thinned[i];
+                plug.Thinned[i] = 1f + (thin - 1f) * MathF.Min(weight, 1f);
             }
 
             // Kept out of a body, it lies along it: on top of whatever else it shows.
@@ -2819,18 +2892,48 @@ internal sealed partial class LinkEngine
         }
     }
 
-    /// <summary> Where a joint of the chain (or its tip, the one after the last) is between where nothing holds it and where its socket has it, by <paramref name="weight"/>. </summary>
-    private static Vector3 Blended(PlugState plug, int joint, float weight)
+    /// <summary> One bone of the chain as a solve has it, between where nothing holds it and where that solve's socket has it, by <paramref name="weight"/>, and kept in its tube so much. </summary>
+    private static Xform InSocket(PlugState plug, PlugSolver solver, int i, float weight, float hold)
     {
         var free = plug.FreeShown;
+        var animated = plug.Rest[i];
+        var after = weight <= 0f ? (free ? plug.Free[i] : animated) : Xform.Blend(free ? plug.Free[i] : animated, solver.Bones[i], weight);
+        if (hold > 0f)
+        {
+            var from = Blended(plug, i, weight, solver);
+            var on = Blended(plug, i + 1, weight, solver);
+            var here = solver.Held(i, from, hold);
+            var was = on - from;
+            var now = solver.Held(i + 1, on, hold) - here;
+            if (was.LengthSquared() > 1e-12f && now.LengthSquared() > 1e-12f)
+                after.Rot = Quaternion.Normalize(DeformMath.FromTo(Vector3.Normalize(was), Vector3.Normalize(now)) * after.Rot);
+            after.Pos = here;
+        }
+
+        return after;
+    }
+
+    /// <summary> How far in a plug is by a solve, as a share of what counts as all the way in for that socket, 0 to 1. </summary>
+    private static float ShareOfFull(SocketState socket, PlugSolver solver)
+    {
+        var full = MathF.Max(socket.Setup.FullDepth, 0.05f) * solver.Length;
+        return full > 1e-6f ? Math.Clamp(solver.Depth / full, 0f, 1f) : 0f;
+    }
+
+    /// <summary> Where a joint of the chain (or its tip, the one after the last) is between where nothing holds it and where its socket has it, by <paramref name="weight"/>: by the solve
+    /// of the socket it is in, or the one given. </summary>
+    private static Vector3 Blended(PlugState plug, int joint, float weight, PlugSolver? solver = null)
+    {
+        var free = plug.FreeShown;
+        solver ??= plug.Solver;
         return joint < plug.Count
-            ? Vector3.Lerp(free ? plug.Free[joint].Pos : plug.Rest[joint].Pos, plug.Solver.Bones[joint].Pos, weight)
-            : Vector3.Lerp(free ? plug.FreeTip : RestTip(plug), plug.Solver.TipEnd, weight);
+            ? Vector3.Lerp(free ? plug.Free[joint].Pos : plug.Rest[joint].Pos, solver.Bones[joint].Pos, weight)
+            : Vector3.Lerp(free ? plug.FreeTip : RestTip(plug), solver.TipEnd, weight);
     }
 
     /// <summary> How firmly a chain that is only partly its socket's is kept in the body's tube (see PlugSolver.Held): one that stays partly its socket's, firmly from a third of the way. </summary>
-    private static float HoldInTube(PlugState plug, float weight)
-        => plug.Solver.Tubed && weight < 1f
+    private static float HoldInTube(PlugState plug, float weight, PlugSolver? solver = null)
+        => (solver ?? plug.Solver).Tubed && weight < 1f
             ? DeformMath.SmoothStep(0f, 0.35f, weight) * (1f - DeformMath.SmoothStep(HoldSteady, HoldFading, MathF.Abs(plug.WeightVelocity)))
             : 0f;
 

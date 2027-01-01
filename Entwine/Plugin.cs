@@ -2,6 +2,8 @@ using System;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.Command;
+using Dalamud.Interface.GameFonts;
+using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
@@ -37,6 +39,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IDtrBar DtrBar { get; private set; } = null!;
     [PluginService] internal static IGameConfig GameConfig { get; private set; } = null!;
     [PluginService] internal static ITextureProvider Textures { get; private set; } = null!;
+    [PluginService] internal static ITextureSubstitutionProvider Replaced { get; private set; } = null!;
 
     private const string CommandName = "/entwine";
 
@@ -99,9 +102,13 @@ public sealed class Plugin : IDalamudPlugin
 
     /// <summary> Clothes that come off under a hand that pulls, and go back on (see Clothes.ClothesService). </summary>
     internal Clothes.ClothesService Clothes { get; }
+    internal Dialogs.DialogService Dialogs { get; }
 
     /// <summary> Intimate mode's sounds, played by the plugin itself (see Sound.SoundService). </summary>
     internal Sound.SoundService Sounds { get; }
+
+    /// <summary> A round nobody is in, to hear what is set on the Sounds page. </summary>
+    internal Sound.ARound Hearing { get; }
 
     /// <summary> The companions' emote wheel at the mouse: /entwine wheel, or its key. </summary>
     internal EmoteWheel Wheel { get; }
@@ -119,6 +126,9 @@ public sealed class Plugin : IDalamudPlugin
     internal Anims.IAnimStage? Animations { get; private set; }
 
     private readonly Anims.AnimService animations;
+
+    /// <summary> Shows the people of the animations' pictures as they look. </summary>
+    internal Portraits.BodyPictures? Portraits { get; }
 
     /// <summary> Keeps the user's own character in place while the intimate menu's lock is on. </summary>
     internal MoveLock MoveLock { get; }
@@ -147,6 +157,13 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     private readonly WindowSystem windowSystem = new("Entwine");
+
+    /// <summary> The dialogue that plays: a system of its own, as it shows too while everything else is hidden. And the game's own letters for it. </summary>
+    private readonly WindowSystem dialogSystem = new("Entwine dialogue");
+    private readonly IFontHandle talkFont;
+
+    /// <summary> The game's interface is hidden and Dalamud draws no plugin then: a dialogue that plays still shows, and nothing else of Entwine does. </summary>
+    private bool onlyDialog;
     private readonly MainWindow mainWindow;
     private readonly SettingsWindow settingsWindow;
     private readonly GuideWindow guideWindow;
@@ -196,6 +213,11 @@ public sealed class Plugin : IDalamudPlugin
         Theme.Snap(Configuration.Works);
 
         Tracker = new LinkTracker(Configuration);
+        Portraits = new Portraits.BodyPictures(static () => PluginInterface.UiBuilder.DeviceHandle)
+        {
+            Folder = System.IO.Path.Combine(PluginInterface.GetPluginConfigDirectory(), "animations", "looks"),
+            Keeps = name => name == Deformer?.LocalName || Configuration.Companions is { } own && own.Exists(one => one.Name == name),
+        };
         Deformer = new Deformer(this);
         reshaped = PluginInterface.GetIpcSubscriber<ushort, Guid, object>("CustomizePlus.Profile.OnUpdate");
         reshaped.Subscribe(Deformer.OnReshaped);
@@ -206,6 +228,7 @@ public sealed class Plugin : IDalamudPlugin
         Prompts = new PairPrompts(this);
         Toys = new Toys.ToyService(this);
         Sounds = new Sound.SoundService(this);
+        Hearing = new Sound.ARound(Sounds);
         Vfx = new GameVfx();
         Companions = new Companions.CompanionService(this);
         var turns = new Entwine.Cum.StandInTurns();
@@ -214,6 +237,7 @@ public sealed class Plugin : IDalamudPlugin
         Orbiters = new Companions.OrbiterGroup(this, turns);
         Cum = new Entwine.Cum.CumService(this, StandIns);
         Clothes = new Entwine.Clothes.ClothesService(this);
+        Dialogs = new Entwine.Dialogs.DialogService(this);
 
         Pairing.CompanionsOut = Companions.SharedCode;
         Pairing.LooksOut = Companions.SharedLooks;
@@ -252,7 +276,7 @@ public sealed class Plugin : IDalamudPlugin
         };
         (Shots.Camera, Shots.Clear) = (ShotCamera, new ShotClear());
 
-        Animations = animations = new Anims.AnimService(this, System.IO.Path.Combine(PluginInterface.GetPluginConfigDirectory(), "animations")) { SoundOut = Sounds, EffectOut = effectsOut = new GameEffects(Vfx) };
+        Animations = animations = new Anims.AnimService(this, System.IO.Path.Combine(PluginInterface.GetPluginConfigDirectory(), "animations")) { Actors = new BrioActors(this), SoundOut = Sounds, EffectOut = effectsOut = new GameEffects(Vfx) };
 
         changelogWindow = new ChangelogWindow(this);
         windowSystem.AddWindow(changelogWindow);
@@ -260,6 +284,9 @@ public sealed class Plugin : IDalamudPlugin
         guideWindow = new GuideWindow(this, tab => mainWindow.Show(tab), page => settingsWindow.Show(page));
         windowSystem.AddWindow(guideWindow);
         windowSystem.AddWindow(Toasts);
+        dialogSystem.AddWindow(new DialogWindow(this));
+        talkFont = PluginInterface.UiBuilder.FontAtlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis18));
+        DialogDraw.Font = () => talkFont.Available ? talkFont.Push() : null;
 
         serverBar = new ServerBar(this);
         Hotkeys = new Hotkeys(this);
@@ -278,6 +305,7 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} settings - Opens the settings\n"
                           + $"    {CommandName} guide - Opens the guide\n"
                           + $"    {CommandName} changelog - Shows what's new\n"
+                          + $"    {CommandName} say <name> - Plays a dialogue of yours\n"
                           + $"    {CommandName} on|off|toggle - Turns Entwine on or off\n"
                           + $"    {CommandName} hide - Hides everything of Entwine, for pictures (again to show)\n"
                           + $"    {CommandName} touch - Lets you pet and hold without a key (again to stop)\n"
@@ -291,7 +319,7 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} shot - A good shot of the animation you're in (again for the usual camera)\n"
                           + $"    {CommandName} wheel - Opens the companions' emote wheel\n"
                           + $"    {CommandName} sync [name] - Puts their animation in step with yours\n"
-                          + $"    {CommandName} adjust [name] - Moves and turns one of you from where you both are, or lets go\n"
+                          + $"    {CommandName} adjust [name] - Moves and turns them, you or both from where you are, or lets go\n"
                           + $"    {CommandName} adjust reset [name] - Back to where you both really are\n"
                           + $"    {CommandName} lineup [name] - Puts one of you exactly on the other's spot, or lets go\n"
                           + $"    {CommandName} toys stop - Stops every toy and turns the toy link off\n"
@@ -409,6 +437,10 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         windowSystem.RemoveAllWindows();
+        dialogSystem.RemoveAllWindows();
+        DialogDraw.Font = null;
+        DialogDraw.Forget();
+        talkFont.Dispose();
 
         try
         {
@@ -435,6 +467,7 @@ public sealed class Plugin : IDalamudPlugin
         Intimate.Dispose();
         AnimSpeed.Dispose();
         MoveLock.Dispose();
+        Portraits?.Dispose();
     }
 
     /// <summary> Every frame, before anything asks whether Entwine is on: in a duty and in a fight it waits, unless the user has it otherwise. </summary>
@@ -463,6 +496,8 @@ public sealed class Plugin : IDalamudPlugin
         StandIns.Tick(Cum.On, Entwine.Cum.CumStandIns.TestAllowed(Configuration.Works, Configuration.AdultContent));
         Orbiters.Tick();
         Sounds.Tick((float)framework.UpdateDelta.TotalSeconds);
+        Hearing.Tick((float)framework.UpdateDelta.TotalSeconds, Intimate.State.Active);
+        Dialogs.Tick((float)framework.UpdateDelta.TotalSeconds);
         try
         {
             if (drawWatch.Tick())
@@ -476,6 +511,10 @@ public sealed class Plugin : IDalamudPlugin
 
             Hotkeys.Tick();
             Intimate.Tick();
+
+            var alone = Dialogs.Player.Playing != null && GameGui.GameUiHidden && !drawWatch.Showing;
+            if (alone != onlyDialog)
+                PluginInterface.UiBuilder.DisableUserUiHide = onlyDialog = alone;
         }
         catch (Exception e)
         {
@@ -521,6 +560,7 @@ public sealed class Plugin : IDalamudPlugin
         try
         {
             animations.Tick();
+            Portraits?.Tick();
         }
         catch (Exception e)
         {
@@ -616,6 +656,12 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Draw()
     {
+        if (onlyDialog)
+        {
+            dialogSystem.Draw();
+            return;
+        }
+
         drawWatch.Drawn();
         Theme.Tick(Configuration.Works, ImGui.GetIO().DeltaTime);
         try
@@ -634,6 +680,7 @@ public sealed class Plugin : IDalamudPlugin
         Intimate.Draw();
         if (!Hidden)
             windowSystem.Draw();
+        dialogSystem.Draw();
     }
 
     /// <summary> Plays one of the game's chat sounds, 1 to 16 as in &lt;se.1&gt;, as loud as the game has its system sounds. </summary>
@@ -740,6 +787,13 @@ public sealed class Plugin : IDalamudPlugin
                 _ => $"Unknown: /entwine {args.Trim()}. Try /entwine cum, /entwine cum push, /entwine clean or /entwine clean all.",
             };
             Chat.Print($"[Entwine] {said}");
+            return;
+        }
+
+        if (first == "say")
+        {
+            if (Dialogs.Command(words.Length > 1 ? words[1] : string.Empty) is { Length: > 0 } said)
+                Chat.Print($"[Entwine] {said}");
             return;
         }
 
@@ -886,6 +940,8 @@ public sealed class Plugin : IDalamudPlugin
             Deformer.TestRunning = false;
 
             Acts.KeepOn = false;
+            Companions.AskDismissAll("Entwine is switched off");
+            Orbiters.Dismiss();
         }
 
         Configuration.Save();

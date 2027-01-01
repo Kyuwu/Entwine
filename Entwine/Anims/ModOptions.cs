@@ -62,6 +62,20 @@ internal sealed class ModOptions
         }
     }
 
+    /// <summary> The game paths of the files of faces with this name that any option has for a body, whichever of its faces they are for. </summary>
+    public IReadOnlyList<string> FacesOf(int race, string library)
+    {
+        var (begins, ends) = ($"chara/human/c{race:D4}/animation/f", AnimLibrary.PathOf(library, 0, 0)["chara/human/c0000/animation/f0000".Length..]);
+        lock (faces)
+        {
+            if (!faces.TryGetValue((race, library), out var found))
+                faces[(race, library)] = found = [.. has.Keys.Where(path => path.StartsWith(begins, StringComparison.Ordinal) && path.EndsWith(ends, StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+            return found;
+        }
+    }
+
+    private readonly Dictionary<(int, string), string[]> faces = new();
+
     private static bool Known(string path) => Array.Exists(Counts, path.EndsWith);
 
     /// <summary> Whether any option of the mod has a file for this path; and every one that has. </summary>

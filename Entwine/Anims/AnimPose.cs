@@ -272,23 +272,54 @@ internal sealed partial class AnimPose
 
     /// <summary> The bones of a body as it stands there now, for making a movement to measure for it: its main skeleton, by the model of the body (801 for c0801). Null while it has none.
     /// Makes new things: once, when something begins. </summary>
-    public static ClipBody? BonesOf(PoseEditor editor, int model)
+    public static ClipBody? BonesOf(PoseEditor editor, int model) => BonesOf(editor, model, 0) is { } body && body.IndexOf("j_kosi") >= 0 ? body : null;
+
+    /// <summary> The bones of the face a body is drawn with, and which of its skeletons they are in; null for a body without one that moves. </summary>
+    public static (ClipBody Bones, int Partial)? FaceOf(PoseEditor editor)
+        => editor.Find(FacePose.Known) is { Valid: true, Partial: > 0 and var partial } && BonesOf(editor, 0, partial) is { } face ? (face, partial) : null;
+
+    private static ClipBody? BonesOf(PoseEditor editor, int model, int partial)
     {
-        var count = editor.BonesIn(0);
+        var count = editor.BonesIn(partial);
         if (count == 0)
             return null;
 
         var body = new ClipBody { Model = model, Names = new string[count], Parents = new int[count], Rest = new Cum.QsTransform[count] };
         for (var i = 0; i < count; i++)
         {
-            var bone = new BoneRef(0, i);
+            var bone = new BoneRef(partial, i);
             body.Names[i] = editor.NameOf(bone, out body.Parents[i]);
-            if (!editor.TryGetRestLocal(bone, out var rest))
+            if (partial > 0 && body.Parents[i] >= i || !editor.TryGetRestLocal(bone, out var rest))
                 return null;
             body.Rest[i] = new Cum.QsTransform(new Vector4(rest.Pos, 0f), rest.Rot, new Vector4(rest.Scale, 1f));
         }
 
-        return body.IndexOf("j_kosi") >= 0 ? body : null;
+        return body;
+    }
+
+    /// <summary> How a body is made besides its bones at rest, as it is drawn now: what Customize+ and the sliders do to each bone.
+    /// What a movement does is left out: it shifts the trunk and the arms. </summary>
+    public static Portraits.BodyBuild BuildOf(PoseEditor editor, ClipBody bones)
+    {
+        var (sizes, shifts) = (new Vector3[bones.Names.Length], new Vector3[bones.Names.Length]);
+        for (var i = 0; i < sizes.Length; i++)
+        {
+            sizes[i] = Vector3.One;
+            if (!editor.TryGetLocal(new BoneRef(0, i), out var now))
+                continue;
+
+            // The helpers of elbows and wrists follow the arm.
+            var name = bones.Names[i];
+            if (!name.StartsWith("n_h", StringComparison.Ordinal) || name == "n_hara")
+                sizes[i] = Vector3.Clamp(now.Scale / Vector3.Max(new Vector3(bones.Rest[i].Scale.X, bones.Rest[i].Scale.Y, bones.Rest[i].Scale.Z), new Vector3(0.01f)), new Vector3(0.2f), new Vector3(4f));
+            var known = Known(name);
+            var rest = bones.Rest[i].Translation;
+            var shift = now.Pos - new Vector3(rest.X, rest.Y, rest.Z);
+            if (known >= 0 && KeepsOwn[known] && shift.Length() <= MostOwn)
+                shifts[i] = shift;
+        }
+
+        return new Portraits.BodyBuild(sizes, shifts);
     }
 
     private bool Unbind()

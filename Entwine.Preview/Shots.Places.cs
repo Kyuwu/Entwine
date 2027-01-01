@@ -133,6 +133,7 @@ internal static partial class Shots
         var tall = size;
         size = new Vector2(470, 420);
         ShowTopic(main, MainWindow.Tab.Intimate, Topic.Sounds);
+        SoundsPart(main, 1);
         Frames(6);
         for (var turn = 0; turn < 60; turn++)
         {

@@ -24,6 +24,7 @@ internal sealed partial class MainWindow : Window
         /// <summary> The animations in the user's mods, for two or for the user alone, played with one click. </summary>
         Animations = MainItem.Animations,
         Companions = MainItem.Companions,
+        Dialogs = MainItem.Dialogs,
         Pairs = MainItem.Pairs,
         Toys = MainItem.Toys,
         Keys = MainItem.Keys,
@@ -35,6 +36,7 @@ internal sealed partial class MainWindow : Window
     internal static readonly FontAwesomeIcon[] TabIcons =
     [
         FontAwesomeIcon.Users, FontAwesomeIcon.HandHoldingHeart, FontAwesomeIcon.User, FontAwesomeIcon.Fire, FontAwesomeIcon.Film, FontAwesomeIcon.Walking,
+        FontAwesomeIcon.CommentDots,
         FontAwesomeIcon.Handshake, FontAwesomeIcon.Bolt, FontAwesomeIcon.Keyboard, FontAwesomeIcon.Wrench, FontAwesomeIcon.SlidersH,
     ];
 
@@ -96,13 +98,21 @@ internal sealed partial class MainWindow : Window
 
     public override void PreDraw()
     {
+        RespectCloseHotkey = EscapeMayShut();
+        Theme.Push();
+    }
+
+    /// <summary> Whether Escape may shut the window this is drawn in, which can be the settings too. Asked once a frame, before it is drawn. </summary>
+    internal bool EscapeMayShut()
+    {
         // Escape shuts the search first. The same press, still held in the next frames, must not shut the window as well.
         if (ImGui.IsKeyDown(ImGuiKey.Escape) && escapedAt != 0)
             escapedAt = Environment.TickCount64;
         if (Environment.TickCount64 - escapedAt > 250)
             escapedAt = 0;
-        RespectCloseHotkey = !finding && escapedAt == 0;
-        Theme.Push();
+        var may = !finding && !animTyping && escapedAt == 0;
+        animTyping = false;
+        return may;
     }
 
     public override void PostDraw()
@@ -136,8 +146,10 @@ internal sealed partial class MainWindow : Window
         (pages ??= new SettingsWindow(plugin)).ShowPerson(mine, identity);
     }
 
-    /// <summary> Body, Intimate and Companions start at their first page again: whoever comes to them from elsewhere finds the tiles, or the list. </summary>
-    internal void FirstPages() => (parts.Pages.Open, parts.TouchPages.Open, intimate.Pages.Open, who.Open) = (Topic.Home, Topic.Home, Topic.Home, Topic.Home);
+    /// <summary> Body, Intimate, Companions, Animations and Dialogs start at their first page again: whoever comes to them from elsewhere finds the tiles, the list, or the
+    /// animations. An open folder stays. </summary>
+    internal void FirstPages()
+        => (parts.Pages.Open, parts.TouchPages.Open, intimate.Pages.Open, who.Open, animPages.Open, dialogPages.Open) = (Topic.Home, Topic.Home, Topic.Home, Topic.Home, Topic.Home, Topic.Home);
 
     /// <summary> Opens Help and fixes, as a tab here, on one character's backup. </summary>
     public void ShowSetupTools(string name)
@@ -245,6 +257,7 @@ internal sealed partial class MainWindow : Window
             Ui.AfterPages(BodyIds[(int)which]);
         }
 
+        says |= HelpLine.On;
         HelpLine.End();
         ImGui.EndChild();
         if (says && !Ui.Unseen)
@@ -327,8 +340,8 @@ internal sealed partial class MainWindow : Window
         plugin.GoToSetting(entry);
     }
 
-    /// <summary> The tabs on which a row says what it does wherever the mouse is on it, in place of question marks. </summary>
-    private static bool RowsSay(Tab which) => which is Tab.Touch or Tab.Body or Tab.Intimate or Tab.Companions;
+    /// <summary> The tabs on which a row says what it does wherever the mouse is on it, in place of question marks; of Animations only its options. </summary>
+    private bool RowsSay(Tab which) => which is Tab.Touch or Tab.Body or Tab.Intimate or Tab.Companions or Tab.Dialogs || which == Tab.Animations && animPages.Shown != Topic.Home;
 
     /// <summary> Goes to a setting of Body or Intimate, on the page and in the window it lives in, and marks it there. </summary>
     private void GoToSetting(string label, Topic topic, MainItem item)
@@ -363,6 +376,9 @@ internal sealed partial class MainWindow : Window
                 break;
             case Tab.Companions:
                 DrawCompanionsTab();
+                break;
+            case Tab.Dialogs:
+                DrawDialoguesTab();
                 break;
             case Tab.Touch:
                 DrawTouchTab();
@@ -636,7 +652,7 @@ internal sealed partial class MainWindow : Window
             plugin.SetEnabled(flipped, announce: false);
         GuideMarks.Item("main-switch");
         if (ImGui.IsItemHovered())
-            Ui.Tooltip("Off: Entwine changes nothing. In chat: /entwine off.");
+            Ui.Tooltip("Off: Entwine changes nothing, and your companions and floating friends leave. In chat: /entwine off.");
         if (!on && !GuideMarks.Active)
             Ui.Beckon(list, ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), Theme.MainSwitch);
 

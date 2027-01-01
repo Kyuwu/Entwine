@@ -92,7 +92,7 @@ internal sealed partial class MainWindow
             }
 
             var wrong = view.Note is { Length: > 0 };
-            nearTiles.Add(new NearTile(config.Name, null, null, wrong ? view.Note! : "at home, click to call", wrong ? Theme.Warn : Theme.Faint, wrong, config));
+            nearTiles.Add(new NearTile(config.Name, null, null, wrong ? view.Note! : "click to summon", wrong ? Theme.Warn : Theme.Faint, wrong, config));
         }
     }
 
@@ -206,6 +206,7 @@ internal sealed partial class MainWindow
         SetupSource.Pair when IsMirror(member) => phrases.Get(123, plugin.Companions!.OwnerOfMirror(member.Name), string.Empty, static (a, _) => $"{ToolsView.FirstName(a)}'s companion"),
         SetupSource.Pair => member.Received is { Trust: not Trust.Pair } ? "just met" : "paired with you",
         SetupSource.Debug when member.FromCompanion => "your companion",
+        SetupSource.Debug when member.FromActor => "Brio actor",
         SetupSource.Debug => "only on your screen",
         _ => "without Entwine",
     };
@@ -216,6 +217,7 @@ internal sealed partial class MainWindow
         SetupSource.Pair when IsMirror(member) => phrases.Get(6, plugin.Companions!.OwnerOfMirror(member.Name), string.Empty, static (a, _) => $"{a}'s companion. It uses {a}'s places. What you do to it stays on your screen."),
         SetupSource.Pair => member.Received is { Trust: not Trust.Pair } ? "Just met, on Anyone near. Paired until you part." : "Paired. Uses the setup its player chose.",
         SetupSource.Debug when member.FromCompanion => "Your companion. Your pairs nearby see it too.",
+        SetupSource.Debug when member.FromActor => "An actor of Brio's. Here for as long as it plays, and only on your screen.",
         SetupSource.Debug => "A setup you made on this computer. They see none of it.",
         _ => "Sends no setup, so nothing happens with them.",
     };
@@ -400,16 +402,22 @@ internal sealed partial class MainWindow
             Ui.Tooltip(phrases.Get(127, name, words, static (a, b) => $"{a}: {b}"));
     }
 
-    /// <summary> Somebody as a round sign with the first letter of their name, in the colour of who they are to the user; with a ring while they hold on to the user. </summary>
+    /// <summary> Somebody in a small circle: their face as they look, in a ring of the colour of who they are to the user, or the first letter of their name while that is not known.
+    /// With one more ring round it while they hold on to the user; faint while they are at home. </summary>
     private void Face(ImDrawListPtr list, Vector2 middle, float radius, string name, Vector4 colour, Vector4 under, bool faint, bool with)
     {
-        var letter = phrases.Get(128, name, string.Empty, static (a, _) => a.Length > 0 ? a[..1].ToUpperInvariant() : "?");
-        list.AddCircleFilled(middle, radius + 1.5f * Theme.Scale, Theme.U32(under), 32);
+        var scale = Theme.Scale;
+        list.AddCircleFilled(middle, radius + 1.5f * scale, Theme.U32(under), 32);
         list.AddCircleFilled(middle, radius, Theme.U32(Vector4.Lerp(under, colour, faint ? 0.14f : 0.28f)), 32);
+        var shows = ShowFace(list, middle, radius, name, faint ? 0.5f : 1f, scale);
+        if (shows)
+            list.AddCircle(middle, radius, Theme.U32(colour, faint ? 0.45f : 1f), 32, 1.6f * scale);
         if (with)
-            list.AddCircle(middle, radius + 1.5f * Theme.Scale, Theme.U32(Theme.Lilac), 32, 1.5f * Theme.Scale);
-        var size = ImGui.CalcTextSize(letter);
-        list.AddText(new Vector2(MathF.Round(middle.X - size.X * 0.5f), MathF.Round(middle.Y - size.Y * 0.5f)), Theme.U32(Vector4.Lerp(colour, Theme.Text, faint ? 0f : 0.35f), faint ? 0.6f : 1f), letter);
+            list.AddCircle(middle, radius + (shows ? 3f : 1.5f) * scale, Theme.U32(Theme.Lilac), 32, 1.5f * scale);
+        if (shows)
+            return;
+
+        DrawLetter(list, middle, name, Theme.U32(Vector4.Lerp(colour, Theme.Text, faint ? 0f : 0.35f), faint ? 0.6f : 1f));
     }
 
     /// <summary> Under the tiles, for the one that was clicked: who it is, and what there is to do with them. </summary>
@@ -471,10 +479,10 @@ internal sealed partial class MainWindow
     /// <summary> Behind the dots: who this is, what they have off, their setup where it is the user's to change, and the way out. </summary>
     private void DrawPersonMenu(string id, SceneMember member, SceneMember? own, OverviewSeen.PersonSeen? card)
     {
-        var edits = member.FromCompanion || member.Source == SetupSource.Debug && Config.DebugSetups;
+        var edits = member.FromCompanion || member is { Source: SetupSource.Debug, FromActor: false } && Config.DebugSetups;
         if (card != null)
         {
-            (card.Edit, card.Out) = (edits, member.FromCompanion ? "Send home" : "Take out");
+            (card.Edit, card.Out) = (edits, member.FromCompanion ? DismissLabel : member.FromActor ? string.Empty : "Take out");
             card.Off = OffForThem(member, own);
             card.May = PairOf(member) != null ? MayWords(member) : string.Empty;
         }
@@ -511,9 +519,9 @@ internal sealed partial class MainWindow
                 Ui.Tooltip("How close they may get, their animations, and more.");
         }
 
-        if (ImGui.MenuItem(member.FromCompanion ? "Send home" : "Take out"))
+        if (!member.FromActor && ImGui.MenuItem(member.FromCompanion ? DismissLabel : "Take out"))
             leaves = member;
-        if (ImGui.IsItemHovered())
+        if (!member.FromActor && ImGui.IsItemHovered())
             Ui.Tooltip(member.FromCompanion ? "Sends it away. It keeps its name, look and parts." : "They come back when you bring them back.");
         ImGui.EndPopup();
     }
@@ -723,7 +731,7 @@ internal sealed partial class MainWindow
         {
             var box = new Vector2(side + 6f * scale, side);
             list.AddRectFilled(min, min + box, Theme.U32(Vector4.Lerp(Theme.Card, Theme.Window, 0.6f)), 6f * scale);
-            askPicture.Draw(list, plugin.Animations!, asks.Picture, asks.Mine, asks.Gives, min, box, 1f, 1f, moves: true, animClock, scale);
+            askPicture.Draw(list, plugin.Portraits, plugin.Animations!, asks.Who.Name, asks.Picture, asks.Mine, asks.Gives, min, box, 1f, 1f, moves: true, animClock, scale);
             side = box.X;
         }
         else
@@ -734,7 +742,7 @@ internal sealed partial class MainWindow
         var high = MathF.Max(asks != null ? 52f * scale : 30f * scale, line * 2f + 2f * scale);
         var start = ImGui.GetCursorPos();
         var right = ImGui.GetContentRegionMax().X;
-        var (yesWide, noWide) = (Ui.ButtonWidth(yes, FontAwesomeIcon.Check), Ui.ButtonWidth(no));
+        var (yesWide, noWide) = (Ui.ButtonWidth(yes, FontAwesomeIcon.Check), Ui.ButtonWidth(no, FontAwesomeIcon.Times));
         var room = right - start.X - side - yesWide - noWide - 24f * scale;
 
         // In a narrow window the answers have a line of their own.
@@ -749,13 +757,13 @@ internal sealed partial class MainWindow
             Ui.Tooltip(phrases.Get(133, title, words, static (a, b) => $"{a}: {b}"));
 
         ImGui.SetCursorPos(new Vector2(right - yesWide - noWide - 6f * scale, start.Y + (under ? high + 6f * scale : (high - frame) * 0.5f)));
-        if (Ui.Button(no))
-            answer = false;
-        var noAt = Middle();
-        ImGui.SameLine(0f, 6f * scale);
         if (Ui.Button(yes, FontAwesomeIcon.Check, primary: true))
             answer = true;
-        seen?.Asks.Add(new OverviewSeen.AskSeen(title, words, noAt, Middle()));
+        var yesAt = Middle();
+        ImGui.SameLine(0f, 6f * scale);
+        if (Ui.Button(no, FontAwesomeIcon.Times))
+            answer = false;
+        seen?.Asks.Add(new OverviewSeen.AskSeen(title, words, Middle(), yesAt));
         if (!under)
         {
             ImGui.SetCursorPos(start);

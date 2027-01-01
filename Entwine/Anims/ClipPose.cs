@@ -60,6 +60,9 @@ internal sealed class ClipPose
 
     public Quaternion Turn(int bone) => turns[bone];
 
+    public ReadOnlySpan<Vector3> Places => places;
+    public ReadOnlySpan<Quaternion> Turns => turns;
+
     /// <summary> Puts the body in the pose of a moment, in seconds. A bone's own size is left out: as far as is known Havok makes what hangs on it larger, but does not
     /// put it further away. Few clips change the size of an arm or a leg, and then by a few parts in a hundred. </summary>
     public void Move(float time)

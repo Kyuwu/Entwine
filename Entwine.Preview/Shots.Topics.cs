@@ -107,7 +107,7 @@ internal static partial class Shots
             "Mouth opens round it", "Mouth: how wide", "Head leans in", "Keep penis size", "Opens up", "How wide", "Bulge", "Body reacts", "Trembles", "Bends against bodies", "Move hips without an animation", "Animation speed",
             "Jiggle", "When moving", "Butt", "Thighs", "Belly", "Chest", "How it moves", "On thrusts", "Softness", "Face", "Resting face", "While it goes on", "At the climax",
             "Intimate mode", "Cum", "Colour", "Amount", "Thickness", "See-through", "Stays", "Drips out", "Sounds", "Volume", "Plap sounds", "Slides", "Mouth sounds", "Gags", "Climax sounds", "Moans",
-            "Distance", "Left and right", "Mute while tabbed out", "Wetness", "Weight", "Lead-up to climax", "Climax by itself", "My climax",
+            "Voice of", "Name", "Its voice", "How much", "How intense", "Goes by", "Distance", "Left and right", "Mute while tabbed out", "Wetness", "Weight", "Lead-up to climax", "Climax by itself", "My climax",
         ];
         Ui.AllMoreOpen = true;
         var rows = new List<string>();
@@ -215,8 +215,8 @@ internal static partial class Shots
             var tab = topic < Topic.Cum ? MainWindow.Tab.Body : MainWindow.Tab.Intimate;
             ShowTopic(main, tab, topic);
             walk.Frames(main, size, 6);
-            var hasSwitch = topic is Topic.Jiggle or Topic.Face or Topic.Clothes or Topic.Cum or Topic.Sounds;
-            Click(walk.At + new Vector2(470f - 24f - (hasSwitch ? 44f : 0f) - 50f, 183f));
+            var hasSwitch = topic is Topic.Jiggle or Topic.Face or Topic.Clothes or Topic.Cum;
+            Click(topic == Topic.Sounds ? TopicPages.UsualAt : walk.At + new Vector2(470f - 24f - (hasSwitch ? 44f : 0f) - 50f, 183f));
             dots = Dots();
             Check($"...Back to usual takes it away ({string.Join(", ", dots)})", dots.Count == 0);
         }
@@ -244,7 +244,8 @@ internal static partial class Shots
                 (mine.MouthFace, mine.MouthLean) = (false, true);
                 mine.Sockets!.First(s => s.Template == PartTemplates.Mouth).FitWidth = 1.4f;
             }),
-            (Topic.Openings, () => mine.Sockets!.ForEach(s => (s.AutoOpen, s.OpenToFit, s.FitWidth, s.Bulge, s.BulgeSize) = s.Template is PartTemplates.Vagina or PartTemplates.Anus ? (false, true, 0.7f, false, 1.8f) : (s.AutoOpen, s.OpenToFit, s.FitWidth, false, 1.8f))),
+            (Topic.Openings, () => mine.Sockets!.ForEach(s => (s.AutoOpen, s.OpenToFit, s.FitWidth, s.Bulge, s.BulgeSize, s.BulgeStays)
+                = s.Template is PartTemplates.Vagina or PartTemplates.Anus ? (false, true, 0.7f, false, 1.8f, 0.2f) : (s.AutoOpen, s.OpenToFit, s.FitWidth, false, 1.8f, 0.2f))),
             (Topic.Reactions, () =>
             {
                 (mine.Reacts, mine.ReactStrength, mine.Excited, mine.ExcitedStrength, mine.AnimSpeed, config.RockWhenStill) = (false, 1.7f, true, 0.4f, 1.3f, true);
@@ -261,12 +262,17 @@ internal static partial class Shots
                 (mine.Clothes.Top.First, mine.Clothes.Top.Then, mine.Clothes.Dress) = (new Garment { Item = FakeWardrobe.Lace, Stain = 3, Name = "Lace Top" }, new Garment(), DressWhen.ByHand);
                 mine.Clothes.Bottom.Stays = true;
             }),
-            (Topic.Cum, () => (config.CumFrom, config.CumAmount, config.CumThickness, config.CumSeeThrough, config.CumStays, config.HeldDrips, config.SquirtFar, config.SquirtStays, config.CumColour, config.SquirtColour)
-                = (1, 0.1f, 0.9f, 0.9f, 5, 0, 1f, 4, new Vector3(1f, 0f, 0f), new Vector3(0f, 1f, 0f))),
+            (Topic.Cum, () => (config.CumShoots, config.CumSquirts, config.CumFrom, config.CumAmount, config.CumThickness, config.CumSeeThrough, config.CumStays, config.HeldDrips, config.SquirtFar, config.SquirtStays, config.CumColour, config.SquirtColour)
+                = (false, false, 1, 0.1f, 0.9f, 0.9f, 5, 0, 1f, 4, new Vector3(1f, 0f, 0f), new Vector3(0f, 1f, 0f))),
             (Topic.Sounds, () =>
             {
                 (config.IntimateVolume, config.SlideSounds, config.GagSounds, config.ThrustVolume, config.MoanVolume, config.SoundDistance, config.SoundSides, config.SoundWetness, config.SoundWeight) = (0.1f, false, true, 0.2f, 1.4f, 50f, false, 3, 2);
                 config.SoundsOf(Entwine.Sound.SoundKind.Plap).Source = SoundSource.Off;
+
+                // One of the user's own, picked and with other numbers; and by itself is not as it comes either.
+                Entwine.Sound.VoiceProfiles.Pick(config, mine, "warm");
+                Entwine.Sound.VoiceProfiles.Change(config, "warm", profile => (profile.Much, profile.ByVibe) = (0.9f, true));
+                Entwine.Sound.VoiceProfiles.Change(config, string.Empty, profile => profile.Intense = 0.2f);
             }),
             (Topic.Pace, () => (config.ClimaxBuildUp, config.ClimaxTimer, mine.Climax, mine.ClimaxStrength) = (33f, 12f, false, 0.5f)),
             (Topic.Menu, () => (config.IntimateNewMenu, config.IntimateMenuStays, config.IntimateCompact) = (false, false, true)),
@@ -284,6 +290,8 @@ internal static partial class Shots
             return a == b ? "the same" : $"...{a[Math.Max(0, i - 60)..Math.Min(a.Length, i + 30)]} / {b[Math.Max(0, i - 10)..Math.Min(b.Length, i + 30)]}";
         }
 
+        // One of the user's own voice profiles: it is never deleted, only its sliders go back.
+        config.VoiceProfiles!.Add(new Entwine.Sound.VoiceProfile { Id = "mine:0000000a", Name = "Evening", Voice = "warm" });
         foreach (var (topic, change) in alls)
         {
             var clean = Whole();
@@ -292,7 +300,7 @@ internal static partial class Shots
             var tab = topic < Topic.Cum ? MainWindow.Tab.Body : MainWindow.Tab.Intimate;
             ShowTopic(main, tab, topic);
             walk.Frames(main, size, 6);
-            var at = walk.At + new Vector2(470f - 24f - (topic is Topic.Jiggle or Topic.Face or Topic.Clothes or Topic.Cum or Topic.Sounds ? 44f : 0f) - 40f, 183f);
+            var at = topic == Topic.Sounds ? TopicPages.UsualAt : walk.At + new Vector2(470f - 24f - (topic is Topic.Jiggle or Topic.Face or Topic.Clothes or Topic.Cum ? 44f : 0f) - 40f, 183f);
             Click(at);
             Check($"{topic}: with everything on it changed, Back to usual brings all of it back to how it comes ({Differ(Whole(), clean)})", changed != clean && Whole() == clean);
             Click(at + new Vector2(20f, 0f));
@@ -300,6 +308,8 @@ internal static partial class Shots
             Click(at);
             Check($"{topic}: ...and once more", Whole() == clean);
         }
+
+        config.VoiceProfiles.Clear();
 
         // What a page does not show gives its tile no dot, and Back to usual leaves it alone.
         List<string> DotsOf(MainWindow window, string who = "")
@@ -425,8 +435,9 @@ internal static partial class Shots
         Check($"...and a click on it goes there and marks it ({MainTab(main)}, {PagesOf(main).Intimate.Open})", MainTab(main) == MainWindow.Tab.Intimate && PagesOf(main).Intimate.Open == Topic.Home && Search.Marked.Frame == walk.Frame);
         Search.Forget();
         ShowTopic(main, MainWindow.Tab.Intimate, Topic.Sounds);
+        SoundsPart(main, 1);
         walk.Frames(main, size, 6);
-        said = TipAt(walk.At + new Vector2(60f, 218f));
+        said = TipAt(walk.At + new Vector2(60f, 264f));
         Check($"with intimate mode off the sounds can still be turned down: pairs are heard then too (\"{said}\")", said.StartsWith("On top of the game's own", StringComparison.Ordinal));
         config.IntimateMode = true;
 

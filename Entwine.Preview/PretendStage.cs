@@ -94,6 +94,16 @@ internal sealed class PretendStage : IAnimStage
         return clips.GetValueOrDefault(tile.Id) is { } own ? NewLists ? [.. own] : own : null;
     }
 
+    /// <summary> Whose people were asked for as themselves since it was last emptied, and what comes of it; null for the bones. </summary>
+    public readonly HashSet<string> Sat = new(StringComparer.Ordinal);
+    public Portraits.BodyScene? Bodies;
+
+    public Portraits.BodyScene? Themselves(AnimPicture picture, string who)
+    {
+        Sat.Add(picture.Title);
+        return Bodies;
+    }
+
     public IReadOnlyList<AnimTile> Lately { get; private set; } = [];
 
     public int Mine(AnimTile tile) => !tile.Solo && swapped.Contains(tile.Id) ? 1 : 0;
@@ -135,7 +145,20 @@ internal sealed class PretendStage : IAnimStage
     public void Loads(float? share, string words) => (Load, Words) = (share, words);
 
     /// <summary> One that a pair chose plays: there is no tile for it here. </summary>
-    public void PlaysTheirs(string title) => (Now, State, Words) = (null, AnimState.Playing, $"{title} with {With.Name}");
+    public void PlaysTheirs(string title) => (Now, State, Words, theirs) = (null, AnimState.Playing, $"{title} with {With.Name}", new AnimPicture(title, false));
+
+    private AnimPicture? theirs;
+    public AnimPicture? Shown => State == AnimState.Nothing ? null : Now is { } tile ? AnimPicture.Of(tile) : theirs;
+
+    /// <summary> Who else plays meanwhile, and what plays on while a pair is asked. </summary>
+    public IReadOnlyList<AnimBeside> Besides { get; set; } = [];
+    public AnimPicture? Still { get; set; }
+    public void StopAll(string why)
+    {
+        Asked.Add("stop all");
+        (Still, State, Now) = (null, AnimState.Nothing, null);
+        Say();
+    }
 
     public void Play(AnimTile tile)
     {

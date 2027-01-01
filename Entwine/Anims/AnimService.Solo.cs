@@ -42,7 +42,7 @@ internal sealed partial class AnimService
     /// <summary> This companion is out and drawn, and nothing else has its body. </summary>
     private bool MayDance(string name)
     {
-        if (Companion(name) is not { } config || plugin.Companions.View(config) is not { Out: true, Drawn: true, Unseen: false })
+        if (InRun(name) || !IsOut(name))
             return false;
 
         lock (deformer.Gate)

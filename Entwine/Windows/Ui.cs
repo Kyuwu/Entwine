@@ -808,7 +808,9 @@ internal static class Ui
         ImGui.EndChild();
         if (pane.Mark != null)
             GuideMarks.Clipped(pane.Mark, min, max, pane.SeenMin, pane.SeenMax);
-        if (pane.Drawn)
+
+        // One inside a card of the same name is a part of it: that card marks what is found in it.
+        if (pane.Drawn && CardId != pane.Id)
             Search.PaneDone(pane.Id, min, max);
     }
 
@@ -952,11 +954,15 @@ internal static class Ui
         {
             for (var i = 0; i < choices.Length; i++)
             {
+                // Two may have the same name.
+                ImGui.PushID(i);
                 if (ImGui.Selectable(choices[i], i == value) && i != value)
                 {
                     value = i;
                     changed = true;
                 }
+
+                ImGui.PopID();
             }
 
             ImGui.EndCombo();
@@ -1179,17 +1185,20 @@ internal static class Ui
     }
 
     /// <summary> How wide <see cref="PickBar"/> is at the least with these names. </summary>
-    public static float PickBarWidth(ReadOnlySpan<string> labels)
+    public static float PickBarWidth(ReadOnlySpan<string> labels, ReadOnlySpan<string> behind = default)
     {
         var width = 0f;
-        foreach (var label in labels)
-            width += ImGui.CalcTextSize(label).X + 18f * S;
+        for (var i = 0; i < labels.Length; i++)
+            width += ImGui.CalcTextSize(labels[i]).X + Behind(behind, i) + 18f * S;
         return width;
     }
 
+    /// <summary> The room the quiet words behind a name take. </summary>
+    private static float Behind(ReadOnlySpan<string> behind, int i) => i < behind.Length && behind[i].Length > 0 ? ImGui.CalcTextSize(behind[i]).X + 5f * S : 0f;
+
     /// <summary> A low bar of buttons this wide, of which the one picked is lit. One with a reason in <paramref name="whyNot"/> is dim, says it under the mouse and cannot be pressed;
-    /// one marked in <paramref name="dots"/> has a small dot before its name. Says which was pressed, -1 for none. </summary>
-    public static int PickBar(string id, int selected, ReadOnlySpan<string> labels, float width, ReadOnlySpan<string> whyNot = default, ReadOnlySpan<bool> dots = default)
+    /// one marked in <paramref name="dots"/> has a small dot before its name, and what is in <paramref name="behind"/> stands quietly after it. Says which was pressed, -1 for none. </summary>
+    public static int PickBar(string id, int selected, ReadOnlySpan<string> labels, float width, ReadOnlySpan<string> whyNot = default, ReadOnlySpan<bool> dots = default, ReadOnlySpan<string> behind = default)
     {
         var (height, inset) = (ImGui.GetFrameHeight(), 2f * S);
         var min = ImGui.GetCursorScreenPos();
@@ -1198,13 +1207,14 @@ internal static class Ui
         list.AddRect(min, min + new Vector2(width, height), Theme.U32(Theme.Line), height * 0.5f, ImDrawFlags.None, S);
 
         // Names as wide as they need, and what is left shared out.
-        var (from, more) = (min.X, (width - PickBarWidth(labels)) / Math.Max(labels.Length, 1));
+        var (from, more) = (min.X, (width - PickBarWidth(labels, behind)) / Math.Max(labels.Length, 1));
         var pressed = -1;
         ImGui.PushID(id);
         for (var i = 0; i < labels.Length; i++)
         {
             var size = ImGui.CalcTextSize(labels[i]);
-            var each = MathF.Max(size.X + 18f * S + more, 12f * S);
+            var after = Behind(behind, i);
+            var each = MathF.Max(size.X + after + 18f * S + more, 12f * S);
             var why = i < whyNot.Length ? whyNot[i] : string.Empty;
             ImGui.SetCursorScreenPos(new Vector2(from, min.Y));
             ImGui.PushID(i);
@@ -1220,8 +1230,9 @@ internal static class Ui
             var rounding = (boxMax.Y - boxMin.Y) * 0.5f;
             if (i == selected)
             {
-                list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.Raised), rounding);
-                list.AddRect(boxMin, boxMax, Theme.U32(Theme.Pink, why.Length > 0 ? 0.35f : 0.85f), rounding, ImDrawFlags.None, 1.2f * S);
+                var (colour, faint) = (Theme.Blend(0.5f), why.Length > 0 ? 0.45f : 1f);
+                list.AddRectFilled(boxMin, boxMax, Theme.U32(colour, 0.3f * faint), rounding);
+                list.AddRect(boxMin, boxMax, Theme.U32(colour, 0.75f * faint), rounding, ImDrawFlags.None, S);
             }
             else if (hovered && why.Length == 0)
             {
@@ -1229,12 +1240,14 @@ internal static class Ui
             }
 
             var dot = i < dots.Length && dots[i] ? 9f * S : 0f;
-            var name = Fit(labels[i], each - 10f * S - dot);
-            var x = MathF.Round(from + (each - ImGui.CalcTextSize(name).X - dot) * 0.5f);
+            var name = Fit(labels[i], each - 10f * S - dot - after);
+            var x = MathF.Round(from + (each - ImGui.CalcTextSize(name).X - dot - after) * 0.5f);
             if (dot > 0f)
                 list.AddCircleFilled(new Vector2(x + 2.5f * S, min.Y + height * 0.5f), 2.5f * S, Theme.U32(Theme.Good), 12);
             var ink = why.Length > 0 ? Theme.U32(Theme.Faint, 0.6f) : Theme.U32(i == selected ? Theme.Text : Theme.Muted);
             list.AddText(new Vector2(x + dot, MathF.Round(min.Y + (height - size.Y) * 0.5f)), ink, name);
+            if (after > 0f)
+                list.AddText(new Vector2(MathF.Round(x + dot + ImGui.CalcTextSize(name).X + 5f * S), MathF.Round(min.Y + (height - size.Y) * 0.5f)), Theme.U32(i == selected ? Theme.Muted : Theme.Faint), behind[i]);
             from += each;
         }
 

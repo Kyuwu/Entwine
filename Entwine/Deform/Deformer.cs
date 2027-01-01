@@ -29,6 +29,9 @@ internal enum Origin
 
     /// <summary> One of the user's own companions, summoned here. </summary>
     Companion,
+
+    /// <summary> An actor of a posing tool, picked in the Animations tab. </summary>
+    Actor,
 }
 
 /// <summary> One character in the scene: who it is, where it is right now, and its working state. </summary>
@@ -40,6 +43,10 @@ internal sealed class SceneMember
 
     /// <summary> How it was drawn in the last step, as one number (see Deformer.DrawnOf). </summary>
     public int Drawn;
+
+    /// <summary> The skeleton of its face that was looked at last, and on which body (see Deformer.SeeFaceRig). </summary>
+    public nint FaceFile;
+    public int FaceOf;
 
     /// <summary> Added by party mode, and removed by it when the character leaves the party. </summary>
     public bool FromParty;
@@ -53,8 +60,16 @@ internal sealed class SceneMember
     /// <summary> One of the user's own companions (see Companions.CompanionService): a character made on this computer. </summary>
     public bool FromCompanion;
 
+    /// <summary> An actor of a posing tool, in the scene for the Animations tab. It has a setup only while it plays, and before that nothing happens with it. </summary>
+    public bool FromActor;
+    public bool ActorPlays;
+    public CharacterSetup? ActorSetup;
+
+    /// <summary> Nobody else plays this one: it is there on this computer alone. </summary>
+    public bool MadeHere => FromCompanion || FromActor;
+
     /// <summary> Added by the plugin rather than by the user. </summary>
-    public bool Automatic => FromParty || FromPairs || FromCompanion;
+    public bool Automatic => FromParty || FromPairs || MadeHere;
 
     /// <summary> The character is loaded and has a skeleton right now. </summary>
     public bool Present;
@@ -200,7 +215,7 @@ internal sealed unsafe class Deformer
     /// <summary> The animation of the Animations tab, as it is laid on the bodies it plays on. </summary>
     public Anims.AnimLayer Anims { get; } = new() { Log = FileLog.Write };
 
-    /// <summary> What pairs near the user play alone, each on their own body. With the gate held. </summary>
+    /// <summary> What others play without the user: pairs near them, and their own companions. With the gate held. </summary>
     public List<Anims.AnimLayer> Others { get; } = new();
 
     public IReadOnlyList<SceneMember> Scene => scene;
@@ -443,6 +458,13 @@ internal sealed unsafe class Deformer
                 setup = config.SetupFor(member.Name);
                 member.Source = SetupSource.Debug;
             }
+            else if (member.FromActor)
+            {
+                // Kept with the actor and not in the settings: the next one of this name is another one.
+                member.Received = null;
+                setup = member.ActorPlays ? config.SavedSetup(member.Name) ?? (member.ActorSetup ??= config.FreshSetup(member.Name)) : member.NoSetup;
+                member.Source = member.ActorPlays ? SetupSource.Debug : SetupSource.None;
+            }
             else if (received != null && !(byHand && config.PrefersOwn(member.Name)))
             {
                 setup = received.Setup;
@@ -530,7 +552,10 @@ internal sealed unsafe class Deformer
 
     /// <summary> Where the opening in use is, for where its sounds come from; kept for the sound of coming out. </summary>
     private System.Numerics.Vector3? soundAt;
-    private readonly Sound.MoanBeat moans = new();
+    private readonly Sound.RoundMoans moans = new();
+
+    /// <summary> The round of the user's own was heard in the step before: as it ends, what is left of it fades. </summary>
+    private bool sounding;
 
     /// <summary> Which pulses of a climax reached the tip since the last intimate step. </summary>
     private readonly PulseCues pulseCues = new();
@@ -604,15 +629,16 @@ internal sealed unsafe class Deformer
                 if (scene.Count >= MaxMembers)
                     return null;
 
-                member = new SceneMember(name) { FromParty = origin == Origin.Party, FromPairs = origin is Origin.Pairs or Origin.Own, FromCompanion = origin == Origin.Companion };
+                member = new SceneMember(name) { FromParty = origin == Origin.Party, FromPairs = origin is Origin.Pairs or Origin.Own, FromCompanion = origin == Origin.Companion, FromActor = origin == Origin.Actor };
                 scene.Add(member);
-                var why = origin switch { Origin.Party => ", from the party", Origin.Pairs => ", through a pair's setup", Origin.Companion => ", your companion", Origin.Own => ", your own character", _ => string.Empty };
+                var why = origin switch { Origin.Party => ", from the party", Origin.Pairs => ", through a pair's setup", Origin.Companion => ", your companion", Origin.Actor => ", an actor of a posing tool", Origin.Own => ", your own character", _ => string.Empty };
                 FileLog.Write($"scene: added {name} (object #{actor.ObjectIndex}{why})");
             }
             else if (origin == Origin.ByHand)
             {
                 member.FromParty = false;
                 member.FromPairs = false;
+                member.FromActor = false;
             }
             else if (origin == Origin.Companion)
             {
@@ -637,7 +663,7 @@ internal sealed unsafe class Deformer
             if (!scene.Remove(member))
                 return;
 
-            if (byUser && member.Automatic && !member.FromCompanion && leftOut.Add(member.Name))
+            if (byUser && member.Automatic && !member.MadeHere && leftOut.Add(member.Name))
                 LeftOutChanges++;
 
             if (ReferenceEquals(TestMover, member))
@@ -662,6 +688,26 @@ internal sealed unsafe class Deformer
             if (Find(name) is { FromCompanion: true } member)
                 Remove(member);
         }
+    }
+
+    /// <summary> Takes an actor of a posing tool out of the scene again. </summary>
+    public void RemoveActor(string name)
+    {
+        lock (Gate)
+        {
+            if (Find(name) is { FromActor: true } member)
+                Remove(member);
+        }
+    }
+
+    /// <summary> Whether this actor is in an animation now: with that it has a setup, from the same frame on. </summary>
+    public void ActorPlays(SceneMember member, bool plays)
+    {
+        if (member.ActorPlays == plays)
+            return;
+
+        member.ActorPlays = plays;
+        AssignSetups();
     }
 
     /// <summary> The emote a character plays right now, read from its animations: for a companion that does what the user's own character does. </summary>
@@ -724,6 +770,13 @@ internal sealed unsafe class Deformer
         }
     }
 
+    /// <summary> Whose body the user's own character is drawn with right now, also while it is in no scene; 0 where that is not known. </summary>
+    internal int OwnRace()
+    {
+        lock (Gate)
+            return OwnSource == null && Plugin.ObjectTable?.LocalPlayer is { } local && local.Address != 0 ? RaceOf((GameObject*)local.Address) : 0;
+    }
+
     /// <summary> Every bone name on a scene character, for the pickers. </summary>
     public List<string> BoneNamesOf(SceneMember member)
     {
@@ -737,8 +790,7 @@ internal sealed unsafe class Deformer
     /// <summary> Reads which animations belong to which emotes, once. </summary>
     internal void BuildEmotes() => emotes.Build();
 
-    /// <summary> Housekeeping about once a second, on the game's main thread: finds scene characters that were away. </summary>
-    /// <summary> Every frame on the game's main thread, in its update: the game's shut-eyes face goes on the kissers whose eyes the kiss shuts, and off again. </summary>
+    /// <summary> Every frame on the game's main thread, in its update: plays the game's shut-eyes face on kissers and the faces that animations ask for, and takes both off again. </summary>
     public void KissFaces()
     {
         lock (Gate)
@@ -846,6 +898,7 @@ internal sealed unsafe class Deformer
         return false;
     }
 
+    /// <summary> Housekeeping about once a second, on the game's main thread: finds scene characters that were away. </summary>
     public void Maintain()
     {
         var now = Environment.TickCount64;
@@ -923,6 +976,7 @@ internal sealed unsafe class Deformer
         try
         {
             skin.Look(member.Runtime, member.Name, actor);
+            plugin.Portraits?.See(member.Name, actor, skin.Shown(member.Runtime));
         }
         catch (Exception e)
         {
@@ -1309,6 +1363,7 @@ internal sealed unsafe class Deformer
             if (editor != null)
             {
                 member.Runtime.Race = RaceOf(actor);
+                SeeFaceRig(member, actor);
                 var drawn = DrawnOf(actor);
                 if (drawn != member.Drawn || reshapedNow.Contains(actor->ObjectIndex))
                     member.Runtime.Looks++;
@@ -1331,7 +1386,7 @@ internal sealed unsafe class Deformer
             member.Runtime.Lift = editor != null && actor != null && float.IsFinite(actor->DrawOffset.Y) ? Math.Clamp(actor->DrawOffset.Y, 0f, LinkEngine.LiftMost) : 0f;
             member.Runtime.Label = member.Name;
             member.Runtime.IsLocal = LocalName.Length > 0 && member.Name == LocalName;
-            member.Runtime.Companion = member.FromCompanion && !member.Runtime.IsLocal;
+            member.Runtime.Companion = member.MadeHere && !member.Runtime.IsLocal;
             var posed = inGPose && member.Slot.ObjectIndex >= ActorSlot.GPoseFirst;
             member.Runtime.Kin = member.FromCompanion || posed || member.Received != null || member.Source == SetupSource.Pair ? Kin.Pair : member.InParty ? Kin.Party : Kin.Other;
             (member.Runtime.Light, member.Runtime.InParty) = (member.Received is { Trust: not Trust.Pair }, member.InParty);
@@ -1529,11 +1584,11 @@ internal sealed unsafe class Deformer
             try
             {
                 other.Steps = plugin.Configuration.AnimCarrierWalks;
-                other.Frame(members, dt, 1f, other: true);
+                other.Frame(members, dt, other.World, other: true);
             }
             catch (Exception e)
             {
-                // Only that pair's ends.
+                // Only what those two play ends.
                 OtherFailed(other, e);
             }
         }
@@ -1546,8 +1601,8 @@ internal sealed unsafe class Deformer
         }
     }
 
-    /// <summary> While that animation is played with a pair, one of the two is only drawn where the other one stands (see Anims.AnimGuest): once Adjust had its say on who is drawn where, before the
-    /// engine's step. With the gate held. </summary>
+    /// <summary> In some animations one of the two is only drawn where the other one stands (see Anims.AnimGuest): this is done once Adjust had its say on who is drawn where,
+    /// before the engine's step. With the gate held. </summary>
     internal void PlaceAnimation(float dt)
     {
         var guest = Anims.Guest;
@@ -1561,7 +1616,7 @@ internal sealed unsafe class Deformer
             AnimationFailed(e);
         }
 
-        // The same for two pairs who play together and whom the user only watches.
+        // The same for what others play: companions among themselves, and two pairs the user watches.
         foreach (var other in Others)
         {
             var theirs = other.Guest;
@@ -1579,7 +1634,7 @@ internal sealed unsafe class Deformer
         }
     }
 
-    /// <summary> This one is in something two pairs play together, for which one of the two is drawn at the other's spot. With the gate held. </summary>
+    /// <summary> This one is in something others play together, for which one of the two is drawn at the other's spot. With the gate held. </summary>
     internal bool PlacedForOthers(string name)
     {
         foreach (var other in Others)
@@ -1591,11 +1646,11 @@ internal sealed unsafe class Deformer
         return false;
     }
 
-    /// <summary> Only what that pair plays ends. </summary>
+    /// <summary> Only what those play ends. </summary>
     private static void OtherFailed(Anims.AnimLayer other, Exception e)
     {
         other.Fail($"{e.GetType().Name}: {e.Message}");
-        FileLog.Write($"animations: what a pair plays went wrong here and is no longer shown: {e.GetType().Name}: {e.Message}");
+        FileLog.Write($"animations: what others play went wrong here and is no longer shown: {e.GetType().Name}: {e.Message}");
     }
 
     /// <summary> And after the engine's step their bones go there. </summary>
@@ -1655,8 +1710,8 @@ internal sealed unsafe class Deformer
         {
             var member = scene[i];
             var body = member.Runtime;
-            var adultPair = !body.IsLocal && !member.FromCompanion && (member.Received != null || member.Source == SetupSource.Pair) && body.Setup.Adult;
-            if (!config.LegacyTouch || Cum.CumConsent.MayEverTake(body.IsLocal, member.FromCompanion, adultPair, body.CumPartner, body.NoAdult))
+            var adultPair = !body.IsLocal && !member.MadeHere && (member.Received != null || member.Source == SetupSource.Pair) && body.Setup.Adult;
+            if (!config.LegacyTouch || Cum.CumConsent.MayEverTake(body.IsLocal, member.MadeHere, adultPair, body.CumPartner, body.NoAdult))
                 skin.WholeSkinFor.Add(body);
         }
     }
@@ -1819,12 +1874,25 @@ internal sealed unsafe class Deformer
         }
     }
 
+    /// <summary> Each frame, what everybody here holds inside, as it was counted last frame: the belly and the openings show it (LinkEngine.SayHolds). </summary>
+    private void MarkHeld()
+    {
+        var cum = plugin.Cum;
+        foreach (var member in scene)
+        {
+            var (vagina, anus) = (cum?.HeldOf(member.Name, 0) ?? default, cum?.HeldOf(member.Name, 1) ?? default);
+            LinkEngine.SayHolds(member.Runtime, vagina.Loads, anus.Loads, vagina.Plug, anus.Plug);
+        }
+    }
+
     /// <summary> One frame of intimate mode, with the gate held, before the engine's step. </summary>
     internal void StepIntimate(Configuration config, bool enabled, bool stepped, float dt)
     {
         HandOutLinks(enabled && stepped);
         MarkKeptOut(dt);
         MarkCum();
+        MarkHeld();
+        spoken.Clear();
         var service = plugin.Intimate;
         if (service == null)
             return;
@@ -1880,7 +1948,7 @@ internal sealed unsafe class Deformer
         state.OwnRests = config.AnimLastThrust;
         state.Ring = service.Plan.Ring;
         if (own != null && !state.Flow.HasClimax)
-            state.SoloGives = LinkEngine.GivesAlone(own.Runtime, config.CumFrom == 1);
+            state.SoloGives = LinkEngine.GivesAlone(own.Runtime, config.ComesFrom == 1);
         state.Step(seen, outside != null ? Anims.OutGives == LocalName : link.Gives, service.Clock(), dt);
         PaceHands(state, own?.Runtime, dt);
 
@@ -1907,6 +1975,13 @@ internal sealed unsafe class Deformer
             var (keep, aim) = stepped ? IntimateBridge.KeepOutFor(state, member.Runtime, own?.Runtime, service.Clock()) : default;
             (member.Runtime.KeepOut, member.Runtime.KeepOutAim) = (keep, aim);
             picksOut |= pick != SocketPick.None || keep != null;
+        }
+
+        if (state.Active && own != null)
+        {
+            spoken.Add(own.Runtime);
+            if ((other ?? link.Partner) is { } together)
+                spoken.Add(together);
         }
 
         WatchRounds(state, service.Clock(), stepped, watching, dt);
@@ -2228,7 +2303,7 @@ internal sealed unsafe class Deformer
     {
         foreach (var member in scene)
         {
-            if (!member.Runtime.IsLocal && !member.FromCompanion)
+            if (!member.Runtime.IsLocal && !member.MadeHere)
                 (member.Runtime.Climax, member.Runtime.RoundPace, member.Runtime.Tempo, member.Runtime.WatchedShare) = (default, 1f, 1f, 0f);
         }
     }
@@ -2341,6 +2416,9 @@ internal sealed unsafe class Deformer
         return false;
     }
 
+    /// <summary> How near the base of a floating friend comes to the body, 0 to 1, as the skins of two do: only with nearly all of it in. </summary>
+    private static float FriendNear(float share) => Math.Clamp((share - 0.6f) / 0.4f, 0f, 1f);
+
     /// <summary> In a round with somebody a floating friend is heard beside the two, from its own opening. Says how hard its stroke hit this step, 0 for none. </summary>
     private float FriendSounds(IntimateState state, Member own, Sound.SoundService? sounds, bool pulse, float dt)
     {
@@ -2350,26 +2428,26 @@ internal sealed unsafe class Deformer
             return 0f;
         }
 
-        (friendDirector.WetChoice, friendDirector.Weight, friendDirector.Gags) = (director.WetChoice, director.Weight, director.Gags);
+        var voice = state.Gives ? moans.Gives : moans.Takes;
+        (friendDirector.WetChoice, friendDirector.Weight, friendDirector.Gags) = (director.WetChoice, director.Weight, plugin.Configuration.GagSounds && !voice.Speaks);
         (friendDirector.PlapPack, friendDirector.MouthPack, friendDirector.CumPack) = (director.PlapPack, director.MouthPack, director.CumPack);
         var inside = HeardFriend(own, out var socket, out var depth, out var share);
         if (inside)
             friendAt = socket!.WorldPos;
         var mouth = socket?.Setup.Template == PartTemplates.Mouth;
         friendLayers.Clear();
-        var hard = friendDirector.Step(inside, mouth, depth, share, pulse, dt, friendLayers);
+        var hard = friendDirector.Step(inside, mouth, depth, share, pulse, dt, friendLayers, near: FriendNear(share));
+        var kind = mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap;
         if (hard > 0f)
-        {
-            var kind = mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap;
             SoundsAsked[(int)kind]++;
-            if (!(mouth ? friendDirector.MouthPack : friendDirector.PlapPack))
-                sounds?.Play(kind, hard, friendAt);
-        }
+        if (friendDirector.Hits > 0f && !(mouth ? friendDirector.MouthPack : friendDirector.PlapPack))
+            sounds?.Play(kind, friendDirector.Hits, friendAt, round: friendDirector);
 
+        Sound.RoundMoans.HoldForGag(friendLayers, voice);
         foreach (var layer in friendLayers)
         {
             LayersAsked++;
-            sounds?.PlayLayer(layer, friendAt);
+            sounds?.PlayLayer(layer, friendAt, round: friendDirector);
         }
 
         return hard;
@@ -2386,7 +2464,7 @@ internal sealed unsafe class Deformer
             {
                 other.Strokes.Rest(dt);
                 other.StrokesIn = null;
-                other.StrokesHard = 0f;
+                (other.StrokesHard, other.StrokesLand) = (0f, false);
                 continue;
             }
 
@@ -2397,27 +2475,36 @@ internal sealed unsafe class Deformer
             var (sounds, config) = (plugin.Sounds, plugin.Configuration);
             sounds?.Watched();
             var heard = other.Strokes;
-            (heard.WetChoice, heard.Weight, heard.Gags) = (config.SoundWetness, config.SoundWeight, config.GagSounds);
+            Sound.MoanBeat? voice = null;
+            foreach (var round in rounds.Values)
+            {
+                if (ReferenceEquals(round.Voice.Of, one) || ReferenceEquals(round.Voice.Of, two))
+                    voice = round.Voice.Moans.Takes;
+            }
+
+            (heard.WetChoice, heard.Weight, heard.Gags) = (config.SoundWetness, config.SoundWeight, config.GagSounds && voice is not { Speaks: true });
             (heard.PlapPack, heard.MouthPack) = (sounds?.UsesPack(Sound.SoundKind.Plap) == true, sounds?.UsesPack(Sound.SoundKind.Mouth) == true);
 
             // No pulse comes to it but from a round of the two (RoundSounds): then what was filled drips as it comes out.
             heard.CumPack = sounds?.UsesPack(Sound.SoundKind.Cum) == true;
             var said = LinkEngine.StrokeHeard(link, ref other.StrokesIn);
+            if (Waiting(one, two))
+                (said, other.StrokesIn) = (default, null);
             if (said.Socket != null)
                 other.StrokesAt = said.Socket.WorldPos;
             var mouth = said.Socket?.Setup.Template == PartTemplates.Mouth;
             layersNow.Clear();
-            var hard = heard.Step(said.Inside, mouth, said.Depth, said.Share, false, dt, layersNow, said.Told);
-            other.StrokesHard = hard;
+            var hard = heard.Step(said.Inside, mouth, said.Depth, said.Share, false, dt, layersNow, said.Told, said.Near);
+            (other.StrokesHard, other.StrokesLand) = (hard, heard.Lands);
             if (hard > 0f)
-            {
                 WatchedHits++;
-                if (!(mouth ? heard.MouthPack : heard.PlapPack))
-                    sounds?.Play(mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap, hard, other.StrokesAt);
-            }
+            if (heard.Hits > 0f && !(mouth ? heard.MouthPack : heard.PlapPack))
+                sounds?.Play(mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap, heard.Hits, other.StrokesAt, round: other);
 
+            if (voice != null)
+                Sound.RoundMoans.HoldForGag(layersNow, voice);
             foreach (var layer in layersNow)
-                sounds?.PlayLayer(layer, other.StrokesAt);
+                sounds?.PlayLayer(layer, other.StrokesAt, round: other);
         }
     }
 
@@ -2441,7 +2528,7 @@ internal sealed unsafe class Deformer
         // body near that takes no part.
         if (who is not { KeptOut: KeptOut.No } || (alone ? other != null : !unnamed && (!gives || other is not { IsLocal: false, KeptOut: KeptOut.No })))
         {
-            voice.Hush(dt);
+            Quiet(voice, dt);
             return;
         }
 
@@ -2449,7 +2536,7 @@ internal sealed unsafe class Deformer
         var link = other != null || unnamed ? LinkEngine.IntimateLinkOf(who) : default;
         if (unnamed && link.Partner is { } found && (found.NoAdult || found.KeptOut != KeptOut.No))
         {
-            voice.Hush(dt);
+            Quiet(voice, dt);
             return;
         }
 
@@ -2464,7 +2551,7 @@ internal sealed unsafe class Deformer
         {
             if (ReferenceEquals(theirs.Voice.With, who) && (mate != null ? ReferenceEquals(theirs.Voice.Of, mate) : unnamed))
             {
-                voice.Hush(dt);
+                Quiet(voice, dt);
                 return;
             }
         }
@@ -2482,10 +2569,12 @@ internal sealed unsafe class Deformer
         }
 
         var heard = laid?.Strokes ?? voice.Strokes;
-        (heard.WetChoice, heard.Weight, heard.Gags) = (config.SoundWetness, config.SoundWeight, config.GagSounds);
+        (heard.WetChoice, heard.Weight, heard.Gags) = (config.SoundWetness, config.SoundWeight, config.GagSounds && !voice.Moans.Takes.Speaks);
         (heard.PlapPack, heard.MouthPack, heard.CumPack) = (sounds?.UsesPack(Sound.SoundKind.Plap) == true, sounds?.UsesPack(Sound.SoundKind.Mouth) == true, sounds?.UsesPack(Sound.SoundKind.Cum) == true);
 
         var said = laid == null ? LinkEngine.StrokeHeard(link, ref voice.In) : default;
+        if (Waiting(who, mate))
+            (said, voice.In) = (default, null);
         if (laid != null)
         {
             voice.Strokes.Rest(dt);
@@ -2499,7 +2588,7 @@ internal sealed unsafe class Deformer
         voice.At ??= who.Editor?.RootPosition;
         if (voice.At is not { } at)
         {
-            voice.Hush(dt);
+            Quiet(voice, dt);
             return;
         }
 
@@ -2514,33 +2603,153 @@ internal sealed unsafe class Deformer
         {
             WatchedPulses++;
             if (!heard.Pulse(Math.Max(due[k].Pulse - 1, 0), due[k].Strength, layersNow))
-                sounds?.Play(Sound.SoundKind.Cum, due[k].Strength, at);
+                sounds?.Play(Sound.SoundKind.Cum, due[k].Strength, at, round: voice.Moans);
         }
 
         var mouth = said.Socket?.Setup.Template == PartTemplates.Mouth;
-        var hard = laid?.StrokesHard ?? heard.Step(said.Inside, mouth, said.Depth, said.Share, count > 0, dt, layersNow, said.Told);
+        var hard = laid?.StrokesHard ?? heard.Step(said.Inside, mouth, said.Depth, said.Share, count > 0, dt, layersNow, said.Told, said.Near);
         if (laid == null && hard > 0f)
-        {
             WatchedHits++;
-            if (!(mouth ? heard.MouthPack : heard.PlapPack))
-                sounds?.Play(mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap, hard, at);
-        }
+        if (laid == null && heard.Hits > 0f && !(mouth ? heard.MouthPack : heard.PlapPack))
+            sounds?.Play(mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap, heard.Hits, at, round: voice.Moans);
 
         // Lying outside it slides along the skin; alone their own hand that strokes slides along their own shaft.
-        var rubbed = heard.Rub(link is { In: true, Outside: true } ? link.Along : alone && LinkEngine.SoloBy(who, who) is { Does: SoloHand.Strokes, Penis: true } stroke ? stroke.Along : null, dt, layersNow);
+        var rubbed = heard.Rub(link is { In: true, Outside: true } ? link.Along : alone && LinkEngine.SoloBy(who, who) is { Does: SoloHand.Strokes, Penis: true } stroke ? stroke.Along : null, dt, layersNow, alone);
+        Sound.RoundMoans.HoldForGag(layersNow, voice.Moans.Takes);
         foreach (var layer in layersNow)
-            sounds?.PlayLayer(layer, at);
+            sounds?.PlayLayer(layer, at, round: voice.Moans);
 
-        // Files do not travel and no body says what voice it has: a moan is one of this screen's own files, as in the user's own round, and none where none are picked.
-        var moan = voice.Moans.Step(MathF.Max(hard, rubbed), count > 0, dt);
-        if (moan > 0f)
+        // Files do not travel: a moan is one of this screen's own, as in the user's own round. Their climax goes by the round: it is laid on the bodies after this.
+        // Of somebody who takes with nobody known here it is all there is to go by.
+        var (takes, giver) = (alone || !gives ? who : mate, alone ? null : gives ? who : mate);
+        var now = NowOf(times, count > 0, heard.WentIn, takes, giver, link, alone) with
         {
-            WatchedMoans++;
-            voice.Moans.Played(sounds?.Play(Sound.SoundKind.Moan, moan, at) ?? 0f, moan);
-        }
+            Comes = times.Phase == IntimatePhase.Climax && takes is { Setup.Climax: true }, Lands = alone ? null : laid?.StrokesLand ?? heard.Lands, Busy = alone && LinkEngine.SoloBy(who, who).Moves,
+            Fingers = alone && !said.Inside && LinkEngine.SoloBy(who, who).Does == SoloHand.Fingers,
+        };
+        if (unnamed && mate == null && !gives && (round.Has & RoundWire.Has.Out) == 0 && times.Phase is IntimatePhase.Climax or IntimatePhase.After)
+            now = now with { Filled = true };
+        WatchedMoans += StepMoans(voice.Moans, alone ? MathF.Max(hard, rubbed) : hard, now, dt, takes, giver, at, watched: true);
 
         // Alone only through the pulses: a press of Cum afterwards keeps its own sound.
         (voice.Of, voice.With, voice.Pulses) = (who, mate, alone ? times.Phase == IntimatePhase.Climax : coming);
+    }
+
+    /// <summary> The voices of a round, once a frame: the one who takes and the one who gives each have their own (Sound.Voices), from their own heads, and speak when there is a reason
+    /// (Sound.RoundMoans). Says how many moans there were. "mine": strokes that only "own" feels, as of their floating friend. </summary>
+    private int StepMoans(Sound.RoundMoans moans, float hard, in Sound.RoundNow now, float dt, Member? takes, Member? gives, System.Numerics.Vector3? at, bool watched = false, float mine = 0f, Member? own = null)
+    {
+        var sounds = plugin.Sounds;
+        moans.Takes.Own = moans.Gives.Own = sounds?.UsesPack(Sound.SoundKind.Moan) == true;
+        Tune(moans.Takes, takes);
+        Tune(moans.Gives, gives);
+        var (one, two) = VoicesOf(takes, gives);
+        sounds?.Need(one);
+        sounds?.Need(two);
+
+        // With the user's own files there is one voice for the two, as nothing says whose they are: it goes by what is in either, as a floating friend of the one who gives.
+        var both = moans.Takes.Own || sounds == null;
+        if (moans.Begin(!both && Filled(own) ? now with { Filled = true } : now, dt))
+            sounds?.Hush(moans, 0.4f, voices: true);
+
+        // A body speaks in one round only: the user's own first, as there may be three together.
+        var (first, second) = (!watched || takes == null || spoken.Add(takes), gives != null && both && (!watched || spoken.Add(gives)));
+        if (!second)
+            moans.Gives.Stop();
+        if (!first)
+            moans.Takes.Stop();
+
+        // What a floating friend does only its own body feels.
+        var felt = now.Lands is { } lands ? now with { Lands = lands || (own != null && friendDirector.Lands) } : now;
+        var (takesOwn, givesOwn) = (!both || ReferenceEquals(takes, own), ReferenceEquals(gives, own));
+        var count = first ? Moan(moans.Takes, moans.StepTakes(takesOwn ? MathF.Max(hard, mine) : hard, takesOwn ? felt : now, dt), one, takes, at, moans, ref TakesSeen) : 0;
+        if (second)
+            count += Moan(moans.Gives, moans.StepGives(givesOwn ? MathF.Max(hard, mine) : hard, givesOwn ? felt : now, dt), two, gives, at, moans, ref GivesSeen);
+        return count;
+    }
+
+    /// <summary> A voice goes by how its player set it, and by the face of the animation. </summary>
+    private static void Tune(Sound.MoanBeat beat, Member? body)
+        => (beat.Ways, beat.Mood) = (body?.Setup.VoiceWays ?? Sound.VoiceWays.Usual, Sound.FaceMood.Of(body?.FaceCue ?? string.Empty));
+
+    /// <summary> A round as its voices go by it. While the animation stands still with nothing begun (Member.Waits) nothing is felt yet. </summary>
+    private static Sound.RoundNow NowOf(in IntimateTimes times, bool pulse, bool wentIn, Member? takes, Member? gives, in IntimateLink link, bool alone)
+        => new(times, pulse, wentIn)
+        {
+            Alone = alone, Filled = Filled(takes) && !Waiting(takes, gives), KeptOut = link is { In: true, Outside: true } || gives?.KeepOut != null || Waiting(takes, gives),
+            Comes = takes != null && (takes.Climax.Level > 0f || takes.Climax.PulseStrength > 0f),
+        };
+
+    private static bool Waiting(Member? one, Member? two) => one is { Waits: true } || two is { Waits: true };
+
+    /// <summary> Whose moans were heard in this step already: emptied as each step begins, also where intimate mode is off and only rounds of others are heard. </summary>
+    private readonly HashSet<Member> spoken = new();
+
+    /// <summary> The voices of two together, never the same by themselves: a voice that was picked stays, else that of the user's own character, and the other one has another. </summary>
+    internal static (Sound.VoiceKind? Takes, Sound.VoiceKind? Gives) VoicesOf(Member? takes, Member? gives)
+    {
+        var (one, two) = (VoiceOf(takes), VoiceOf(gives));
+        if (one == null || one != two)
+            return (one, two);
+
+        // One a pair brought along that is not here counts as none picked.
+        var (first, second) = (Sound.Voices.Find(takes!.Setup.Voice) != null, Sound.Voices.Find(gives!.Setup.Voice) != null);
+        if (first && second)
+            return (one, two);
+        var stays = first != second ? first : takes.IsLocal != gives.IsLocal ? takes.IsLocal : string.CompareOrdinal(takes.Label, gives.Label) <= 0;
+        return stays ? (one, VoiceOf(gives, one)) : (VoiceOf(takes, two), two);
+    }
+
+    /// <summary> True while something is in this body's mouth, whoever's it is and whichever of the two it is: a plug or a floating friend, never a tongue. </summary>
+    private static bool MouthFull(Member? body) => Filled(body, mouth: true);
+
+    /// <summary> True while something is in this body at all, or only in its mouth: lying along the outside is not in it. </summary>
+    private static bool Filled(Member? body, bool mouth = false)
+    {
+        foreach (var socket in body?.Sockets ?? [])
+        {
+            if ((!mouth || socket.Setup.Template == PartTemplates.Mouth) && socket.Enter is { Plug: not null, Light: false } e && IntimateWatch.CountsAsIn(e.Depth, e.Length, e.Strength))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary> One moan of one of the two, if it is due: dull while the mouth is full. </summary>
+    private int Moan(Sound.MoanBeat beat, float loud, Sound.VoiceKind? voice, Member? body, System.Numerics.Vector3? at, object round, ref (Sound.VoiceKind? Voice, Sound.SoundLayer? Layer) seen)
+    {
+        if (loud <= 0f)
+            return 0;
+
+        if (body?.Editor is { } editor && BodyFrame.At(editor, "j_kao", out var head))
+            at = editor.ToWorld(head);
+        var full = MouthFull(body);
+        Sound.SoundLayer? layer = voice != null
+            ? Sound.SoundRecipes.Moan(voice, beat, full)
+            : null;
+        seen = (voice, layer);
+        beat.Played(plugin.Sounds?.Moan(layer, loud, at, beat.Fits, round, beat.Mouth, full) ?? 0f);
+        return 1;
+    }
+
+    /// <summary> The voice of a body that takes part in what is for adults: the one its player picked, or one that is always its own. Null for any other body, and where silence is picked. </summary>
+    private static Sound.VoiceKind? VoiceOf(Member? body, Sound.VoiceKind? not = null)
+        => body is { NoAdult: false, KeptOut: KeptOut.No, Race: > 0 } && !Entwine.Anims.Bodies.TakesNoPart(body.Race)
+            ? Sound.Voices.Of(body.Setup.Voice, Entwine.Anims.Bodies.IsFemale(body.Race), body.Label, not)
+            : null;
+
+    /// <summary> For the checks: the last moan of whoever takes and of whoever gives; null for both where that body has no voice. </summary>
+    internal (Sound.VoiceKind? Voice, Sound.SoundLayer? Layer) TakesSeen, GivesSeen;
+
+    /// <summary> The pulses of the user's own climax land outside just now, and sound like it: a gush beside them needs no sound of its own. </summary>
+    internal bool PulsesOutside { get; private set; }
+
+    /// <summary> Nothing of a round of others is heard this frame: what is left of it fades, once. </summary>
+    private void Quiet(Sound.RoundVoice voice, float dt)
+    {
+        if (voice.At != null)
+            plugin.Sounds?.Hush(voice.Moans, 0.3f);
+        voice.Hush(dt);
     }
 
     /// <summary> True when the round itself plays the sound of this body's climax, so whatever else shows it, such as the cum, stays silent.
@@ -2565,26 +2774,40 @@ internal sealed unsafe class Deformer
             director.Rest(dt);
             friendDirector.Rest(dt);
             pulseCues.Reset();
+            if (sounding)
+                plugin.Sounds?.Hush(moans, 0.3f);
+            sounding = false;
             moans.Reset();
             soundSocket = null;
+
+            // It is in and the round is about to begin: the voices are read by then, for the gasp at going in.
+            if (own != null && link.In && plugin.Sounds is { } soon)
+            {
+                var (one, two) = link.Gives ? VoicesOf(link.Partner, own) : VoicesOf(own, link.Partner);
+                soon.Need(one);
+                soon.Need(two);
+            }
+
             return;
         }
 
+        sounding = true;
         var sounds = plugin.Sounds;
         var config = plugin.Configuration;
-        (director.WetChoice, director.Weight, director.Gags) = (config.SoundWetness, config.SoundWeight, config.GagSounds);
+        (director.WetChoice, director.Weight, director.Gags) = (config.SoundWetness, config.SoundWeight, config.GagSounds && !moans.Takes.Speaks);
         director.PlapPack = sounds?.UsesPack(Sound.SoundKind.Plap) == true;
         director.MouthPack = sounds?.UsesPack(Sound.SoundKind.Mouth) == true;
         director.CumPack = sounds?.UsesPack(Sound.SoundKind.Cum) == true;
         layersNow.Clear();
 
         Span<PulseCue> due = stackalloc PulseCue[8];
-        var count = pulseCues.Step(state.Times(now), due);
+        var times = state.Times(now);
+        var count = pulseCues.Step(times, due);
         for (var k = 0; k < count; k++)
         {
             SoundsAsked[(int)Sound.SoundKind.Cum]++;
             if (!director.Pulse(Math.Max(due[k].Pulse - 1, 0), due[k].Strength, layersNow))
-                sounds?.Play(Sound.SoundKind.Cum, due[k].Strength, soundAt);
+                sounds?.Play(Sound.SoundKind.Cum, due[k].Strength, soundAt, round: moans);
         }
 
         // The stroke one hears is the one that lands on the body, as hard and at the same moment, however far the hips go along.
@@ -2594,35 +2817,37 @@ internal sealed unsafe class Deformer
 
         // Alone, a floating friend in an opening is heard as a plug in it is: by the depth the engine has it at.
         if (state.Solo && !said.Inside && HeardFriend(own, out var friendIn, out var friendDepth, out var friendShare))
-            (said, socket) = (new StrokeSaid(friendIn, true, friendDepth, friendShare, null), friendIn);
+            (said, socket) = (new StrokeSaid(friendIn, true, friendDepth, friendShare, null) { Near = FriendNear(friendShare) }, friendIn);
+        // Standing still with nothing begun yet: what is in is not heard to go in before it begins.
+        var other = state.Partner as Member ?? link.Partner;
+        if (Waiting(own, other))
+            (said, socket, soundSocket) = (default, null, null);
+        PulsesOutside = !said.Inside;
         if (socket != null)
             soundAt = socket.WorldPos;
         else if (state.Solo && LinkEngine.SoloAt(own, state.Gives) is { } from)
             soundAt = from;
         var mouth = socket?.Setup.Template == PartTemplates.Mouth;
-        var hard = director.Step(said.Inside, mouth, said.Depth, said.Share, count > 0, dt, layersNow, said.Told);
+        var hard = director.Step(said.Inside, mouth, said.Depth, said.Share, count > 0, dt, layersNow, said.Told, said.Near);
+        var kind = mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap;
         if (hard > 0f)
-        {
-            var kind = mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap;
             SoundsAsked[(int)kind]++;
-            if (!(mouth ? director.MouthPack : director.PlapPack))
-                sounds?.Play(kind, hard, soundAt);
-        }
+        if (director.Hits > 0f && !(mouth ? director.MouthPack : director.PlapPack))
+            sounds?.Play(kind, director.Hits, soundAt, round: moans);
 
         // Lying outside it slides along the skin; alone a hand that strokes slides along the shaft.
-        var rubbed = director.Rub(link is { In: true, Outside: true } ? link.Along : state is { Solo: true, Touch: { Does: SoloHand.Strokes, Penis: true } stroke } ? stroke.Along : null, dt, layersNow);
+        var rubbed = director.Rub(link is { In: true, Outside: true } ? link.Along : state is { Solo: true, Touch: { Does: SoloHand.Strokes, Penis: true } stroke } ? stroke.Along : null, dt, layersNow, state.Solo);
+        Sound.RoundMoans.HoldForGag(layersNow, moans.Takes);
         foreach (var layer in layersNow)
         {
             LayersAsked++;
-            plugin.Sounds?.PlayLayer(layer, soundAt);
+            plugin.Sounds?.PlayLayer(layer, soundAt, round: moans);
         }
 
-        var moan = moans.Step(MathF.Max(MathF.Max(hard, rubbed), FriendSounds(state, own, sounds, count > 0, dt)), count > 0, dt);
-        if (moan > 0f)
-        {
-            SoundsAsked[(int)Sound.SoundKind.Moan]++;
-            moans.Played(plugin.Sounds?.Play(Sound.SoundKind.Moan, moan, soundAt) ?? 0f, moan);
-        }
+        var (takes, gives) = (state.Solo || !state.Gives ? own : other, state.Solo ? null : state.Gives ? own : other);
+        var mine = FriendSounds(state, own, sounds, count > 0, dt);
+        SoundsAsked[(int)Sound.SoundKind.Moan] += StepMoans(moans, state.Solo ? MathF.Max(hard, rubbed) : hard,
+            NowOf(times, count > 0, director.WentIn, takes, gives, link, state.Solo) with { Lands = state.Solo ? null : director.Lands, Busy = state.Solo && state.Touch.Moves, Fingers = state.Solo && !said.Inside && state.Touch.Does == SoloHand.Fingers }, dt, takes, gives, soundAt, mine: mine, own: own);
     }
 
     /// <summary> For the preview: where a scene character is in its made-up game. </summary>
@@ -2819,6 +3044,18 @@ internal sealed unsafe class Deformer
 
         var human = (Human*)body;
         return TakesNoPart(human->RaceSexId, human->Customize.Data[0], human->Customize.Data[2]);
+    }
+
+    /// <summary> Which folder the game takes the faces of a character from: what the skeleton of its face is called says it ("skl_c0801f0002.sklb"). Read once for each skeleton. </summary>
+    private static void SeeFaceRig(SceneMember member, GameObject* actor)
+    {
+        var skeleton = PoseEditor.FindSkeleton(actor);
+        var file = skeleton != null && skeleton->PartialSkeletonCount > 1 ? skeleton->PartialSkeletons[1].SkeletonResourceHandle : null;
+        if ((nint)file == member.FaceFile && member.FaceOf == member.Runtime.Race)
+            return;
+
+        (member.FaceFile, member.FaceOf) = ((nint)file, member.Runtime.Race);
+        member.Runtime.FaceRig = file != null ? Entwine.Anims.AnimLibrary.FaceRigOf(SurfaceWork.FilePath(((FFXIVClientStructs.FFXIV.Client.System.Resource.Handle.ResourceHandle*)file)->FileName.AsSpan())) : default;
     }
 
     /// <summary> Whose body a character is drawn with, by the game's number for it (801 for c0801); 0 for none of a person's. </summary>

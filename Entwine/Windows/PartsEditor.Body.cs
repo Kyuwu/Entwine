@@ -54,6 +54,7 @@ internal sealed partial class PartsEditor
 
     /// <summary> What a setup was before the last reset or paste, to put back with Undo for a few seconds. </summary>
     private CharacterSetup? undoSetup;
+    private string? undoVoice;
     private string undoFor = string.Empty, undoWords = string.Empty;
     private long undoUntil;
 
@@ -714,6 +715,7 @@ internal sealed partial class PartsEditor
     {
         undoSetup = Newtonsoft.Json.JsonConvert.DeserializeObject<CharacterSetup>(Newtonsoft.Json.JsonConvert.SerializeObject(setup));
         undoFor = setup.Name;
+        undoVoice = null;
         undoWords = words;
         undoUntil = Environment.TickCount64 + UndoFor;
     }
@@ -724,6 +726,11 @@ internal sealed partial class PartsEditor
             return;
 
         CopyInto(undoSetup, setup);
+
+        // The profile a pasted code brought goes with it, unless somebody has it by now.
+        if (undoVoice is { } brought && Config.Setups?.Exists(one => one.VoiceProfile == brought) != true)
+            Sound.VoiceProfiles.Delete(Config, brought);
+        undoVoice = null;
         setup.RoleGuessed = undoSetup.RoleGuessed;
         undoSetup = null;
         undoUntil = 0;
@@ -752,6 +759,7 @@ internal sealed partial class PartsEditor
         (setup.Sway, setup.SwayChest, setup.SwayButt, setup.SwayThighs, setup.SwayBelly, setup.SwayFeel) = (from.Sway, from.SwayChest, from.SwayButt, from.SwayThighs, from.SwayBelly, from.SwayFeel);
         setup.Expression = from.Expression;
         setup.ExpressionStrength = from.ExpressionStrength;
+        (setup.Voice, setup.VoiceMuch, setup.VoiceIntense, setup.VoiceByVibe, setup.VoiceProfile) = (from.Voice, from.VoiceMuch, from.VoiceIntense, from.VoiceByVibe, from.VoiceProfile);
         setup.HeldFace = from.HeldFace;
         setup.HeldFaceStrength = from.HeldFaceStrength;
         setup.AnimSpeed = from.AnimSpeed;
@@ -783,6 +791,9 @@ internal sealed partial class PartsEditor
             {
                 Remember(setup, $"Pasted: {Words.Summary(pasted, Config.AdultContent)}.");
                 CopyInto(pasted, setup);
+
+                // A code has the voice and its numbers, and no name of a profile.
+                undoVoice = Sound.VoiceProfiles.Take(Config, setup);
                 adjusting = null;
                 adjustingPlace = null;
                 message = string.Empty;

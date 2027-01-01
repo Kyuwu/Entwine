@@ -116,35 +116,48 @@ internal static partial class PairingChecks
         FileLog.Heard -= Hear;
         var watch = Stopwatch.StartNew();
         var miraTold = false;
-        bool MiraTold()
+
+        // Both screens are watched from a pick on: whether the plug glides from the one opening into the other there, its least strength, and when it is over in it.
+        var screens = new[] { (Plug: two.AriaHers, Socket: two.AriaMira), (Plug: two.MiraAria, Socket: two.MiraHers) };
+        var (glided, least, over) = (new bool[2], new[] { 1f, 1f }, new long[] { -1, -1 });
+        bool BothOver(string from, string to)
         {
             miraTold |= m.SocketNote == "Aria picked anus.";
-            return false;
+            for (var i = 0; i < screens.Length; i++)
+            {
+                if (screens[i].Plug.Member.Runtime.Plugs.FirstOrDefault() is not { } plug)
+                    continue;
+
+                least[i] = MathF.Min(least[i], plug.Weight);
+                glided[i] |= plug.SwapFrom?.Setup.Template == from && plug.Target?.Setup.Template == to;
+                if (over[i] < 0 && plug.SwapFrom == null && In(screens[i].Plug, screens[i].Socket, to))
+                    over[i] = watch.ElapsedMilliseconds;
+            }
+
+            return over[0] >= 0 && over[1] >= 0;
         }
 
-        var herScreen = two.Until(() => MiraTold() || In(two.AriaHers, two.AriaMira, PartTemplates.Anus), 4000) ? watch.ElapsedMilliseconds : -1;
-        var miraScreen = two.Until(() => MiraTold() || In(two.MiraAria, two.MiraHers, PartTemplates.Anus), 4000) ? watch.ElapsedMilliseconds : -1;
+        two.Until(() => BothOver(PartTemplates.Vagina, PartTemplates.Anus), 6000);
         two.Until(() => m.SocketUsed == "Anus" && a.SocketIn == 1, 2000);
         two.Live(600);
-        Check($"sockets, two plugins: Aria picks the anus: on her screen her plug is in it {herScreen} ms later, and on Mira's screen too, {miraScreen} ms later; Mira's menu lights it and said \"Aria picked anus.\" ({miraTold}), and the log says so",
-            herScreen is > 900 and < 2500 && miraScreen is > 900 and < 3500 && a is { SocketPicked: 1, SocketIn: 1 } && m is { SocketUsed: "Anus", SocketPicked: 1 } && miraTold
+        Check($"sockets, two plugins: Aria picks the anus: her plug glides into it ({glided[0]}) and is over {over[0]} ms later, and on Mira's screen too ({glided[1]}), {over[1]} ms later, its strength never under {least[0]:F2} and {least[1]:F2}; Mira's menu lights it and said \"Aria picked anus.\" ({miraTold}), and the log says so",
+            glided[0] && glided[1] && least[0] > 0.9f && least[1] > 0.9f && over[0] is > 0 and < 2500 && over[1] is > 0 and < 3500 && a is { SocketPicked: 1, SocketIn: 1 } && m is { SocketUsed: "Anus", SocketPicked: 1 } && miraTold
             && logged == 1 && In(two.AriaHers, two.AriaMira, PartTemplates.Anus) && In(two.MiraAria, two.MiraHers, PartTemplates.Anus));
         Picture("intimate-pair-sockets-2-anus");
 
         var ariaTold = false;
-        bool AriaTold()
-        {
-            ariaTold |= a.SocketNote == "Mira picked vagina.";
-            return false;
-        }
-
+        (glided, least, over) = (new bool[2], new[] { 1f, 1f }, new long[] { -1, -1 });
         watch.Restart();
         m.PickSocket?.Invoke(0);
-        var backHere = two.Until(() => AriaTold() || In(two.MiraAria, two.MiraHers, PartTemplates.Vagina), 4000) ? watch.ElapsedMilliseconds : -1;
-        var backThere = two.Until(() => AriaTold() || In(two.AriaHers, two.AriaMira, PartTemplates.Vagina), 4000) ? watch.ElapsedMilliseconds : -1;
+        two.Until(() =>
+        {
+            ariaTold |= a.SocketNote == "Mira picked vagina.";
+            return BothOver(PartTemplates.Anus, PartTemplates.Vagina);
+        }, 6000);
+        var (backThere, backHere) = (over[0], over[1]);
         two.Live(400);
-        Check($"sockets, two plugins: Mira, the one entered, picks the vagina: on her screen Aria's plug is back in it {backHere} ms later, on Aria's {backThere} ms later; Aria's menu said \"Mira picked vagina.\" ({ariaTold}), and both have the same pick",
-            backHere is > 0 and < 3500 && backThere is > 0 and < 3500 && ariaTold && In(two.AriaHers, two.AriaMira, PartTemplates.Vagina) && In(two.MiraAria, two.MiraHers, PartTemplates.Vagina)
+        Check($"sockets, two plugins: Mira, the one entered, picks the vagina: on her screen Aria's plug glides back into it ({glided[1]}) and is over {backHere} ms later, on Aria's ({glided[0]}) {backThere} ms later, its strength never under {least[1]:F2} and {least[0]:F2}; Aria's menu said \"Mira picked vagina.\" ({ariaTold}), and both have the same pick",
+            glided[0] && glided[1] && least[0] > 0.9f && least[1] > 0.9f && backHere is > 0 and < 3500 && backThere is > 0 and < 3500 && ariaTold && In(two.AriaHers, two.AriaMira, PartTemplates.Vagina) && In(two.MiraAria, two.MiraHers, PartTemplates.Vagina)
             && theirs.State.Socket.Pick == SocketPick.Vagina && hers.State.Socket.Pick == SocketPick.Vagina && theirs.State.Socket.Rev == hers.State.Socket.Rev);
         Picture("intimate-pair-sockets-2b-mira-picks");
 

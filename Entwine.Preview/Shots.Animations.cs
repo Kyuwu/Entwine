@@ -35,6 +35,12 @@ internal static partial class Shots
         Theme.Snap(Palette.Entwine);
         Theme.Snap(true);
 
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "card")
+        {
+            CardPictures(new ManyAnims());
+            return CardChecks(new ManyAnims()) > 0 ? 1 : 0;
+        }
+
         var anims = madeUp ? [] : PretendStage.Everyday("E:/DAWNTRAILMODS");
         if (anims.Length < 8)
             anims = MadeUpAnims.Tiles();
@@ -43,7 +49,8 @@ internal static partial class Shots
         FolderPictures(many);
         AlonePictures(many);
         ChoicePictures();
-        var failed = AnimChecks() + FolderChecks(many) + AloneChecks(many);
+        CardPictures(many);
+        var failed = AnimChecks() + FolderChecks(many) + AloneChecks(many) + CardChecks(many) + BodyChecks(many);
         AnimTimes(anims);
         FolderTimes(many);
         return failed > 0 ? 1 : 0;
@@ -71,7 +78,7 @@ internal static partial class Shots
         stage.Play(Tile(stage, play));
         Shoot("animtab-playing", Settle(main, AnimSize), AnimSize);
         stage.Swap();
-        hoverNext = Near(main, AnimSize, seen => seen.Tiles.First(t => t.Name == play).Min + new Vector2(13f));
+        hoverNext = Near(main, AnimSize, seen => seen.Swap);
         Shoot("animtab-swapped", Settle(main, AnimSize), AnimSize);
 
         stage = Stage();
@@ -208,7 +215,6 @@ internal static partial class Shots
 
     private static void TypeSearch(MainWindow window, Vector2 size, string text)
     {
-        typeof(MainWindow).GetField("animSearching", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(window, true);
         typeof(MainWindow).GetField("animSearch", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(window, text);
         Settle(window, size);
     }
@@ -221,6 +227,7 @@ internal static partial class Shots
         private readonly Vector2 size;
         private readonly Screen screen;
         public readonly MainWindow.AnimsSeen Seen = new();
+        public Dalamud.Interface.Windowing.Window Window => window;
 
         public Hand(Dalamud.Interface.Windowing.Window window, Vector2 size, float scale = 1f)
         {
@@ -266,9 +273,12 @@ internal static partial class Shots
         /// <summary> Somewhere on a tile where nothing else lies. </summary>
         public Vector2 On(string name) => (Tile(name).Min + Tile(name).Max) * 0.5f;
 
-        /// <summary> The heart at the upper right of a tile, and the swap sign at its upper left. </summary>
+        /// <summary> The heart at the upper right of a tile, and the sign of its mod's settings at its upper left. </summary>
         public Vector2 Heart(string name) => new(Tile(name).Max.X - 13f, Tile(name).Min.Y + 13f);
-        public Vector2 Swap(string name) => Tile(name).Min + new Vector2(13f);
+        public Vector2 Sign(string name) => Tile(name).Min + new Vector2(13f);
+
+        /// <summary> A row in the list under one of the two names on the card. </summary>
+        public static Vector2 RowUnder(Vector2 name, int row) => name + new Vector2(0f, 19f + 4f + 5f + 32f * row + 15f);
 
         public void Click(Vector2 at, int times = 1)
         {
@@ -281,6 +291,22 @@ internal static partial class Shots
                 screen.Release();
                 Frames(2);
             }
+        }
+
+        /// <summary> Stop or Cancel, once the card has had it for long enough to take a click. </summary>
+        public void ClickEnd()
+        {
+            Frames(28);
+            Click(Seen.End);
+        }
+
+        /// <summary> Down or up to a folder or a tile, where the window is too low for all of them. </summary>
+        public void To(Func<MainWindow.AnimsSeen, Vector2> what)
+        {
+            for (var i = 0; i < 8 && what(Seen).Y > size.Y - 10f; i++)
+                Wheel(size * 0.6f, -1f);
+            for (var i = 0; i < 8 && Seen.Search != default && what(Seen).Y < Seen.Search.Y + 50f; i++)
+                Wheel(size * 0.6f, 1f);
         }
 
         public void RightClick(Vector2 at)
@@ -304,7 +330,7 @@ internal static partial class Shots
         /// <summary> Takes the last letters out of the search again, one by one. </summary>
         public void Erase(int letters)
         {
-            Click(Seen.Close - new Vector2(40f, 0f));
+            Click(Seen.Search);
             foreach (var key in Enumerable.Repeat(ImGuiKey.Backspace, letters).Prepend(ImGuiKey.End))
             {
                 ImGui.GetIO().AddKeyEvent(key, true);
@@ -371,7 +397,7 @@ internal static partial class Shots
         Check($"the header says so (\"{MainWindow.HeaderSeen}\")", MainWindow.HeaderSeen == "Long hug with Lina Faye");
         hand.Click(hand.On("Long hug"), 2);
         Check("a click on the one that plays does nothing", Asked() == string.Empty && stage.State == AnimState.Playing);
-        hand.Click(hand.Seen.End);
+        hand.ClickEnd();
         hand.Frames(2);
         Check($"Stop stops, and the header is its own again (\"{MainWindow.HeaderSeen}\")", Asked() == "stop" && stage.State == AnimState.Nothing && MainWindow.HeaderSeen == header);
         Check("with nothing playing there is no Stop", hand.Seen.End == default);
@@ -381,10 +407,10 @@ internal static partial class Shots
         hand.Click(hand.On("Long hug"));
         Check("a click on another one plays that instead", Asked() == "play Long hug" && stage.Now?.Name == "Long hug");
         hand.Frames(30);
-        hand.Click(hand.Swap("Long hug"));
-        Check("the sign on the one that plays swaps the two, and is no click on the tile", Asked() == "swap" && stage.Mine(stage.Now!) == 1);
-        hand.Click(hand.Swap("Lap pillow"));
-        Check("on any other one there is no such sign: the click plays it", Asked() == "play Lap pillow");
+        hand.Click(hand.Seen.Swap);
+        Check("the arrows between the two names swap them", Asked() == "swap" && stage.Mine(stage.Now!) == 1);
+        hand.Click(hand.Sign("Lap pillow"));
+        Check("the corner of a tile is the tile: the click plays it", Asked() == "play Lap pillow");
 
         var places = hand.Seen.Tiles.OrderBy(t => t.Name).ToArray();
         hand.Click(hand.Heart("Couch cuddle"));
@@ -414,7 +440,7 @@ internal static partial class Shots
             ImGui.GetIO().AddInputCharacter(letter);
         hand.Frames(4);
         Check($"the search takes the keyboard at once and finds by name ({string.Join(", ", Shown())})", Shown().Order().SequenceEqual(["Hand in hand", "Lap pillow"]));
-        hand.Click(hand.Seen.End);
+        hand.ClickEnd();
         hand.Frames(2);
         Check($"...the one that played goes once it is stopped ({string.Join(", ", Shown())})", Asked() == "stop" && Shown().SequenceEqual(["Hand in hand"]));
         hand.Click(hand.On("Hand in hand"));
@@ -428,15 +454,14 @@ internal static partial class Shots
         // Who with.
         hand.Click(hand.Seen.Who);
         hand.Frames(2);
-        hand.Click(hand.Seen.Who + new Vector2(0f, 17f + 9f + 27f * 1.5f + 2f));
+        hand.Click(Hand.RowUnder(hand.Seen.Who, 1));
         Check($"the second in the menu is picked ({stage.With.Name})", Asked() == "pick Mira Sol" && stage.With == PretendStage.Mira);
         hand.Click(hand.On("Long hug"));
         hand.Frames(2);
         Check($"who has to say yes is waited for (\"{MainWindow.HeaderSeen}\")", Asked() == "play Long hug" && stage.State == AnimState.Waiting && MainWindow.HeaderSeen == "Waiting for Mira");
-        hand.Click(hand.Swap("Long hug"));
         hand.Click(hand.Heart("Long hug"));
-        Check("while waiting there is neither sign nor heart on it", Asked() == string.Empty);
-        hand.Click(hand.Seen.End);
+        Check("while waiting there is no heart on it, and nothing to swap", Asked() == string.Empty && hand.Seen.Swap == default);
+        hand.ClickEnd();
         Check("Cancel is where Stop is, and calls it off", Asked() == "stop" && stage.State == AnimState.Nothing);
 
         hand.Click(hand.On("Long hug"));
@@ -460,7 +485,7 @@ internal static partial class Shots
         hand.Wheel(hand.On("Long hug"), -20f);
         Check($"scrolled away the one that plays is not drawn, and Stop is still there ({string.Join(", ", Shown())})", !Shown().Contains("Waltz") && hand.Seen.End != default);
         stage.Asked.Clear();
-        hand.Click(hand.Seen.End);
+        hand.ClickEnd();
         Check("...and works", Asked() == "stop");
 
         // What stands where there are no tiles, and nothing that hints at any others.
@@ -481,9 +506,9 @@ internal static partial class Shots
             main.Show(tab);
             Shoot($"animtab-row-430-{tab.ToString().ToLowerInvariant()}", main, new Vector2(430, 340));
 
-            // And what the button beside the search opens.
+            // And what the cog on the card opens, at the size the window is made for.
             if (tab == MainWindow.Tab.Animations)
-                Shoot("animtab-options", main, new Vector2(430, 340), 1f, new Vector2(392f, 193f));
+                Shoot("animtab-options", main, AnimSize, 1f, Near(main, AnimSize, seen => seen.Tools));
         }
 
         Console.WriteLine($"the Animations tab: {passed} passed, {failed} failed");

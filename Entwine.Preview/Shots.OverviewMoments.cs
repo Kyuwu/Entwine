@@ -242,7 +242,7 @@ internal static partial class Shots
             Check($"with an older Entwine there is no animation to pick ({string.Join("; ", old.Open.Select(Describe))})", old.Open is [{ } kio] && Buttons(kio) == "no Animation");
             rig.Click(old.Tiles.Find(t => t.Name == "Tali Moon").At);
             var tali = MomentSeen(rig);
-            Check($"a companion says what it does, and can be sent home ({string.Join("; ", tali.Open.Select(Describe))})", tali.Open is [{ Name: "Tali Moon", Edit: true, Out: "Send home" }] && tali.Tiles.Find(t => t.Name == "Tali Moon").Words == "follows you");
+            Check($"a companion says what it does, and can be dismissed ({string.Join("; ", tali.Open.Select(Describe))})", tali.Open is [{ Name: "Tali Moon", Edit: true, Out: "Dismiss" }] && tali.Tiles.Find(t => t.Name == "Tali Moon").Words == "follows you");
 
             stage.Asked.Clear();
             rig.Click(seen.Asks[0].YesAt);
@@ -305,7 +305,7 @@ internal static partial class Shots
             using var rig = MomentRig(main, MomentSize);
             var seen = MomentSeen(rig);
             Check($"nobody near and a dance: just the user, moving, with Stop ({Describe(seen.Now)})", seen.Now is { Name: "Just you", PictureThere: true } && seen.Now.Line == solo.Name && Buttons(seen.Now) == "Stop");
-            Check($"the companions at home can be called from here ({string.Join("; ", seen.Tiles.Select(Describe))})", seen.Tiles.Count == 2 && seen.Tiles.All(t => t is { Home: true, Words: "at home, click to call" }));
+            Check($"the companions at home can be summoned from here ({string.Join("; ", seen.Tiles.Select(Describe))})", seen.Tiles.Count == 2 && seen.Tiles.All(t => t is { Home: true, Words: "click to summon" }));
             rig.Click(seen.Tiles[0].At);
             Check("a click calls it and opens nothing", MomentSeen(rig).Open.Count == 0);
 

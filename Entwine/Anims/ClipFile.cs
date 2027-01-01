@@ -45,6 +45,9 @@ internal sealed class Clip
     /// <summary> The faces its timeline asks for, for whoever read those (<see cref="ClipFaces"/>). </summary>
     public IReadOnlyList<FaceCue> Faces = [];
 
+    /// <summary> And all of them by their own names, those of mods and the lips too; null for none. </summary>
+    public FaceAsk? Asks;
+
     /// <summary> And the sounds (<see cref="ClipSounds"/>). </summary>
     public IReadOnlyList<SoundCue> Sounds = [];
 

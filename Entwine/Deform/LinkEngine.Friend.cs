@@ -381,8 +381,7 @@ internal sealed partial class LinkEngine
             return;
         }
 
-        var full = MathF.Max(socket.Setup.FullDepth, 0.05f) * solver.Length;
-        var depthFraction = full > 1e-6f ? Math.Clamp(solver.Depth / full, 0f, 1f) : 0f;
+        var depthFraction = ShareOfFull(socket, solver);
         plug.InsideMemory = solver.Depth > 0f ? 1f : MathF.Max(0f, plug.InsideMemory - dt / 0.6f);
         Status(plug, socket, depthFraction);
 
@@ -395,20 +394,7 @@ internal sealed partial class LinkEngine
         var hold = HoldInTube(plug, plug.Weight);
         for (var i = 0; i < n; i++)
         {
-            var straight = plug.Rest[i];
-            var after = Xform.Blend(straight, solver.Bones[i], plug.Weight);
-            if (hold > 0f)
-            {
-                var from = Blended(plug, i, plug.Weight);
-                var on = Blended(plug, i + 1, plug.Weight);
-                var here = solver.Held(i, from, hold);
-                var was = on - from;
-                var now = solver.Held(i + 1, on, hold) - here;
-                if (was.LengthSquared() > 1e-12f && now.LengthSquared() > 1e-12f)
-                    after.Rot = Quaternion.Normalize(DeformMath.FromTo(Vector3.Normalize(was), Vector3.Normalize(now)) * after.Rot);
-                after.Pos = here;
-            }
-
+            var after = InSocket(plug, solver, i, plug.Weight, hold);
             friend.Bent[i] = editor.ToWorld(after.Pos);
             friend.Turned[i] = Quaternion.Normalize(editor.RootRotation * after.Rot * Quaternion.Conjugate(turn));
             friend.Thinned[i] = solver.Thin < 1f ? 1f + (solver.Thinned[i] - 1f) * MathF.Min(plug.Weight, 1f) : 1f;

@@ -170,6 +170,13 @@ public class Configuration : IPluginConfiguration
     /// <summary> What the user comes from when their body has both: 0 the penis (cum), 1 the pussy (squirt). A body with one of the two comes from that one. </summary>
     public int CumFrom { get; set; } = 0;
 
+    /// <summary> Whether anything comes out of the user's own penis, and out of their own pussy: at a climax and with the Cum button. </summary>
+    public bool CumShoots { get; set; } = true;
+    public bool CumSquirts { get; set; } = true;
+
+    /// <summary> What they come from as it stands, as <see cref="CumFrom"/>: the one picked, or the other while only that one is switched on. </summary>
+    internal int ComesFrom => CumShoots == CumSquirts ? CumFrom : CumShoots ? 0 : 1;
+
     /// <summary> The user's own squirt: its colour, how much, how far it sprays, how see-through (0 to 1 each), and how long it stays (a place in Cum.CumLook.StaysFor). </summary>
     public System.Numerics.Vector3 SquirtColour { get; set; } = Cum.CumLook.SquirtColour;
     public float SquirtAmount { get; set; } = Cum.CumLook.UsualAmount;
@@ -223,8 +230,11 @@ public class Configuration : IPluginConfiguration
     /// <summary> The same for the sounds with each pulse of a climax. </summary>
     public SoundChoice CumSounds { get; set; } = new();
 
-    /// <summary> Moans now and then while it goes on: only the user's own files, Entwine has none of its own. </summary>
+    /// <summary> Moans while it goes on: a voice, so off until switched on. </summary>
     public SoundChoice MoanSounds { get; set; } = new() { Source = SoundSource.Off };
+
+    /// <summary> The voice profiles the user made, and the ready-made ones they changed (Sound.VoiceProfiles). </summary>
+    public List<Sound.VoiceProfile>? VoiceProfiles { get; set; }
 
     /// <summary> What one kind of intimate mode's sounds plays. </summary>
     internal SoundChoice SoundsOf(Sound.SoundKind kind) => kind switch
@@ -342,8 +352,20 @@ public class Configuration : IPluginConfiguration
     /// outside whenever Outside is picked (Anims.OutHold). </summary>
     public bool AnimPauses { get; set; } = true;
 
+    /// <summary> The pictures of the animations show the user, and whoever they are with, as they look; off: as figures of bones (Portraits.BodyPictures). On this computer only. </summary>
+    public bool RealBodies { get; set; } = true;
+
+    /// <summary> And the picture of the two on the Pairs page. </summary>
+    public bool RealBodiesPairs { get; set; } = true;
+
     /// <summary> The good shot swings slowly to and fro round whoever it shows (Deform.ShotLook). </summary>
     public bool ShotDrifts { get; set; } = false;
+
+    /// <summary> The good shot goes without the game's windows (Interop.ShotScreen). </summary>
+    public bool ShotHidesWindows { get; set; } = true;
+
+    /// <summary> But with the chat. </summary>
+    public bool ShotKeepsChat { get; set; } = true;
 
     /// <summary> The Animations tab: the animations with a heart, by their ids. </summary>
     public List<string>? AnimHearts { get; set; }
@@ -387,6 +409,10 @@ public class Configuration : IPluginConfiguration
             more.Add(first.Another());
         return more[which - 1];
     }
+
+    /// <summary> The dialogues the user made, in their order; and how large their box is on the screen, against the game's own. </summary>
+    public List<Dialogs.Dialogue>? Dialogues { get; set; }
+    public float DialogSize { get; set; } = 1f;
 
     /// <summary> Before 1.1: the key that opened the companions' emote wheel, one of <see cref="Companions.CompanionWheel.KeyNames"/> by its place. </summary>
     public int WheelKey { get; set; } = 0;
@@ -593,9 +619,7 @@ public class Configuration : IPluginConfiguration
         foreach (var kind in Enum.GetValues<Sound.SoundKind>())
         {
             var sounds = SoundsOf(kind);
-            sounds.Source = Enum.IsDefined(sounds.Source) ? sounds.Source : SoundSource.Own;
-            if (kind == Sound.SoundKind.Moan && sounds.Source == SoundSource.Own)
-                sounds.Source = SoundSource.Off;
+            sounds.Source = Enum.IsDefined(sounds.Source) ? sounds.Source : Defaults.SoundsOf(kind).Source;
             sounds.Files ??= new();
             sounds.Files.RemoveAll(string.IsNullOrWhiteSpace);
             if (sounds.Files.Count > Sound.SoundFiles.MostFiles)
@@ -610,6 +634,8 @@ public class Configuration : IPluginConfiguration
         if (!Toys.ToyLink.TryParse(ToyAddress, out _))
             ToyAddress = Toys.ToyLink.DefaultAddress;
         Companions = Entwine.Companions.CompanionConfig.SanitizeAll(Companions);
+        Dialogues = Dialogs.Dialogue.SanitizeAll(Dialogues);
+        DialogSize = float.IsFinite(DialogSize) ? Math.Clamp(DialogSize, 0.6f, 1.6f) : 1f;
         AnimHearts?.RemoveAll(string.IsNullOrWhiteSpace);
         AnimLately?.RemoveAll(string.IsNullOrWhiteSpace);
         Anims.AnimSetApart.Tidy(AnimApart);
@@ -665,6 +691,7 @@ public class Configuration : IPluginConfiguration
         Setups.RemoveAll(s => s == null);
         foreach (var setup in Setups)
             setup.Sanitize();
+        Sound.VoiceProfiles.Tend(this);
 
         // Roles came in: each setup gets the role its parts add up to, so nothing changes, and the player's own is asked about once on Body.
         // After the setups are tidied, so parts saved without their ready-made name are known by it.
@@ -701,6 +728,7 @@ public class Configuration : IPluginConfiguration
     {
         var fresh = CharacterSetup.CreateOpen(name);
         fresh.Sanitize();
+        Sound.VoiceProfiles.Pick(this, fresh, Sound.Voices.ByItself);
         return fresh;
     }
 

@@ -65,6 +65,16 @@ internal sealed partial class EnterState
     public Vector3 BulgeAt, BulgeAtVelocity;
     public bool BulgeSet;
 
+    /// <summary> How many loads the body holds, on the one opening that says so for its belly (LinkEngine.SayHolds); said anew each frame, 0 for none. </summary>
+    public float Holds;
+
+    /// <summary> How many loads this very opening holds with no plug keeping them in: it stays a little open for them. Said anew each frame as well. </summary>
+    public float Filled;
+
+    /// <summary> How big the bulge is that stays for what it holds, with nothing in as well: eased, in full bulges. And the log said so. </summary>
+    public float Stays, StaysVelocity;
+    public bool StaysNoted;
+
     /// <summary> How much of the plug was in last frame: a deep entry is told by crossing a share. </summary>
     public float WasShare;
 
@@ -92,7 +102,7 @@ internal sealed partial class EnterState
     public float CheckedAt = -100f, HeldSaidAt = -100f, HeldSaidAsked, HeldSaidHeld;
 
     /// <summary> True while anything here still shows. </summary>
-    public bool Active => Open > 0f || Bulge > 0f || Mouth > 0f || Hollow > 0f;
+    public bool Active => Open > 0f || Bulge > 0f || Stays > 0f || Mouth > 0f || Hollow > 0f;
 }
 
 /// <summary> How much one body reacts by itself to what is in it, carried from frame to frame. </summary>
@@ -263,6 +273,16 @@ internal sealed partial class LinkEngine
     /// <summary> How long a socket takes to open, and to close again after, in seconds. </summary>
     public const float OpenTime = 0.18f, CloseTime = 1.2f;
 
+    /// <summary> How far a vagina or anus stays open while it is full of loads, as a share of its full opening. </summary>
+    public const float OpenWhileFull = 0.18f;
+
+    /// <summary> How far the edge of an opening is from its middle now, opened as it is this frame, in the world (m). </summary>
+    public static float OpenHalfOf(SocketState socket) => socket.EdgeHalfWorld + socket.Enter.SpreadWorld;
+
+    /// <summary> How far an opening stays open for the loads it holds: most of that at one load, all of it from two. None with "Stays while full" at 0. </summary>
+    public static float StaysOpenFor(SocketSetup setup, float loads)
+        => setup is { BulgeStays: > 0f, Template: PartTemplates.Vagina or PartTemplates.Anus } && loads > 0f && float.IsFinite(loads) ? OpenWhileFull * MathF.Tanh(loads) : 0f;
+
     /// <summary> How far the edge of an opening moves out on either side at full opening. </summary>
     public const float LabiaSkin = 0.014f, AnusSkin = 0.010f;
 
@@ -363,32 +383,41 @@ internal sealed partial class LinkEngine
             WantReactions(member, on);
     }
 
-    /// <summary> A plug tells the socket it is linked with how far it is in, if it counts for more there than any other so far. </summary>
+    /// <summary> A plug tells the socket it is linked with how far it is in, if it counts for more there than any other so far. Gliding over to another socket, it tells each of the two
+    /// as much of it as the glide shows there. </summary>
     private static void Offer(PlugState plug)
     {
         var owner = plug.Owner;
         if (plug.Target is not { } socket || !plug.Solved || plug.Weight <= 0f || owner.NoAdult || !owner.Ready || owner.Editor is not { } plugEditor)
             return;
 
+        var shown = Glided(plug);
+        OfferTo(plug, socket, plug.Solver, plug.SwapFrom != null ? plug.ToFull : plug.DepthFraction, plug.Weight * shown, plugEditor);
+        if (plug.SwapFrom is { } leaving && shown < 1f)
+            OfferTo(plug, leaving, plug.SwapSolver, plug.FromFull, plug.Weight * (1f - shown), plugEditor);
+    }
+
+    /// <summary> The same for one socket, by one solve, at a strength. </summary>
+    private static void OfferTo(PlugState plug, SocketState socket, PlugSolver solver, float full, float strength, PoseEditor plugEditor)
+    {
         var body = socket.Owner;
-        if (body.NoAdult || !body.Ready || body.Editor is not { } editor || !socket.Found)
+        if (strength <= 0f || body.NoAdult || !body.Ready || body.Editor is not { } editor || !socket.Found)
             return;
 
-        var solver = plug.Solver;
         var metres = plugEditor.WorldPerModel;
         var depth = solver.Depth * metres;
         var gap = MathF.Max(solver.PathLength - solver.Length * solver.Stretch, 0f) * metres;
 
         var e = socket.Enter;
-        if (e.Plug != null && (depth * plug.Weight < e.Depth * e.Strength || (depth <= 0f && e.Depth <= 0f && gap >= e.Gap)))
+        if (e.Plug != null && (depth * strength < e.Depth * e.Strength || (depth <= 0f && e.Depth <= 0f && gap >= e.Gap)))
             return;
 
         e.Plug = plug;
-        e.Strength = Math.Clamp(plug.Weight, 0f, 1f);
+        e.Strength = Math.Clamp(strength, 0f, 1f);
         e.Depth = depth;
         e.Length = solver.Length * metres;
         e.Share = solver.Length > 1e-6f ? Math.Clamp(solver.Depth / solver.Length, 0f, 1f) : 0f;
-        e.Full = Math.Clamp(plug.DepthFraction, 0f, 1f);
+        e.Full = Math.Clamp(full, 0f, 1f);
         e.Gap = depth > 0f ? 0f : gap;
         e.Outside = solver.PathLength * metres;
         if (depth > 0f)
@@ -441,7 +470,7 @@ internal sealed partial class LinkEngine
         e.LastDepth = e.Plug != null ? shown : -1f;
 
         e.Fingers = FingersIn(socket, ready);
-        var want = 0f;
+        var (want, tight) = (0f, 0f);
         if (e.Fingers)
         {
             var full = OpenAtEntrance + (1f - OpenAtEntrance) * e.FingerFull;
@@ -462,13 +491,27 @@ internal sealed partial class LinkEngine
             if (e.Light)
                 want *= 0.5f;
             want *= e.Strength;
+
+            // Glided into just now, it is tight at first: it opens less and slower until the plug has broken in.
+            tight = Tightness(e.Plug, socket);
+            want *= 1f - BreakOpens * tight;
         }
 
-        e.Open = DeformMath.Ease(e.Open, want, ref e.OpenVelocity, dt, want > e.Open ? OpenTime : CloseTime);
+        // Full of loads it stays a little open with nothing in, until they have run out. Not while a body that takes no part is near.
+        if (ready && socket.Owner.KeptOut == KeptOut.No && StaysOpenFor(socket.Setup, e.Filled) is > 0f and var forLoads)
+        {
+            want = MathF.Max(want, forLoads);
+
+            // One that fits what is in it, where nothing was seen to go in: as wide as for a plug of usual thickness.
+            if (socket.Setup.OpenToFit && e.FitHalf <= 0f && e.Plug == null && !e.Fingers)
+                e.FitHalf = ShaftRadiusUsual;
+        }
+
+        e.Open = DeformMath.Ease(e.Open, want, ref e.OpenVelocity, dt, want > e.Open ? OpenTime * (1f + BreakSlower * tight) : CloseTime);
 
         if (!e.Fingers && ready && e.Plug is { } passing && socket.Setup.OpenToFit && socket.Owner.Editor is { } own)
         {
-            var half = RadiusAtEntrance(passing, e.Outside, e.Girth) / MathF.Max(own.WorldPerModel, 1e-4f);
+            var half = RadiusAtEntrance(passing, e.Outside, e.Girth) * (1f - BreakSqueeze * tight) / MathF.Max(own.WorldPerModel, 1e-4f);
             if (float.IsFinite(half))
                 e.FitHalf = e.FitHalf <= 0f ? half : e.FitHalf + (half - e.FitHalf) * (1f - MathF.Exp(-dt / FitTime));
         }
@@ -488,8 +531,14 @@ internal sealed partial class LinkEngine
         }
 
         SettleBulge(socket, ready, dt);
+        if (e.Stays > 0f != e.StaysNoted)
+        {
+            e.StaysNoted = e.Stays > 0f;
+            if (e.StaysNoted)
+                Note?.Invoke($"{socket.Owner.Label} \"{socket.Setup.Name}\" holds {e.Holds:F1} loads: {StaysFor(socket.Setup, e.Holds) * 100f:F0} % of a bulge stays on the belly, less as it runs out");
+        }
 
-        e.FlatFor = e.Bulge > 0f ? 0f : e.FlatFor + dt;
+        e.FlatFor = e.Bulge > 0f || e.Stays > 0f ? 0f : e.FlatFor + dt;
         if (e.FlatFor < FlatFor)
             return;
 

@@ -83,6 +83,9 @@ internal static class Program
         if (args.Length > 0 && args[0] == "animplay")
             return RunAnimPlay(Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"), args.Contains("mods"), args.Contains("alone"));
 
+        if (args.Length > 2 && args[0] == "animtrace")
+            return RunAnimTrace(Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"), args[1], args[2].Split(';'));
+
         if (args.Length > 0 && args[0] == "animpair")
             return RunAnimPair(Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
 
@@ -455,6 +458,9 @@ internal static class Program
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunAnimPlay(string fonts, bool mods, bool alone) => Shots.RunAnimPlay(fonts, mods, alone);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunAnimTrace(string fonts, string target, string[] names) => Shots.RunAnimTrace(fonts, target, names);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunAnimPair(string fonts) => Shots.RunAnimPairs(fonts);

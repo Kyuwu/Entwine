@@ -49,7 +49,7 @@ Entwine.WebPreview/publish.ps1   # each time: builds it and puts it in site/live
 
 ## Keeping it true
 
-The page was last checked against the plugin at 1.10.0.0. When a feature changes, change its text here too.
+The page was last checked against the plugin at 1.12.0.0. When a feature changes, change its text here too.
 
 - No inline styles or scripts: the `Caddyfile` forbids them. Every style goes in `site.css`, every script in `site.js`.
 - The page is openly 18+. It leads with the two main features, holding hands and parts that go in, in that

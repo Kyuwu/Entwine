@@ -19,15 +19,26 @@ internal static class SoundFiles
     /// <summary> The kinds of file taken, for the file picker. </summary>
     public const string Filter = "Sounds{.wav,.ogg,.mp3,.scd}";
 
-    /// <summary> The sounds in the file at a path; one too large is not read at all. </summary>
-    public static List<SoundClip> ReadFile(string path, List<string> said, Func<byte[], SoundClip?>? mp3 = null)
+    /// <summary> The sounds in the file at a path; one too large is not read at all. "seconds" and "bytes": how much of it, for recordings that are cut up. </summary>
+    public static List<SoundClip> ReadFile(string path, List<string> said, Func<byte[], SoundClip?>? mp3 = null, float seconds = MostSeconds, long bytes = MostBytes)
     {
         try
         {
-            if (new System.IO.FileInfo(path).Length <= MostBytes)
-                return Read(System.IO.File.ReadAllBytes(path), said, mp3);
+            if (new System.IO.FileInfo(path).Length <= bytes)
+                return Read(System.IO.File.ReadAllBytes(path), said, mp3, seconds, bytes);
 
-            said.Add($"the file is larger than {MostBytes / (1024 * 1024)} MB");
+            // Of a WAV the beginning is enough: the rest would be cut off anyway.
+            using var file = System.IO.File.OpenRead(path);
+            var start = new byte[12];
+            if (file.ReadAtLeast(start, start.Length, throwOnEndOfStream: false) == start.Length && Is(start, 0, "RIFF") && Is(start, 8, "WAVE"))
+            {
+                var data = new byte[bytes];
+                file.Position = 0;
+                file.ReadAtLeast(data, data.Length, throwOnEndOfStream: false);
+                return Read(data, said, mp3, seconds, bytes);
+            }
+
+            said.Add($"the file is larger than {bytes / (1024 * 1024)} MB");
         }
         catch (Exception e)
         {
@@ -39,7 +50,7 @@ internal static class SoundFiles
     }
 
     /// <summary> The sounds in one file, by what its first bytes say it is (not by its name). </summary>
-    public static List<SoundClip> Read(byte[]? data, List<string> said, Func<byte[], SoundClip?>? mp3 = null)
+    public static List<SoundClip> Read(byte[]? data, List<string> said, Func<byte[], SoundClip?>? mp3 = null, float seconds = MostSeconds, long bytes = MostBytes)
     {
         var clips = new List<SoundClip>();
         try
@@ -50,17 +61,17 @@ internal static class SoundFiles
                 return clips;
             }
 
-            if (data.Length > MostBytes)
+            if (data.Length > bytes)
             {
-                said.Add($"the file is larger than {MostBytes / (1024 * 1024)} MB");
+                said.Add($"the file is larger than {bytes / (1024 * 1024)} MB");
                 return clips;
             }
 
             SoundClip? one = null;
             if (Is(data, 0, "RIFF") && Is(data, 8, "WAVE"))
-                one = Wav(data, said);
+                one = Wav(data, said, seconds);
             else if (Is(data, 0, "OggS"))
-                one = ScdReader.OggVorbis(data, MostSeconds) ?? Nothing(said, "the Ogg file holds no sound Entwine can play (only Ogg Vorbis is read)");
+                one = ScdReader.OggVorbis(data, seconds) ?? Nothing(said, "the Ogg file holds no sound Entwine can play (only Ogg Vorbis is read)");
             else if (Is(data, 0, "SEDBSSCF"))
                 clips.AddRange(ScdReader.Read(data, said));
             else if (IsMp3(data))
@@ -81,7 +92,7 @@ internal static class SoundFiles
         for (var i = clips.Count - 1; i >= 0; i--)
         {
             var clip = clips[i];
-            var most = (long)(clip.Rate * MostSeconds) * clip.Channels;
+            var most = (long)(clip.Rate * seconds) * clip.Channels;
             if (clip.Channels <= 0 || clip.Rate <= 0 || clip.Samples.Length < clip.Channels)
             {
                 clips.RemoveAt(i);
@@ -91,7 +102,7 @@ internal static class SoundFiles
             if (clip.Samples.Length > most)
             {
                 clips[i] = clip with { Samples = clip.Samples.AsSpan(0, (int)most).ToArray() };
-                said.Add($"longer than {MostSeconds:F0} s: cut to that");
+                said.Add($"longer than {seconds:F0} s: cut to that");
             }
         }
 
@@ -122,7 +133,7 @@ internal static class SoundFiles
     }
 
     /// <summary> A WAV file: whole-number samples of 8, 16, 24 or 32 bits, or 32-bit floating point, any channels. </summary>
-    private static SoundClip? Wav(byte[] data, List<string> said)
+    private static SoundClip? Wav(byte[] data, List<string> said, float seconds)
     {
         var (format, channels, rate, bits) = (0, 0, 0, 0);
         var (start, length) = (-1, 0);
@@ -166,7 +177,7 @@ internal static class SoundFiles
         var bytesEach = bits / 8;
         var count = length / bytesEach;
         count -= count % channels;
-        var most = (long)(rate * MostSeconds) * channels;
+        var most = (long)(rate * seconds) * channels;
         count = (int)Math.Min(count, most);
         var samples = new float[count];
         for (var k = 0; k < count; k++)

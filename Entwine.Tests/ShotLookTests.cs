@@ -24,6 +24,7 @@ internal static class ShotLookTests
     {
         Shot(t);
         Until(t);
+        Windows(t);
         Anew(t);
         Whole(t);
         Drifts(t);
@@ -31,6 +32,42 @@ internal static class ShotLookTests
         Held(t);
         Sticks(t);
         Costs(t);
+    }
+
+    /// <summary> Which of the game's windows are hidden: in each frame all that are loaded are asked for, those that show marked with a plus. </summary>
+    private static void Windows(T t)
+    {
+        var windows = new ShotWindows();
+        string Hidden(bool first, bool chat, params string[] all)
+        {
+            windows.Next(first);
+            return string.Join(' ', all.Where(a => windows.Hides((ushort)(a.TrimStart('+').GetHashCode(StringComparison.Ordinal) & 0xFFFF | 1), System.Text.Encoding.UTF8.GetBytes(a.TrimStart('+')), a[0] == '+', chat)).Select(a => a.TrimStart('+')));
+        }
+
+        string[] screen = ["+_ActionBar", "+_NaviMap", "+_PartyList", "_CastBar", "+JobHudSMN0", "+NamePlate"];
+        const string Screen = "_ActionBar _NaviMap _PartyList _CastBar JobHudSMN0 NamePlate";
+        string[] chats = ["+ChatLog", "+ChatLogPanel_0"];
+        void Is(string what, string got, string wants) => t.Check($"shot, windows: {what} ({got})", got == wants);
+
+        Is("what is always on the screen and what is open go, the chat stays", Hidden(true, true, [.. screen, .. chats, "+Inventory", "Character"]), Screen + " Inventory");
+        Is("and they stay away", Hidden(false, true, [.. screen, .. chats, "+Inventory", "Character"]), Screen + " Inventory");
+        Is("one that is opened during it shows", Hidden(false, true, [.. screen, .. chats, "+Inventory", "+Character"]), Screen + " Inventory");
+        Is("the chat goes too where that is set", Hidden(false, false, [.. screen, .. chats, "+Inventory", "+Character"]), Screen + " ChatLog ChatLogPanel_0 Inventory");
+        Is("one that was open is closed", Hidden(false, true, [.. screen, "Inventory", "+Character"]), Screen);
+        Is("and opened again, so it shows", Hidden(false, true, [.. screen, "+Inventory", "+Character"]), Screen);
+        Is("in the next shot both are hidden", Hidden(true, true, [.. screen, "+Inventory", "+Character"]), Screen + " Inventory Character");
+        Is("one the game throws away is forgotten", Hidden(false, true, "+Inventory") + "/" + Hidden(false, true, "+Inventory", "+Character"), "Inventory/Inventory");
+        Is("questions, a loading screen and the menu of a gamepad always show", Hidden(true, false, "+SelectYesno", "+SelectString", "+ContentsFinderConfirm", "+Trade", "+Talk", "+_MainCross", "+FadeMiddle", "+NowLoading"), "");
+        var cost = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++)
+        {
+            windows.Next(i == 0);
+            for (ushort id = 1; id < 60; id++)
+                windows.Hides(id, "Inventory"u8, true, true);
+        }
+
+        cost = GC.GetAllocatedBytesForCurrentThread() - cost;
+        t.Check($"shot, windows: a thousand frames of sixty windows leave little behind ({cost} bytes)", cost < 20_000);
     }
 
     /// <summary> One who stands at a place, the arms down, facing this way. </summary>

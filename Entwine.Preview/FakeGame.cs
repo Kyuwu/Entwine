@@ -207,6 +207,7 @@ internal sealed unsafe class FakeGame
         Orbiters = new Entwine.Companions.OrbiterGroup(Plugin, new Entwine.Cum.StandInTurns());
         Part(nameof(Plugin.Orbiters), Orbiters);
         Part(nameof(Plugin.Clothes), new Entwine.Clothes.ClothesService(Plugin, Wardrobe, FakeWardrobe.Book()) { Clock = () => ClothesClock ?? Environment.TickCount64 });
+        Part(nameof(Plugin.Dialogs), new Entwine.Dialogs.DialogService(Plugin));
         Part(nameof(Plugin.Cum), new Entwine.Cum.CumService(Plugin, standIns, _ => 0f, () => new Vector3(float.NaN)));
 
         Pairing = new PairService(Config, Deformer, "preview")
@@ -256,6 +257,12 @@ internal sealed unsafe class FakeGame
 
     /// <summary> Who finds and plays animations for the Animations tab; nobody unless a scene gives one. </summary>
     public Entwine.Anims.IAnimStage? Animations { set => Part(nameof(Plugin.Animations), value!); }
+
+    /// <summary> Who shows people as themselves; nobody unless a scene gives one. </summary>
+    public Entwine.Portraits.BodyPictures Portraits { set => Part(nameof(Plugin.Portraits), value); }
+
+    /// <summary> The made-up round of the Sounds page; none unless a check listens to it. </summary>
+    public Entwine.Sound.ARound Hearing { set => Part(nameof(Plugin.Hearing), value); }
 
     private IPlayerCharacter LocalPlayer() => Stand.Make<IPlayerCharacter>((method, _) => method.Name switch
     {
@@ -596,11 +603,13 @@ internal sealed unsafe class FakeGame
     }
 }
 
-/// <summary> The names and the target circle, without the game: it only says whether they are hidden. </summary>
+/// <summary> The names, the target circle and the game's windows, without the game: it only says whether they are hidden. </summary>
 internal sealed class PretendClear : Entwine.Intimate.IShotClear
 {
     public bool Hidden { get; private set; }
-    public void Keep(bool clear) => Hidden = clear;
+    public bool Windows { get; private set; }
+    public bool Chat { get; private set; }
+    public void Keep(bool clear, bool windows = false, bool chat = true) => (Hidden, Windows, Chat) = (clear, clear && windows, clear && windows && !chat);
 }
 
 /// <summary> What draws the good shot, without the game: it only says whether it is on. </summary>

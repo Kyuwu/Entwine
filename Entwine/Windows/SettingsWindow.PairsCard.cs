@@ -187,8 +187,16 @@ internal sealed partial class SettingsWindow
 
     private static void Gap(float high) => ImGui.Dummy(new Vector2(0f, MathF.Round(high * S)));
 
+    /// <summary> The user and somebody by their whole name, as they look now or were last seen; null for bones, as while it is switched off. </summary>
+    private PairSitters? Sitters(string who)
+    {
+        if (!Config.RealBodiesPairs || plugin.Portraits is not { Works: true } pictures || plugin.Animations is not { } stage || plugin.Deformer.LocalName is not { Length: > 0 } me || stage.BodyFor(me) is not { } mine)
+            return null;
+        return new PairSitters(pictures, me, mine, who, stage.BodyFor(who));
+    }
+
     /// <summary> The picture of the two over the whole width of the card, round at its top as the card is. </summary>
-    private void CardPicture(in PairScene scene, string key, string name, float high, float under = 9f)
+    private void CardPicture(in PairScene scene, string key, string name, float high, float under = 9f, string who = "")
     {
         var (corner, scroll) = (ImGui.GetWindowPos(), ImGui.GetScrollY());
         var (min, size) = (corner + new Vector2(1f, 1f - scroll), new Vector2(ImGui.GetWindowSize().X - 2f, MathF.Round(high * S)));
@@ -197,7 +205,7 @@ internal sealed partial class SettingsWindow
         {
             var list = ImGui.GetWindowDrawList();
             list.PushClipRect(corner + Vector2.One, corner + ImGui.GetWindowSize() - Vector2.One, false);
-            picture.Draw(list, min, size, scene, key, name, top: true);
+            picture.Draw(list, min, size, scene, key, name, top: true, real: Sitters(who));
             list.PopClipRect();
         }
 
@@ -295,7 +303,7 @@ internal sealed partial class SettingsWindow
         switch (shows.Moment)
         {
             case MomentKind.Failed when pairing.Session is { } session:
-                CardPicture(PairScene.Of(PairStand.Apart), "failed", FirstOf(pairsSays, session.TheirName), OtherHigh(narrow));
+                CardPicture(PairScene.Of(PairStand.Apart), "failed", FirstOf(pairsSays, session.TheirName), OtherHigh(narrow), who: session.TheirName);
                 CardTitle(pairsSays.Get(20, session.TheirName, string.Empty, static (a, _) => $"Pairing with {ToolsView.FirstName(a)} did not work"), ink: Theme.Warn);
                 CardWords(Plain(session.Problem, session.TheirName));
                 ImGui.PushStyleVar(ImGuiStyleVar.Alpha, fades);
@@ -313,7 +321,7 @@ internal sealed partial class SettingsWindow
                 break;
 
             case MomentKind.Gone when sentOff is { } gone:
-                CardPicture(PairScene.Of(PairStand.Apart), "gone", FirstOf(pairsSays, gone.Name), OtherHigh(narrow));
+                CardPicture(PairScene.Of(PairStand.Apart), "gone", FirstOf(pairsSays, gone.Name), OtherHigh(narrow), who: gone.Name);
                 CardTitle(gone.Link != null ? pairsSays.Get(21, gone.Name, string.Empty, static (a, _) => $"{ToolsView.FirstName(a)} is removed") : pairsSays.Get(22, gone.Name, string.Empty, static (a, _) => $"{ToolsView.FirstName(a)} is kept away"));
                 CardWords(gone.Link != null ? "And kept away, so they don't come back by themselves." : "You find them under Kept away, behind the cog.");
                 ImGui.PushStyleVar(ImGuiStyleVar.Alpha, fades);
@@ -323,7 +331,7 @@ internal sealed partial class SettingsWindow
                 break;
 
             case MomentKind.Paired when names.GetValueOrDefault(identity) is { } row:
-                CardPicture(PairScene.Of(PairStand.Paired), "paired", FirstOf(pairsSays, row.Name), OtherHigh(narrow));
+                CardPicture(PairScene.Of(PairStand.Paired), "paired", FirstOf(pairsSays, row.Name), OtherHigh(narrow), who: row.Name);
                 CardTitle(pairsSays.Get(23, row.Name, string.Empty, static (a, _) => $"You and {ToolsView.FirstName(a)} are paired"));
                 CardWords("Pick what they may do, or leave it as it is.");
                 ImGui.PushStyleVar(ImGuiStyleVar.Alpha, fades);
@@ -333,7 +341,7 @@ internal sealed partial class SettingsWindow
                 break;
 
             case MomentKind.Back when letBack is { } back:
-                CardPicture(PairScene.Of(PairStand.Met), back.Identity, FirstOf(pairsSays, back.Name), OtherHigh(narrow));
+                CardPicture(PairScene.Of(PairStand.Met), back.Identity, FirstOf(pairsSays, back.Name), OtherHigh(narrow), who: back.Name);
                 CardTitle(back.Name, back.World);
                 CardWords(BackWords);
                 break;
@@ -372,7 +380,7 @@ internal sealed partial class SettingsWindow
     {
         // With half of the synced people the user goes first: then it is they who are asked whether to ask.
         var first = request.Auto && AutoPairs.Asks(pairing.Identity, request.Identity);
-        CardPicture(PairScene.Of(first ? PairStand.Met : PairStand.Asks), request.Identity, FirstOf(pairsSays, request.Name), OtherHigh(narrow));
+        CardPicture(PairScene.Of(first ? PairStand.Met : PairStand.Asks), request.Identity, FirstOf(pairsSays, request.Name), OtherHigh(narrow), who: request.Name);
         CardTitle(request.Name, request.WorldName);
         CardWords(first ? "Your sync plugin syncs you two, and they have Entwine too. Ask them to pair?"
             : request.Auto ? "Wants to pair with you. Your sync plugin syncs you two. Once paired, each of you picks what the other may do."
@@ -412,7 +420,7 @@ internal sealed partial class SettingsWindow
     {
         var name = session.TheirName;
         var asks = Asking(session);
-        CardPicture(PairScene.Of(asks ? PairStand.YouAsk : PairStand.Paired), "runs", FirstOf(pairsSays, name), OtherHigh(narrow));
+        CardPicture(PairScene.Of(asks ? PairStand.YouAsk : PairStand.Paired), "runs", FirstOf(pairsSays, name), OtherHigh(narrow), who: name);
         CardTitle(asks ? pairsSays.Get(7, name, string.Empty, static (a, _) => $"Asked {ToolsView.FirstName(a)}") : askedMe.Contains(session.Theirs) ? pairsSays.Get(6, name, string.Empty, static (a, _) => $"Pairing with {ToolsView.FirstName(a)}") : "They said yes");
         CardWords(asks ? "They have three minutes to say yes." : "Found each other. One moment.");
         ImGui.PushStyleVar(ImGuiStyleVar.Alpha, fades);
@@ -456,7 +464,7 @@ internal sealed partial class SettingsWindow
         else if (targeted is { } them && on)
         {
             var mine = them.Identity == pairing.Identity;
-            CardPicture(PairScene.Of(mine ? PairStand.Nobody : PairStand.Met), them.Identity, mine ? string.Empty : FirstOf(pairsSays, them.Name), OtherHigh(narrow));
+            CardPicture(PairScene.Of(mine ? PairStand.Nobody : PairStand.Met), them.Identity, mine ? string.Empty : FirstOf(pairsSays, them.Name), OtherHigh(narrow), who: mine ? string.Empty : them.Name);
             CardTitle(them.Name, them.WorldName);
             var can = pairing.CanAsk(them, out var why);
             var paused = pairing.IsPaused(them.Identity);
@@ -554,7 +562,7 @@ internal sealed partial class SettingsWindow
         var shut = on && !Config.AcceptPairRequests;
         var above = PutTopRows(pairing.Session, shows) * TopRowHigh * S + (gone != null ? goneHigh * S : 0f);
         var high = MathF.Round(MathF.Max(Math.Clamp(size.Y - (shut ? 243f : 205f) * S, (shut ? 84f : 120f) * S, 176f * S) - above, 84f * S));
-        picture.Draw(list, min, new Vector2(wide, high), PairScene.Of(on ? PairStand.Paired : PairStand.Nobody, off: !on), "first", string.Empty, low: 24f);
+        picture.Draw(list, min, new Vector2(wide, high), PairScene.Of(on ? PairStand.Paired : PairStand.Nobody, off: !on), "first", string.Empty, low: 24f, real: Sitters(string.Empty));
         var words = Ui.Fit(FirstWords, wide - 16f * S);
         list.AddText(new Vector2(MathF.Round(min.X + (wide - ImGui.CalcTextSize(words).X) * 0.5f), MathF.Round(min.Y + high - line - 9f * S)), Theme.U32(Theme.Muted), words);
         ImGui.Dummy(new Vector2(wide, high));

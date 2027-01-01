@@ -84,6 +84,30 @@ internal sealed partial class CumService
         }
     }
 
+    /// <summary> What a body holds in its vagina (0) or anus (1), for what stays of it on the body (LinkEngine.SayHolds). With the deformer's gate held. </summary>
+    public HeldNow HeldOf(string name, int opening) => Keeps ? Held.Of(KeyOf(name), opening) : default;
+
+    /// <summary> Every opening here that stays open for what it holds shows it, as wide as the engine has its edge this frame (CumSim.Brim). </summary>
+    private void BrimOpenings()
+    {
+        for (var b = 0; b < World.Bodies; b++)
+        {
+            ref readonly var who = ref World.WhoAt(b);
+            var member = World.MemberAt(b);
+            if (who.NoAdult || member.KeptOut != KeptOut.No)
+                continue;
+
+            foreach (var socket in member.Sockets)
+            {
+                var opening = socket.Setup.Template == PartTemplates.Vagina ? 0 : socket.Setup.Template == PartTemplates.Anus ? 1 : -1;
+
+                // By the count as it is now: what the engine was told is from before this step cleaned anything.
+                if (opening >= 0 && socket.Found && Held.Of(who.Key, opening) is { Plug: false } now && LinkEngine.StaysOpenFor(socket.Setup, now.Loads) > 0f)
+                    Sim.Brim(who.Key, opening, now.Loads, Held.GiverOf(who.Key, opening), LinkEngine.OpenHalfOf(socket));
+            }
+        }
+    }
+
     /// <summary> Whether what the user holds can be pushed out now; and else why not, in words. </summary>
     public bool MayPushHeld(out string why)
     {
@@ -238,6 +262,8 @@ internal sealed partial class CumService
             ownPlugs[1] = plugAsked[1] != 0 ? ownPlugs[1] : other.Plug;
             SayHeld(still: awayFor > AwayAfter);
         }
+
+        BrimOpenings();
     }
 
     // ---- to pairs and from them ---------------------------------------------------------------------------------------------------------------------------

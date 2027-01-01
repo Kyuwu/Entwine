@@ -138,6 +138,22 @@ internal static class AnimFaceTests
         game.Face = 0;
         Frames(60);
         t.Check("faces: drawn anew it has it again", game.Face == Smile);
+        // A mod's own face is laid on bone by bone: none of the game's is played then, and one of the user's own is seen.
+        (who.FaceMoves, who.FaceMoved) = (true, true);
+        var played = game.Played.Count;
+        Frames(20);
+        t.Check("faces: where the mod moves the face itself the game's own goes, and none is the user's", game.Face == Plain && game.Played.Count == played + 1 && !who.OwnFace);
+        game.Face = Own;
+        Frames(3);
+        var soon = who.OwnFace;
+        Frames(10);
+        t.Check("faces: one of the user's own wins over that too, once it stays", !soon && who.OwnFace);
+        (who.FaceMoved, game.Face) = (false, Plain);
+        Frames(3);
+        t.Check("faces: with only the lips moved the game's face is played, and is not the user's", game.Face == Smile && !who.OwnFace);
+        Frames(20);
+        t.Check("faces: nor later on", game.Face == Smile && !who.OwnFace);
+        who.FaceMoves = false;
         who.EyesShutByFace = true;
         game.Face = Shut;
         Frames(60);

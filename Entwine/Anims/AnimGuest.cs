@@ -5,7 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Anims;
 
-/// <summary> Draws one of the two where the other one stands: a pair on the user's spot, or the user on the pair's. They go there and back softly.
+/// <summary> Draws one of the two where the other one stands: a pair or an actor on the user's spot, the user on a pair's, or one companion on another's. They go there and back softly.
 /// Only the drawing on this screen: their real place is never written, and nobody else sees it. </summary>
 internal sealed class AnimGuest
 {
@@ -65,8 +65,8 @@ internal sealed class AnimGuest
         if (!on)
             return;
 
-        // Nobody saw them set out yet: then there is nothing to come back from.
-        (on, returns, from, ramp) = (false, !sets, last, 0f);
+        // Nobody saw them set out yet, or they are too far off to be drawn there: then there is nothing to come back from.
+        (on, returns, from, ramp) = (false, !sets && far == 0f, last, 0f);
     }
 
     /// <summary> The same at once, without a way back. </summary>

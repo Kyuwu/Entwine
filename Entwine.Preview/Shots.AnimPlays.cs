@@ -60,6 +60,24 @@ internal static partial class Shots
                 return Said();
             }
 
+            if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "without")
+            {
+                AnimWithout(root);
+                return Said();
+            }
+
+            if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "actors")
+            {
+                AnimActors(root);
+                return Said();
+            }
+
+            if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "pictures")
+            {
+                AnimPictures(root);
+                return Said();
+            }
+
             if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "choices")
             {
                 AnimChoices(Path.Combine(root, "choices"));
@@ -76,7 +94,10 @@ internal static partial class Shots
             AnimPaced(root);
             AnimStandsOutside(root);
             AnimCarries(root);
+            AnimPictures(root);
             AnimPeople(root);
+            AnimWithout(root);
+            AnimActors(root);
             AnimParting(root);
             AnimNotNow(root);
             AnimPosing(root);
@@ -350,6 +371,7 @@ internal static partial class Shots
         public bool Click(string name)
         {
             Hand.Frames(2);
+            Hand.To(seen => TileIn(seen, name));
             Hand.Click(Hand.On(name));
             return Until(() => Layer.Plays && Playing == name && !Opening, 900) >= 0;
         }
@@ -443,7 +465,7 @@ internal static partial class Shots
 
         (most, last, scene.Each) = (0f, [], Watch);
         scene.Hand.Frames(2);
-        scene.Hand.Click(scene.Hand.Seen.End);
+        scene.Hand.ClickEnd();
         var over = scene.Service is { State: AnimState.Nothing, Now: null, Words: "" };
         // What was pushed aside by the other's body takes a while to come all the way back.
         scene.Run(3f);
@@ -775,7 +797,7 @@ internal static partial class Shots
             // Tali is at home: picked in the tab's own menu, then the click has her summoned.
             scene.Hand.Click(scene.Hand.Seen.Who);
             scene.Hand.Frames(2);
-            scene.Hand.Click(scene.Hand.Seen.Who + new Vector2(0f, 17f + 9f + 27f * 1.5f + 2f));
+            scene.Hand.Click(Hand.RowUnder(scene.Hand.Seen.Who, 1));
             scene.Frame();
             asked.Clear();
             scene.Hand.Frames(2);
@@ -879,7 +901,7 @@ internal static partial class Shots
         var clock = scene.Layer.Clock;
         var others = scene.Service.Tiles.Where(t => t.Name != AnimHug).Select(scene.Service.Mine).ToArray();
         scene.Hand.Frames(30);
-        scene.Hand.Click(scene.Hand.Swap(AnimHug));
+        scene.Hand.Click(scene.Hand.Seen.Swap);
         var said = scene.Service.Mine(scene.Service.Now!);
         scene.Until(() => scene.OffSpot(scene.Aria).Z > 0.1f, 400);
         scene.Run(0.6f);
@@ -1034,7 +1056,7 @@ internal static partial class Shots
         var (at, end, tools) = (scene.Hand.Seen.Shot, scene.Hand.Seen.End, scene.Hand.Seen.Tools);
         scene.Hand.Click(at);
         scene.Hand.Frames(2);
-        AnimCheck($"shot: its button is beside Stop and switches it on ({at.X:F0} of {end.X:F0})", shot.On && at.X < end.X - 20f && at.X > tools.X + 20f);
+        AnimCheck($"shot: its button is beside Stop and switches it on ({at.X:F0} of {end.X:F0})", shot.On && at.X < end.X - 20f && tools.Y < at.Y - 20f);
         AnimCheck("shot: nothing else moved for that", scene.Hand.Seen.Shot == at && scene.Hand.Seen.End == end && scene.Hand.Seen.Tools == tools);
 
         // Both are in it, as they are drawn, with no round to say who the other is.
@@ -1113,7 +1135,7 @@ internal static partial class Shots
         // It ends with the animation, a moment after.
         AnimCheck("shot: still on", shot.On);
         scene.Hand.Frames(2);
-        scene.Hand.Click(scene.Hand.Seen.End);
+        scene.Hand.ClickEnd();
         scene.Run(0.5f);
         var still = shot.On;
         scene.Run(1.5f);
@@ -1180,7 +1202,21 @@ internal static partial class Shots
         AnimCheck($"shot: not from inside the head and not in a fight, in words (\"{inside}\", \"{fight}\")", inside == ShotControl.InsideWords && fight == ShotControl.FightWords && !shot.On);
         shots.Set(true, "a check");
         scene.Run(0.2f);
+        var clear = scene.Game.ShotClear;
+        var usual = (clear.Windows, clear.Chat);
+        scene.Game.Config.ShotKeepsChat = false;
+        scene.Run(0.1f);
+        var noChat = (clear.Windows, clear.Chat);
+        scene.Game.Config.ShotHidesWindows = false;
+        scene.Run(0.1f);
+        var none = (clear.Windows, clear.Chat, clear.Hidden);
+        (scene.Game.Config.ShotHidesWindows, scene.Game.Config.ShotKeepsChat) = (true, true);
+        scene.Run(0.1f);
+        var back = (clear.Windows, clear.Chat);
         scene.Game.GPosing = true;
+        scene.Run(0.1f);
+        AnimCheck($"shot: the game's windows are hidden but the chat {usual}, the chat too {noChat}, or only the names {none}, as it is set, also while it is on {back}; and in group pose they are left alone ({clear.Windows})",
+            usual == (true, false) && noChat == (true, true) && none == (false, false, true) && back == (true, false) && !clear.Windows && clear.Hidden);
         scene.Game.Conditions.Add(ConditionFlag.InCombat);
         scene.Run(0.1f);
         var posed = shot.On;
@@ -1235,7 +1271,7 @@ internal static partial class Shots
         shot.Set(false);
         scene.Run(1f / 60f);
         AnimCheck($"shot: names and the target circle are hidden for as long as it is on, in every frame of all of this ({scene.ClearFrames} frames, {scene.ClearWrong} wrong), and back once it is off by itself ({hides}, {scene.Game.ShotClear.Hidden})",
-            scene.ClearFrames > 300 && scene.ClearWrong == 0 && hides && !scene.Game.ShotClear.Hidden);
+            scene.ClearFrames > 300 && scene.ClearWrong == 0 && hides && !scene.Game.ShotClear.Hidden && !scene.Game.ShotClear.Windows);
         (shot.Lost, shot.Failure) = (false, "the game was patched");
         AnimCheck("shot: where it cannot be that is said", shots.Set(true, "a check").Contains("the game was patched", StringComparison.Ordinal) && !shot.On);
     }

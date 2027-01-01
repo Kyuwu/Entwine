@@ -243,12 +243,14 @@ internal static partial class EnteringTests
                 var link = LinkEngine.IntimateLinkOf(s.B);
                 var said = LinkEngine.StrokeHeard(link, ref wasIn);
                 layers.Clear();
-                var hard = director.Step(said.Inside, said.Socket?.Setup.Template == PartTemplates.Mouth, said.Depth, said.Share, false, 1f / 60f, layers, said.Told);
+                var hard = director.Step(said.Inside, said.Socket?.Setup.Template == PartTemplates.Mouth, said.Depth, said.Share, false, 1f / 60f, layers, said.Told, said.Near);
                 told += said.Told.HasValue ? 1 : 0;
                 landed += hit > 0f ? 1 : 0;
                 heard += hard > 0f ? 1 : 0;
                 apart += hit > 0f != hard > 0f ? 1 : 0;
-                differs = MathF.Max(differs, MathF.Abs(hard - Math.Clamp(hit, 0f, 1f)));
+
+                // A slow one sounds softer than it lands: it is the pace that tells soft from hard. Never harder, and never softer than the slowest.
+                differs = MathF.Max(differs, MathF.Max(hard - Math.Clamp(hit, 0f, 1f), MathF.Min(Math.Clamp(hit, 0f, 1f), Sound.SoundDirector.SlowHit) - hard));
                 hardest = MathF.Max(hardest, hard);
                 hits += s.World.Engine.Impacts.Count;
                 plaps += layers.Any(layer => layer.Pool.StartsWith("thrust.", StringComparison.Ordinal)) ? 1 : 0;
@@ -259,7 +261,7 @@ internal static partial class EnteringTests
         }
 
         var (on, off) = (Listen(true), Listen(false));
-        t.Check($"heard as it lands: over five strokes the body is told of {on.Landed} and {on.Heard} are heard, never one without the other ({on.Apart} frames) and as hard ({on.Differs:F4} apart at the most, "
+        t.Check($"heard as it lands: over five strokes the body is told of {on.Landed} and {on.Heard} are heard, never one without the other ({on.Apart} frames) and none harder than it landed or softer than a slow one ({on.Differs:F4} past that at the most, "
                 + $"the hardest {on.Hardest * 100f:F0} %); every one a hit on the body ({on.Hits}) and a plap from the pack ({on.Plaps}); the engine told the stroke in {on.Told} of 240 frames",
             on.Landed == 5 && on.Heard == 5 && on.Apart == 0 && on.Differs < 1e-6f && on.Hits == 5 && on.Plaps == 5 && on.Told == 240 && on.Hardest > 0.5f);
         t.Check($"heard as it lands: with the answer to strokes off the engine tells none ({off.Told} frames) and nothing lands ({off.Hits} hits), and the strokes are heard from the plug's depth as ever "
@@ -269,8 +271,8 @@ internal static partial class EnteringTests
         // A stroke lands by how the plug was a step ago, and the sounds ask by how it is now: a plug whose hold wavers counts as in no more on the very frame its stroke
         // landed, and intimate mode has no socket for it. That stroke is heard all the same, in the socket the sounds were in a step before, and nothing goes out or in for it.
         var wavering = Listen(true, wavers: true);
-        t.Check($"heard as it lands: with a plug that lets go on the very step each stroke lands (the link has no socket on {wavering.Lost} of {wavering.Landed} such frames), all {wavering.Heard} are heard and as hard "
-                + $"({wavering.Differs:F4} apart at the most, {wavering.Apart} frames with one and not the other), each a plap ({wavering.Plaps}); and no more sounds of going in or out than with a plug that holds ({wavering.Doors} against {on.Doors})",
+        t.Check($"heard as it lands: with a plug that lets go on the very step each stroke lands (the link has no socket on {wavering.Lost} of {wavering.Landed} such frames), all {wavering.Heard} are heard, none harder than it landed "
+                + $"({wavering.Differs:F4} past that at the most, {wavering.Apart} frames with one and not the other), each a plap ({wavering.Plaps}); and no more sounds of going in or out than with a plug that holds ({wavering.Doors} against {on.Doors})",
             wavering.Landed == 5 && wavering.Lost == 5 && wavering.Heard == 5 && wavering.Apart == 0 && wavering.Differs < 1e-6f && wavering.Plaps == 5 && wavering.Doors == on.Doors);
 
         // The one step after and no longer; nothing of a plug that is out and landed nothing; and a plug that only lies beside a socket hears nothing of what another's lands there.

@@ -48,6 +48,33 @@ internal sealed class SoundLimit
     }
 }
 
+/// <summary> A voice through a full mouth, one channel of it: what hums stays, and above that it is shut, as in recordings of the same voice with its mouth closed. </summary>
+internal struct Muffle
+{
+    /// <summary> Up to where it is open, in Hz, as it is shut the most and as it gives a little; and where it hums. </summary>
+    public const float Shut = 400f, Gives = 650f, Hums = 260f;
+
+    /// <summary> How loud the hum is beside the rest, and how much still gets out past the lips. </summary>
+    private const float HumLoud = 1.2f, Leaks = 0.02f;
+
+    private static readonly float Turns = 2f * MathF.Sin(MathF.PI * Hums / SoundVoice.MixRate);
+    private float one, two, three, four, low, band;
+
+    /// <summary> How far it follows in one sample when it is open up to so many Hz. </summary>
+    public static float Open(float hertz) => 1f - MathF.Exp(-2f * MathF.PI * hertz / SoundVoice.MixRate);
+
+    public float Step(float sample, float open)
+    {
+        one += (sample - one) * open;
+        two += (one - two) * open;
+        low += Turns * band;
+        band += Turns * (sample - low - band);
+        three += (two + HumLoud * band - three) * MathF.Min(1.5f * open, 1f);
+        four += (three - four) * MathF.Min(1.5f * open, 1f);
+        return four + Leaks * sample;
+    }
+}
+
 /// <summary> One sound playing once: a little faster or slower, at a set loudness, and duller the softer it is, the way a soft touch sounds. </summary>
 internal sealed class SoundVoice
 {
@@ -57,19 +84,37 @@ internal sealed class SoundVoice
     /// <summary> How much of the full loudness the softest sound still has. </summary>
     public const float SoftestShare = 0.35f;
 
+    private const float SwellsIn = 0.02f * MixRate;
+
     /// <summary> Up to where, in Hz, the softest sound keeps its highs; the hardest keeps all of them. </summary>
     private const float SoftestHighs = 1500f, AllHighs = 20000f;
 
     private readonly float[] clip;
-    private readonly float rate, gainLeft, gainRight, open;
+    private readonly int channels;
+    private readonly float rate, gainLeft, gainRight, open, from;
+    private readonly bool muffled;
+    private Muffle mouthLeft, mouthRight;
     private double at;
-    private float left, right;
+    private float left, right, fade = 1f;
+    private volatile float leaves;
+    private volatile bool begun, done;
 
-    public SoundVoice(float[] clip, float rate, float loudness, float strength, float sideLeft = 1f, float sideRight = 1f)
+    /// <summary> Some of it was handed to the mixer already; and all of it was, or it has faded. </summary>
+    public bool Begun => begun;
+    public bool Done => done;
+
+    /// <summary> Makes room for another sound: gone within so many seconds. </summary>
+    public void Fade(float seconds) => leaves = leaves > 0f ? MathF.Min(leaves, MathF.Max(seconds, 0.01f)) : MathF.Max(seconds, 0.01f);
+
+    /// <summary> A clip has one channel or two. "from": where in it to begin, in seconds. "muffled": through a full mouth. </summary>
+    public SoundVoice(float[] clip, float rate, float loudness, float strength, float sideLeft = 1f, float sideRight = 1f, int channels = 2, float from = 0f, bool muffled = false)
     {
+        this.muffled = muffled;
         strength = Math.Clamp(strength, 0f, 1f);
+        this.channels = channels;
         this.clip = clip;
         this.rate = rate;
+        at = this.from = Math.Clamp(from * MixRate, 0f, clip.Length / channels);
         var gain = loudness * (SoftestShare + (1f - SoftestShare) * strength);
         (gainLeft, gainRight) = (gain * sideLeft, gain * sideRight);
         var highs = SoftestHighs * MathF.Pow(AllHighs / SoftestHighs, strength);
@@ -79,23 +124,41 @@ internal sealed class SoundVoice
     /// <summary> Writes the next samples, two channels; fewer than asked means it has played out. </summary>
     public int Read(float[] buffer, int offset, int count)
     {
-        var frames = clip.Length / 2;
+        var frames = clip.Length / channels;
         var written = 0;
-        while (written + 1 < count)
+        begun = true;
+        var going = leaves > 0f ? 1f / (leaves * MixRate) : 0f;
+
+        // It begins as a thrust is at its deepest, and the mouth gives a little as that one goes out.
+        var mouth = muffled ? Muffle.Open(Muffle.Shut + (Muffle.Gives - Muffle.Shut) * Math.Clamp(((float)at / MixRate - from / MixRate) / 0.5f, 0f, 1f)) : 0f;
+        while (written + 1 < count && fade > 0f)
         {
+            fade = MathF.Max(0f, fade - going);
             var i = (int)at;
             if (i + 1 >= frames)
                 break;
 
             var t = (float)(at - i);
-            left += (clip[i * 2] + (clip[(i + 1) * 2] - clip[i * 2]) * t - left) * open;
-            right += (clip[i * 2 + 1] + (clip[(i + 1) * 2 + 1] - clip[i * 2 + 1]) * t - right) * open;
-            buffer[offset + written] = left * gainLeft;
-            buffer[offset + written + 1] = right * gainRight;
+            var (a, b, other) = (i * channels, (i + 1) * channels, channels - 1);
+            left += (clip[a] + (clip[b] - clip[a]) * t - left) * open;
+            right += (clip[a + other] + (clip[b + other] - clip[a + other]) * t - right) * open;
+
+            // Begun in the middle it swells for a moment: a wave that starts at once is a click.
+            var swells = from > 0f ? MathF.Min(fade, (float)(at - from) / SwellsIn) : fade;
+            var (outLeft, outRight) = (left, right);
+            if (muffled)
+            {
+                outLeft = mouthLeft.Step(left, mouth);
+                outRight = channels == 1 ? outLeft : mouthRight.Step(right, mouth);
+            }
+
+            buffer[offset + written] = outLeft * gainLeft * swells;
+            buffer[offset + written + 1] = outRight * gainRight * swells;
             written += 2;
             at += rate;
         }
 
+        done |= written + 1 < count;
         return written;
     }
 }

@@ -100,7 +100,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         /// <summary> When it was chosen. </summary>
         public required long Since;
 
-        public string First => With.Split(' ')[0];
+        public string First => ActorRules.First(With);
 
         /// <summary> For a pair: them as the list of people has them. </summary>
         public AnimPerson Person => new(With, AnimJoins.SaysYes, Pair);
@@ -226,6 +226,8 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             unreadable.Clear();
             tooLong.Clear();
             plainly.Clear();
+            leadParts.Clear();
+            leadFits.Clear();
         }
 
         (sortedFrom, sortedFor) = (all, sort);
@@ -322,7 +324,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         if (library == null || now != folder)
         {
             library?.Dispose();
-            (library, folder) = (cues is { } ready && cuesOf == now ? ready : new AnimLibrary(now, kept, BodyOf) { GameFile = OfGame }, now);
+            (library, folder) = (cues is { } ready && cuesOf == now ? ready : new AnimLibrary(now, kept, BodyOf) { GameFile = OfGame, WornFile = WornFile }, now);
             if (!ReferenceEquals(cues, library))
                 cues?.Dispose();
             cues = null;
@@ -340,7 +342,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         if (library != null)
             return library;
         if (cues == null && ModsFolder() is { Length: > 0 } now)
-            (cues, cuesOf) = (new AnimLibrary(now, kept, BodyOf) { GameFile = OfGame }, now);
+            (cues, cuesOf) = (new AnimLibrary(now, kept, BodyOf) { GameFile = OfGame, WornFile = WornFile }, now);
         return cues;
     }
 
@@ -422,6 +424,25 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         }
     }
 
+    /// <summary> The file the user's mods have for one of the game's now, asked of Penumbra on the game's thread; null where that is the game's own. For a worker. </summary>
+    private string? WornFile(string path)
+    {
+        if (PretendFile != null || Plugin.Framework is not { } framework)
+            return null;
+        try
+        {
+            var asked = framework.RunOnFrameworkThread(() => AskFileFor(path));
+            return asked.Wait(WornWaits) && Path.IsPathRooted(asked.Result) ? asked.Result : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary> Milliseconds a worker waits for the game's thread: while that loads a zone the face is the game's. </summary>
+    private const int WornWaits = 1500;
+
     private static string? AskModsFolder()
     {
         try
@@ -464,7 +485,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         See();
     }
 
-    /// <summary> Looks who there is: the companions that are out, then the pairs in sight, then the companions to summon, then nobody. </summary>
+    /// <summary> Looks who there is: the companions that are out, then the actors of a posing tool, then the pairs in sight, then the companions to summon, then nobody. </summary>
     private void Gather()
     {
         gathered.Clear();
@@ -480,11 +501,17 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             }
 
             if (pass == 0)
+            {
+                GatherActors();
                 GatherPairs();
+            }
         }
 
         if (Config.Companions == null)
+        {
+            GatherActors();
             GatherPairs();
+        }
 
         gathered.Add(AnimPerson.Nobody);
         var same = gathered.Count == people.Length;
@@ -558,14 +585,14 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
     }
 
     /// <summary> Who is out and nearest; with nobody out who it was the last time, or else the first there is to summon. Nobody at all only where there is no companion, or none but those who took
-    /// no part the last time: those the user may try. </summary>
+    /// no part the last time: those the user may try. An actor of a posing tool stands as it was posed, so only the user picks one. </summary>
     private int Likeliest()
     {
         var (best, near) = (-1, float.MaxValue);
         var own = deformer.Find(deformer.LocalName);
         for (var i = 0; i < people.Length && people[i].Joins == AnimJoins.AtOnce; i++)
         {
-            if (noPart.Contains(people[i].Name))
+            if (people[i].Actor || noPart.Contains(people[i].Name) || InRun(people[i].Name))
                 continue;
             var far = own != null && deformer.Find(people[i].Name) is { } there ? System.Numerics.Vector3.Distance(own.Place, there.Place) : float.NaN;
             if (best < 0 || far < near)
@@ -576,7 +603,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             return best;
         if (PlaceOf(new AnimPerson(Config.AnimWith, AnimJoins.Summoned)) is >= 0 and var last && Config.AnimWith.Length > 0 && !noPart.Contains(Config.AnimWith))
             return last;
-        for (best = 0; people[best].Joins == AnimJoins.SaysYes || noPart.Contains(people[best].Name); best++)
+        for (best = 0; people[best].Actor || people[best].Joins == AnimJoins.SaysYes || noPart.Contains(people[best].Name); best++)
         {
         }
 
@@ -621,7 +648,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             var own = deformer.LocalName.Length > 0 ? deformer.Find(deformer.LocalName) : null;
             foreach (var member in deformer.Scene)
             {
-                if (!member.FromCompanion)
+                if (!member.MadeHere)
                     continue;
                 if (member.Runtime.NoAdult ? noPart.Add(member.Name) : member.Present && noPart.Remove(member.Name))
                     look = true;
@@ -648,8 +675,11 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
 
             (notNow, aloneNot) = (WhyNotNow(own, them), WhyNotNow(own, null));
             if (notNow.Length == 0 && with.Joins == AnimJoins.Summoned && plugin.Companions.Full)
-                notNow = "No more companions can be out at once.";
+                notNow = NoRoom;
+            if (notNow.Length == 0)
+                notNow = WhyNotActor(with, own, them);
             pairNot = with.Joins == AnimJoins.SaysYes ? WhyNotPair(with) : string.Empty;
+            SeeTheirs();
         }
     }
 
@@ -711,15 +741,18 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
 
     /// <summary> The bodies the two parts are played by, in the order of the parts; null when there is no file for one of them. Where only the user is known, the other one is taken to be whatever
     /// body the animation has a file for. </summary>
-    private int[]? RacesFor(AnimTile tile, int mine)
+    private int[]? RacesFor(AnimTile tile, int mine) => RacesFor(tile, mine, me.Race, with.Name.Length > 0 ? other.Race : 0);
+
+    /// <summary> The same for any two: "own" has the part "mine", and the other one's body is 0 where it is not known. </summary>
+    private int[]? RacesFor(AnimTile tile, int mine, int own, int others)
     {
-        if (me.Race == 0 || library is not { } from)
+        if (own == 0 || library is not { } from)
             return null;
 
-        if (other.Race != 0 && with.Name.Length > 0)
-            return Whole(other.Race);
+        if (others != 0)
+            return Whole(others);
 
-        if (Whole(me.Race) is { } alike)
+        if (Whole(own) is { } alike)
             return alike;
         foreach (var race in tile.Anim.Variants.SelectMany(make => make.Parts[1 - mine].Files.Keys).Distinct())
         {
@@ -731,10 +764,12 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
 
         int[]? Whole(int theirs)
         {
-            int[] races = mine == 0 ? [me.Race, theirs] : [theirs, me.Race];
+            int[] races = mine == 0 ? [own, theirs] : [theirs, own];
             return from.FilesFor(tile, races).Files is [not null, not null] ? races : null;
         }
     }
+
+    private const string Stopped = "Entwine stopped after an error. The log says why.", NoCutscene = "Not in a cutscene.";
 
     /// <summary> What keeps the user from playing anything with this one right now, for a tooltip; empty for nothing. With the gate held. <paramref name="waits"/>: but for what is over in a moment. </summary>
     private string WhyNotNow(SceneMember? own, SceneMember? them, bool waits = false)
@@ -742,13 +777,13 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         if (!Config.Works)
             return Config.OffWords;
         if (deformer.Fault != null || layer.Failure != null)
-            return "Entwine stopped after an error. The log says why.";
+            return Stopped;
         if (own is not { Present: true })
             return NotHere;
         if (Busy() is { Not.Length: > 0 } busy && !(waits && busy.Passes))
             return busy.Not;
         if (InCutscene())
-            return "Not in a cutscene.";
+            return NoCutscene;
         return IsHeld(own) || them != null && IsHeld(them) ? AnimHold.Words : string.Empty;
     }
 
@@ -820,6 +855,10 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             return;
         }
 
+        // A companion is in one animation at a time: the user's counts.
+        if (!tile.Solo)
+            EndRunOf(with.Name);
+
         // What plays goes on until this one is ready to take its place.
         before = round is { Plays: true } ? round : before;
         round = new Round { Tile = tile, With = tile.Solo ? string.Empty : with.Name, Along = along, OnTop = top, Mine = Mine(tile), Since = Time() };
@@ -842,8 +881,20 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         // What plays with the pair goes on without that question.
         if (round is { Pair.Length: > 0 })
             TakeBack("taken back");
+        else if (StillOwn is { } still)
+        {
+            // Nor does what they play by themself or with somebody else end, while the companion for the next one is still on its way.
+            BackTo(still);
+        }
         else
             StopAll("stopped by hand");
+    }
+
+    /// <summary> What was chosen last is taken back before it began, and what still plays goes on. </summary>
+    private void BackTo(Round still)
+    {
+        FileLog.Write($"animations: {Called(round!.Tile)} is taken back, and {Called(still.Tile)} goes on");
+        (round, before) = (still, null);
     }
 
     public void StopAll(string why) => StopAll(why, byHand: true);
@@ -986,7 +1037,10 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
 
         SayNotes();
         KeepApart(now);
+        TickPortraits(now);
         TickPairs(now, dt);
+        TickActors(now - readAt < ClosedAfter);
+        TickRuns(now, dt);
         if (round == null && (coming ?? duo) == null && now - readAt > ClosedAfter)
             return;
 
@@ -1013,17 +1067,27 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             return;
         }
 
+        bool far;
+        lock (deformer.Gate)
+            far = before == null && chosen.Plays && IsActor(chosen.With) && layer.Guest.TooFar;
+        if (far)
+        {
+            End("the one cannot be drawn so far from where they are");
+            sorry = (chosen.Tile, FarActor, now);
+            return;
+        }
+
         KeepAlong(chosen);
         FollowPicks(chosen);
         Prepare(chosen, sees);
         if ((before ?? round) is { Plays: true, With.Length: > 0 } shown)
-            plugin.Companions.AskWithYou(shown.With);
+            plugin.Companions.AskWithYou(IsActor(shown.With) ? string.Empty : shown.With);
         AskAlong();
     }
 
-    /// <summary> Everybody it is played by is there: the companion is out and drawn, or it is for the user alone. </summary>
+    /// <summary> Everybody it is played by is there: the companion is out, drawn and out of what it played without the user, or it is for the user alone. </summary>
     private bool AllThere(Round now)
-        => now.With.Length == 0 || Companion(now.With) is { } config && plugin.Companions.View(config) is { Out: true, Drawn: true, Unseen: false } && deformer.Find(now.With) is { Present: true };
+        => now.With.Length == 0 || !InRun(now.With) && IsOut(now.With);
 
     private AnimSees Sees(Round now)
     {
@@ -1033,7 +1097,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
                 return Sees(BodyOf(now.Person), false, waits: true);
 
             var them = now.With.Length > 0 ? deformer.Find(now.With) : null;
-            var there = Companion(now.With) is { } config ? plugin.Companions.View(config) : default;
+            var there = ViewOf(now.With);
             var alone = now.With.Length == 0;
             return Sees(them, (before ?? now).Plays) with
             {
@@ -1104,6 +1168,10 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         if (now.Work is not { IsCompleted: true } work || sees.Walks && !now.Plays && before == null)
             return;
 
+        // An actor is only drawn where the user is, and not before whoever was drawn there last is back in their place.
+        if (!now.Plays && before == null && IsActor(now.With) && !layer.Guest.FreeFor(now.With))
+            return;
+
         now.Work = null;
         var made = work.IsCompletedSuccessfully ? work.Result : new Opened(now.Mine, now.Bodies!, null, string.Empty, work.Exception != null ? Kind(work.Exception) : "it was called off");
         if (made.Cast == null)
@@ -1138,6 +1206,10 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
             layer.Apart.Shared = false;
             layer.Meant(now.With.Length > 0 ? made.Opening : string.Empty, iGive ? deformer.LocalName : now.With, iGive ? now.With : deformer.LocalName);
             layer.Along = now.Tile.Solo;
+            if (IsActor(now.With))
+                layer.Guest.Begin(deformer.LocalName, now.With, layer.OnFeet(now.With));
+            else
+                layer.Guest.Stop();
         }
 
         (now.Plays, playing) = (true, made.Mine);
@@ -1153,12 +1225,13 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
 
         // Who is the first to offer the next time that nobody is out.
         var news = KeepLately(now.Tile);
-        if (now.With.Length > 0 && Config.AnimWith != now.With)
+        if (now.With.Length > 0 && Config.AnimWith != now.With && !IsActor(now.With))
             (Config.AnimWith, news) = (now.With, true);
         if (news)
             Config.Save();
 
         FileLog.Write($"animations: {Called(now.Tile)} plays{(made.Opening.Length > 0 ? $", made for the {PartTemplates.Find(made.Opening)?.Label.ToLowerInvariant()}" : string.Empty)}{WaitsWords(spots)}");
+        SayFaces(made.Cast!);
     }
 
     /// <summary> For the log: that it stands still as it begins, and at which moment of it. </summary>
@@ -1195,6 +1268,16 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
 
         End("it cannot be played");
         sorry = (now.Tile, NotReadable, Time());
+    }
+
+    /// <summary> What became of the faces and the lips that an animation brings itself, for the log: no mod and no file is named. </summary>
+    private static void SayFaces(IReadOnlyList<FittedMotion> cast)
+    {
+        for (var i = 0; i < cast.Count; i++)
+        {
+            if (cast[i].Motion.MovesSaid is { Length: > 0 } said)
+                FileLog.Write($"animations: face of {(i == 0 ? "the first" : "the second")}: {said}");
+        }
     }
 
     /// <summary> On a worker: finds the files for the bodies, reads the movements out of them and makes them to measure. </summary>
@@ -1252,12 +1335,17 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         End(why);
         LeavePairs(why);
         LeaveLones();
+        LeaveRuns(why);
         lock (deformer.Gate)
             layer.Drop();
     }
 
     /// <summary> Something in here went wrong: what plays ends, and the rest goes on. </summary>
-    public void Fail() => StopAll("an error", byHand: false);
+    public void Fail()
+    {
+        StopAll("an error", byHand: false);
+        EndRuns("an error");
+    }
 
     public void Dispose()
     {

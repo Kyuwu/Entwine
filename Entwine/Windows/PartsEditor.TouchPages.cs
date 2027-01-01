@@ -217,12 +217,12 @@ internal sealed partial class PartsEditor
                 plugin.SetEnabled(true, announce: false);
         }
 
-        DrawHandsOff(hands, handsOff, noHands, mine, name);
+        var off = DrawHandsOff(hands, handsOff, noHands, mine, name);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 4f * S));
+        DrawNow(setup, it.Member, hugNow, mine, live, name, off ?? (HasMouse(it) ? MouseWords(it, live) : null), off != null);
+        ImGui.PopStyleVar();
         if (noHands)
             ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * 0.45f);
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 4f * S));
-        DrawNow(setup, it.Member, hugNow, mine, live, name, HasMouse(it) ? MouseWords(it, live) : null);
-        ImGui.PopStyleVar();
         if (HasMouse(it))
         {
             DrawLimbsAndKeep(it, live);
@@ -235,36 +235,35 @@ internal sealed partial class PartsEditor
         return noHands;
     }
 
-    /// <summary> Says it when a hand is switched off, with the way to switch it on. </summary>
-    private void DrawHandsOff(List<HandSetup> hands, List<HandSetup> handsOff, bool noHands, bool mine, string name)
+    /// <summary> Says it when a hand is switched off, with the way to switch it on. With every hand off it gives the words back: they stand where the line below is, so nothing moves. </summary>
+    private string? DrawHandsOff(List<HandSetup> hands, List<HandSetup> handsOff, bool noHands, bool mine, string name)
     {
         TouchNoticeSeen = null;
         if (handsOff.Count == 0)
-            return;
+            return null;
 
         var whose = mine ? "Your" : $"{name}'s";
-        var words = noHands ? $"{whose} hands are off: none of this happens." : handsOff.Count == 1 ? $"{whose} {handsOff[0].Name.ToLowerInvariant()} is off." : $"Some of {(mine ? "your" : $"{name}'s")} hands are off.";
-        var button = handsOff.Count > 1 ? "Switch them on" : "Switch it on";
+        if (noHands)
+            return TouchNoticeSeen = $"{whose} hands are off: none of this happens.";
 
-        // With every hand off the switch in the title is the one way back; the button is for a single hand.
-        var room = ImGui.GetContentRegionAvail().X - (noHands ? 0f : Ui.ButtonWidth(button) + ImGui.GetStyle().ItemSpacing.X);
+        var words = handsOff.Count == 1 ? $"{whose} {handsOff[0].Name.ToLowerInvariant()} is off." : $"Some of {(mine ? "your" : $"{name}'s")} hands are off.";
+        var button = handsOff.Count > 1 ? "Switch them on" : "Switch it on";
+        var room = ImGui.GetContentRegionAvail().X - Ui.ButtonWidth(button) - ImGui.GetStyle().ItemSpacing.X;
         Ui.Icon(FontAwesomeIcon.HandPaper, Theme.Warn);
         ImGui.SameLine(0f, 7f * S);
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Warn, Ui.Fit(words, room - ImGui.GetFrameHeight()));
         if (ImGui.IsItemHovered())
-            Ui.Tooltip(noHands ? "The switch above switches them on again." : mine ? "Hands are switched on and off on Body, under My parts, or with their key." : "Hands are switched on and off on Body, under Parts.");
+            Ui.Tooltip(mine ? "Hands are switched on and off on Body, under My parts, or with their key." : "Hands are switched on and off on Body, under Parts.");
         TouchNoticeSeen = words;
-        if (noHands)
-            return;
-
         ImGui.SameLine();
         if (!Ui.Button(button))
-            return;
+            return null;
 
         foreach (var hand in handsOff)
             PartTemplates.SetOn(hand, true);
         Config.Save();
+        return null;
     }
 
     /// <summary> How the user touches somebody, in one line: with the key, or without it while Keep mouse on is on. </summary>
@@ -507,6 +506,7 @@ internal sealed partial class PartsEditor
             Topic.TouchKiss => "Closer than for a hug, face to face, it kisses. Both need this on.",
             Topic.TouchRest => "Its free hands rest on places others allow, when close.",
             Topic.TouchPlaces => "Where other hands may rest, pet and hold it.",
+            Topic.TouchClicks => $"{TopicPages.Tip(topic)} {(it.Adult ? "All but Teasing is the same for your own hands." : "The same for your own hands.")}",
             _ => TopicPages.Tip(topic),
         };
     }
@@ -738,11 +738,11 @@ internal sealed partial class PartsEditor
         {
             var was = AsItComes(setup);
             var (front, behind, side) = (setup.Hugs, setup.HugBehind, setup.HugSide);
-            Ui.NotUsual = front != was.Hugs;
+            Ui.NotUsual = why.Length == 0 && front != was.Hugs;
             var flipped = Ui.SwitchRow(FrontRow, "Stand close, face to face. Both need this on.", ref front);
-            Ui.NotUsual = behind != was.HugBehind;
+            Ui.NotUsual = why.Length == 0 && behind != was.HugBehind;
             flipped |= Ui.SwitchRow(BehindRow, "Stand close behind someone, facing the same way, with your arms round them. Both need this on.", ref behind);
-            Ui.NotUsual = side != was.HugSide;
+            Ui.NotUsual = why.Length == 0 && side != was.HugSide;
             flipped |= Ui.SwitchRow(SideRow, "Stand close beside someone, facing the same way, for an arm round each other. Both need this on.", ref side);
             if (flipped)
             {
@@ -871,8 +871,6 @@ internal sealed partial class PartsEditor
             Config.Save();
         }
 
-        if (!it.Mine)
-            Ui.Wrapped(it.Adult ? "All but Teasing is the same for your own hands." : "These are the same for your own hands.", Theme.Faint);
         TopicPages.End();
     }
 
@@ -938,6 +936,9 @@ internal sealed partial class PartsEditor
         HelpLine.Works();
         if (adjustingPlace != null)
             DrawPlaceAdjust(setup, member, has != null, adjustable);
+
+        // Under everything: it comes and goes with every hand, and no slider is to move under the mouse.
+        DrawTouchedNow(member);
         TopicPages.End();
     }
 

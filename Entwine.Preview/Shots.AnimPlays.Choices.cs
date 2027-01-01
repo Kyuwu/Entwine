@@ -132,7 +132,7 @@ internal static partial class Shots
         void OnSign(string name)
         {
             hand.Frames(40);
-            hand.Click(hand.Swap(name));
+            hand.Click(hand.Sign(name));
             hand.Frames(2);
         }
 
@@ -142,9 +142,9 @@ internal static partial class Shots
         var goes = hand.Seen.PicksOf;
         OnSign(AnimHug);
         var shuts = hand.Seen.PicksOf.Length == 0;
-        hand.RightClick(hand.Swap(AnimHug));
+        hand.RightClick(hand.Sign(AnimHug));
         var right = hand.Seen.PicksOf;
-        hand.RightClick(hand.Swap(AnimHug));
+        hand.RightClick(hand.Sign(AnimHug));
         AnimCheck($"choices: a click on the sign opens them as well ({opens}), then those of another ({goes}), and shuts them; so does a right click on it ({right}); nothing plays for it",
             (opens, goes, right) == (DiscoDance, AnimHug, AnimHug) && shuts && hand.Seen.PicksOf.Length == 0 && scene.Service.Now == null);
 
@@ -192,6 +192,7 @@ internal static partial class Shots
 
         // Two who hug: the lights go, and come, and the two go on where they are.
         hand.RightClick(hand.On(AnimHug));
+        hand.Frames(30);
         scene.Click(AnimHug);
         var lit = scene.Until(() => shown.Out.Count == 1, 300);
         scene.Run(3f);
@@ -236,6 +237,7 @@ internal static partial class Shots
         {
             var hand = Opened(many, size);
             hand.Frames(4);
+            hand.To(seen => TileIn(seen, "Dances"));
             hand.Click(hand.On("Dances"));
             hand.Frames(4);
             var (top, bottom) = (hand.Seen.Tiles.Min(t => t.Min.Y), 20f + size.Y);

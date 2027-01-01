@@ -15,7 +15,7 @@ namespace Entwine.Preview;
 internal static partial class Shots
 {
     /// <summary> Names of the made-up scenes: nothing with one of them in it belongs in the search's list. </summary>
-    private static readonly string[] SceneNames = ["Aria", "Vale", "Mira", "Sol", "Brio Two", "Nym", "Tavi", "Lina", "Faye", "Tali", "Moon", "Companion Three", "Cleo", "Juno"];
+    private static readonly string[] SceneNames = ["Aria", "Vale", "Mira", "Sol", "Brio Two", "Nym", "Tavi", "Lina", "Faye", "Tali", "Moon", "Companion Three", "Cleo", "Juno", "At the door"];
 
     private static readonly Regex Counted = new(@"\s*\(\d+\)$", RegexOptions.Compiled);
     private static readonly Regex Blank = new(@"\s+", RegexOptions.Compiled);
@@ -37,6 +37,12 @@ internal static partial class Shots
             if (item == MainItem.Companions)
             {
                 places.Add((item.ToString(), CompanionsTab(companions, companions.Config.Companions![0]), mainSize, mainMouse));
+            }
+            else if (item == MainItem.Dialogs)
+            {
+                var main = new MainWindow(companions.Plugin);
+                main.Show(MainWindow.Tab.Dialogs);
+                places.Add((item.ToString(), main, mainSize, mainMouse));
             }
             else if (SettingsWindow.PageOf(item) is { } page)
             {
@@ -73,6 +79,10 @@ internal static partial class Shots
         var companions = CompanionGame(("Lina Faye", Following), ("Tali Moon", Staying), ("Companion Three", Away));
         companions.Config.AdultContent = adult;
         companions.Config.DeveloperTools = developer;
+
+        // Its first box shows all there is to set.
+        companions.Config.Dialogues = [Story()];
+        companions.Config.Dialogues[0].Boxes[0].Stays = Entwine.Dialogs.DialogStays.Seconds;
         return (game, companions);
     }
 
@@ -111,10 +121,16 @@ internal static partial class Shots
     /// <summary> Names that say nothing by themselves: a button like these is found by the thing it belongs to. </summary>
     private static readonly HashSet<string> SaysNothing = new(StringComparer.OrdinalIgnoreCase) { "none", "Default", "Edit", "Turn on", "Turn off", "Ask", "Check", "New", "More", "Less", TopicPages.UsualLabel, TopicPages.UndoLabel };
 
+    private static readonly HashSet<string> DialogRows = ["Look", "How long", "Seconds", "Size on screen"];
+
     private static bool Kept(SearchSeen seen)
     {
         var label = seen.Label;
         if (SaysNothing.Contains(label))
+            return false;
+
+        // Of a dialogue only what is set is worth finding: its buttons stand on the page anyway.
+        if (seen.Place == nameof(MainItem.Dialogs) && !DialogRows.Contains(label))
             return false;
 
         if (label.Length < 2 || label.Length > 48 || !label.Any(char.IsLetter) || label.Contains('\n'))
@@ -303,6 +319,12 @@ internal static partial class Shots
         Check($"a list that is cut says so: the best {found.Count} of {allE}", found.Count == 60 && allE > 60);
         Search.Find("companions", true, true, found);
         Check($"a tab is found once by its own name, not again as its card of the same name ({found.Count(entry => entry is { Label: "Companions", Place: "Companions" })} named Companions there)", found.Count(entry => entry is { Label: "Companions", Place: "Companions" }) == 1);
+        foreach (var word in new[] { "dialogue", "talk box", "speech" })
+        {
+            Search.Find(word, false, false, found);
+            Check($"\"{word}\" finds the Dialogs page ({First()})", found.Any(entry => entry.Place == "Dialogs"));
+        }
+
         Search.Find("zzqx", true, true, found);
         Check("a word that is nowhere finds nothing", found.Count == 0);
         Search.Find("   ", true, true, found);

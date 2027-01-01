@@ -33,7 +33,7 @@ internal readonly record struct HeldSaid(HeldPart Vagina, HeldPart Anus, int Spe
 }
 
 /// <summary> Counts what the vagina and anus of a body hold: it stays while somebody or a plug is in, runs out slowly after, and leaves within seconds on Push out.
-/// Only numbers. Nothing here is drawn, and what is drawn does not go by it. </summary>
+/// Only numbers; the belly, the openings and the fill in them go by these (LinkEngine.SayHolds, CumSim.Brim). </summary>
 internal sealed class CumHeld
 {
     /// <summary> The openings counted: 0 vagina, 1 anus. A mouth swallows, so it holds nothing. </summary>
@@ -413,6 +413,9 @@ internal sealed class CumHeld
             HeldIs.Pushed => MathF.Max(PushFor(k.Began) - k.PushedFor, 0f),
             _ => 0f,
         });
+
+    /// <summary> Who gave last what this opening holds; 0 for nobody known, as with what a pair says of their own. </summary>
+    public ulong GiverOf(ulong body, int opening) => Find(body, opening, false) is >= 0 and var at ? kept[at].Giver : 0;
 
     /// <summary> Somebody is in this opening, or was until less than <see cref="OutAfter"/> ago. </summary>
     public bool SomebodyIn(ulong body, int opening) => Find(body, opening, false) is >= 0 and var at && Somebody(kept[at]);
