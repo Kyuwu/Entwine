@@ -103,6 +103,9 @@ internal sealed partial class IntimateWindow : Window
     {
         // While the character is kept in place, or the keys are for the shot, Escape does not close the menu: the button that frees it stays in reach.
         RespectCloseHotkey = !view.Stay && !view.Shot;
+
+        // While it films nobody moves it into the picture.
+        Flags = view.Record is { Busy: true } ? Flags | ImGuiWindowFlags.NoMove : Flags & ~ImGuiWindowFlags.NoMove;
         // A move of its own lasts one frame, then the spot it was given for its first use is put back.
         if (!givenKept)
             (given, givenKept) = ((Position, PositionCondition), true);

@@ -16,6 +16,23 @@ internal static partial class EnteringTests
         SwayWalking(t);
         SwayAmounts(t);
         SwayTravels(t);
+        SwayOrPhysics(t);
+    }
+
+    /// <summary> The game's physics, and the physics mod in it, leaves alone what the body's own jiggle moves, and nothing else. </summary>
+    private static void SwayOrPhysics(T t)
+    {
+        string Left(Action<CharacterSetup> setUp)
+        {
+            using var bobbing = new Bobbing(setUp);
+            bobbing.Bob(0.2f, 60f, 0.02f, 2f);
+            var bones = bobbing.Body.Partials[0].Bones;
+            return string.Join(" ", bones.Where((_, i) => bobbing.Member.Editor!.IsOwnJiggle(i)).Select(b => b.Name[..^2]).Distinct().Order());
+        }
+
+        var (off, usual, chest, card) = (Left(s => s.Sway = false), Left(_ => { }), Left(s => s.SwayChest = 1f), Left(s => s.Jiggles = false));
+        t.Check($"sway: switched off, the game's physics has every part ({off}; with the whole card off {card})", off == string.Empty && card == string.Empty);
+        t.Check($"sway: switched on, it is left out of what that moves ({usual}), and the chest stays the game's until its own slider is up ({chest})", usual.Contains("iv_shiri") && !usual.Contains("j_mune") && chest.Contains("j_mune"));
     }
 
     /// <summary> One body alone whose whole pose bobs up and down, and what its soft bones did. </summary>

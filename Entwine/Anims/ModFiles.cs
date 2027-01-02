@@ -61,6 +61,9 @@ internal sealed record ModFiles(string Folder, string Name, string Author, strin
     /// <summary> The words its author filed it under: "NSFW", "Animation". </summary>
     public IReadOnlyList<string> Tags { get; init; } = [];
 
+    /// <summary> What is always on, then every option and every mix of every group. </summary>
+    public IEnumerable<ModOption> Every() => Groups.SelectMany(g => g.Options.Concat(g.Containers)).Prepend(Default);
+
     /// <summary> A list file bigger than this is not a list file. The biggest among some thousand mods is under 1 MB. </summary>
     private const long MaxBytes = 32 << 20;
 
@@ -116,24 +119,30 @@ internal sealed record ModFiles(string Folder, string Name, string Author, strin
         var sum = 14695981039346656037ul;
         foreach (var folder in folders.OrderBy(f => f.Name, StringComparer.Ordinal))
         {
-            if (folder.Name.StartsWith('.'))
-                continue;
-
-            foreach (var c in folder.Name)
-                sum = (sum ^ c) * 1099511628211ul;
-            try
-            {
-                foreach (var file in folder.EnumerateFiles("*.json").OrderBy(f => f.Name, StringComparer.Ordinal))
-                    sum = ((sum ^ (ulong)file.LastWriteTimeUtc.Ticks) * 1099511628211ul ^ (ulong)file.Length) * 1099511628211ul;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // A link to a drive that is away, or it is changing right now: that is a number of its own, and the others behind it count all the same.
-                sum = (sum ^ 1) * 1099511628211ul;
-            }
+            if (!folder.Name.StartsWith('.'))
+                sum = Print(folder, sum);
         }
 
         return Math.Max(sum, 1);
+    }
+
+    /// <summary> The same for one mod, on top of a number. </summary>
+    public static ulong Print(DirectoryInfo folder, ulong sum = 14695981039346656037ul)
+    {
+        foreach (var c in folder.Name)
+            sum = (sum ^ c) * 1099511628211ul;
+        try
+        {
+            foreach (var file in folder.EnumerateFiles("*.json").OrderBy(f => f.Name, StringComparer.Ordinal))
+                sum = ((sum ^ (ulong)file.LastWriteTimeUtc.Ticks) * 1099511628211ul ^ (ulong)file.Length) * 1099511628211ul;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A link to a drive that is away, or it is changing right now: that is a number of its own, and the others behind it count all the same.
+            sum = (sum ^ 1) * 1099511628211ul;
+        }
+
+        return sum;
     }
 
     /// <summary> One mod, or null when its folder has no list that can be read, or nothing in it ends in <paramref name="ending"/> (empty: every file counts). <paramref name="shut"/> is told of a list that could not be opened, for somebody else may only be writing it. </summary>

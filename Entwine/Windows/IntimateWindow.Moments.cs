@@ -152,7 +152,8 @@ internal sealed partial class IntimateWindow
             list.AddCircleFilled(new Vector2(min.X + 4f * S, min.Y + frame * 0.5f), 3f * S, Theme.U32(asks ? Theme.Bad : view.InStep ? Theme.Good : Theme.Faint), 12);
         NoteShown = asks ? string.Empty : SlimNote();
         // The shot, and a little more room before the cross; with a pair the pause sign before them.
-        var buttons = frame * 2f + 3f * S + (view.MayPause ? frame + 6f * S : 0f);
+        var turn = TurnWide(frame);
+        var buttons = frame * 2f + 3f * S + turn + (view.MayPause ? frame + 6f * S : 0f);
         var free = width - buttons - dot - 6f * S;
         NameShown = Ui.Fit(asks ? view.Solo ? EndSureSolo : EndSure : WithWhom, NoteShown.Length > 0 ? MathF.Min(free, 96f * S) : free);
         PaceShown = PaceWords;
@@ -167,8 +168,9 @@ internal sealed partial class IntimateWindow
         if (ImGui.IsItemHovered())
             Ui.Tooltip(NoteShown.Length > 0 ? NoteShown : PaceShown + ".");
         DrawPause(new Vector2(min.X + width - buttons, min.Y));
-        ImGui.SetCursorScreenPos(new Vector2(min.X + width - frame * 2f - 3f * S, min.Y));
+        ImGui.SetCursorScreenPos(new Vector2(min.X + width - frame * 2f - 3f * S - turn, min.Y));
         DrawShot("shot");
+        DrawTurn(new Vector2(min.X + width - frame - turn, min.Y), frame);
         ImGui.SetCursorScreenPos(new Vector2(min.X + width - frame, min.Y));
         DrawEnd("end");
         ImGui.PopStyleVar();
@@ -618,12 +620,23 @@ internal sealed partial class IntimateWindow
 
     private void SlimLower(float width)
     {
+        if (Turned)
+        {
+            // In the room the places have, so nothing moves as it turns.
+            Rule(width);
+            Array.Clear(WhoShown);
+            RecordRows(view.Record!, width, TilesHigh * Math.Max(rowsKept, 1) + 5f * S * Math.Max(rowsKept - 1, 0), RecordAt);
+            NudgesShown = false;
+            return;
+        }
+
         SlimPlaces(width);
         SlimFoot(width);
 
         // The arrows open under everything else, so nothing above them moves; they stay open through a climax, dim.
         var line = view.Tools.LineUp;
-        NudgesShown = !view.Solo && line.On && view.Tools.NudgesOpen;
+        // Not while it films: the menu would grow, and maybe into the picture.
+        NudgesShown = !view.Solo && line.On && view.Tools.NudgesOpen && view.Record is not { Filming: true };
         if (!NudgesShown)
             return;
 

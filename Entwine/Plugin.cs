@@ -76,7 +76,7 @@ public sealed class Plugin : IDalamudPlugin
 
     /// <summary> The game's own effects, for companions that come and go. </summary>
     internal GameVfx Vfx { get; }
-    private readonly GameEffects? effectsOut;
+    private readonly GameEffects? effectsOut, popsOut;
 
     /// <summary> True while none of those effects may show (see <see cref="Entwine.Companions.Appearing.NoEffects"/>). </summary>
     internal static bool NoEffectsNow => NoEffects(ClientState.IsGPosing);
@@ -103,6 +103,9 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Clothes that come off under a hand that pulls, and go back on (see Clothes.ClothesService). </summary>
     internal Clothes.ClothesService Clothes { get; }
     internal Dialogs.DialogService Dialogs { get; }
+
+    /// <summary> The moodles and the effects of mods that the user has keys for. </summary>
+    internal Pops.PopService Pops { get; }
 
     /// <summary> Intimate mode's sounds, played by the plugin itself (see Sound.SoundService). </summary>
     internal Sound.SoundService Sounds { get; }
@@ -137,6 +140,9 @@ public sealed class Plugin : IDalamudPlugin
     internal ShotCamera ShotCamera { get; }
     internal ShotControl Shots { get; }
 
+    /// <summary> Record mode: OBS films what plays. Null where there is none, as in some of the checks. </summary>
+    internal Recording.RecordService? Records { get; }
+
     private ShotSpeeds cameraSettings = ShotSpeeds.Usual;
     private long cameraSettingsAt = long.MinValue / 2;
 
@@ -157,6 +163,9 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     private readonly WindowSystem windowSystem = new("Entwine");
+
+    /// <summary> The intimate menu, the frame and record mode's rows: all that is still drawn while it films. </summary>
+    private readonly WindowSystem roundSystem = new("Entwine round");
 
     /// <summary> The dialogue that plays: a system of its own, as it shows too while everything else is hidden. And the game's own letters for it. </summary>
     private readonly WindowSystem dialogSystem = new("Entwine dialogue");
@@ -254,7 +263,6 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(Wheel);
 
         Intimate = new IntimateService(this);
-        windowSystem.AddWindow(Intimate.Window);
         Tools = new PartnerTools(this);
 
         Tools.LoopGame = new LoopClocks();
@@ -271,12 +279,26 @@ public sealed class Plugin : IDalamudPlugin
             Room = (from, way, wants) => Acts.Surface(from, way, wants + 0.2f) is { } wall ? MathF.Min(wants, System.Numerics.Vector3.Distance(from, wall.Point) - 0.2f) : wants,
             Steered = () => MoveLock.Steered,
             Speed = CameraSettings,
-            Drifts = () => Configuration.ShotDrifts,
+            Drifts = () => Configuration.ShotDrifts && Records is not { View.Camera: Recording.RecordView.Glides },
             Of = () => Deformer.ShotOf,
         };
         (Shots.Camera, Shots.Clear) = (ShotCamera, new ShotClear());
 
+        Records = new Recording.RecordService(this);
+        Intimate.View.Record = Records.View;
+        roundSystem.AddWindow(new FrameWindow(Records));
+        roundSystem.AddWindow(Intimate.Window);
+        roundSystem.AddWindow(new RecordWindow(Records.View, () => Records.InSmall, () => Shots.On, on =>
+        {
+            if (Shots.Set(on, "record mode") is { Length: > 0 } words)
+                Toasts?.Say(ShotControl.Name, words, ToastKind.Info, TimeSpan.FromSeconds(3));
+        }));
+
         Animations = animations = new Anims.AnimService(this, System.IO.Path.Combine(PluginInterface.GetPluginConfigDirectory(), "animations")) { Actors = new BrioActors(this), SoundOut = Sounds, EffectOut = effectsOut = new GameEffects(Vfx) };
+
+        var popCopies = System.IO.Path.Combine(PluginInterface.GetPluginConfigDirectory(), "pops");
+        Anims.ModEffects.Clear(popCopies);
+        Pops = new Entwine.Pops.PopService(this, new GameMoodles(), popCopies, () => animations.ModsFolder(), animations.OfGame, IsOfGame) { EffectOut = popsOut = new GameEffects(Vfx, "Entwine keys") };
 
         changelogWindow = new ChangelogWindow(this);
         windowSystem.AddWindow(changelogWindow);
@@ -295,7 +317,7 @@ public sealed class Plugin : IDalamudPlugin
         RenderHook.BeforeOriginal += OnBeforeOriginal;
         RenderHook.AfterPoseEdits += OnAfterPoseEdits;
         posingHook = new PosingHook();
-        posingHook.Step += Deformer.SeeEdits;
+        posingHook.Step += after => Deformer.AroundPhysics(after, posingHook.Tools);
         Framework.Update += OnFrameworkUpdate;
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
@@ -317,6 +339,7 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} part <name> - Turns one of your parts on or off\n"
                           + $"    {CommandName} role give|receive|both|touch - What you do (18+)\n"
                           + $"    {CommandName} shot - A good shot of the animation you're in (again for the usual camera)\n"
+                          + $"    {CommandName} record - Record mode, and once that is on: films with OBS, and stops\n"
                           + $"    {CommandName} wheel - Opens the companions' emote wheel\n"
                           + $"    {CommandName} sync [name] - Puts their animation in step with yours\n"
                           + $"    {CommandName} adjust [name] - Moves and turns them, you or both from where you are, or lets go\n"
@@ -395,6 +418,7 @@ public sealed class Plugin : IDalamudPlugin
             Log.Error(e, "Could not take the floating friends away while unloading.");
         }
 
+        Records?.Dispose();
         Toys.Dispose();
         Sounds.Dispose();
 
@@ -402,6 +426,7 @@ public sealed class Plugin : IDalamudPlugin
         Companions.Dispose();
         Vfx.Dispose();
         effectsOut?.Dispose();
+        popsOut?.Dispose();
         Cum.Dispose();
         StandIns.Dispose();
 
@@ -437,6 +462,7 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         windowSystem.RemoveAllWindows();
+        roundSystem.RemoveAllWindows();
         dialogSystem.RemoveAllWindows();
         DialogDraw.Font = null;
         DialogDraw.Forget();
@@ -457,7 +483,20 @@ public sealed class Plugin : IDalamudPlugin
         FileLog.Stop();
     }
 
-    /// <summary> On the game's own thread: every bone goes back, intimate mode ends, and then the speeds of the two animations go back and the hook comes out. </summary>
+    /// <summary> The game itself has such a file. Asked by workers, for paths strangers made up. </summary>
+    private static bool IsOfGame(string path)
+    {
+        try
+        {
+            return Data.FileExists(path);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary> On the game's own thread: every bone goes back, intimate mode ends, the speeds of the two animations go back and the hook comes out. Last go the moodles. </summary>
     private void ReleaseEverything()
     {
         Shots.Clear?.Keep(false);
@@ -468,6 +507,7 @@ public sealed class Plugin : IDalamudPlugin
         AnimSpeed.Dispose();
         MoveLock.Dispose();
         Portraits?.Dispose();
+        Pops.TakeOff();
     }
 
     /// <summary> Every frame, before anything asks whether Entwine is on: in a duty and in a fight it waits, unless the user has it otherwise. </summary>
@@ -491,7 +531,7 @@ public sealed class Plugin : IDalamudPlugin
 
         WatchBusy();
         Tracker.OnFrameworkUpdate();
-        posingHook.Tick();
+        posingHook.Tick(Deformer.Animates);
         Companions.Tick();
         StandIns.Tick(Cum.On, Entwine.Cum.CumStandIns.TestAllowed(Configuration.Works, Configuration.AdultContent));
         Orbiters.Tick();
@@ -570,6 +610,16 @@ public sealed class Plugin : IDalamudPlugin
 
         try
         {
+            Pops.Tick((float)framework.UpdateDelta.TotalSeconds);
+        }
+        catch (Exception e)
+        {
+            Failed("pops", "Entwine could not go on with a moodle or an effect.", e);
+        }
+
+        try
+        {
+            Records?.Tick();
             Shots.Tick();
         }
         catch (Exception e)
@@ -667,7 +717,7 @@ public sealed class Plugin : IDalamudPlugin
         try
         {
             if (!Hidden)
-                Overlay.Draw();
+                Overlay.Draw(Records is { Filming: true });
         }
         catch (Exception e)
         {
@@ -677,8 +727,16 @@ public sealed class Plugin : IDalamudPlugin
 
         Hotkeys.Poll();
         Wheel.PollKey();
+
+        // Nobody sees it while it films, so nothing is picked on it.
+        if (Records is { Filming: true })
+            Wheel.IsOpen = false;
+        if (Records != null)
+            Records.Screen = (ImGui.GetMainViewport().Pos, ImGui.GetMainViewport().Size);
         Intimate.Draw();
         if (!Hidden)
+            roundSystem.Draw();
+        if (!Hidden && Records is not { Filming: true })
             windowSystem.Draw();
         dialogSystem.Draw();
     }
@@ -765,6 +823,13 @@ public sealed class Plugin : IDalamudPlugin
         if (first == "role")
         {
             SetRole(words.Length > 1 ? words[1].Trim() : string.Empty, inChat: true);
+            return;
+        }
+
+        if (first == "record")
+        {
+            var films = Records is { Busy: true };
+            Chat.Print($"[Entwine] {Recording.RecordService.Name}: {(Records?.Next("a command") is { Length: > 0 } why ? why : films ? "stops." : Records is { Busy: true } ? "begins. /entwine record again stops it." : Records is { On: true } ? "on. /entwine record again films." : "off.")}");
             return;
         }
 

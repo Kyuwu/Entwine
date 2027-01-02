@@ -1137,16 +1137,19 @@ internal sealed partial class LinkEngine
     {
         foreach (var plug in giver.Plugs)
         {
-            if (plug.Target is not { } socket || !ReferenceEquals(socket.Owner, taker) || !plug.Solved || !ReferenceEquals(socket.Enter.Plug, plug))
-                continue;
-
-            var e = socket.Enter;
-            if (!e.Light && IntimateWatch.CountsAsIn(RestedDepth(e, plug), e.Length, e.Strength))
+            if (EnteredBy(plug) is { } socket && ReferenceEquals(socket.Owner, taker) && HasIn(socket))
                 return true;
         }
 
         return false;
     }
+
+    /// <summary> The socket this plug goes into now, however deep; null for none. </summary>
+    internal static SocketState? EnteredBy(PlugState plug) => plug is { Solved: true, Target: { } socket } && ReferenceEquals(socket.Enter.Plug, plug) ? socket : null;
+
+    /// <summary> True while something counts as in this socket, whoever's it is or a floating friend: never a tongue, nor what lies along the outside. </summary>
+    internal static bool HasIn(SocketState socket)
+        => socket.Enter is { Light: false, Plug: { } plug } e && IntimateWatch.CountsAsIn(RestedDepth(e, plug), e.Length, e.Strength);
 
     /// <summary> How deep a plug counts for who is in whom, without what the giver's hips draw back while the two rest.
     /// Else that small movement could pass the lead to and fro where each is in the other. </summary>

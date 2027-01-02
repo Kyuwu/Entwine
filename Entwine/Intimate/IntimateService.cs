@@ -35,6 +35,16 @@ internal sealed class IntimateService : IDisposable
     /// <summary> What the menu shows. </summary>
     public IntimateView View { get; } = new();
 
+    /// <summary> The climax of the round is over, and nobody pressed Again yet. </summary>
+    public bool Rested
+    {
+        get
+        {
+            lock (gate)
+                return State.Active && State.Flow.WasHad(Clock());
+        }
+    }
+
     /// <summary> The menu. </summary>
     public IntimateWindow Window { get; }
 
@@ -136,7 +146,8 @@ internal sealed class IntimateService : IDisposable
     {
         this.plugin = plugin;
         gate = plugin.Deformer.Gate;
-        Window = new IntimateWindow(View, () => plugin.Configuration.AdultContent && plugin.Configuration.IntimateMode)
+        // While it films it hides where it would be in the picture.
+        Window = new IntimateWindow(View, () => plugin.Configuration.AdultContent && plugin.Configuration.IntimateMode && plugin.Records is not { HidesMenu: true })
         {
             IsOpen = false,
 
@@ -479,9 +490,14 @@ internal sealed class IntimateService : IDisposable
             return false;
 
         // At once, not a moment after the animation as when that ends by itself.
-        if (plugin.Shots is { On: true } shots)
-            shots.Set(false, "the round was ended");
-        View.Shot = false;
+        // But not while it is filmed: that fades out first, and the shot goes off with it.
+        if (plugin.Records is not { Filming: true })
+        {
+            if (plugin.Shots is { On: true } shots)
+                shots.Set(false, "the round was ended");
+            View.Shot = false;
+        }
+
         var played = plugin.Animations is { State: not Anims.AnimState.Nothing };
         plugin.Animations?.StopAll("the round was ended");
         if (says && !solo)

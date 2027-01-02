@@ -84,13 +84,19 @@ internal interface IShotView
 
     /// <summary> The game draws from inside the user's head just now: there is nothing to show them of themselves. </summary>
     bool Inside => false;
+
+    /// <summary> Where the user has it now; null while there is nobody in it yet. </summary>
+    Deform.ShotPose? Pose => null;
+
+    /// <summary> It is filmed: it goes nowhere else by itself, and along a way where there is one, so much of it done. </summary>
+    void Film(bool films, (Deform.ShotPose From, Deform.ShotPose To, float Part)? way) { }
 }
 
 /// <summary> Whoever takes the names, the target circle and the game's windows out of a good shot (Interop.ShotClear). </summary>
 internal interface IShotClear
 {
-    /// <summary> Once a frame: none of them now, or as the user has them. "windows": the game's windows go too, and "chat": but the chat stays. </summary>
-    void Keep(bool clear, bool windows = false, bool chat = true);
+    /// <summary> Once a frame: none of them now, or as the user has them. "windows": the game's windows go too, "chat": but the chat stays, and "all": also those the user opened since. </summary>
+    void Keep(bool clear, bool windows = false, bool chat = true, bool all = false);
 }
 
 /// <summary> Whoever keeps the user's own character from walking off by a key (Interop.MoveLock). </summary>

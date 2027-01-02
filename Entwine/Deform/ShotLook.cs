@@ -71,6 +71,19 @@ internal sealed class ShotBody
 /// "Whole": show all of them, as in a dance. "Turn" changes with every animation, and "Going" is true while they are on their way into it. </summary>
 internal readonly record struct ShotSight(ShotBody One, ShotBody? Two, Vector3 At, Vector3 Into, bool Whole = false, int Turn = 0, bool Going = false);
 
+/// <summary> Where a shot looks from: round the two and how steeply, aside of them and leaning, in radians, and how many times as far off as by itself. </summary>
+internal readonly record struct ShotPose(float Round, float Rise, float Right, float Up, float Twist, float Zoom)
+{
+    /// <summary> On the way from one to the other, the shorter way round, slow at both ends. </summary>
+    public static ShotPose Between(in ShotPose a, in ShotPose b, float part)
+    {
+        part = float.IsFinite(part) ? Math.Clamp(part, 0f, 1f) : 1f;
+        part = part * part * (3f - 2f * part);
+        static float Turn(float from, float to, float by) => from + MathF.IEEERemainder(to - from, MathF.Tau) * by;
+        return new ShotPose(Turn(a.Round, b.Round, part), float.Lerp(a.Rise, b.Rise, part), float.Lerp(a.Right, b.Right, part), float.Lerp(a.Up, b.Up, part), Turn(a.Twist, b.Twist, part), float.Lerp(a.Zoom, b.Zoom, part));
+    }
+}
+
 /// <summary> Finds a good shot from outside: near where the two meet with no limb before it, or all of them in a dance or a hug.
 /// It averages what each angle shows, moves only for a clearly better one, and never by itself once the user turned the view. </summary>
 internal sealed class ShotLook
@@ -126,6 +139,13 @@ internal sealed class ShotLook
     private float right, up, twist;
     private const float AsideMost = 50f * MathF.PI / 180f, LooksMost = 85f * MathF.PI / 180f;
 
+    /// <summary> It goes nowhere else by itself: it is filmed. </summary>
+    public bool Stays;
+
+    /// <summary> Where it is without the drift, as the user has it; and a way it goes instead while that is not null, and how much of it is done. </summary>
+    public ShotPose Pose => new(yaw + drag.Yaw, pitch + drag.Pitch, right, up, twist, zoom);
+    public (ShotPose From, ShotPose To, float Part)? Glides;
+
     /// <summary> Where the view is from, and what it turns round. </summary>
     public Vector3 From { get; private set; }
 
@@ -144,6 +164,7 @@ internal sealed class ShotLook
         (begun, whole, pick, next, since, zoom, zoomLast) = (false, false, -1, 0, 0f, 1f, 0f);
         (right, up, twist, yawBy, pitchBy) = (0f, 0f, 0f, 0f, 0f);
         (eases, settles, waited, anew, drift, drifted) = (false, 0f, 0f, 0, 0f, 0f);
+        (Stays, Glides) = (false, null);
         drag.Reset();
     }
 
@@ -337,7 +358,7 @@ internal sealed class ShotLook
                 Pick(best);
             }
         }
-        else if (!ByHand && settles <= 0f && since > StaysFor && shows[best] > shows[pick] + Better)
+        else if (!Stays && !ByHand && settles <= 0f && since > StaysFor && shows[best] > shows[pick] + Better)
         {
             Pick(best);
         }
@@ -392,17 +413,18 @@ internal sealed class ShotLook
     /// <summary> The view from there, as the game has its own. </summary>
     public Matrix4x4 View()
     {
-        var swing = Swing;
-        var (round, rise) = (yaw + drag.Yaw + swing.Round, pitch + drag.Pitch + swing.Rise);
+        var (swing, at) = (Glides == null ? Swing : default, Glides is { } way0 ? ShotPose.Between(way0.From, way0.To, way0.Part) : Pose);
+        var (round, rise) = (at.Round + swing.Round, at.Rise + swing.Rise);
         var way = Way(round, Math.Clamp(rise, -ViewDrag.PitchMost, ViewDrag.PitchMost));
 
         // Before a wall or a bedpost at once, and away from it again softly.
         if (Room != null)
             stands = MathF.Min(stands, Room(Centre, -way, stands));
         stands = MathF.Max(stands, NearestEver);
-        From = Centre - way * stands;
-        var looks = Way(round - right, Math.Clamp(rise + up, -LooksMost, LooksMost));
-        return Matrix4x4.CreateLookAt(From, From + looks, Vector3.Transform(Vector3.UnitY, Quaternion.CreateFromAxisAngle(looks, twist)));
+        var off = Glides == null ? stands : MathF.Max(far * at.Zoom, NearestEver);
+        From = Centre - way * (Glides != null && Room != null ? MathF.Max(MathF.Min(off, Room(Centre, -way, off)), NearestEver) : off);
+        var looks = Way(round - at.Right, Math.Clamp(rise + at.Up, -LooksMost, LooksMost));
+        return Matrix4x4.CreateLookAt(From, From + looks, Vector3.Transform(Vector3.UnitY, Quaternion.CreateFromAxisAngle(looks, at.Twist)));
     }
 
     private static (float Yaw, float Pitch) AnglesOf(int place) => (place % Round * MathF.Tau / Round, -Heights[place / Round] * MathF.PI / 180f);

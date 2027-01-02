@@ -367,6 +367,22 @@ public class Configuration : IPluginConfiguration
     /// <summary> But with the chat. </summary>
     public bool ShotKeepsChat { get; set; } = true;
 
+    /// <summary> Record mode: OBS films what plays (Recording.RecordService), by its own connection on this computer. </summary>
+    public bool ObsEnabled { get; set; } = false;
+    public int ObsPort { get; set; } = Recording.ObsLink.DefaultPort;
+
+    /// <summary> The password of that, as the user typed it: never logged, and in nothing that is shared. </summary>
+    public string ObsPassword { get; set; } = string.Empty;
+
+    /// <summary> How OBS was before a recording that broke off; null while there is nothing to put back. </summary>
+    public Recording.ObsKept? ObsKept { get; set; }
+
+    /// <summary> What is filmed: the shape (Recording.FrameBox.Shapes), the place of the frame in shares of the screen, how many loops (Recording.RecordWish), and the fades in seconds. </summary>
+    public int RecordShape { get; set; } = 1;
+    public float[]? RecordFrame { get; set; }
+    public int RecordLoops { get; set; } = 2;
+    public float RecordFade { get; set; } = 1f;
+
     /// <summary> The Animations tab: the animations with a heart, by their ids. </summary>
     public List<string>? AnimHearts { get; set; }
 
@@ -413,6 +429,14 @@ public class Configuration : IPluginConfiguration
     /// <summary> The dialogues the user made, in their order; and how large their box is on the screen, against the game's own. </summary>
     public List<Dialogs.Dialogue>? Dialogues { get; set; }
     public float DialogSize { get; set; } = 1f;
+
+    /// <summary> The moodles and the effects of mods the user added to the Keys page, in their order. </summary>
+    public List<Pops.KeyPop>? KeyPops { get; set; }
+
+    /// <summary> Whether moodles and effects come by themselves, what comes at which moment (the name of a Pops.Moment), and the moodles one put on. On this computer only. </summary>
+    public bool MomentPopsOn { get; set; } = true;
+    public Dictionary<string, Pops.KeyPop>? MomentPops { get; set; }
+    public List<Pops.WornMoodle>? MomentMoodles { get; set; }
 
     /// <summary> Before 1.1: the key that opened the companions' emote wheel, one of <see cref="Companions.CompanionWheel.KeyNames"/> by its place. </summary>
     public int WheelKey { get; set; } = 0;
@@ -635,7 +659,20 @@ public class Configuration : IPluginConfiguration
             ToyAddress = Toys.ToyLink.DefaultAddress;
         Companions = Entwine.Companions.CompanionConfig.SanitizeAll(Companions);
         Dialogues = Dialogs.Dialogue.SanitizeAll(Dialogues);
+        KeyPops = Pops.KeyPop.SanitizeAll(KeyPops);
+        MomentPops = Pops.Moments.Sanitize(MomentPops);
+        MomentMoodles = Pops.WornMoodle.SanitizeAll(MomentMoodles);
+        foreach (var id in new List<string>(KeyBinds.Keys))
+        {
+            if (id.StartsWith(Windows.Hotkeys.PopPrefix, StringComparison.Ordinal) && !KeyPops.Exists(one => id.AsSpan(Windows.Hotkeys.PopPrefix.Length).SequenceEqual(one.Id)))
+                KeyBinds.Remove(id);
+        }
+
         DialogSize = float.IsFinite(DialogSize) ? Math.Clamp(DialogSize, 0.6f, 1.6f) : 1f;
+        ObsPort = ObsPort is > 0 and < 65536 ? ObsPort : Recording.ObsLink.DefaultPort;
+        ObsPassword ??= string.Empty;
+        RecordShape = Math.Clamp(RecordShape, 0, Recording.FrameBox.Shapes.Length - 1);
+        RecordFade = float.IsFinite(RecordFade) ? Math.Clamp(RecordFade, 0.1f, 10f) : 1f;
         AnimHearts?.RemoveAll(string.IsNullOrWhiteSpace);
         AnimLately?.RemoveAll(string.IsNullOrWhiteSpace);
         Anims.AnimSetApart.Tidy(AnimApart);

@@ -36,6 +36,10 @@ internal sealed partial class PartnerTools
     private LoopClock ownClock = LoopClock.None;
     private LoopWhy ownWhy;
     private bool ownRead;
+
+    /// <summary> The loop of the user's own emote is wanted, for a recording; and where it is now, as last read. </summary>
+    public bool ReadsOwn { get; set; }
+    public LoopClock OwnLoop { get; private set; } = LoopClock.None;
     private int syncFrames;
     private readonly Dictionary<string, PaceTarget> targets = new(StringComparer.Ordinal);
 
@@ -271,6 +275,7 @@ internal sealed partial class PartnerTools
                 StepSync(sync, game, PaceTarget.None, name, now, dt);
         }
 
+        OwnLoop = !ReadsOwn || game is not { Works: true } ? LoopClock.None : ownRead ? ownClock : AnimSync.Read(game, ownTarget, out _);
         if (game is not { Works: true })
             return;
 

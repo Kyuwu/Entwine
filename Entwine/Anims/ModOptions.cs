@@ -26,7 +26,7 @@ internal sealed class ModOptions
     public ModOptions(ModFiles mod)
     {
         Groups = mod.Groups;
-        foreach (var option in mod.Groups.SelectMany(g => g.Options.Concat(g.Containers)).Prepend(mod.Default))
+        foreach (var option in mod.Every())
             foreach (var (path, file) in option.Files)
                 if (Known(path))
                     first.TryAdd(path, file);

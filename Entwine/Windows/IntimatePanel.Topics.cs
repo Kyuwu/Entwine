@@ -9,7 +9,7 @@ namespace Entwine.Windows;
 /// <summary> The first page of Intimate with a tile for each topic, the pages behind them, and what Back to usual does on each. </summary>
 internal sealed partial class IntimatePanel
 {
-    private static readonly Topic[] Topics = [Topic.Cum, Topic.Sounds, Topic.Pace, Topic.Menu];
+    private static readonly Topic[] Topics = [Topic.Cum, Topic.Sounds, Topic.Pace, Topic.Menu, Topic.Moments];
 
     /// <summary> The cards of the first page, by which the search opens it. </summary>
     private static readonly string[] HomeCards = ["intimate-mode"];
@@ -33,9 +33,12 @@ internal sealed partial class IntimatePanel
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(spacing.X, 6f * S));
         for (var i = 0; i < Topics.Length; i += 2)
         {
-            var row = Ui.BeginTiles(2, side: true);
+            // The last one alone has the whole row: its name is a long one.
+            var both = i + 1 < Topics.Length;
+            var row = Ui.BeginTiles(both ? 2 : 1, side: true);
             DrawTile(Topics[i], row, 0, parts, name);
-            DrawTile(Topics[i + 1], row, 1, parts, name);
+            if (both)
+                DrawTile(Topics[i + 1], row, 1, parts, name);
             Ui.EndTiles(row);
         }
 
@@ -63,7 +66,7 @@ internal sealed partial class IntimatePanel
 
     private void DrawTile(Topic topic, in Ui.TileRow row, int place, PartsEditor parts, string? name)
     {
-        bool? on = topic switch { Topic.Cum => Config.CumEnabled, Topic.Sounds => Config.IntimateSounds, _ => null };
+        bool? on = topic switch { Topic.Cum => Config.CumEnabled, Topic.Sounds => Config.IntimateSounds, Topic.Moments => Config.MomentPopsOn, _ => null };
         var (words, lit) = StateOf(topic);
         var (opens, flips) = Ui.TopicTile(row, place, TopicPages.Icon(topic), TopicPages.Name(topic), words, lit, Changed(topic, parts, name, ownSwitch: true), on, TopicPages.Tip(topic));
         if (opens)
@@ -73,6 +76,8 @@ internal sealed partial class IntimatePanel
 
         if (topic == Topic.Cum)
             Config.CumEnabled = !Config.CumEnabled;
+        else if (topic == Topic.Moments)
+            Config.MomentPopsOn = !Config.MomentPopsOn;
         else
             Config.IntimateSounds = !Config.IntimateSounds;
         Config.Save();
@@ -81,6 +86,7 @@ internal sealed partial class IntimatePanel
     private readonly Phrases tileWords = new();
     private (int Loud, int Count, string Words) soundWords = (-1, -1, string.Empty);
     private (int Seconds, string Words) paceWords = (-1, string.Empty);
+    private (int Count, string Words) pickedWords = (-1, string.Empty);
 
     /// <summary> The kinds of sound that have a choice of their own. </summary>
     private static readonly SoundKind[] Kinds = [SoundKind.Plap, SoundKind.Mouth, SoundKind.Cum, SoundKind.Moan];
@@ -118,6 +124,14 @@ internal sealed partial class IntimatePanel
                     paceWords = (seconds, $"climax after {seconds} s");
                 return (paceWords.Words, Config.IntimateMode);
 
+            case Topic.Moments:
+                if (!Config.MomentPopsOn)
+                    return ("off", false);
+                var picked = plugin.Pops?.Picked ?? 0;
+                if (pickedWords.Count != picked)
+                    pickedWords = (picked, picked == 0 ? "nothing picked" : $"{picked} picked");
+                return (pickedWords.Words, picked > 0);
+
             default:
                 return (MenuNow() switch { 0 => "the new one", 1 => "the full one", _ => "the compact one" }, Config.IntimateMode);
         }
@@ -142,6 +156,7 @@ internal sealed partial class IntimatePanel
                 || Differs(now.SoundDistance, was.SoundDistance) || now.SoundSides != was.SoundSides || now.SoundMuteInBackground != was.SoundMuteInBackground || now.SoundWetness != was.SoundWetness || now.SoundWeight != was.SoundWeight
                 || VoiceProfiles.Changed(Config, Voiced(parts, name)),
             Topic.Pace => Differs(now.ClimaxBuildUp, was.ClimaxBuildUp) || Differs(now.ClimaxTimer, was.ClimaxTimer) || name != null && parts.ClimaxChanged(name),
+            Topic.Moments => ownSwitch && now.MomentPopsOn != was.MomentPopsOn || now.MomentPops is { Count: > 0 },
             _ => now.IntimateMenuStays != was.IntimateMenuStays || now.IntimateNewMenu != was.IntimateNewMenu || !now.IntimateNewMenu && now.IntimateCompact != was.IntimateCompact,
         };
     }
@@ -204,6 +219,12 @@ internal sealed partial class IntimatePanel
                 };
                 break;
 
+            case Topic.Moments:
+                var picks = now.MomentPops;
+                now.MomentPops = [];
+                undo = () => now.MomentPops = picks;
+                break;
+
             default:
                 var menu = (now.IntimateNewMenu, now.IntimateCompact, now.IntimateMenuStays);
                 (now.IntimateNewMenu, now.IntimateCompact, now.IntimateMenuStays) = (was.IntimateNewMenu, was.IntimateCompact, was.IntimateMenuStays);
@@ -249,6 +270,9 @@ internal sealed partial class IntimatePanel
                 break;
             case Topic.Pace:
                 DrawPacePage(parts, name);
+                break;
+            case Topic.Moments:
+                DrawMomentsPage(parts, name);
                 break;
             default:
                 DrawMenuPage(parts, name);

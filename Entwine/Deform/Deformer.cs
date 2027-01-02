@@ -215,6 +215,9 @@ internal sealed unsafe class Deformer
     /// <summary> The animation of the Animations tab, as it is laid on the bodies it plays on. </summary>
     public Anims.AnimLayer Anims { get; } = new() { Log = FileLog.Write };
 
+    /// <summary> The effects the user's keys put on them. With the gate held. </summary>
+    public Pops.PopShow Pops { get; } = new();
+
     /// <summary> What others play without the user: pairs near them, and their own companions. With the gate held. </summary>
     public List<Anims.AnimLayer> Others { get; } = new();
 
@@ -1171,6 +1174,95 @@ internal sealed unsafe class Deformer
         {
             System.Threading.Monitor.Exit(Gate);
         }
+    }
+
+    private readonly List<(PoseEditor Editor, nint Body)> lent = new();
+    private bool physicsOff;
+
+    /// <summary> An animation of ours is on somebody, or about to be: the game's physics step is to be watched then. </summary>
+    public bool Animates => Anims.Shows || Others.Exists(static other => other.Shows);
+
+    /// <summary> Called just before and just after (<paramref name="after"/>) the game moves hair, breasts and clothes. While an animation of ours is laid on a body, that step is lent its pose,
+    /// or it would go by what the game plays under it. <paramref name="tools"/>: posing tools change bones in the same step. </summary>
+    public void AroundPhysics(bool after, bool tools)
+    {
+        if (!after)
+            Lend();
+        var seen = false;
+        try
+        {
+            if (tools)
+                SeeEdits(after);
+            seen = true;
+        }
+        finally
+        {
+            if (after || !seen)
+                TakeBack();
+        }
+    }
+
+    /// <summary> How long the step waits for whoever else has the bodies, in milliseconds: without it hair would stand still for a frame. </summary>
+    private const int LendWaits = 2;
+
+    private void Lend()
+    {
+        lent.Clear();
+        if (Fault != null || physicsOff || !System.Threading.Monitor.TryEnter(Gate, LendWaits))
+            return;
+
+        try
+        {
+            var manager = GameObjectManager.Instance();
+            foreach (var editor in editors.Values)
+            {
+                // With nothing laid it only forgets what physics did before.
+                var body = editor.Laid ? PoseEditor.FindSkeleton(Lookup(manager, editor)) : null;
+                if (editor.Lend(body))
+                    lent.Add((editor, (nint)body));
+            }
+        }
+        catch (Exception e)
+        {
+            PhysicsFailed(e);
+        }
+        finally
+        {
+            System.Threading.Monitor.Exit(Gate);
+        }
+    }
+
+    /// <summary> Whatever was lent is taken back, and waits for nobody: the body would be left in our pose. </summary>
+    private void TakeBack()
+    {
+        foreach (var (editor, body) in lent)
+        {
+            try
+            {
+                editor.TakeBack((FFXIVClientStructs.FFXIV.Client.Graphics.Render.Skeleton*)body);
+                if (editor.LentFor == LendTold)
+                    FileLog.Write($"physics: object #{editor.ObjectIndex} goes by the animation; {editor.Swings.Bones} bones move by it now, the furthest {editor.Swings.Most * 100f:F1} cm");
+            }
+            catch (Exception e)
+            {
+                PhysicsFailed(e);
+            }
+        }
+
+        lent.Clear();
+    }
+
+    /// <summary> After this many frames of an animation the log says what physics does on it. </summary>
+    private const int LendTold = 120;
+
+    private void PhysicsFailed(Exception e)
+    {
+        if (physicsOff)
+            return;
+
+        physicsOff = true;
+        Plugin.Log.Error(e, "Hair and clothes stay stiff on Entwine's animations after an error.");
+        FileLog.Write($"ERROR, off until Entwine is loaded again: physics on animations: {e}");
     }
 
     /// <summary> Called from the render hook. </summary>

@@ -95,7 +95,7 @@ internal sealed partial class AnimPose
     private readonly Xform[] game = new Xform[Names.Length], target = new Xform[Names.Length];
     private readonly bool[] here = new bool[Names.Length], named = new bool[Names.Length], unsaid = new bool[Names.Length];
     private readonly BoneTurn[] turns = new BoneTurn[BoneMotion.Known.Length];
-    private readonly LaidBone[] laying = new LaidBone[Names.Length];
+    private readonly LaidBone[] laying = new LaidBone[Names.Length], lending = new LaidBone[Names.Length];
 
     // What was shown last, and what is left of the way from before.
     private readonly Xform[] shown = new Xform[Names.Length], put = new Xform[Names.Length];
@@ -236,17 +236,56 @@ internal sealed partial class AnimPose
         skirtHeld = motion != null && !skirtSaid ? MathF.Max(skirtHeld, 1f - left) : MathF.Min(skirtHeld, left);
         shown.CopyTo(put, 0);
         Walk(steps, held, left > 0f, since, editor.RootScale.Y);
+        Swing(editor, held);
         Hold(held, skirtHeld, since);
         var count = 0;
         for (var i = 0; i < Names.Length; i++)
         {
             // What nothing is said about hangs as the game has it, which is just what the editor does with it.
-            if (here[i] && wasShown[i])
-                laying[count++] = new LaidBone { Index = bones[i].Index, Turn = put[i].Rot, At = put[i].Pos, Size = put[i].Scale };
+            if (!here[i] || !wasShown[i])
+                continue;
+
+            lending[count] = laying[count] = new LaidBone { Index = bones[i].Index, Turn = put[i].Rot, At = put[i].Pos, Size = put[i].Scale };
+            if (i >= BoneMotion.FirstHanging && i < Sent)
+            {
+                ref readonly var hung = ref unswung[i - BoneMotion.FirstHanging];
+                (lending[count].Turn, lending[count].At) = (hung.Rot, hung.Pos);
+            }
+            else if (edited[i])
+            {
+                (lending[count].Turn, lending[count].At) = (WithoutEdit(i, left), put[i].Pos - editShift[i]);
+            }
+
+            count++;
         }
 
+        editor.WillLend(lending.AsSpan(0, count));
         return editor.Lay(laying.AsSpan(0, count));
     }
+
+    /// <summary> How a bone is turned without what a posing tool did to it: the tool does that again in the step this is lent to, and would do it twice. </summary>
+    private Quaternion WithoutEdit(int i, float left)
+    {
+        var way = left > 0f ? Exp(leftTurn[i] * left) : Quaternion.Identity;
+        var plain = shown[i].Rot * Quaternion.Conjugate(way) * Quaternion.Conjugate(editTurn[i]) * way;
+        return Quaternion.Normalize(plain * Quaternion.Conjugate(shown[i].Rot) * put[i].Rot);
+    }
+
+    /// <summary> Puts on the tail and the skirt what the game's physics did to them by the pose it was lent: by so much. It is lent them without that, or it would add up.
+    /// Hair, breasts and all else the movement has nothing to say of hang as the game has them anyway. </summary>
+    private void Swing(PoseEditor editor, float share)
+    {
+        for (var i = BoneMotion.FirstHanging; i < Sent; i++)
+        {
+            unswung[i - BoneMotion.FirstHanging] = put[i];
+            if (!here[i] || !wasShown[i] || !editor.TryGetSwing(bones[i], out var turn, out var shift))
+                continue;
+            put[i].Pos += shift * share;
+            put[i].Rot = Quaternion.Normalize(put[i].Rot * Quaternion.Slerp(Quaternion.Identity, turn, share));
+        }
+    }
+
+    private readonly Xform[] unswung = new Xform[Sent - BoneMotion.FirstHanging];
 
     /// <summary> Finds the bones on this body, once for each skeleton it has. </summary>
     private bool Bind(PoseEditor editor)

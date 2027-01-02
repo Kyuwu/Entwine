@@ -247,6 +247,9 @@ if (args is ["anims-play", "missing", var missingOf])
 if (args is ["anims-play", "one", var oneOf, var oneName])
     return AnimsPlay.One(oneOf, oneName);
 
+if (args is ["anims-play", "physics", var swungList, ..])
+    return AnimsPlayTests.SwungClips(swungList, args.Length > 3 ? float.Parse(args[3]) : 45f);
+
 if (args is ["anims-play", "rests"])
     return AnimsPlay.Rests();
 
@@ -304,6 +307,9 @@ if (args.Contains("only"))
     switch (which)
     {
         case "choices": AnimChoiceTests.Run(only); break;
+        case "pops": PopTests.Run(only); MomentTests.Run(only); break;
+        case "effects": AnimEffectTests.Run(only); break;
+        case "library": AnimsLibraryTests.Run(only); AnimsServiceTests.Run(only); break;
         case "portraits": PortraitTests.Run(only); break;
         case "fold": ShoulderFoldTests.Run(only); break;
         case "acts": ActTests.Run(only); break;
@@ -371,6 +377,7 @@ if (args.Contains("only"))
         case "fingermouth": EnteringTests.RunFingerMouth(only); break;
         case "finish": FinishTests.Run(only); break;
         case "outside": EnteringTests.RunOutside(only); break;
+        case "physics": AnimsPlayTests.RunSwung(only); break;
         case "standsout": AnimsPlayTests.RunStandsOut(only); AnimsPairTests.RunGoesFrom(only); break;
         case "animstarts": AnimsPairTests.RunByItself(only); break;
         case "companions": CompanionTests.Run(only); break;

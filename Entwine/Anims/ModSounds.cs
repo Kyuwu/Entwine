@@ -165,7 +165,7 @@ internal sealed class ModSounds(string mods, Func<string, byte[]?>? game)
         var all = new Dictionary<string, List<(string, string)>>(StringComparer.Ordinal);
         foreach (var mod in ModFiles.ReadAll(mods, ".scd"))
         {
-            foreach (var option in mod.Groups.SelectMany(g => g.Options.Concat(g.Containers)).Prepend(mod.Default))
+            foreach (var option in mod.Every())
             {
                 foreach (var (path, file) in option.Files)
                 {

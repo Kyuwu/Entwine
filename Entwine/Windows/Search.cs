@@ -211,7 +211,7 @@ internal static partial class Search
         GuideWindow.Outline(from, to, Environment.TickCount64);
     }
 
-    /// <summary> Words people say for a setting that are not in its name or in what it does. </summary>
+    /// <summary> Words people say for a setting that are not in its name or in what it does. Where a tab has the name twice, the place is its card. </summary>
     internal static readonly Dictionary<(string Place, string Label), string> Said = new()
     {
         [("Animations", "Keep playing")] = "walking walk move goes on",
@@ -274,11 +274,18 @@ internal static partial class Search
         [("Intimate", "Hear it")] = "test try listen play preview",
         [("Intimate", "Volume")] = "quiet loud louder",
         [("Intimate", "The menu")] = "new menu old full compact strip",
-        [("Intimate", "Full")] = "old menu back",
+        [("intimate-menu", "Full")] = "old menu back",
+        [("Intimate", "Moodles and effects")] = "moodle buff debuff status icon vfx mod custom climax automatic by itself",
+        [("moments", "In the vagina")] = "pussy",
+        [("moments", "In the anus")] = "ass butt",
+        [("moments", "In the mouth")] = "oral blowjob",
+        [("moments", "Full")] = "creampie filled holds",
         [("Intimate", "Compact")] = "old menu small slim strip",
         [("Dialogs", "Look")] = "speech bubble talk box style shout npc cutscene",
         [("Dialogs", "How long")] = "time duration speed",
         [("Dialogs", "Size on screen")] = "scale bigger smaller",
+        [("Keys", "A moodle")] = "moodles status effect buff icon hotkey keybind",
+        [("Keys", "An effect from a mod")] = "vfx status animation custom hotkey keybind",
         [("Pairs", "Pairing on or off")] = "turn switch start stop",
         [("Pairs", "Your pairs")] = "remove unpair delete bin list friends",
         [("Pairs", "How you pair")] = "more ways stage with whom",
@@ -322,7 +329,7 @@ internal static partial class Search
                     score = Score(entry.Under, word, 6);
                 if (score < 0)
                     score = Score(place, word, 6);
-                if (score < 0 && Said.TryGetValue((entry.Place, entry.Label), out var said))
+                if (score < 0 && (Said.TryGetValue((entry.Card, entry.Label), out var said) || Said.TryGetValue((entry.Place, entry.Label), out said)))
                     score = Score(said, word, 8);
                 if (score < 0 && entry.Hint.Contains(word, StringComparison.OrdinalIgnoreCase))
                     score = 10;

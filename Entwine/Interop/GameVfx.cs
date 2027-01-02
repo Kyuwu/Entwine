@@ -31,6 +31,9 @@ internal sealed unsafe class GameVfx : IDisposable
     /// Only used to check the first effect's table, never to call it. </summary>
     internal const string TakeAwaySignature = "40 53 48 83 EC 20 48 8B D9 48 8B 89 A0 02 00 00 48 85 C9 74 ?? 33 D2 E8 ?? ?? ?? ?? 48 8B 8B A0 02 00 00 48 85 C9 74 ?? 48 8B 01 BA 01 00 00 00 FF 10";
 
+    /// <summary> Where the function that puts an effect on somebody begins. </summary>
+    internal const string PutSignature = "40 53 55 56 57 48 81 EC ?? ?? ?? ?? 0F 29 B4 24 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 ?? ?? ?? ?? 0F B6 AC 24 ?? ?? ?? ?? 0F 28 F3 49 8B F8";
+
     // At most this many at once, and this many waiting for the next frame: enough for any scene, and a runaway caller
     // cannot fill the game with effects.
     private const int MostShown = 16;
@@ -44,13 +47,16 @@ internal sealed unsafe class GameVfx : IDisposable
     private sealed class Shown
     {
         public nint Address;
-        public long Until;
+        public long Since, Until;
         public string Path = string.Empty;
         public bool Held;
     }
 
     private readonly delegate* unmanaged<byte*, byte*, VfxObject*> make;
     private readonly delegate* unmanaged<VfxObject*, float, int, void> start;
+
+    /// <summary> Puts an effect on somebody: its path, who makes it, their target, and settings the game has for its own. Null where it was not found. </summary>
+    private readonly delegate* unmanaged<byte*, nint, nint, float, byte, ushort, byte, nint> put;
 
     // The take-away function as its signature finds it, for the table check; 0 when not found.
     private readonly nint takeAway;
@@ -104,13 +110,15 @@ internal sealed unsafe class GameVfx : IDisposable
             make = (delegate* unmanaged<byte*, byte*, VfxObject*>)makeAt;
             start = (delegate* unmanaged<VfxObject*, float, int, void>)startAt;
             takeAway = Scan(TakeAwaySignature);
+            var putAt = Scan(PutSignature);
+            put = (delegate* unmanaged<byte*, nint, nint, float, byte, ushort, byte, nint>)putAt;
 
             Plugin.Framework.Update += Tick;
             Plugin.ClientState.TerritoryChanged += OnZone;
             subscribed = true;
 
             var check = takeAway != 0 ? $"take away +{takeAway - moduleBase:X}" : "take-away signature not found, the table check is looser";
-            FileLog.Write($"effects: ready (make +{makeAt - moduleBase:X} {makeFrom}, start +{startAt - moduleBase:X} {startFrom}, {check})");
+            FileLog.Write($"effects: ready (make +{makeAt - moduleBase:X} {makeFrom}, start +{startAt - moduleBase:X} {startFrom}, {check}, {(putAt != 0 ? $"on somebody +{putAt - moduleBase:X}" : "on somebody not found")})");
         }
         catch (Exception e)
         {
@@ -167,6 +175,33 @@ internal sealed unsafe class GameVfx : IDisposable
         waiting.Enqueue(new Request(handle, path, position, rotation, scale, Math.Clamp(seconds, 0.05f, 1800f), true));
         coming.Add(handle);
         return handle;
+    }
+
+    /// <summary> True while effects can be put on somebody. </summary>
+    public bool CanPut => Ready && put != null;
+
+    /// <summary> Puts an effect on somebody at once, as an emote of the game does: it goes along with the body and the game takes it away when it is over. On the game's main thread; the caller sees
+    /// to it that the game finds the file, that this body is there, and that the effect has an end. </summary>
+    public bool Put(string path, nint who)
+    {
+        if (!CanPut || who == 0 || Clean(path) != path || Plugin.NoHeldEffectsNow)
+            return false;
+
+        try
+        {
+            var bytes = new byte[path.Length + 1];
+            Encoding.ASCII.GetBytes(path, bytes);
+            nint made;
+            fixed (byte* name = bytes)
+                made = put(name, who, who, -1f, 0, 0, 0);
+            FileLog.Write($"effects: {path} {(made != 0 ? "is put on the user" : "could not be put on the user")}");
+            return made != 0;
+        }
+        catch (Exception e)
+        {
+            Off($"an error while putting an effect on somebody ({e.GetType().Name}: {e.Message})");
+            return false;
+        }
     }
 
     /// <summary> Those asked for by <see cref="Hold"/> and not made yet. Only on the game's main thread, as is all about them. </summary>
@@ -273,6 +308,8 @@ internal sealed unsafe class GameVfx : IDisposable
             {
                 if (now >= effect.Until)
                     scratch.Add(handle);
+                else if (effect.Held && effect.Since != 0 && now - effect.Since > 1000)
+                    Report(effect);
             }
 
             foreach (var handle in scratch)
@@ -352,6 +389,7 @@ internal sealed unsafe class GameVfx : IDisposable
         shown[request.Handle] = new Shown
         {
             Address = (nint)effect,
+            Since = Environment.TickCount64,
             Until = Environment.TickCount64 + (long)(request.Seconds * 1000f),
             Path = request.Path,
             Held = request.Held,
@@ -359,6 +397,17 @@ internal sealed unsafe class GameVfx : IDisposable
         count = shown.Count;
         if (!request.Held)
             FileLog.Write($"effects: {request.Path} shown for {request.Seconds:F1} s");
+    }
+
+    /// <summary> A second after one was made, once for each file: how the game took it. For when somebody sees nothing. </summary>
+    private void Report(Shown effect)
+    {
+        effect.Since = 0;
+        if (!Ours(effect.Address))
+            return;
+        var it = (VfxObject*)effect.Address;
+        Once($"took {effect.Path}", string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"effects: {effect.Path} is there for a second: load state {it->LoadState}, {(it->IsVisible ? "visible" : "not visible")}, flags {it->Flags:X}, {(it->VfxResourceInstance == null ? "no instance" : "an instance")}, at {it->Position.X:F2} {it->Position.Y:F2} {it->Position.Z:F2}, size {it->Scale.Y:F2}"));
     }
 
     /// <summary> Where the effect stands, how it is turned and how large, and the flag that has the scene take them up. </summary>

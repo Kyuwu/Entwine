@@ -30,6 +30,7 @@ internal sealed partial class MainWindow : Window
         Keys = MainItem.Keys,
         Tools = MainItem.Tools,
         General = MainItem.General,
+        Recording = MainItem.Recording,
     }
 
     /// <summary> Each tab's icon, one per <see cref="MainItem"/> in its order; the settings window's list of pages uses the same ones. </summary>
@@ -38,6 +39,7 @@ internal sealed partial class MainWindow : Window
         FontAwesomeIcon.Users, FontAwesomeIcon.HandHoldingHeart, FontAwesomeIcon.User, FontAwesomeIcon.Fire, FontAwesomeIcon.Film, FontAwesomeIcon.Walking,
         FontAwesomeIcon.CommentDots,
         FontAwesomeIcon.Handshake, FontAwesomeIcon.Bolt, FontAwesomeIcon.Keyboard, FontAwesomeIcon.Wrench, FontAwesomeIcon.SlidersH,
+        FontAwesomeIcon.Video,
     ];
 
     /// <summary> The icon of a tab, or of the settings page it shows. </summary>
@@ -389,7 +391,7 @@ internal sealed partial class MainWindow : Window
             case Tab.Animations:
                 DrawAnimationsTab();
                 break;
-            case Tab.Pairs or Tab.Toys or Tab.Keys or Tab.Tools or Tab.General:
+            case Tab.Pairs or Tab.Toys or Tab.Keys or Tab.Tools or Tab.General or Tab.Recording:
                 DrawSettingsTab();
                 break;
             default:
@@ -536,6 +538,7 @@ internal sealed partial class MainWindow : Window
             Tab.Toys => SettingsWindow.Page.Toys,
             Tab.Keys => SettingsWindow.Page.Keys,
             Tab.Tools => SettingsWindow.Page.Tools,
+            Tab.Recording => SettingsWindow.Page.Recording,
             _ => SettingsWindow.Page.General,
         });
     }

@@ -56,6 +56,9 @@ internal sealed class OrbiterGroup : IDisposable
     /// <summary> One that is out and goes in has a model that cums. </summary>
     public bool AnyCums => Array.Exists(all, one => one.View().Out && one.GoesIn && one.Cums);
 
+    /// <summary> One whose model cums is still sent to an opening that nobody else has: where the finish says so, it pulls out of there by itself. </summary>
+    public bool AnyPullsOut => Shared.PullOut && Array.Exists(all, one => one.View().Out && one.GoesIn && one.Cums && PlaceOf(one.Which) is var place && IsOpening(place) && !IsTaken(place));
+
     /// <summary> Which of those that are out goes to this opening; -1 for none. "but" is left out. </summary>
     public int HolderOf(OrbiterPlace place, int but = -1)
     {

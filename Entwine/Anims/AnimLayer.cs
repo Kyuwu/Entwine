@@ -58,6 +58,9 @@ internal sealed partial class AnimLayer
     /// <summary> After how many of its seconds everybody begins again together, 0 for never (<see cref="AnimPlay.Round"/>). </summary>
     public double Round => play.Round;
 
+    /// <summary> How long its longest part is, in its own seconds. </summary>
+    public double Longest => play.Seconds;
+
     /// <summary> How fast this screen alone would let it run: the user's own speed, or intimate mode's pace. For telling a pair, so it says where that is going and not how far on the way it is:
     /// their screen takes the same steps a moment later, and the two would each correct the other on the way. </summary>
     public float Wish { get; private set; } = 1f;

@@ -52,7 +52,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary> The Intimate tab: intimate mode, a tile for cum, the sounds, the pace and the menu, and the page behind each.
+    /// <summary> The Intimate tab: intimate mode, a tile for cum, the sounds, the pace, the menu, and moodles and effects, and the page behind each.
     /// It is about the user's own rounds only: opening it ends editing someone else. </summary>
     private void DrawIntimateTab()
     {

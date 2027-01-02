@@ -92,7 +92,12 @@ internal sealed class ShotControl(Plugin plugin)
     }
 
     /// <summary> What is not in the picture while it is on. In group pose the game has put its windows away itself, and those of group pose are needed. </summary>
-    private void Clears() => Clear?.Keep(On, On && plugin.Configuration.ShotHidesWindows && !Plugin.ClientState.IsGPosing, plugin.Configuration.ShotKeepsChat);
+    private void Clears()
+    {
+        // What is filmed goes without any of them, also in group pose.
+        var films = plugin.Records is { Filming: true };
+        Clear?.Keep(On || films, films || On && plugin.Configuration.ShotHidesWindows && !Plugin.ClientState.IsGPosing, plugin.Configuration.ShotKeepsChat && !films, films);
+    }
 
     /// <summary> The keys are the shot's while it is on, and the user's again after. </summary>
     private void Steers()
@@ -130,9 +135,12 @@ internal sealed class ShotControl(Plugin plugin)
         var now = Time();
         cutsceneSince = !AnimService.InCutscene() ? 0 : cutsceneSince == 0 ? now : cutsceneSince;
         var over = until.Over(animation, coming, now);
+
+        // A film fades out first.
+        var films = plugin.Records is { Busy: true };
         var why = !plugin.Configuration.Works ? "Entwine is off"
-            : over ? "the animation is over"
-            : !round && !animation && !coming && !until.Animated ? "the round is over"
+            : over && !films ? "the animation is over"
+            : !films && !round && !animation && !coming && !until.Animated ? "the round is over"
             : Fights ? "a fight"
             : cutsceneSince != 0 && now - cutsceneSince > CutsceneFor ? "a cutscene"
             : Camera is { Lost: true } lost ? lost.Inside ? "the game's first person" : "there is nobody to show"

@@ -18,9 +18,9 @@ internal sealed class ShotWindows
         now.Clear();
     }
 
-    /// <summary> Whether this one is hidden now. The name is the game's own, in its bytes; "shows": the game has it open. </summary>
-    /// <param name="chat"> The chat stays. </param>
-    public bool Hides(ushort id, ReadOnlySpan<byte> name, bool shows, bool chat)
+    /// <summary> Whether this one is hidden now. "name" is the game's own, "shows": the game has it open, "chat": the chat stays,
+    /// "all": it is filmed, so those that opened later are hidden too and show again after it. </summary>
+    public bool Hides(ushort id, ReadOnlySpan<byte> name, bool shows, bool chat, bool all = false)
     {
         if (name.StartsWith("ChatLog"u8))
             return !chat;
@@ -28,8 +28,10 @@ internal sealed class ShotWindows
             return false;
         if (Always(name))
             return true;
-        if (!shows || !first && !open.Contains(id))
+        if (!shows)
             return false;
+        if (!first && !open.Contains(id))
+            return all;
 
         now.Add(id);
         return true;

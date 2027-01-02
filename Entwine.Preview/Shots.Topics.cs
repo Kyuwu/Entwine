@@ -20,7 +20,11 @@ internal static partial class Shots
         (MainWindow.Tab.Body, Topic.Home), (MainWindow.Tab.Body, Topic.Parts), (MainWindow.Tab.Body, Topic.Mouth), (MainWindow.Tab.Body, Topic.Openings),
         (MainWindow.Tab.Body, Topic.Reactions), (MainWindow.Tab.Body, Topic.Jiggle), (MainWindow.Tab.Body, Topic.Face), (MainWindow.Tab.Body, Topic.Clothes),
         (MainWindow.Tab.Intimate, Topic.Home), (MainWindow.Tab.Intimate, Topic.Cum), (MainWindow.Tab.Intimate, Topic.Sounds), (MainWindow.Tab.Intimate, Topic.Pace), (MainWindow.Tab.Intimate, Topic.Menu),
+        (MainWindow.Tab.Intimate, Topic.Moments),
     ];
+
+    /// <summary> The pages with a switch of their own at the top, which Back to usual stands beside. </summary>
+    private static bool HasSwitch(Topic topic) => topic is Topic.Jiggle or Topic.Face or Topic.Clothes or Topic.Cum or Topic.Moments;
 
     /// <summary> Which page of Body and of Intimate a window has open. </summary>
     private static (TopicPages Body, TopicPages Intimate, TopicPages Touch) PagesOf(MainWindow main)
@@ -206,6 +210,7 @@ internal static partial class Shots
             ("My parts", Topic.Parts, () => mine.Hands![0].FingerCurl = 0.2f), ("Mouth", Topic.Mouth, () => mine.MouthLean = true), ("Openings", Topic.Openings, () => mine.Sockets!.ForEach(s => s.OpenToFit = true)),
             ("Reactions, speed", Topic.Reactions, () => mine.Excited = true), ("Jiggle", Topic.Jiggle, () => mine.SwayChest = 0.5f), ("Face", Topic.Face, () => mine.Expression = "gasp"), ("Clothes", Topic.Clothes, () => mine.Clothes.Dress = DressWhen.Both),
             ("Cum", Topic.Cum, () => config.SquirtFar = 0.9f), ("Sounds", Topic.Sounds, () => config.MouthVolume = 0.4f), ("Pace and climax", Topic.Pace, () => mine.ClimaxStrength = 1.5f), ("The menu", Topic.Menu, () => config.IntimateNewMenu = false),
+            ("Moodles and effects", Topic.Moments, () => config.MomentPops = new() { ["Climax"] = Entwine.Pops.KeyPop.Of(Guid.NewGuid(), "In love") }),
         };
         foreach (var (tile, topic, change) in changes)
         {
@@ -215,8 +220,7 @@ internal static partial class Shots
             var tab = topic < Topic.Cum ? MainWindow.Tab.Body : MainWindow.Tab.Intimate;
             ShowTopic(main, tab, topic);
             walk.Frames(main, size, 6);
-            var hasSwitch = topic is Topic.Jiggle or Topic.Face or Topic.Clothes or Topic.Cum;
-            Click(topic == Topic.Sounds ? TopicPages.UsualAt : walk.At + new Vector2(470f - 24f - (hasSwitch ? 44f : 0f) - 50f, 183f));
+            Click(topic == Topic.Sounds ? TopicPages.UsualAt : walk.At + new Vector2(470f - 24f - (HasSwitch(topic) ? 44f : 0f) - 50f, 183f));
             dots = Dots();
             Check($"...Back to usual takes it away ({string.Join(", ", dots)})", dots.Count == 0);
         }
@@ -276,6 +280,7 @@ internal static partial class Shots
             }),
             (Topic.Pace, () => (config.ClimaxBuildUp, config.ClimaxTimer, mine.Climax, mine.ClimaxStrength) = (33f, 12f, false, 0.5f)),
             (Topic.Menu, () => (config.IntimateNewMenu, config.IntimateMenuStays, config.IntimateCompact) = (false, false, true)),
+            (Topic.Moments, () => config.MomentPops = new() { ["Climax"] = Entwine.Pops.KeyPop.Of(Guid.NewGuid(), "In love"), ["Vagina"] = Entwine.Pops.KeyPop.Of(Guid.NewGuid(), "Cozy") }),
         };
         // To four decimals: how wide an opening gets is kept as a scale, and back and forth costs the last digit.
         string Whole() => System.Text.RegularExpressions.Regex.Replace(Newtonsoft.Json.JsonConvert.SerializeObject(config), @"-?\d+\.\d+(E-?\d+)?",
@@ -300,7 +305,7 @@ internal static partial class Shots
             var tab = topic < Topic.Cum ? MainWindow.Tab.Body : MainWindow.Tab.Intimate;
             ShowTopic(main, tab, topic);
             walk.Frames(main, size, 6);
-            var at = topic == Topic.Sounds ? TopicPages.UsualAt : walk.At + new Vector2(470f - 24f - (topic is Topic.Jiggle or Topic.Face or Topic.Clothes or Topic.Cum ? 44f : 0f) - 40f, 183f);
+            var at = topic == Topic.Sounds ? TopicPages.UsualAt : walk.At + new Vector2(470f - 24f - (HasSwitch(topic) ? 44f : 0f) - 40f, 183f);
             Click(at);
             Check($"{topic}: with everything on it changed, Back to usual brings all of it back to how it comes ({Differ(Whole(), clean)})", changed != clean && Whole() == clean);
             Click(at + new Vector2(20f, 0f));
@@ -451,7 +456,7 @@ internal static partial class Shots
         config.IntimateMode = true;
         main.Show(MainWindow.Tab.Intimate);
         walk.Frames(main, size, 6);
-        said = TipAt(walk.At + new Vector2(60f, 386f));
+        said = TipAt(walk.At + new Vector2(60f, 438f));
         Check($"with cum off Clean up says why (\"{said}\")", said == "Cum is off.");
 
         // Which menu: three to pick from, out of two settings.

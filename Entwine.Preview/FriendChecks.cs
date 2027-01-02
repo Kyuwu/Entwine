@@ -297,7 +297,7 @@ internal static class FriendChecks
         return failed;
     }
 
-    private static FriendGame Made(string model, OrbiterPlace goes = OrbiterPlace.Round, string own = "", FakeCharacter? who = null)
+    internal static FriendGame Made(string model, OrbiterPlace goes = OrbiterPlace.Round, string own = "", FakeCharacter? who = null)
     {
         var g = new FriendGame(who ?? FakeCharacter.WithSockets(Vector3.Zero, 0f));
         g.Game.Config.Orbiter = new OrbiterConfig { Model = model, OwnModel = own, Goes = goes == OrbiterPlace.Hand ? goes : OrbiterPlace.Round, Into = OrbiterGroup.IsOpening(goes) ? goes : OrbiterPlace.Round };
@@ -446,7 +446,7 @@ internal static class FriendChecks
             before == "later" && small == MainWindow.OrbiterOwn && grown == "Another" && OrbiterModels.OwnIsAdult(obj));
     }
 
-    private static string Cumming(string folder)
+    internal static string Cumming(string folder)
     {
         var obj = Path.Combine(folder, "cums.obj");
         File.WriteAllText(obj, Cylinder(0.02f, 0.18f));

@@ -25,6 +25,12 @@
     <Compile Include="..\Entwine\Deform\HandShape.cs" Link="Plugin\HandShape.cs" />
     <Compile Include="..\Entwine\Deform\Setups.cs" Link="Plugin\Setups.cs" />
     <Compile Include="..\Entwine\Clothes\ClothesSetup.cs" Link="Plugin\ClothesSetup.cs" />
+    <Compile Include="..\Entwine\Pops\KeyPop.cs" Link="Plugin\KeyPop.cs" />
+    <Compile Include="..\Entwine\Pops\PopFinder.cs" Link="Plugin\PopFinder.cs" />
+    <Compile Include="..\Entwine\Pops\PopShow.cs" Link="Plugin\PopShow.cs" />
+    <Compile Include="..\Entwine\Pops\IMoodles.cs" Link="Plugin\IMoodles.cs" />
+    <Compile Include="..\Entwine\Pops\Moment.cs" Link="Plugin\Moment.cs" />
+    <Compile Include="..\Entwine\Pops\MomentMoodles.cs" Link="Plugin\MomentMoodles.cs" />
     <Compile Include="..\Entwine\Dialogs\Dialogue.cs" Link="Plugin\Dialogue.cs" />
     <Compile Include="..\Entwine\Dialogs\DialogPlayer.cs" Link="Plugin\DialogPlayer.cs" />
     <Compile Include="..\Entwine\Dialogs\DialogScript.cs" Link="Plugin\DialogScript.cs" />
@@ -34,6 +40,7 @@
     <Compile Include="..\Entwine\Bones\BoneTree.cs" Link="Plugin\BoneTree.cs" />
     <Compile Include="..\Entwine\Deform\PoseEditor.cs" Link="Plugin\PoseEditor.cs" />
     <Compile Include="..\Entwine\Deform\PoseEditor.Edits.cs" Link="Plugin\PoseEditor.Edits.cs" />
+    <Compile Include="..\Entwine\Deform\PoseEditor.Physics.cs" Link="Plugin\PoseEditor.Physics.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.cs" Link="Plugin\LinkEngine.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Choice.cs" Link="Plugin\LinkEngine.Choice.cs" />
     <Compile Include="..\Entwine\Deform\PlugFree.cs" Link="Plugin\PlugFree.cs" />
@@ -183,6 +190,11 @@
     <Compile Include="..\Entwine\Pairing\Lone*.cs" Link="Plugin\%(Filename)%(Extension)" />
     <Compile Include="..\Entwine\Toys\ToyMapping.cs" Link="Plugin\ToyMapping.cs" />
     <Compile Include="..\Entwine\Toys\ToyLink.cs" Link="Plugin\ToyLink.cs" />
+    <Compile Include="..\Entwine\Recording\ObsLink.cs" Link="Plugin\ObsLink.cs" />
+    <Compile Include="..\Entwine\Recording\ObsFilm.cs" Link="Plugin\ObsFilm.cs" />
+    <Compile Include="..\Entwine\Recording\Recorder.cs" Link="Plugin\Recorder.cs" />
+    <Compile Include="..\Entwine\Recording\FrameBox.cs" Link="Plugin\FrameBox.cs" />
+    <Compile Include="..\Entwine\Recording\RecordView.cs" Link="Plugin\RecordView.cs" />
     <Compile Include="..\Entwine\Companions\CompanionData.cs" Link="Plugin\CompanionData.cs" />
     <Compile Include="..\Entwine\Companions\CompanionTargets.cs" Link="Plugin\CompanionTargets.cs" />
     <Compile Include="..\Entwine\Companions\CompanionCommand.cs" Link="Plugin\CompanionCommand.cs" />

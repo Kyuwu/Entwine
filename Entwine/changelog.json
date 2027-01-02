@@ -1,6 +1,57 @@
 {
   "versions": [
     {
+      "number": "1.13.0.0",
+      "date": "January 3rd 2027",
+      "tagline": "Lights, camera, one more loop",
+      "sections": [
+        {
+          "title": "Record mode",
+          "picture": "1.13-record",
+          "items": [
+            "New: Entwine films your animations with OBS Studio, a free app. Put a frame round what you want, press Record, and it films whole loops, with a fade from black at the start and back to black at the end.",
+            "The frame is 16:9, 9:16, 1:1 or any shape you drag. Pick how many loops, or film until you stop it.",
+            "The camera stays still, drifts, or glides from one view to another.",
+            "Names, hotbars, the chat and Entwine's own windows stay out of the picture, and come back after. Windows of other plugins do not: put them beside the frame.",
+            "Your OBS is put back as it was after each film. While you stream or record something yourself, Entwine keeps its hands off.",
+            "It is off from the start. Switch it on in Settings, Recording: three steps there show how to link OBS. Then there is a red dot on the card of the Animations tab, a key, and /entwine record."
+          ]
+        },
+        {
+          "title": "Hair, skirts and tails swing along",
+          "items": [
+            "Physics mods work on animations now. Hair, tails, skirts and everything else that swings goes with the animation, and hands and arms push what they touch.",
+            "There is nothing to switch on, and it works with any physics mod. Where you use Entwine's own jiggle, that one still goes first."
+          ]
+        },
+        {
+          "title": "Keys for your moodles",
+          "items": [
+            "New: a key for a moodle you saved in Moodles. Press for on, press again for off. In Settings, Keys, at the bottom."
+          ]
+        },
+        {
+          "title": "The red dot on the menu",
+          "adult": true,
+          "items": [
+            "Record mode is the other side of the intimate menu: the heart shows the round, the red dot shows the camera. It can also film until after the climax and stop by itself."
+          ]
+        },
+        {
+          "title": "Moodles and effects at the right moment",
+          "adult": true,
+          "picture": "1.13-moments",
+          "items": [
+            "New: pick a moodle, or an effect out of one of your mods, for a moment, and it comes by itself. In the vagina, anus or mouth, as thrusting starts, close, at the climax, pulled out, full, and resting after.",
+            "A moodle stays as long as the moment does, an effect shows once. One you already had on is left alone.",
+            "It is a page of its own on Intimate: Moodles and effects. Nothing is picked from the start.",
+            "Effects can have a key too, in Settings, Keys, beside the moodles.",
+            "Only you see the effects for now. Your moodles are seen by everybody you sync with, as always."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.12.0.0",
       "date": "January 1st 2027",
       "tagline": "Everybody gets a voice",
@@ -381,7 +432,6 @@
         {
           "title": "Intimate mode",
           "adult": true,
-          "picture": "1.9.2-menu",
           "items": [
             "What a round does to the two of you now shows for every pair near who has adult content on, as it happens: the pace, the climax and pulling out. There is no switch for it.",
             "Your two emotes go at your pace and in step on their screen as well.",

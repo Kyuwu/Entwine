@@ -77,6 +77,12 @@ internal sealed unsafe class ShotCamera : IShotView, IDisposable
         }
     }
 
+    /// <inheritdoc/>
+    public ShotPose? Pose => On && seen ? shot.Pose : null;
+
+    /// <inheritdoc/>
+    public void Film(bool films, (ShotPose From, ShotPose To, float Part)? way) => (shot.Stays, shot.Glides) = (films, way);
+
     private static bool FromInside(GameCamera* game) => game != null && game->ZoomMode == FFXIVClientStructs.FFXIV.Client.Game.CameraZoomMode.FirstPerson;
 
     /// <inheritdoc/>
