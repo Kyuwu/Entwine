@@ -197,8 +197,8 @@ internal static class Ui
         return clicked;
     }
 
-    /// <summary> A button with an optional icon in front of its words. </summary>
-    public static bool Button(string label, FontAwesomeIcon? icon = null, bool primary = false, float width = 0f, string? tooltip = null)
+    /// <summary> A button with an optional icon in front of its words; "dim": there is nothing behind them yet. </summary>
+    public static bool Button(string label, FontAwesomeIcon? icon = null, bool primary = false, float width = 0f, string? tooltip = null, bool dim = false)
     {
         var shown = Visible(label);
         var textSize = ImGui.CalcTextSize(shown);
@@ -217,7 +217,7 @@ internal static class Ui
         var fill = primary
             ? (held ? Theme.PinkDeep : hovered ? Theme.Pink : Vector4.Lerp(Theme.PinkDeep, Theme.Pink, 0.35f))
             : (held ? Theme.PinkDeep : hovered ? Theme.RaisedHover : Theme.Raised);
-        var ink = primary || held ? Theme.OnAccent : Theme.Text;
+        var ink = primary || held ? Theme.OnAccent : dim ? Theme.Muted : Theme.Text;
 
         var list = ImGui.GetWindowDrawList();
         if (primary)
@@ -485,9 +485,15 @@ internal static class Ui
         TooltipAtMouse(text, string.Empty, string.Empty);
     }
 
+    /// <summary> The screen is filmed: no words come at the mouse, which may be in the picture. </summary>
+    internal static bool Filmed { get; set; }
+
     /// <summary> The tooltip itself: up to three parts under each other, each quieter than the one before; an empty one is left out. </summary>
     internal static void TooltipAtMouse(string text, string second, string third, Vector4? colour = null)
     {
+        if (Filmed)
+            return;
+
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10f, 8f) * S);
         ImGui.BeginTooltip();
         ImGui.PushTextWrapPos(ImGui.GetFontSize() * 24f);

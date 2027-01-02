@@ -79,6 +79,8 @@ internal sealed partial class SettingsWindow
                 foreach (var one in dialogues)
                     KeyRow(Hotkeys.DialogPrefix + one.Id, one.Title, "Plays this dialogue, or ends it.");
             }
+
+            DrawPops();
         }
 
         Ui.EndCard();
@@ -93,8 +95,9 @@ internal sealed partial class SettingsWindow
         Ui.EndCard();
     }
 
-    /// <summary> One thing a key can do: its name, the key on a button that starts choosing a new one, and a way to have none. </summary>
-    private void KeyRow(string id, string label, string description)
+    /// <summary> One thing a key can do: its name, the key on a button that starts choosing a new one, and a way to have none.
+    /// "added": the user added it, so the cross is always there and takes the row away. True when that was pressed. </summary>
+    private bool KeyRow(string id, string label, string description, bool added = false)
     {
         var keys = plugin.Hotkeys;
         var chord = keys.Of(id);
@@ -109,7 +112,12 @@ internal sealed partial class SettingsWindow
             keys.Choose(id);
 
         ImGui.SameLine(0f, 4f * S);
-        if (chord != null)
+        var goes = added && Ui.IconButton("away", FontAwesomeIcon.Times, "Takes this row away, and its key.");
+        if (added)
+        {
+            PopPicker.See($"away {label}");
+        }
+        else if (chord != null)
         {
             if (Ui.IconButton("clear", FontAwesomeIcon.Times, "No key"))
                 keys.Clear(id);
@@ -131,6 +139,7 @@ internal sealed partial class SettingsWindow
         }
 
         ImGui.PopID();
+        return goes;
     }
 
     private static readonly Dictionary<string, string> partHelp = new(StringComparer.Ordinal);

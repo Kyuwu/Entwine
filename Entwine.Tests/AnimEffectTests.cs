@@ -66,6 +66,11 @@ internal static class AnimEffectTests
             copy.Length == bytes.Length && again.Points.SequenceEqual([77]) && !again.Sounds.Any() && again.Names.Any(n => n.Path == "vfx/ew/abcdefghi.atex") && again.Names.All(n => n.Path != "vfx/somebody/one.atex")
             && EffectFile.Read(bytes).Points.Length == 3);
 
+        var (target, none) = (Effect([5, -1], 60, [], to: 1), new Dictionary<string, string>());
+        t.Check("effect files: in a copy nothing holds on to a target, which an effect in the world does not have; all else is as it was",
+            EffectFile.Read(target).OnTarget && !EffectFile.Read(EffectFile.Read(target).Copy(5, none)).OnTarget
+            && EffectFile.Read(target).Copy(5, none).SequenceEqual(EffectFile.Read(Effect([5, -1], 60, [])).Copy(5, none)));
+
         var (odd, random) = (0, new Random(6));
         for (var i = 0; i < 5000; i++)
         {

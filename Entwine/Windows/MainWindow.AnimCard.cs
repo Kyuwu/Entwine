@@ -31,7 +31,7 @@ internal sealed partial class MainWindow
 
     private const string WhoTip = "Who you play with.", TheirWhoTip = "Who it plays with.", NothingYet = "Nothing played yet", SwapTip = "Swap: the two change parts.", SwapNotTip = "Two who play can change parts here.",
         AdjustTip = "Adjust: move the two a bit. Opens it on Overview.", AdjustNotTip = "Adjust is for two who play, and you are one of them.", PicksNotTip = "This one has no song, lights or version to pick.",
-        ShotTheirsTip = "The good shot is for what you play yourself.", ShotNotTip = "A good shot of it, once something plays.", TakeBackTip = "Take the question back.";
+        ShotTheirsTip = "The good shot is for what you play yourself.", ShotNotTip = "A good shot of it, once something plays.", RecordTip = "Record mode: films it with OBS, for as many loops as you pick.", RecordNotTip = "Films it with OBS, once something plays.", RecordTheirsTip = "Record mode is for what you play yourself.", TakeBackTip = "Take the question back.";
 
     /// <summary> What the button did last, and since when it does something else: the second click of a double click is not meant for that. </summary>
     private (CardButton Does, double At) cardDid;
@@ -212,6 +212,18 @@ internal sealed partial class MainWindow
             plugin.Toasts.Say(ShotControl.Name, words, ToastKind.Info, TimeSpan.FromSeconds(3));
         if (AnimSeen is { } seen)
             seen.Shot = mayShot ? Middle() : default;
+
+        // Record mode, for who has it: it films what plays.
+        if (Config.ObsEnabled && plugin.Records is { } records)
+        {
+            right -= frame + gap;
+            ImGui.SetCursorScreenPos(new Vector2(right, at.Y));
+            var mayFilm = !now.Led && (now.State == AnimState.Playing || says.Asks || records.On);
+            if (CardSign("record", FontAwesomeIcon.Circle, now.Led ? RecordTheirsTip : mayFilm ? RecordTip : RecordNotTip, mayFilm, records.On) && records.Turn(!records.On, "the Animations tab") is { Length: > 0 } not)
+                plugin.Toasts.Say(Recording.RecordService.Name, not, ToastKind.Info, TimeSpan.FromSeconds(3));
+            if (AnimSeen is { } filmed)
+                filmed.Record = mayFilm ? Middle() : default;
+        }
 
         right -= frame + gap;
         ImGui.SetCursorScreenPos(new Vector2(right, at.Y));

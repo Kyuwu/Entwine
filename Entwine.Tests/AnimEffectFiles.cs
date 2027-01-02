@@ -94,8 +94,9 @@ internal static class AnimEffectFiles
 
     private static byte[] Block(string name, int value) => Block(name, BitConverter.GetBytes(value));
 
-    /// <summary> An effect file: one binder for each point (-1: the ground), one part for each binder that lasts so many frames (-1: without end), with these pictures, and a sound in its first part. </summary>
-    internal static byte[] Effect(int[] points, int frames, string[] pictures, string sound = "")
+    /// <summary> An effect file: one binder for each point (-1: the ground), one part for each binder that lasts so many frames (-1: without end), with these pictures, and a sound in its first part.
+    /// "holds": for how many frames each binder holds on; 0 for always. "to": 1 where they hold on to a target. </summary>
+    internal static byte[] Effect(int[] points, int frames, string[] pictures, string sound = "", int holds = 0, int to = 0)
     {
         var items = new List<byte[]>();
         var lists = new List<byte[]>();
@@ -110,7 +111,7 @@ internal static class AnimEffectFiles
             Block("Ver", 0x20110913),
             Block("TmLn", [Block("TICn", points.Length), .. lists]),
             .. points.Select((_, i) => Block("Emit", i == 0 && sound.Length > 0 ? [Block("SdNm", Encoding.ASCII.GetBytes(sound + "\0")), Block("SdNo", 3)] : [Block("SdNo", -1)])),
-            .. points.Select(p => Block("Bind", Block("PrpS", Block("BPT", 0), Block("BPTP", p < 0 ? 1 : 3), Block("BPID", Math.Max(p, 0))))),
+            .. points.Select(p => Block("Bind", Block("Life", holds > 0 ? holds : -1), Block("PrpS", Block("BPT", to), Block("BPTP", p < 0 ? 1 : 3), Block("BPID", Math.Max(p, 0))))),
             .. pictures.Select(p => Block("Tex", Encoding.ASCII.GetBytes(p + "\0"))),
         ]);
     }

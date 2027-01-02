@@ -183,6 +183,8 @@ internal static partial class Shots
             game.Config.KeyBinds?.Clear();
         }
 
+        PopKeys(Check);
+        MomentPops(Check);
         Console.WriteLine($"keys and settings in one place, every window: {passed} passed, {failed} failed");
 
         var shown = Populated();

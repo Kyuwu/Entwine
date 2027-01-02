@@ -177,6 +177,9 @@ internal sealed class IntimateView
     /// <summary> The menu is one slim strip: Slower, the pace, Faster, Climax, Cum and Push out. </summary>
     public bool Compact { get; set; }
 
+    /// <summary> Record mode, which the menu has on its other side; null where there is none. </summary>
+    public Recording.RecordView? Record { get; set; }
+
     /// <summary> Sync and Line up with the partner. </summary>
     public ToolsView Tools { get; set; } = new();
 

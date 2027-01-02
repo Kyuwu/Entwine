@@ -81,6 +81,7 @@ internal sealed partial class IntimateWindow
     {
         var at = ImGui.GetWindowPos();
         var size = ImGui.GetWindowSize();
+        view.Record?.MenuLies?.Invoke(at, at + size);
         if (keptOnce && compact != keptForm)
         {
             // Still the old form's size this frame: line the buttons up now, fit it to the screen once it has its new size.

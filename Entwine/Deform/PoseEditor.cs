@@ -150,6 +150,7 @@ internal sealed unsafe partial class PoseEditor
         skel = null;
         partialCount = 0;
         drawnElsewhere = facesAsBody = false;
+        ownJiggle.Clear();
 
         if (found != null && (found->PartialSkeletons == null || found->PartialSkeletonCount == 0))
             found = null;
@@ -186,6 +187,7 @@ internal sealed unsafe partial class PoseEditor
             nameCache.Clear();
             anchors.Clear();
             anchorsBuilt = false;
+            ForgetSwings();
             Rigs++;
         }
 
@@ -376,7 +378,7 @@ internal sealed unsafe partial class PoseEditor
 
         if (ledgerSkeleton == (nint)skel)
         {
-            var held = LaidIsHeld();
+            var held = poses[0] != null && TreeOf(0) is { } tree && LaidIsHeld(poses[0], tree);
             for (var k = 0; k < ledgerCount; k++)
             {
                 ref var entry = ref ledger[k];
@@ -404,13 +406,13 @@ internal sealed unsafe partial class PoseEditor
 
     /// <summary> True while a posing tool holds the pose an animation was laid on; then all of it goes back, with what the tool moved since.
     /// Told by how the bones are turned against each other: held when most are still as the animation has them. </summary>
-    private bool LaidIsHeld()
+    private bool LaidIsHeld(hkaPose* pose, Tree tree)
     {
-        if (laidCount == 0 || poses[0] == null || TreeOf(0) is not { } tree)
+        if (laidCount == 0)
             return false;
 
-        var data = poses[0]->ModelPose.Data;
-        var count = Math.Min(poses[0]->ModelPose.Length, tree.Parents.Length);
+        var data = pose->ModelPose.Data;
+        var count = Math.Min(pose->ModelPose.Length, tree.Parents.Length);
         var (held, anew) = (0, 0);
         for (var k = 0; k < laidCount; k++)
         {

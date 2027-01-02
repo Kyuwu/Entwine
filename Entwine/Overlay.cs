@@ -48,8 +48,26 @@ internal sealed class Overlay
             spotParts.Add(part);
     }
 
-    public void Draw()
+    /// <param name="filmed"> The screen is filmed: the hearts show, hands and touches go on, and no marks of it are in the picture. </param>
+    public void Draw(bool filmed = false)
     {
+        if (filmed)
+        {
+            var under = ImGui.GetBackgroundDrawList();
+            plugin.Bursts?.Draw(under);
+            under.PushClipRect(Vector2.Zero, Vector2.Zero);
+            try
+            {
+                plugin.Acts.DrawOverlay();
+            }
+            finally
+            {
+                under.PopClipRect();
+            }
+
+            return;
+        }
+
         var tracker = plugin.Tracker;
         var config = plugin.Configuration;
         var snap = tracker.Snapshot;

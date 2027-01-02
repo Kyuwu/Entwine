@@ -115,6 +115,10 @@ internal static partial class Shots
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "keys")
             return Keys() > 0 ? 1 : 0;
 
+        // Moodles and effects that come by themselves: their page, and whole rounds and an animation.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "momentpops")
+            return MomentPopsAlone() > 0 ? 1 : 0;
+
         // Anyone near on it alone.
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "everyone")
             return EveryoneAlone() > 0 ? 1 : 0;

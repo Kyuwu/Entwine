@@ -31,13 +31,16 @@ internal readonly record struct HotkeyAction(string Id, string Group, string Lab
 internal sealed class Hotkeys
 {
     public const string Toggle = "toggle", Hide = "hide", Window = "window", Touch = "touch", Feet = "feet", Slap = "slap", Wheel = "wheel", Menu = "intimate-menu",
-        Climax = "climax", Faster = "faster", Slower = "slower", Again = "again", Leave = "leave", Sync = "sync", Adjust = "adjust", LineUp = "lineup", CumNow = "cum", PushOut = "push-out", Plug = "plug", Dress = "dress", Shot = "shot";
+        Climax = "climax", Faster = "faster", Slower = "slower", Again = "again", Leave = "leave", Sync = "sync", Adjust = "adjust", LineUp = "lineup", CumNow = "cum", PushOut = "push-out", Plug = "plug", Dress = "dress", Shot = "shot", Record = "record";
 
     /// <summary> A part of the user's own character switched on or off: this, then the ready-made part's id. </summary>
     public const string PartPrefix = "part:";
 
     /// <summary> What the id of a dialogue's key begins with; the rest is <see cref="Dialogs.Dialogue.Id"/>. </summary>
     public const string DialogPrefix = "dialog:";
+
+    /// <summary> What the id of the key of a moodle or an effect begins with; the rest is <see cref="Pops.KeyPop.Id"/>. </summary>
+    public const string PopPrefix = "pop:";
 
     /// <summary> What the user does picked by a key: this, then touch, give, receive or both, as /entwine role takes them. </summary>
     public const string RolePrefix = "role:";
@@ -72,6 +75,7 @@ internal sealed class Hotkeys
         new(Slap, GroupEntwine, "Pet or slap", "Switches what a click does: by place, always a pet, or always a slap."),
         new(Wheel, GroupCompanions, "Emote wheel", "Opens the companion wheel at the mouse. Let go over a slice to pick it."),
         new(Shot, GroupAnims, ShotControl.Name, "A good shot of the animation you're in, and the usual camera again."),
+        new(Record, GroupAnims, Recording.RecordService.Name, "Record mode. Once that is on: starts filming with OBS, and stops it."),
         new(Sync, GroupPartner, "Sync", "Puts their animation in step with yours: the one you're with, or the nearest within 3 m."),
         new(Adjust, GroupPartner, "Adjust", "Moves and turns them, you or both from where you are, or lets go. Also while an animation plays."),
         new(LineUp, GroupPartner, "Line up", "Puts one of you exactly on the other's spot, or lets go."),
@@ -402,6 +406,10 @@ internal sealed class Hotkeys
                 if (plugin.Shots is { } shots && shots.Set(!shots.On, "a key") is { Length: > 0 } not)
                     plugin.Toasts.Say(ShotControl.Name, not, ToastKind.Info, TimeSpan.FromSeconds(3));
                 break;
+            case Record:
+                if (plugin.Records?.Next("a key") is { Length: > 0 } why)
+                    plugin.Toasts.Say(Recording.RecordService.Name, why, ToastKind.Info, TimeSpan.FromSeconds(5));
+                break;
             case Menu when intimate:
                 plugin.Intimate.FlipMenu();
                 break;
@@ -439,6 +447,8 @@ internal sealed class Hotkeys
                     plugin.FlipPart(id[PartPrefix.Length..], inChat: false);
                 else if (id.StartsWith(DialogPrefix, StringComparison.Ordinal))
                     plugin.Dialogs.FlipById(id[DialogPrefix.Length..]);
+                else if (id.StartsWith(PopPrefix, StringComparison.Ordinal))
+                    plugin.Pops.Press(id[PopPrefix.Length..]);
                 else if (id.StartsWith(RolePrefix, StringComparison.Ordinal) && config.AdultContent)
                     plugin.SetRole(id[RolePrefix.Length..], inChat: false);
                 break;

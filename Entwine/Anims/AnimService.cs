@@ -409,8 +409,8 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
     /// <summary> For the offline preview, which has no game: its files. </summary>
     internal Func<string, byte[]?>? PretendFile { get; set; }
 
-    /// <summary> A file of the game itself, whatever a mod has in its place; null for one that is not there. </summary>
-    private byte[]? OfGame(string path)
+    /// <summary> A file of the game itself, whatever a mod has in its place; null for one that is not there. Asked by workers, also for paths strangers made up. </summary>
+    internal byte[]? OfGame(string path)
     {
         if (PretendFile is { } pretends)
             return pretends(path);
@@ -418,7 +418,7 @@ internal sealed partial class AnimService : IAnimStage, IDisposable
         {
             return Plugin.Data?.GetFile(path)?.Data;
         }
-        catch (Exception e) when (e is IOException or InvalidDataException)
+        catch (Exception)
         {
             return null;
         }

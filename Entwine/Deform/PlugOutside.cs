@@ -175,7 +175,7 @@ internal sealed partial class LinkEngine
         => plug.Owner.KeepOut is { } kept && ReferenceEquals(socket.Owner, kept) && !IsTongue(plug);
 
     /// <summary> The ready-made part a socket is, or failing that the one its bone says. </summary>
-    private static string TemplateOf(SocketState socket)
+    internal static string TemplateOf(SocketState socket)
         => socket.Setup.Template is { Length: > 0 } made ? made : PartTemplates.Infer(socket.Setup);
 
     /// <summary> The plug of a body that lies along another, kept out of it, as intimate mode counts it; null for none. </summary>

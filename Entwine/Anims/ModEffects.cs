@@ -9,17 +9,21 @@ using System.Threading.Tasks;
 namespace Entwine.Anims;
 
 /// <summary> One effect, ready to be shown: a part of it for each attach point it goes to, and its sounds. <see cref="OfMod"/>: it is not the game's own. </summary>
-internal sealed record ModEffect(IReadOnlyList<EffectPart> Parts, IReadOnlyList<(float At, string Path, int Index)> Sounds, bool OfMod);
+internal sealed record ModEffect(IReadOnlyList<EffectPart> Parts, IReadOnlyList<(float At, string Path, int Index)> Sounds, bool OfMod)
+{
+    /// <summary> <see cref="EffectFile.Ends"/>. </summary>
+    public float Ends { get; init; }
+}
 
 /// <summary> What goes to one attach point: the game path to ask for, which is Entwine's own; which files on this computer are behind that path and the others it needs; and how long it lasts. </summary>
 internal sealed record EffectPart(string Path, IReadOnlyDictionary<string, string> Files, int Point, float Seconds);
 
-/// <summary> The effect files an animation asks for: from its own mod, then from any other, then from the game.
-/// Mods are only read: a copy goes into Entwine's own folder under a path of its own, so nothing is replaced for anybody. </summary>
-internal sealed class ModEffects(string mods, string folder, Func<string, byte[]?>? game)
+/// <summary> The effect files an animation asks for: from its own mod, then any other, then the game. Mods are only read: a copy goes into Entwine's own folder,
+/// under a path that begins with "begins" (as long as <see cref="Own"/>), so nothing is replaced for anybody. </summary>
+internal sealed class ModEffects(string mods, string folder, Func<string, byte[]?>? game, string begins = ModEffects.Own)
 {
-    /// <summary> The paths of Entwine's own effects and pictures begin with this. </summary>
-    public const string Own = "vfx/ew/";
+    /// <summary> The paths of Entwine's own effects and pictures begin with this; those of the user's keys with the other, so that neither takes the place of an animation's. </summary>
+    public const string Own = "vfx/ew/", OfKeys = "vfx/ek/";
     private const int MostKept = 64;
 
     private sealed record Place(string Mod, string File, HashSet<string>? Beside);
@@ -83,6 +87,14 @@ internal sealed class ModEffects(string mods, string folder, Func<string, byte[]
         return Task.Run(async () => (await known).TryGetValue(name.Mark, out var one) ? await Get(one.File.Length > 0 ? one.Mod : mod, one.File.Length > 0 ? string.Empty : file, one.Path, exactly: one.File) : null);
     }
 
+    /// <summary> An effect of one mod alone, whole in one part, for the game to put on somebody. Opens files, so it is for a worker; null where it is gone or cannot be shown. </summary>
+    public ModEffect? Alone(ModFiles mod, string path)
+    {
+        var files = new Dictionary<string, List<Place>>(StringComparer.Ordinal);
+        Add(files, mod);
+        return files.ContainsKey(path) ? Read(files, mod.Folder, string.Empty, path, static _ => null, whole: true) : null;
+    }
+
     private static bool Counts(string path) => path.EndsWith(".avfx", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".atex", StringComparison.OrdinalIgnoreCase);
 
     private Dictionary<string, List<Place>> List()
@@ -90,25 +102,28 @@ internal sealed class ModEffects(string mods, string folder, Func<string, byte[]
         var all = new Dictionary<string, List<Place>>(StringComparer.Ordinal);
         // Which mods have effects is found out quickly; of those everything is read, for the pictures and the animations beside them.
         foreach (var mod in ModFiles.ReadAll(mods, ".avfx").AsParallel().AsOrdered().WithDegreeOfParallelism(3).Select(m => ModFiles.Read(Path.Combine(mods, m.Folder)) ?? m))
-        {
-            foreach (var option in mod.Groups.SelectMany(g => g.Options.Concat(g.Containers)).Prepend(mod.Default))
-            {
-                HashSet<string>? beside = null;
-                foreach (var (path, file) in option.Files)
-                {
-                    if (!Counts(path))
-                        continue;
-                    beside ??= option.Files.Where(f => f.Value.EndsWith(".pap", StringComparison.OrdinalIgnoreCase)).Select(f => Plain(f.Value)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    var asked = path.Replace('\\', '/').ToLowerInvariant();
-                    if (!all.TryGetValue(asked, out var places))
-                        all[asked] = places = [];
-                    if (places.Count < 64)
-                        places.Add(new Place(mod.Folder, file, beside));
-                }
-            }
-        }
+            Add(all, mod);
 
         return all;
+    }
+
+    private static void Add(Dictionary<string, List<Place>> all, ModFiles mod)
+    {
+        foreach (var option in mod.Every())
+        {
+            HashSet<string>? beside = null;
+            foreach (var (path, file) in option.Files)
+            {
+                if (!Counts(path))
+                    continue;
+                beside ??= option.Files.Where(f => f.Value.EndsWith(".pap", StringComparison.OrdinalIgnoreCase)).Select(f => Plain(f.Value)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var asked = path.Replace('\\', '/').ToLowerInvariant();
+                if (!all.TryGetValue(asked, out var places))
+                    all[asked] = places = [];
+                if (places.Count < 64)
+                    places.Add(new Place(mod.Folder, file, beside));
+            }
+        }
     }
 
     private static string Plain(string file) => file.Replace('/', '\\').TrimStart('\\');
@@ -127,7 +142,7 @@ internal sealed class ModEffects(string mods, string folder, Func<string, byte[]
         return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && new FileInfo(full) is { Exists: true, Length: > 0 and < EffectFile.Largest } ? full : null;
     }
 
-    private ModEffect? Read(Dictionary<string, List<Place>> files, string mod, string animation, string path, Func<string, string?> picked, bool off = false)
+    private ModEffect? Read(Dictionary<string, List<Place>> files, string mod, string animation, string path, Func<string, string?> picked, bool off = false, bool whole = false)
     {
         try
         {
@@ -163,9 +178,9 @@ internal sealed class ModEffects(string mods, string folder, Func<string, byte[]
             }
 
             var parts = new List<EffectPart>();
-            foreach (var point in effect.Points)
+            foreach (var point in whole ? [-1] : effect.Points)
             {
-                var copy = effect.Copy(point, names);
+                var copy = whole ? effect.Copy(names) : effect.Copy(point, names);
                 var name = Hash(copy)[..24];
                 var file = Path.Combine(folder, name + ".avfx");
                 lock (writes)
@@ -175,10 +190,10 @@ internal sealed class ModEffects(string mods, string folder, Func<string, byte[]
                         File.WriteAllBytes(file, copy);
                 }
 
-                parts.Add(new EffectPart($"{Own}{name}.avfx", new Dictionary<string, string>(needs, StringComparer.Ordinal) { [$"{Own}{name}.avfx"] = file }, point, effect.SecondsAt(point)));
+                parts.Add(new EffectPart($"{begins}{name}.avfx", new Dictionary<string, string>(needs, StringComparer.Ordinal) { [$"{begins}{name}.avfx"] = file }, point, effect.SecondsAt(point)));
             }
 
-            return parts.Count == 0 ? null : new ModEffect(parts, effect.Sounds.Take(8).ToArray(), from != null || needs.Count > 0);
+            return parts.Count == 0 ? null : new ModEffect(parts, effect.Sounds.Take(8).ToArray(), from != null || needs.Count > 0) { Ends = effect.Ends };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or IndexOutOfRangeException or OutOfMemoryException)
         {
@@ -187,10 +202,10 @@ internal sealed class ModEffects(string mods, string folder, Func<string, byte[]
     }
 
     /// <summary> A path of Entwine's own for a file, just as long as the one it takes the place of; null where that is too short for it. </summary>
-    private static string? OwnPath(string file, string ending, int length)
+    private string? OwnPath(string file, string ending, int length)
     {
-        var room = length - Own.Length - ending.Length;
-        return room < 5 ? null : Own + Hash(Encoding.UTF8.GetBytes(file.ToLowerInvariant())).PadRight(room, '0')[..room] + ending;
+        var room = length - begins.Length - ending.Length;
+        return room < 5 ? null : begins + Hash(Encoding.UTF8.GetBytes(file.ToLowerInvariant())).PadRight(room, '0')[..room] + ending;
     }
 
     /// <summary> Fifty-two letters and digits. </summary>

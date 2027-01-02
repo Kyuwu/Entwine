@@ -25,9 +25,9 @@ internal sealed unsafe class ShotClear : IShotClear
     private readonly ShotScreen screen = new();
 
     /// <inheritdoc/>
-    public void Keep(bool clear, bool windows = false, bool chat = true)
+    public void Keep(bool clear, bool windows = false, bool chat = true, bool all = false)
     {
-        screen.Keep(clear && windows, chat);
+        screen.Keep(clear && windows, chat, all);
         clear &= !failed;
         if (!clear && !listens && !circleGone)
             return;

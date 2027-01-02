@@ -185,6 +185,8 @@ internal sealed partial class LinkEngine
                 }
 
                 var amount = Math.Clamp(sway.Part.Amount(member.Setup), 0f, CharacterSetup.MaxSway);
+                if (on && amount > 0f)
+                    editor.JigglesItself(bone);
                 var went = sway.Seen ? (now.Pos - sway.Last) / dt : Vector3.Zero;
                 var jumped = !sway.Seen || went.Length() > SwayBoneJump;
                 (sway.Last, sway.Seen) = (now.Pos, true);

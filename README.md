@@ -43,6 +43,7 @@ Nothing plays on anybody who did not agree. Trust somebody? Tick it, and theirs 
 - **That's you in there:** the previews show the two of you as you look right now, drawn on your own PC.
 - **Songs, lights and lips:** pick the song a mod brings, hear it, see its lights, and lips move along with the words.
 - **The good shot:** one button finds a nice angle and hides the names and your hotbars. Made for pictures and videos.
+- **Record mode:** put a frame round it, and OBS films it in whole loops, with a fade from and to black.
 - **Nobody online?** Your companions always say yes. They follow you, hold your hand, and two of them can play together while you watch.
 - **Hands that hold:** walk up to somebody and your hands take hold, fingers and all. Three or four of you make a circle.
 - **Hugs and kisses:** from the front, from behind or side by side. One of you much taller? They bow down, and the small one goes on their toes.

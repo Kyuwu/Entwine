@@ -130,6 +130,13 @@ internal sealed unsafe class FakeGame
     /// <summary> How often a sync plugin was asked. </summary>
     public int SyncAsked;
 
+    /// <summary> What the keys of moodles and effects go by: a made-up Moodles, a folder of mods, the game's own files, and a game that notes down what it is asked to show. </summary>
+    public readonly FakeMoodles Moodles = new();
+    public readonly PopsNoted PopOut = new();
+    public string? PopMods;
+    public Func<string, byte[]?>? PopFile;
+    public bool PopsAway;
+
     private readonly LinkEngine engine = new();
     private readonly List<SceneMember> scene;
 
@@ -208,6 +215,8 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Orbiters), Orbiters);
         Part(nameof(Plugin.Clothes), new Entwine.Clothes.ClothesService(Plugin, Wardrobe, FakeWardrobe.Book()) { Clock = () => ClothesClock ?? Environment.TickCount64 });
         Part(nameof(Plugin.Dialogs), new Entwine.Dialogs.DialogService(Plugin));
+        Part(nameof(Plugin.Pops), new Entwine.Pops.PopService(Plugin, Moodles, System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"entwine-preview-pops-{Environment.ProcessId}"), () => PopMods, path => PopFile?.Invoke(path), path => PopFile?.Invoke(path) != null)
+            { EffectOut = PopOut, Away = () => PopsAway, Pretends = 7 });
         Part(nameof(Plugin.Cum), new Entwine.Cum.CumService(Plugin, standIns, _ => 0f, () => new Vector3(float.NaN)));
 
         Pairing = new PairService(Config, Deformer, "preview")
@@ -255,6 +264,9 @@ internal sealed unsafe class FakeGame
 
     private MethodInfo? intimatePartnerName;
 
+    /// <summary> Record mode; there is none unless a scene gives it. </summary>
+    public Entwine.Recording.RecordService? Records { set => Part(nameof(Plugin.Records), value!); }
+
     /// <summary> Who finds and plays animations for the Animations tab; nobody unless a scene gives one. </summary>
     public Entwine.Anims.IAnimStage? Animations { set => Part(nameof(Plugin.Animations), value!); }
 
@@ -297,6 +309,15 @@ internal sealed unsafe class FakeGame
 
     private void Part(string name, object value)
         => typeof(Plugin).GetField($"<{name}>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(Plugin, value);
+
+    /// <summary> The game was patched, and its effects are off; or there is nothing of them at all, as everywhere else in the preview. </summary>
+    public void EffectsOff(bool off)
+    {
+        var vfx = off ? System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Entwine.Interop.GameVfx)) : null;
+        if (vfx != null)
+            typeof(Entwine.Interop.GameVfx).GetField("off", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(vfx, true);
+        Part(nameof(Plugin.Vfx), vfx!);
+    }
 
     /// <summary> Says who the user is playing. </summary>
     public void LogIn(string name)
@@ -603,13 +624,63 @@ internal sealed unsafe class FakeGame
     }
 }
 
+/// <summary> The plugin Moodles, made up: what is saved in it, and what the user has on. </summary>
+internal sealed class FakeMoodles : Entwine.Pops.IMoodles
+{
+    public List<(Guid Id, string Path, string Title)>? Has = [];
+    public readonly HashSet<Guid> On = new();
+
+    /// <summary> What it was asked to put on and take off, in order: "+Shy", "-Shy". </summary>
+    public readonly List<string> Did = new();
+
+    /// <summary> It says what is on. </summary>
+    public bool Tells = true;
+
+    /// <summary> It takes what another plugin puts on; where it does not, it says nothing. </summary>
+    public bool Takes = true;
+    public IReadOnlyList<(Guid Id, string Path, string Title)>? Saved() => Has;
+    public bool? IsOn(Guid moodle) => Tells && Has != null ? On.Contains(moodle) : null;
+
+    public bool Set(Guid moodle, bool on)
+    {
+        if (Has == null)
+            return false;
+        Did.Add((on ? "+" : "-") + Has.Find(one => one.Id == moodle).Title);
+        _ = on ? Takes && On.Add(moodle) : On.Remove(moodle);
+        return true;
+    }
+}
+
+/// <summary> A game that only notes down which effects it is to show for the user's keys, and on whom. </summary>
+internal sealed class PopsNoted : Entwine.Pops.IPopOut
+{
+    public readonly List<(string Path, nint Who)> Out = new();
+    public Dictionary<string, string> Files = new();
+    public bool Takes = true;
+
+    public bool Carry(IReadOnlyDictionary<string, string> files)
+    {
+        Files = Takes ? new Dictionary<string, string>(files) : new Dictionary<string, string>();
+        return Takes;
+    }
+
+    public bool Show(string path, nint who)
+    {
+        if (!Files.TryGetValue(path, out var file) || !System.IO.File.Exists(file))
+            return false;
+        Out.Add((path, who));
+        return true;
+    }
+}
+
 /// <summary> The names, the target circle and the game's windows, without the game: it only says whether they are hidden. </summary>
 internal sealed class PretendClear : Entwine.Intimate.IShotClear
 {
     public bool Hidden { get; private set; }
     public bool Windows { get; private set; }
     public bool Chat { get; private set; }
-    public void Keep(bool clear, bool windows = false, bool chat = true) => (Hidden, Windows, Chat) = (clear, clear && windows, clear && windows && !chat);
+    public bool All { get; private set; }
+    public void Keep(bool clear, bool windows = false, bool chat = true, bool all = false) => (Hidden, Windows, Chat, All) = (clear, clear && windows, clear && windows && !chat, all);
 }
 
 /// <summary> What draws the good shot, without the game: it only says whether it is on. </summary>
@@ -619,6 +690,12 @@ internal sealed class PretendShot : Entwine.Intimate.IShotView
     public bool On { get; private set; }
     public bool Lost { get; set; }
     public bool Inside { get; set; }
+    public Entwine.Deform.ShotPose? Pose { get; set; }
+
+    /// <summary> How it was told to film last. </summary>
+    public (bool Films, (Entwine.Deform.ShotPose From, Entwine.Deform.ShotPose To, float Part)? Way) Filmed;
 
     public void Set(bool on) => On = on && Failure == null;
+
+    public void Film(bool films, (Entwine.Deform.ShotPose From, Entwine.Deform.ShotPose To, float Part)? way) => Filmed = (films, way);
 }

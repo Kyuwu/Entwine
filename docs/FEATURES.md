@@ -20,6 +20,8 @@ It finds the animations for two, the dances and the solos in your Penumbra mods,
 - **Song, lights, faces:** sounds and effects out of the mod, the game's faces, lip sync, and faces a mod brings.
 - **Keep playing:** it goes on while you walk. Whoever carries the other takes real steps.
 - **The good shot:** the camera finds a good angle by itself. Drag to turn, scroll to come closer, and let it drift for a video. Names, hotbars and other windows are hidden while it runs and come back after.
+- **Record mode:** films whole loops through OBS Studio, a free app, with a frame you drag and a fade from and to black. The camera stays, drifts or glides. Off until you switch it on in Settings, Recording.
+- **Physics mods:** hair, tails and skirts swing with the animation, and hands and arms push what they touch.
 
 ## Overview
 
@@ -57,7 +59,7 @@ The game's talk boxes with your own words: who speaks, what they say, one of nin
 
 ## Settings
 
-- **Keys** for nearly everything, and a guide that walks you through the first steps.
+- **Keys** for nearly everything, for the moodles you saved in Moodles too, and a guide that walks you through the first steps.
 - **Off in duties and combat:** Entwine waits by itself and goes on after. You can change that.
 - **`/entwine off`** stops everything at once.
 - **Sync and line up:** put a friend's emote in step with yours, or put one of you on the other's spot: `/entwine sync` and `/entwine lineup`.
@@ -70,4 +72,5 @@ For adults, and off until you switch it on. Both of you need it on, and a body d
 - **Intimate mode:** one pace on both screens, a small menu, and you finish together. Or on your own.
 - **Your say:** how much your body reacts, where somebody's cum may go, and whether they may pull at your clothes, set for each pair.
 - **Voices:** six by real voice actors, or a voice pack of your own. Off from the start.
+- **Moodles and effects:** pick one for a moment, and it comes by itself. Effects out of your mods can have a key too. Only you see the effects.
 - **Toys** through Intiface Central, on your own PC.

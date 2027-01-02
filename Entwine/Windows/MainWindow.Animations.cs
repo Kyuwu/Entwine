@@ -98,7 +98,7 @@ internal sealed partial class MainWindow
     {
         public readonly List<(string Name, Vector2 Min, Vector2 Max)> Tiles = new();
         public readonly List<(string Name, Vector2 Middle)> Narrows = new();
-        public Vector2 Lead, Who, WhoEnd, Swap, End, Search, Close, Back, BackStart, BackEnd, Shot, Tools, Again, MainAt, Adjust, Picks, TakeBack;
+        public Vector2 Lead, Who, WhoEnd, Swap, End, Search, Close, Back, BackStart, BackEnd, Shot, Record, Tools, Again, MainAt, Adjust, Picks, TakeBack;
 
         /// <summary> What the button at the end of the card is called, what the card names, and what it says behind that. </summary>
         public string Main = string.Empty, Title = string.Empty, Said = string.Empty;

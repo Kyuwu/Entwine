@@ -235,6 +235,7 @@ internal static partial class Shots
             [MainItem.Keys] = Dalamud.Interface.FontAwesomeIcon.Keyboard,
             [MainItem.Tools] = Dalamud.Interface.FontAwesomeIcon.Wrench,
             [MainItem.General] = Dalamud.Interface.FontAwesomeIcon.SlidersH,
+            [MainItem.Recording] = Dalamud.Interface.FontAwesomeIcon.Video,
         };
         var items = Enum.GetValues<MainItem>();
         check($"one tab icon per tab ({MainWindow.TabIcons.Length} icons, {MainMenu.All.Length} tabs)",
@@ -253,6 +254,6 @@ internal static partial class Shots
 
         var own = items.Count(item => SettingsWindow.PageOf(item) != null);
         check($"a settings page and its tab are one thing: {own} pages of the settings' own, each its own tab ({(differ.Count == 0 ? "all the same" : string.Join("; ", differ))})",
-            differ.Count == 0 && own == 5 && SettingsWindow.ItemOf(SettingsWindow.Page.About) == null && SettingsWindow.ItemOf(SettingsWindow.Page.Menu) == MainItem.General);
+            differ.Count == 0 && own == 6 && SettingsWindow.ItemOf(SettingsWindow.Page.About) == null && SettingsWindow.ItemOf(SettingsWindow.Page.Menu) == MainItem.General);
     }
 }

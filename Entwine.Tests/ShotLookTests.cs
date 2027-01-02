@@ -28,6 +28,7 @@ internal static class ShotLookTests
         Anew(t);
         Whole(t);
         Drifts(t);
+        Filmed(t);
         Posing(t);
         Held(t);
         Sticks(t);
@@ -58,6 +59,13 @@ internal static class ShotLookTests
         Is("in the next shot both are hidden", Hidden(true, true, [.. screen, "+Inventory", "+Character"]), Screen + " Inventory Character");
         Is("one the game throws away is forgotten", Hidden(false, true, "+Inventory") + "/" + Hidden(false, true, "+Inventory", "+Character"), "Inventory/Inventory");
         Is("questions, a loading screen and the menu of a gamepad always show", Hidden(true, false, "+SelectYesno", "+SelectString", "+ContentsFinderConfirm", "+Trade", "+Talk", "+_MainCross", "+FadeMiddle", "+NowLoading"), "");
+        // Filmed, one that was opened since goes too, and it is there again after.
+        windows.Next(true);
+        windows.Hides(1, "Inventory"u8, true, true);
+        windows.Next(false);
+        var filmed = windows.Hides(1, "Inventory"u8, true, false, all: true) && windows.Hides(2, "Character"u8, true, false, all: true) && !windows.Hides(3, "SelectYesno"u8, true, false, all: true) && !windows.Hides(4, "Map"u8, false, false, all: true);
+        windows.Next(false);
+        t.Check("shot, windows: what was opened during it is not filmed, and shows again after that", filmed && windows.Hides(1, "Inventory"u8, true, true) && !windows.Hides(2, "Character"u8, true, true));
         var cost = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 1000; i++)
         {
@@ -424,6 +432,36 @@ internal static class ShotLookTests
         shot.Drifts = false;
         most = Runs(shot, one, two, 4f);
         t.Check($"shot, drift: off it goes back to where it was, softly ({Apart(Way(shot.View()), straight):F1} degrees off, {most * 60f:F0} a second)", Apart(Way(shot.View()), straight) < 0.5f && most * 60f < 25f);
+    }
+
+    /// <summary> As a recording has it: it stays at its place though another shows more, and glides from one view to another. </summary>
+    private static void Filmed(T t)
+    {
+        var (shot, one, two) = (new ShotLook(), Stands(Vector3.Zero), Stands(new Vector3(0.4f, 0f, 0f), -1f));
+        Runs(shot, one, two, 3f);
+        var from = shot.Pose;
+        shot.Aside(0.3f, 0.1f, 0.2f);
+        shot.Zooms(1.6f);
+        Runs(shot, one, two, 3f);
+        var (to, last) = (shot.Pose, shot.View());
+        var at = shot.From;
+        shot.Glides = (from, to, 1f);
+        var end = shot.View();
+        t.Check("shot, filmed: a glide ends just where the user has the view", Apart(Way(last), Way(end)) < 0.05f && Vector3.Distance(at, shot.From) < 0.01f);
+        var (leap, before) = (0f, Vector3.Zero);
+        for (var i = 0; i <= 200; i++)
+        {
+            shot.Glides = (from, to, i / 200f);
+            shot.View();
+            leap = i == 0 ? 0f : MathF.Max(leap, Vector3.Distance(before, shot.From));
+            before = shot.From;
+        }
+
+        t.Check($"shot, filmed: and goes there without a leap ({leap * 100f:F1} cm at the most in a 200th of it)", leap < 0.05f);
+        shot.Glides = null;
+        t.Check("shot, filmed: after it the view is the user's as it was", Apart(Way(last), Way(shot.View())) < 0.05f && shot.Pose == to);
+        shot.Reset();
+        t.Check("shot, filmed: a new shot knows nothing of it", shot is { Glides: null, Stays: false });
     }
 
     /// <summary> In group pose the game's own camera goes by the keys, and the shot takes what that turned bit by bit; and everything the user does to a shot at a bad moment. </summary>

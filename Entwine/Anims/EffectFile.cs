@@ -24,6 +24,15 @@ internal sealed class EffectFile
 
     private readonly byte[] bytes;
     private readonly List<int> points = [];
+
+    /// <summary> How long each binder holds on, in seconds. </summary>
+    private readonly List<float> holds = [];
+
+    /// <summary> Where a binder holds on to a target, and not to whoever makes the effect. </summary>
+    private readonly List<int> targets = [];
+
+    /// <summary> For the offline checks: a part of it holds on to a target. </summary>
+    internal bool OnTarget => targets.Count > 0;
     private readonly List<Item> items = [];
     private readonly List<(string Name, int Index, int IndexAt)> emitters = [];
 
@@ -42,7 +51,11 @@ internal sealed class EffectFile
         {
             switch (name)
             {
-                case "Bind": made.points.Add(PointOf(file, at, size)); break;
+                case "Bind":
+                    made.points.Add(PointOf(file, at, size));
+                    made.Target(at, size);
+                    made.holds.Add(Blocks(file, at, at + size).Where(b => b is { Name: "Life", Size: 4 }).Select(b => Int(file, b.At) / PerSecond).FirstOrDefault(s => s > 0f, float.PositiveInfinity));
+                    break;
                 case "Emit": made.Emitter(at, size); break;
                 case "TmLn": made.Timeline(at, size); break;
                 case "Tex": made.Name(at, size); break;
@@ -73,6 +86,16 @@ internal sealed class EffectFile
         }
 
         return -1;
+    }
+
+    /// <summary> In all four of a binder's settings: 0 is whoever makes the effect, 1 their target. </summary>
+    private void Target(int at, int size)
+    {
+        foreach (var (name, from, length) in Blocks(bytes, at, at + size))
+        {
+            if (name is "PrpS" or "Prp1" or "PrpG" or "Prp2")
+                targets.AddRange(Blocks(bytes, from, from + length).Where(b => b is { Name: "BPT", Size: 4 } && Int(bytes, b.At) != 0).Select(b => b.At));
+        }
     }
 
     private void Emitter(int at, int size)
@@ -145,20 +168,17 @@ internal sealed class EffectFile
         return to > 60f ? float.PositiveInfinity : to + 2f;
     }
 
+    /// <summary> When it is over, in seconds: a part without an end of its own is over with what holds it to the body, as a status over a head is. Infinity where that has no end either. </summary>
+    public float Ends => items.Where(i => i.Shows).Select(i => float.IsFinite(i.To) ? i.To : i.Binder >= 0 && i.Binder < holds.Count ? i.From + holds[i.Binder] : float.PositiveInfinity).DefaultIfEmpty(0f).Max();
+
     /// <summary> The sounds it makes: when, which file, and which of the sounds in it. </summary>
     public IEnumerable<(float At, string Path, int Index)> Sounds => items.Where(i => i is { On: true, Counts: true } && i.Emitter >= 0 && i.Emitter < emitters.Count)
         .Select(i => (i.From, emitters[i.Emitter].Name, emitters[i.Emitter].Index)).Where(s => s.Name.EndsWith(".scd", StringComparison.Ordinal) && s.Index >= 0);
 
-    /// <summary> A copy with only what goes to one attach point, silent, and with other names for the files it needs, each just as long as the one before. </summary>
-    public byte[] Copy(int point, IReadOnlyDictionary<string, string> names)
+    /// <summary> A copy, silent and with other names for the files it needs, each just as long as the one before. All else is as it was, for the game to put on somebody. </summary>
+    public byte[] Copy(IReadOnlyDictionary<string, string> names)
     {
         var copy = (byte[])bytes.Clone();
-        foreach (var item in items)
-        {
-            if (item.On && PointBy(item) != point)
-                BinaryPrimitives.WriteInt32LittleEndian(copy.AsSpan(item.SwitchAt), 0);
-        }
-
         foreach (var emitter in emitters)
         {
             if (emitter.IndexAt >= 0)
@@ -171,6 +191,22 @@ internal sealed class EffectFile
                 Encoding.ASCII.GetBytes(other, copy.AsSpan(at, room));
         }
 
+        return copy;
+    }
+
+    /// <summary> The same with only what goes to one attach point, to stand in the world by itself. </summary>
+    public byte[] Copy(int point, IReadOnlyDictionary<string, string> names)
+    {
+        var copy = Copy(names);
+        foreach (var item in items)
+        {
+            if (item.On && PointBy(item) != point)
+                BinaryPrimitives.WriteInt32LittleEndian(copy.AsSpan(item.SwitchAt), 0);
+        }
+
+        // An effect that stands in the world by itself has no target.
+        foreach (var target in targets)
+            BinaryPrimitives.WriteInt32LittleEndian(copy.AsSpan(target), 0);
         return copy;
     }
 

@@ -18,6 +18,7 @@ public enum MainItem
     Keys,
     Tools,
     General,
+    Recording,
 }
 
 /// <summary> Which items the main window shows, in which order: the user's own choice, over the defaults. </summary>
@@ -29,7 +30,7 @@ internal static class MainMenu
         (MainItem.Overview, "Overview", "Who is here and what you do together.", true),
         (MainItem.Touch, "Touch", "Hands, hugs, and where others may touch you.", true),
         (MainItem.Body, "Body", "What you do, your parts, how they open and react, jiggle and face.", true),
-        (MainItem.Intimate, "Intimate", "Intimate mode, cum, sounds, the pace and the menu.", true),
+        (MainItem.Intimate, "Intimate", "Intimate mode, cum, sounds, the pace, the menu, and moodles at moments.", true),
         (MainItem.Animations, "Animations", "Animations from your mods, with one click.", true),
         (MainItem.Companions, "Companions", "Characters of your own, summoned beside you.", true),
         (MainItem.Dialogs, "Dialogs", "Dialogues of your own in the game's talk boxes.", false),
@@ -38,13 +39,14 @@ internal static class MainMenu
         (MainItem.Keys, "Keys", "Every key Entwine uses.", false),
         (MainItem.Tools, "Help and fixes", "Save a scene, the event log, developer tools.", false),
         (MainItem.General, "General", "Adult content, who joins in, and the guide.", false),
+        (MainItem.Recording, "Recording", "Films animations through OBS Studio.", false),
     ];
 
     /// <summary> Names saved before the tabs were renamed, and the tab each became. </summary>
     private static readonly (string Old, MainItem Item)[] OldNames = [("Scene", MainItem.Overview), ("Mine", MainItem.Body)];
 
     /// <summary> Tabs that came later, and the one each belongs behind in an order saved without it. </summary>
-    private static readonly (MainItem Item, MainItem After)[] Newer = [(MainItem.Animations, MainItem.Intimate), (MainItem.Dialogs, MainItem.Companions)];
+    private static readonly (MainItem Item, MainItem After)[] Newer = [(MainItem.Animations, MainItem.Intimate), (MainItem.Dialogs, MainItem.Companions), (MainItem.Recording, MainItem.Toys)];
 
     public static string Label(MainItem item) => All[(int)item].Label;
 
@@ -152,7 +154,7 @@ internal static class MainMenu
     /// <summary> The order of the settings' list: its own pages first, then the main window's own tabs. </summary>
     public static readonly MainItem[] SettingsOrder =
     [
-        MainItem.General, MainItem.Pairs, MainItem.Keys, MainItem.Dialogs, MainItem.Toys, MainItem.Tools,
+        MainItem.General, MainItem.Pairs, MainItem.Keys, MainItem.Dialogs, MainItem.Toys, MainItem.Recording, MainItem.Tools,
         MainItem.Overview, MainItem.Touch, MainItem.Body, MainItem.Intimate, MainItem.Animations, MainItem.Companions,
     ];
 

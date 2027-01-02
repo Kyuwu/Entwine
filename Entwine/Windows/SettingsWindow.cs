@@ -21,6 +21,7 @@ internal sealed partial class SettingsWindow : Window
         Pairs,
         Toys,
         Tools,
+        Recording,
         About,
     }
 
@@ -33,6 +34,7 @@ internal sealed partial class SettingsWindow : Window
         MainItem.Keys => Page.Keys,
         MainItem.Toys => Page.Toys,
         MainItem.Tools => Page.Tools,
+        MainItem.Recording => Page.Recording,
         _ => null,
     };
 
@@ -44,6 +46,7 @@ internal sealed partial class SettingsWindow : Window
         Page.Keys => MainItem.Keys,
         Page.Toys => MainItem.Toys,
         Page.Tools => MainItem.Tools,
+        Page.Recording => MainItem.Recording,
         _ => null,
     };
 
@@ -289,6 +292,7 @@ internal sealed partial class SettingsWindow : Window
             case Page.Pairs: DrawPairs(); break;
             case Page.Toys: DrawToys(); break;
             case Page.Tools: DrawTools(); break;
+            case Page.Recording: DrawRecording(); break;
             default: DrawAbout(); break;
         }
 
@@ -881,7 +885,8 @@ internal sealed partial class SettingsWindow : Window
             foreach (var (name, names, adds) in OtherPlugins)
                 PluginRow(name, adds, PluginState(names));
             if (Config.AdultContent)
-                PluginRow("Intiface Central", "Toys. An app on your computer, not a plugin.", -1);
+                PluginRow("Intiface Central", "Toys. An app on your computer, not a plugin.", -1, "Download it from intiface.com.");
+            PluginRow("OBS Studio", "Films animations. An app on your computer, not a plugin.", -1, "Download it from obsproject.com.");
         }
 
         Ui.EndCard();
@@ -1010,8 +1015,8 @@ internal sealed partial class SettingsWindow : Window
         return best;
     }
 
-    /// <summary> One plugin on one line: its name, whether it is here, and what it adds. -1 for something that is not a plugin. </summary>
-    private static void PluginRow(string name, string adds, int state)
+    /// <summary> One plugin on one line: its name, whether it is here, and what it adds. -1 for something that is not a plugin, and "from" where that is to be had. </summary>
+    private static void PluginRow(string name, string adds, int state, string from = "")
     {
         ImGui.PushID(name);
         Ui.RowLine();
@@ -1024,7 +1029,7 @@ internal sealed partial class SettingsWindow : Window
             2 => ("On", Theme.Good, "Installed and on."),
             1 => ("Off", Theme.Warn, "Installed but switched off in /xlplugins."),
             0 => ("Not installed", Theme.Faint, "Install it from /xlplugins to use this."),
-            _ => ("App", Theme.Faint, "Download it from intiface.com."),
+            _ => ("App", Theme.Faint, from),
         };
         Ui.Pill(text, colour, tip);
         ImGui.SameLine(230f * S);

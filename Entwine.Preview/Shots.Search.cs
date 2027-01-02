@@ -270,7 +270,7 @@ internal static partial class Shots
         Check($"the search's list in the plugin is the one the windows give now ({Search.All.Length} in the plugin, {list.Count} drawn); when not, run this with ENTWINE_WRITE=1 and build again", same);
         var named = Search.All.Where(entry => SceneNames.Any(name => entry.Label.Contains(name) || entry.Hint.Contains(name))).Select(entry => entry.Label).ToList();
         Check($"nothing in the list carries a name out of the made-up scenes ({(named.Count == 0 ? "none" : string.Join(", ", named))})", named.Count == 0);
-        var unsaid = Search.Said.Keys.Where(key => !Search.All.Any(entry => entry.Place == key.Place && entry.Label == key.Label)).ToList();
+        var unsaid = Search.Said.Keys.Where(key => !Search.All.Any(entry => (entry.Place == key.Place || entry.Card == key.Place) && entry.Label == key.Label)).ToList();
         Check($"the words people say all belong to a setting that is there ({string.Join(", ", unsaid)})", unsaid.Count == 0);
         string[] hidden = ["Vagina", "Anus", "Butt", "Thighs", "Belly", "Chest", "How it moves", "How strong", "How wide"];
         var missed = hidden.Where(label => !Search.All.Any(entry => entry.Place == "Body" && entry.Label == label)).ToList();
@@ -323,6 +323,15 @@ internal static partial class Shots
         {
             Search.Find(word, false, false, found);
             Check($"\"{word}\" finds the Dialogs page ({First()})", found.Any(entry => entry.Place == "Dialogs"));
+        }
+
+        // Two rows on Intimate are called Full: each has everyday words of its own.
+        Search.Find("old menu", true, false, found);
+        Check($"\"old menu\" finds the menu that was there before, and no moment ({string.Join(", ", found.Select(entry => $"{entry.Label} in {entry.Card}"))})", found.Any(entry => entry is { Label: "Full", Card: "intimate-menu" }) && !found.Any(entry => entry.Card == "moments"));
+        foreach (var (word, label) in new[] { ("creampie", "Full"), ("pussy", "In the vagina"), ("ass", "In the anus"), ("blowjob", "In the mouth") })
+        {
+            Search.Find(word, true, false, found);
+            Check($"\"{word}\" finds the moment {label} ({found.Count} found)", found.Any(entry => entry.Label == label && entry.Card == "moments") && !found.Any(entry => entry is { Label: "Full", Card: "intimate-menu" }));
         }
 
         Search.Find("zzqx", true, true, found);

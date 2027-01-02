@@ -33,7 +33,7 @@ internal static partial class AnimsPlayTests
         return body;
     }
 
-    private static FakeCharacter Fake(ClipBody body, float size = 1f, Vector3 at = default, float yaw = 0f)
+    private static FakeCharacter Fake(ClipBody body, float size = 1f, Vector3 at = default, float yaw = 0f, string? lock_ = null)
     {
         var main = new FakePartial();
         var places = new (Vector3 At, Quaternion Turn)[body.Names.Length];
@@ -52,7 +52,10 @@ internal static partial class AnimsPlayTests
             return partial;
         }
 
-        return new FakeCharacter(at, yaw, size, main, Hung(FakeCharacter.Face(main)), Hung(FakeCharacter.Hair(main)));
+        var hair = FakeCharacter.Hair(main);
+        if (lock_ != null)
+            hair.Add(lock_, 0, 0.03f, 1.36f, -0.12f);
+        return new FakeCharacter(at, yaw, size, main, Hung(FakeCharacter.Face(main)), Hung(hair));
     }
 
     /// <summary> The bones of the trunk from the hips to the chest, for a body drawn this large. </summary>
@@ -154,6 +157,8 @@ internal static partial class AnimsPlayTests
         LastThrusts(t);
         Builds(t);
         Posed(t);
+        Swung(t);
+        SwungTail(t);
         Meets(t);
         Opens(t);
         Odd(t);
